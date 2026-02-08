@@ -30,9 +30,6 @@
     <marker id="arrow" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto">
       <path d="M0,0 L14,7 L0,14 Z" fill="#3e4d67"/>
     </marker>
-    <marker id="arrowGreen" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto">
-      <path d="M0,0 L14,7 L0,14 Z" fill="#2f7a58"/>
-    </marker>
     <style>
       .title { font-family: "Microsoft YaHei", "Segoe UI", sans-serif; font-size: 42px; font-weight: 800; fill: #17253a; }
       .sub { font-family: "Microsoft YaHei", "Segoe UI", sans-serif; font-size: 21px; font-weight: 500; fill: #4a5d79; }
@@ -114,11 +111,6 @@
   <line x1="630" y1="362" x2="655" y2="362" stroke="#3e4d67" stroke-width="4" marker-end="url(#arrow)"/>
   <line x1="935" y1="362" x2="960" y2="362" stroke="#3e4d67" stroke-width="4" marker-end="url(#arrow)"/>
   <line x1="1240" y1="362" x2="1265" y2="362" stroke="#3e4d67" stroke-width="4" marker-end="url(#arrow)"/>
-
-  <rect x="720" y="600" width="470" height="52" rx="26" fill="#ffffff" stroke="#58bd8b" stroke-width="2.5" stroke-dasharray="8 6"/>
-  <text x="955" y="633" class="chip" text-anchor="middle">现场状态已纳入分析</text>
-  <path d="M845 590 L845 600" fill="none" stroke="#2f7a58" stroke-width="3.2" marker-end="url(#arrowGreen)"/>
-  <path d="M1045 600 L1045 590" fill="none" stroke="#2f7a58" stroke-width="3.2" marker-end="url(#arrowGreen)"/>
 
   <rect x="275" y="662" width="1060" height="150" rx="25" fill="#fff" stroke="#9fb2cc" stroke-width="2.5" filter="url(#shadow)"/>
   <text x="805" y="717" class="tag" text-anchor="middle">价值结果：报警自动接入、结合现场 IO 自动分析、结果自动回流，减少人工响应延迟</text>
