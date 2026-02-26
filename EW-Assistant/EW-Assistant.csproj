@@ -185,6 +185,7 @@
     <Compile Include="Infrastructure\Inventory\ApiInventoryRepository.cs" />
     <Compile Include="Infrastructure\Inventory\InventoryRepositoryFactory.cs" />
     <Compile Include="Services\DifyWorkflowStreaming.cs" />
+    <Compile Include="Services\DesktopVisionService.cs" />
     <Compile Include="Services\DocumentMindMapParser.cs" />
     <Compile Include="Services\DocumentChecklistParser.cs" />
     <Compile Include="Services\FileWorkflowClient.cs" />

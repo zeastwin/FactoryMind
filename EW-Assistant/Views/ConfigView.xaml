@@ -143,10 +143,6 @@
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal"
                                 HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <Button Content="视觉测试"
-                                Margin="0,0,8,0"
-                                Style="{StaticResource RoundOutlineButton}"
-                                Click="BtnVisionTest_Click"/>
                         <Button Content="打开日志文件夹"
                                 Margin="0,0,8,0"
                                 Style="{StaticResource RoundOutlineButton}"

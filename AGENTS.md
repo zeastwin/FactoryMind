@@ -132,7 +132,6 @@
   - 本地库存管理（文件仓储），支持备件 CRUD 与入库/出库/调整、流水查看。
 - **ConfigView**：
   - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
-  - 设置页提供“视觉测试”按钮：点击后截取当前桌面为 PNG，再调用 `URL/files/upload`（Bearer `VisionKey`）上传，并调用 `URL/workflows/run` 验证视觉工作流链路，`user` 复用系统现有值 `abc-123`。
   - 设置页提供“桌面视觉”开关与“桌面视觉间隔(秒)”：开启后按循环执行 `截图 -> Workflow 分析 -> 间隔等待`；每轮结果返回后再按配置间隔开始下一轮。
   - 视觉 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）与 `inputs.prompt`（文本提示词）。
 
@@ -228,15 +227,15 @@
 - 性能监控无数据/无 AI：
   - 检查 `EnablePerformanceMonitor`、`PerformanceKey`、`DiskUsageThresholdPercent`。
   - 查看 `D:\Data\AiLog\PerformanceAI` 与 `D:\DataAI\performance_ai_history.json`。
-- 视觉测试上传失败：
+- 桌面视觉上传失败：
   - 检查 `URL`、`VisionKey` 是否已保存且生效。
   - 检查 `D:\Data\AiLog\VisionDeskTopLog\` 是否可写、桌面尺寸是否有效。
   - 核对应用图片大小限制（截图默认以 `png` 上传）。
-  - 查看 UI 信息流关键字 `[VisionTest]`、`[DesktopVision]`。
-- 视觉测试 Workflow 失败：
+  - 查看 UI 信息流关键字 `[DesktopVision]`。
+- 桌面视觉 Workflow 失败：
   - 核对 Workflow 开始节点变量名是否为 `picture`（单文件）与 `prompt`。
   - 确认目标应用已发布且 `VisionKey` 对应该 Workflow 应用。
-  - 查看 UI 信息流关键字 `[VisionTest] Workflow`、`[DesktopVision]` 与弹窗/日志中的 HTTP 返回体。
+  - 查看 UI 信息流关键字 `[DesktopVision]` 与日志中的 HTTP 返回体。
 - 预警中心无记录：
   - 核对 `ProductionLogPath`、`AlarmLogPath`、`flatFileLayout`、`UseOkNgSplitTables`。
   - 确认文件名是否符合 `yyyy-MM-dd*.csv` 约定。
