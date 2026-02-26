@@ -37,15 +37,16 @@
 - WPF 配置文件：`D:\AppConfig.json`（`ConfigService` 读写）。
 - WPF 字段清单：
   - 数据路径与服务：`ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`、`URL`
-  - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`ReportKey`、`EarlyWarningKey`、`PerformanceKey`
+  - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`VisionKey`、`ReportKey`、`EarlyWarningKey`、`PerformanceKey`
   - 开关与阈值：`EnablePerformanceMonitor`、`DiskUsageThresholdPercent`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
 - 配置校验约束：
-  - `ConfigView` 保存时，上述关键字段不能为空。
+  - `ConfigView` 保存时，上述关键字段不能为空（含 `VisionKey`）。
   - `EnablePerformanceMonitor=true` 时，`PerformanceKey` 必填。
   - `DiskUsageThresholdPercent` 允许范围 `1~100`。
 - WPF 默认值（缺字段自动补齐）：
   - 路径默认 `D:\`
   - `MCPServerIP` 默认 `127.0.0.1:8081`
+  - `VisionKey` 缺失时补齐为空字符串
   - `DiskUsageThresholdPercent` 默认 `90`
   - `warningOptions` 自动归一化为默认规则参数
 - MCP 配置读取：`McpServer/Base.ReadAppConfig()` 也读取 `D:\AppConfig.json`，使用字段：
@@ -128,6 +129,8 @@
   - 本地库存管理（文件仓储），支持备件 CRUD 与入库/出库/调整、流水查看。
 - **ConfigView**：
   - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
+  - 设置页提供“视觉测试”按钮：点击后截取当前桌面为 PNG（保存到 `D:\Data\AiLog\VisionCapture\`），再调用 `URL/files/upload`（Bearer `VisionKey`）上传，并调用 `URL/workflows/run` 验证视觉工作流链路，`user` 复用系统现有值 `abc-123`。
+  - 视觉测试 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）与 `inputs.prompt`（文本提示词）。
 
 ## 性能监控模块
 - 采样频率：
@@ -221,6 +224,15 @@
 - 性能监控无数据/无 AI：
   - 检查 `EnablePerformanceMonitor`、`PerformanceKey`、`DiskUsageThresholdPercent`。
   - 查看 `D:\Data\AiLog\PerformanceAI` 与 `D:\DataAI\performance_ai_history.json`。
+- 视觉测试上传失败：
+  - 检查 `URL`、`VisionKey` 是否已保存且生效。
+  - 检查 `D:\Data\AiLog\VisionCapture\` 是否可写、桌面尺寸是否有效。
+  - 核对应用图片大小限制（截图默认以 `png` 上传）。
+  - 查看 UI 信息流关键字 `[VisionTest]`。
+- 视觉测试 Workflow 失败：
+  - 核对 Workflow 开始节点变量名是否为 `picture`（单文件）与 `prompt`。
+  - 确认目标应用已发布且 `VisionKey` 对应该 Workflow 应用。
+  - 查看 UI 信息流关键字 `[VisionTest] Workflow` 与弹窗中的 HTTP 返回体。
 - 预警中心无记录：
   - 核对 `ProductionLogPath`、`AlarmLogPath`、`flatFileLayout`、`UseOkNgSplitTables`。
   - 确认文件名是否符合 `yyyy-MM-dd*.csv` 约定。

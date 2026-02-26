@@ -2,9 +2,14 @@
 using EW_Assistant.Services;
 using EW_Assistant.Warnings;
 using Newtonsoft.Json;   // 需安装包：Install-Package Newtonsoft.Json
+using Newtonsoft.Json.Linq;
 using System;
 using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -35,6 +40,7 @@ namespace EW_Assistant.Views
                     || string.IsNullOrWhiteSpace(Config.AutoKey)
                     || string.IsNullOrWhiteSpace(Config.ChatKey)
                     || string.IsNullOrWhiteSpace(Config.DocumentKey)
+                    || string.IsNullOrWhiteSpace(Config.VisionKey)
                     || string.IsNullOrWhiteSpace(Config.ReportKey)
                     || string.IsNullOrWhiteSpace(Config.EarlyWarningKey)
                     || (Config.EnablePerformanceMonitor && string.IsNullOrWhiteSpace(Config.PerformanceKey)))
@@ -76,6 +82,7 @@ namespace EW_Assistant.Views
                     this.Config.AutoKey = fresh.AutoKey;
                     this.Config.ChatKey = fresh.ChatKey;
                     this.Config.DocumentKey = fresh.DocumentKey;
+                    this.Config.VisionKey = fresh.VisionKey;
                     this.Config.ReportKey = fresh.ReportKey;
                     this.Config.EarlyWarningKey = fresh.EarlyWarningKey;
                     this.Config.PerformanceKey = fresh.PerformanceKey;
@@ -101,9 +108,194 @@ namespace EW_Assistant.Views
             }
         }
 
-        private async void BtnTest_Click(object sender, RoutedEventArgs e)
+        private async void BtnVisionTest_Click(object sender, RoutedEventArgs e)
         {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(Config?.URL))
+                {
+                    MainWindow.PostProgramInfo("[VisionTest] URL 未配置。", "warn");
+                    return;
+                }
 
+                if (string.IsNullOrWhiteSpace(Config.VisionKey))
+                {
+                    MainWindow.PostProgramInfo("[VisionTest] VisionKey 未配置。", "warn");
+                    return;
+                }
+
+                var captureDir = Path.Combine(@"D:\", "Data", "AiLog", "VisionCapture");
+                Directory.CreateDirectory(captureDir);
+
+                var bounds = System.Windows.Forms.SystemInformation.VirtualScreen;
+                if (bounds.Width <= 0 || bounds.Height <= 0)
+                {
+                    MainWindow.PostProgramInfo("[VisionTest] 当前桌面尺寸无效，无法截图。", "error");
+                    return;
+                }
+
+                var fileName = "desktop-" + DateTime.Now.ToString("yyyyMMdd-HHmmssfff") + ".png";
+                var filePath = Path.Combine(captureDir, fileName);
+                using (var bitmap = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb))
+                {
+                    using var graphics = Graphics.FromImage(bitmap);
+                    graphics.CopyFromScreen(
+                        sourceX: bounds.Left,
+                        sourceY: bounds.Top,
+                        destinationX: 0,
+                        destinationY: 0,
+                        blockRegionSize: new System.Drawing.Size(bounds.Width, bounds.Height),
+                        copyPixelOperation: CopyPixelOperation.SourceCopy);
+                    bitmap.Save(filePath, ImageFormat.Png);
+                }
+
+                var baseUrl = Config.URL.TrimEnd('/');
+                var uploadUrl = baseUrl + "/files/upload";
+                var runUrl = baseUrl + "/workflows/run";
+                const string userId = "abc-123";
+                const string mimeType = "image/png";
+
+                MainWindow.PostProgramInfo("[VisionTest] 已截取当前桌面：" + filePath, "info");
+                MainWindow.PostProgramInfo("[VisionTest] 开始上传截图：" + fileName, "info");
+
+                using var http = new HttpClient();
+                http.Timeout = TimeSpan.FromSeconds(60);
+                http.DefaultRequestHeaders.Authorization =
+                    new AuthenticationHeaderValue("Bearer", Config.VisionKey.Trim());
+
+                using var form = new MultipartFormDataContent();
+                using var stream = File.OpenRead(filePath);
+                using var fileContent = new StreamContent(stream);
+                fileContent.Headers.ContentType = new MediaTypeHeaderValue(mimeType);
+                form.Add(fileContent, "file", fileName);
+                form.Add(new StringContent(userId, Encoding.UTF8), "user");
+
+                using var response = await http.PostAsync(uploadUrl, form);
+                var body = await response.Content.ReadAsStringAsync();
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    MainWindow.PostProgramInfo(
+                        $"[VisionTest] 上传失败，HTTP {(int)response.StatusCode}：{body}", "error");
+                    MessageBox.Show(
+                        $"视觉测试上传失败（HTTP {(int)response.StatusCode}）。\n{body}",
+                        "视觉测试失败",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+
+                string fileId = string.Empty;
+                string uploadedName = fileName;
+                string uploadedMime = mimeType;
+                long uploadedSize = 0;
+
+                try
+                {
+                    var json = JObject.Parse(body);
+                    fileId = json.Value<string>("id") ?? string.Empty;
+                    uploadedName = json.Value<string>("name") ?? uploadedName;
+                    uploadedMime = json.Value<string>("mime_type") ?? uploadedMime;
+                    uploadedSize = json.Value<long?>("size") ?? 0;
+                }
+                catch
+                {
+                }
+
+                if (string.IsNullOrWhiteSpace(fileId))
+                {
+                    MainWindow.PostProgramInfo("[VisionTest] 上传成功但未返回 file_id。", "error");
+                    MessageBox.Show(
+                        "视觉测试上传成功，但未返回 file_id，无法继续调用 Workflow。",
+                        "视觉测试失败",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+
+                MainWindow.PostProgramInfo("[VisionTest] 上传成功，file_id=" + fileId, "ok");
+                MainWindow.PostProgramInfo("[VisionTest] 开始调用 Workflow：inputs.picture(单文件) + inputs.prompt", "info");
+
+                var runPayload = new JObject
+                {
+                    ["inputs"] = new JObject
+                    {
+                        ["picture"] = new JObject
+                        {
+                            ["type"] = "image",
+                            ["transfer_method"] = "local_file",
+                            ["upload_file_id"] = fileId
+                        },
+                        ["prompt"] = "请分析图片并提取关键信息。"
+                    },
+                    ["response_mode"] = "blocking",
+                    ["user"] = userId
+                };
+
+                using var runContent = new StringContent(runPayload.ToString(Formatting.None), Encoding.UTF8, "application/json");
+                using var runResponse = await http.PostAsync(runUrl, runContent);
+                var runBody = await runResponse.Content.ReadAsStringAsync();
+
+                if (!runResponse.IsSuccessStatusCode)
+                {
+                    MainWindow.PostProgramInfo(
+                        $"[VisionTest] Workflow 调用失败，HTTP {(int)runResponse.StatusCode}：{runBody}", "error");
+                    MessageBox.Show(
+                        "视觉测试上传成功，但 Workflow 调用失败。\n"
+                        + $"HTTP {(int)runResponse.StatusCode}\n"
+                        + runBody,
+                        "视觉测试失败",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+
+                string workflowResult = string.Empty;
+                try
+                {
+                    var runJson = JObject.Parse(runBody);
+                    var data = runJson["data"] as JObject ?? runJson;
+                    var status = data.Value<string>("status") ?? runJson.Value<string>("status") ?? string.Empty;
+                    if (!string.Equals(status, "succeeded", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var errorMsg = data["error"]?.ToString() ?? runJson["error"]?.ToString() ?? "未知错误";
+                        throw new InvalidOperationException("Workflow 状态异常：" + status + "，" + errorMsg);
+                    }
+
+                    var outputs = data["outputs"] as JObject;
+                    workflowResult = outputs?["text"]?.ToString();
+                    if (string.IsNullOrWhiteSpace(workflowResult) && outputs != null)
+                        workflowResult = outputs.ToString(Formatting.None);
+                    if (string.IsNullOrWhiteSpace(workflowResult))
+                        workflowResult = "(Workflow 未返回 text/outputs)";
+                }
+                catch (Exception ex)
+                {
+                    MainWindow.PostProgramInfo("[VisionTest] Workflow 响应解析失败：" + ex.Message, "warn");
+                    workflowResult = "(解析失败) " + runBody;
+                }
+
+                MainWindow.PostProgramInfo("[VisionTest] Workflow 调用成功。", "ok");
+                MessageBox.Show(
+                    "视觉测试成功。\n"
+                    + "file_id: " + fileId + "\n"
+                    + "name: " + uploadedName + "\n"
+                    + "mime: " + uploadedMime + "\n"
+                    + "size: " + uploadedSize + " bytes\n\n"
+                    + "workflow_result:\n" + workflowResult,
+                    "视觉测试成功",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MainWindow.PostProgramInfo("[VisionTest] 上传异常：" + ex.Message, "error");
+                MessageBox.Show(
+                    "视觉上传测试异常：\n" + ex.Message,
+                    "视觉测试异常",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
         }
 
         private void BtnOpenLog_Click(object sender, RoutedEventArgs e)
@@ -189,6 +381,13 @@ namespace EW_Assistant.Settings
         {
             get => _documentKey;
             set { if (_documentKey != value) { _documentKey = value; OnPropertyChanged(); } }
+        }
+
+        private string _visionKey = "";
+        public string VisionKey
+        {
+            get => _visionKey;
+            set { if (_visionKey != value) { _visionKey = value; OnPropertyChanged(); } }
         }
 
         private string _reportKey = "";
@@ -344,6 +543,7 @@ namespace EW_Assistant.Services
                 _current.AutoKey = cfg.AutoKey;
                 _current.ChatKey = cfg.ChatKey;
                 _current.DocumentKey = cfg.DocumentKey;
+                _current.VisionKey = cfg.VisionKey;
                 _current.ReportKey = cfg.ReportKey;
                 _current.EarlyWarningKey = cfg.EarlyWarningKey;
                 _current.PerformanceKey = cfg.PerformanceKey;
@@ -374,6 +574,8 @@ namespace EW_Assistant.Services
                 cfg.MCPServerIP = "127.0.0.1:8081";
             if (cfg.ReportKey == null)
                 cfg.ReportKey = string.Empty;
+            if (cfg.VisionKey == null)
+                cfg.VisionKey = string.Empty;
             if (cfg.PerformanceKey == null)
                 cfg.PerformanceKey = string.Empty;
             if (cfg.DiskUsageThresholdPercent <= 0f)
