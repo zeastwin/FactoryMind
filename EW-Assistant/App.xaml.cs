@@ -35,10 +35,12 @@ namespace EW_Assistant
             {
                 AiAnalysisHistoryStore.Instance.Initialize();
                 UpdatePerformanceMonitorState(ConfigService.Current);
+                UpdateDesktopVisionState(ConfigService.Current);
                 ConfigService.ConfigChanged += OnConfigChanged;
                 Exit += (_, __) =>
                 {
                     ConfigService.ConfigChanged -= OnConfigChanged;
+                    try { DesktopVisionService.Instance.Stop(); } catch { }
                     try { PerformanceAutoAnalysisService.Instance.Stop(); } catch { }
                     try { PerformanceMonitorService.Instance.Stop(); } catch { }
                 };
@@ -106,6 +108,7 @@ namespace EW_Assistant
         private void OnConfigChanged(object sender, AppConfig cfg)
         {
             UpdatePerformanceMonitorState(cfg);
+            UpdateDesktopVisionState(cfg);
         }
 
         private void UpdatePerformanceMonitorState(AppConfig cfg)
@@ -121,6 +124,11 @@ namespace EW_Assistant
                 PerformanceAutoAnalysisService.Instance.Stop();
                 PerformanceMonitorService.Instance.Stop();
             }
+        }
+
+        private void UpdateDesktopVisionState(AppConfig cfg)
+        {
+            DesktopVisionService.Instance.ApplyConfig(cfg);
         }
     }
 }
