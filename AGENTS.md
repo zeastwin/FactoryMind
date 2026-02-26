@@ -26,82 +26,214 @@
 ## 不需要编译验证
 
 ## 仓库总览
-- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1，依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml 等），主窗口导航 10 个视图：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、报表中心、预警中心、机台控制、库存管理、设置。应用启动时托管本地 HTTP 监听（`WorkHttpServer`，默认 `http://127.0.0.1:8091/`）、拉起 `McpServer.exe`，并后台循环生成报表。
-- `McpServer`：.NET 8 Windows 可执行 + 托盘程序，内置 Model Context Protocol 工具（产能/报警/IO/机器控制）。默认监听 `ReadAppConfig().MCPServerIP`（初始 `127.0.0.1:8081`），托盘菜单支持重启/退出。
-- 后台任务：启动时预创建 AI 助手/预警中心视图；`ReportScheduler` 每 30 分钟补齐最近 3 天日报与上一自然周周报；`McpServerProcessHost` 拉起同目录 MCP 并在启动前清理其他同名进程。
+- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口导航 11 个视图：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、性能监控、报表中心、预警中心、机台控制、库存管理、设置。
+- `McpServer`：.NET 8 `net8.0-windows` 可执行 + 托盘程序，使用 MCP HTTP Transport 暴露工具（产能、报警、融合分析、IO、机台命令）。
+- 核心后台流程：
+  - WPF 启动时会初始化库存模块、按配置启动性能监控与性能自动分析。
+  - 主窗体启动 `WorkHttpServer`（默认 `http://127.0.0.1:8091/`）、托管同目录 `McpServer\McpServer.exe`、预创建 AI 助手与预警中心页面、初始化报表并每 30 分钟补齐基础报表。
+  - `McpServerProcessHost` 拉起 MCP 前会终止机器上其他同名进程，保证使用当前目录版本。
 
 ## 运行与配置
-- WPF 配置文件：`D:\AppConfig.json`，字段 `ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`、`URL`、`AutoKey`、`ChatKey`、`DocumentKey`、`ReportKey`、`EarlyWarningKey`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`（预警阈值集合）。ConfigView 读写此文件，变更通过 `ConfigService.ConfigChanged` 广播。
-- MCP 配置文件：`D:\AppConfig.json`（`Base.ReadAppConfig` 维护），字段 `ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`、`FlatFileLayout`、`UseOkNgSplitTables`。缺字段填默认值。
-- 构建顺序：先编译 `McpServer`（`CopyMcpToAssistantBin` 会复制到 `EW-Assistant/bin/Debug/McpServer/`），再启动 WPF；WPF `McpServerProcessHost` 会复用/拉起同目录的可执行。
-- 本地 HTTP：`WorkHttpServer` 接受 POST（`errorCode/prompt/machineCode/workflowId/onlyMajorNodes`），调用 `DifyWorkflowClient` 后台流式推送至 `AIAssistantView`，忙碌时直接 429；单通道闸门，最多同时处理 1 个自动分析。
+- WPF 配置文件：`D:\AppConfig.json`（`ConfigService` 读写）。
+- WPF 字段清单：
+  - 数据路径与服务：`ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`、`URL`
+  - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`ReportKey`、`EarlyWarningKey`、`PerformanceKey`
+  - 开关与阈值：`EnablePerformanceMonitor`、`DiskUsageThresholdPercent`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
+- 配置校验约束：
+  - `ConfigView` 保存时，上述关键字段不能为空。
+  - `EnablePerformanceMonitor=true` 时，`PerformanceKey` 必填。
+  - `DiskUsageThresholdPercent` 允许范围 `1~100`。
+- WPF 默认值（缺字段自动补齐）：
+  - 路径默认 `D:\`
+  - `MCPServerIP` 默认 `127.0.0.1:8081`
+  - `DiskUsageThresholdPercent` 默认 `90`
+  - `warningOptions` 自动归一化为默认规则参数
+- MCP 配置读取：`McpServer/Base.ReadAppConfig()` 也读取 `D:\AppConfig.json`，使用字段：
+  - `ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`
+  - `FlatFileLayout`、`UseOkNgSplitTables`
+  - 兼容保留：`URL`、`AutoKey`、`ChatKey`、`DocumentKey`、`EarlyWarningKey`
+- 构建顺序：
+  - 先编译 `McpServer`，其 `CopyMcpToAssistantBin` 会复制输出到 `EW-Assistant/bin/Debug/McpServer/`
+  - 再启动 WPF；WPF 通过 `McpServerProcessHost` 复用/拉起该目录下的可执行文件
+- 本地 HTTP 协议（`WorkHttpServer`）：
+  - 仅接受 `POST`
+  - 请求体支持 lowerCamel/Pascal 双命名：`errorCode|ErrorCode`、`prompt|ErrorDesc`、`machineCode|MachineCode`、`workflowId|WorkflowId`、`onlyMajorNodes`
+  - 返回语义：受理 `200 {ok:true}`；繁忙 `429 {ok:false,busy:true}`；内部异常 `500`
+  - 并发约束：单通道闸门，不排队，最多 1 个自动分析任务
 
 ## 日志与本地数据
-- 程序信息写 `D:\Data\AiLog\UI\yyyy-MM-dd.log`；聊天写 `D:\Data\AiLog\Chat\yyyy-MM-dd.txt`；自动分析追加到 `D:\Data\AiLog\Auto\yyyy-MM-dd.txt`；文档 AI 结果落 `D:\Data\AiLog\DocumentAI\yyyy-MM-dd.txt`；报警/预警 AI 调用日志写 `D:\Data\AiLog\WarningAI\yyyy-MM-dd.log`。
-- MCP 工具调用（含 IO）写 `D:\Data\AiLog\McpTools\yyyy-MM-dd.txt`，IO 读写记录缺 D 盘时回落运行目录。
-- 报表/库存/预警本地数据存放 `D:\DataAI`：库存 `inventory_*.json`，报表 `Reports` 目录，预警工单/缓存 `warning_tickets.json`、`WarningAnalysisCache.json`。
+- WPF 日志目录：
+  - UI 信息流：`D:\Data\AiLog\UI\yyyy-MM-dd.log`
+  - 聊天：`D:\Data\AiLog\Chat\yyyy-MM-dd.txt`
+  - 自动分析：`D:\Data\AiLog\Auto\yyyy-MM-dd.txt`
+  - 文档 AI：`D:\Data\AiLog\DocumentAI\yyyy-MM-dd.txt`
+  - 预警 AI：`D:\Data\AiLog\WarningAI\yyyy-MM-dd.log`
+  - 性能 AI：`D:\Data\AiLog\PerformanceAI\yyyy-MM-dd.log`
+  - 报表生成日志：`D:\Data\AiLog\Reports\yyyy-MM-dd.log`
+- MCP 日志目录：
+  - 工具调用总日志：`D:\Data\AiLog\McpTools\yyyy-MM-dd.txt`
+  - IO 细粒度日志：`D:\Data\AiLog\McpTools\io-command-yyyy-MM-dd.log`（D 盘不可写时回落到运行目录 `AiLog/McpTools`）
+- 本地业务数据目录：`D:\DataAI`
+  - 库存：`inventory_spareparts.json`、`inventory_transactions.json`
+  - 报表：`Reports/{ReportType}/...md`
+  - 预警：`warning_tickets.json`、`WarningAnalysisCache.json`
+  - 性能分析历史：`performance_ai_history.json`
 
-## 数据输入与约定
-- 产能 CSV：默认命名 `小时产量yyyyMMdd.csv`，位于 `AppConfig.ProductionLogPath`。解析时自动探测分隔符（`,`/`;`/Tab`），PASS/FAIL 列通过别名（pass/良品/良率pass，fail/不良/报废/抛料/ng）识别；A 列常为小时。`UseOkNgSplitTables` 开启时改为解析 `{yyyy-MM-dd}-产品记录表.csv`（OK）与 `{yyyy-MM-dd}-抛料记录表.csv`（NG），优先日目录再查根目录，时间列容忍含日期/时间串，逐行累加到对应小时。
-- 报警 CSV：默认放在 `AppConfig.AlarmLogPath`（`AlarmCsvTools.WarmLogPath` 默认为 `D:\Data\Alarms`），编码优先 `GB2312`，解析检测到乱码会退到 `GB18030`；字段需包含报警代码/内容/类别/开始时间/结束时间/时长（秒）。`flatFileLayout` 启用时按日期目录（`yyyy-MM-dd`）查找 `{yyyy-MM-dd}-报警记录表.csv`/`{yyyy-MM-dd}.csv`，否则从根目录扫描，优先匹配文件名日期，其次按修改时间。文件名解析失败会使用最后写入日期。解析时支持中英文/符号混排的时间和日期片段，缺失结束时间会用时长补齐，时长缺失则用 start/end 差值，保证秒数非负。
-- IO 映射：`IoMapRepository.LoadFromXlsx` 读取 `IoMapCsvPath` 指定的 Excel（默认首个工作表，表头行=1），仅使用第 1 列和第 9 列两组：组1 关=30000/开=30001/读回起始=30100，组2 关=30003/开=30002/读回起始=30140；每 16 个 IO 读回地址递增 1。
-
-## 产能解析实现要点
-- `CsvProductionRepository` 按文件绝对路径+修改时间 UTC 缓存，当日单表模式读取 `DailyFilePattern`（默认 `小时产量yyyyMMdd'.csv'`），`PossibleDelimiters` 支持逗号/分号/Tab，首列兼容 “0/0:00” 等小时格式，忽略含“总数”的汇总行。
-- `UseOkNgSplitTables` 模式下分别读取 OK/NG 表，按日目录优先，缺文件会跳过；时间列匹配“产出时间/抛料时间”等别名并容忍日期片段，超过 0-23 的行会被丢弃；小时桶累计后计算日汇总。
-- PASS/FAIL 别名不区分大小写，缺列会直接报错；解析过程共享读锁，允许 CSV 被外部追加。
-
-## 报警解析实现要点
-- `AlarmCsvRepository` 对文件解析结果按绝对路径+修改时间 UTC 缓存；GetHourlyAggregation 会将跨小时区间拆分后求并集秒数，单小时上限 3600 秒，并按代码维护 Count/Duration，Count 跨小时累计。
-- 文件解析会去除单双/中英文引号与空白，表头匹配容忍多种别名；日期解析优先使用文件名中的 `yyyyMMdd`，跨天报警会截断到当日 0-24 时，SourceFile 只保留文件名。
-- `FlatFileLayout` 模式下先查当天目录；未命中则回落到全局扫描，允许以文件名或最后写入日期定位当天文件。
+## 数据输入与解析约定
+- 产能 CSV（WPF/预警/报表）：
+  - 单表默认按 `小时产量yyyyMMdd.csv` 读取；自动识别分隔符（`,`/`;`/Tab）。
+  - `PASS/FAIL` 列按别名识别（如 `pass/良品/ok`、`fail/不良/ng/抛料`）。
+  - `UseOkNgSplitTables=true` 时改读 `{yyyy-MM-dd}-产品记录表.csv`（OK）与 `{yyyy-MM-dd}-抛料记录表.csv`（NG），优先日目录再回根目录。
+  - 分表模式按时间列逐行累计到小时桶（0-23），超范围行丢弃。
+- 报警 CSV（WPF/预警）：
+  - `flatFileLayout=true`：按日目录 `yyyy-MM-dd` 扫描；
+  - `flatFileLayout=false`：按根目录扫描符合 `yyyy-MM-dd.csv` 或 `yyyy-MM-dd-报警记录表.csv` 的文件；
+  - 自动识别分隔符，编码由 `CsvEncoding` 探测（优先 GB 系列，失败回退 UTF-8）。
+  - 时长列缺失时使用 `Start/End` 差值补齐；输入时长默认按秒转分钟。
+- IO 映射（MCP）：
+  - `IoMapRepository.LoadFromXlsx` 读取 `IoMapCsvPath` 指定 Excel（默认首工作表，表头行=1）。
+  - 仅使用第 1 列和第 9 列：
+    - 组1：`Close=30000`、`Open=30001`、`CheckBase=30100`
+    - 组2：`Close=30003`、`Open=30002`、`CheckBase=30140`
+  - 每组 `CheckIndex` 为 1..16，超过 16 个点后 `CheckAddress` 递增 1。
 
 ## 核心模块速览
-- **AIAssistantView**：基于 `DifyChatAdapter` 流式对话（`Config.URL/chat-messages` + `ChatKey`），支持 Token 合并/整段替换，SSE 事件驱动进度卡片；提供产能/报警日报与周报的快速提示按钮，`HistoryLimit` 默认 10；Stop 按钮会尝试 `/chat-messages/{task}/stop`。
-- **DocumentAiView**：利用 `DocumentMindMapParser`/`DocumentChecklistParser` + `MindmapService` 调用文件型 Workflow（`DocumentKey`），将 JSON 转为思维导图/Checklist，可拖拽/选择文件、迁移/缩放、导出、节点高亮。
-- **DashboardView**：读取近 7 天产能 CSV + 当天 24 小时数据，Skia 绘制周趋势/小时堆叠/良率环形图；可自动刷新（默认 10s）。报警侧优先走缓存（`AlarmLogCompute`），否则扫描当天/最近 CSV 统计小时次数与类别时长占比。
-- **ProductionBoardView**：面向大屏的产能看板（周趋势 + 当日 24 小时柱状 + Top3/Bottom3/低良率标记），支持日期切换与自动刷新，CSV 解析与 Dashboard 保持一致。
-- **AlarmView**：展示报警数据的小时分布、类别占比、占用时序；依赖 `AppConfig.AlarmLogPath` 与 AlarmTools 解析逻辑。
-- **ReportsCenterView**：集中浏览/生成/导出产能与报警日报/周报（Markdown），调用 `ReportGeneratorService` + LLM（`ReportKey`），支持重新生成与选中文件定位。
-- **WarningCenterView**：预警规则引擎 + CSV 数据 + AI 分析：展示最近 24 小时预警，支持工单状态流转、AI 分析、筛选；预警数据与工单持久化在 `D:\DataAI`。
-- **MachineControl**：对接 `http://127.0.0.1:8081` 通用命令入口（Start/Pause/Reset/ClearAlarms/VisionCalibrate），统一确认弹框，结果写入信息流。
-- **InventoryView**：本地备件库存管理（文件仓储，路径 `D:\DataAI`），支持新增/出入库/调整与流水查询。
-- **ConfigView**：配置视图，读取/保存 `AppConfig.json`，校验必填；`ConfigService` 为全局单例，其他模块订阅变更。
+- **AIAssistantView**：
+  - 基于 `DifyChatAdapter` 调用 `Config.URL + /chat-messages`（`ChatKey`），SSE 流式输出，支持 token 合并与整段替换。
+  - 支持流程节点进度卡片（`workflow_started/node_started/node_finished/message_end`）。
+  - `HistoryLimit` 默认 10，达到后清空旧消息；`Stop` 会调用 `/chat-messages/{task}/stop`。
+- **DocumentAiView**：
+  - `DocumentMindMapParser` 与 `DocumentChecklistParser` 通过 `FileWorkflowClient` 调用文件型 Workflow（`DocumentKey`）。
+  - 支持拖拽/选文件、思维导图平移缩放、Checklist 生成、导出。
+- **DashboardView**：
+  - 读取近 7 天与当日 24 小时产能，Skia 绘制趋势/小时堆叠/良率环图。
+  - 报警侧优先走 `AlarmLogCache` + `AlarmLogCompute`，自动刷新默认 10 秒。
+- **ProductionBoardView**：
+  - 大屏产能看板：周趋势、当日 24 小时、TOP 统计、低良率提示。
+  - 仅在查看“今天”时执行自动刷新（10 秒）。
+- **AlarmView**：
+  - 报警周趋势、小时分布、类别 TOP、时长占比、明细联动。
+  - 支持近 7 天日期切换，默认 10 秒自动刷新（查看非今天时默认不自动刷）。
+- **PerformanceMonitorView**：
+  - 展示 CPU/进程、内存、磁盘、规则事件与 AI 分析历史。
+  - 支持手动触发测试事件 `CPU_TOTAL_HIGH_TEST` 并立即分析。
+- **ReportsCenterView**：
+  - 浏览/生成/重生成/导出 `DailyProd`、`DailyAlarm`、`WeeklyProd`、`WeeklyAlarm` Markdown 报表。
+- **WarningCenterView**：
+  - 规则引擎 + 工单 + AI 分析。
+  - 页面每 10 秒检查产能/报警文件写入时间，变更后重算并异步补齐 AI 分析。
+- **MachineControl**：
+  - 调用 `http://127.0.0.1:8081` 统一命令接口，所有操作先确认再执行。
+- **InventoryView**：
+  - 本地库存管理（文件仓储），支持备件 CRUD 与入库/出库/调整、流水查看。
+- **ConfigView**：
+  - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
+
+## 性能监控模块
+- 采样频率：
+  - CPU：1 秒
+  - 内存：1 秒
+  - 磁盘：15 秒（限制在 10~30 秒范围内）
+- 规则引擎：
+  - CPU 总占用阈值固定 `80%`，触发 `CPU_TOTAL_HIGH`
+  - 磁盘阈值来自 `DiskUsageThresholdPercent`（默认 90）
+  - 事件通过 `PerformanceMonitorService.PerformanceEventsRaised` 广播
+- 自动 AI 分析：
+  - 监听性能事件，过滤测试事件后触发
+  - 同类型事件 2 小时冷却；触发记录保留 30 分钟
+  - 使用 `Config.URL + /workflows/run` + `PerformanceKey`
+  - 历史写入 `D:\DataAI\performance_ai_history.json`（最多 200 条，保留 7 天）
+- 启停约束：
+  - `EnablePerformanceMonitor=false` 时，`App` 启动后不会启动性能采集/自动分析，并在配置切换时动态停止
 
 ## 报表中心
-- 报表类型：DailyProd/DailyAlarm/WeeklyProd/WeeklyAlarm，Markdown 文件存放 `D:\DataAI\Reports\{Type}\`，按日期或区间命名。
-- 数据来源：`ReportCalculators` 直接读取产能/报警 CSV（兼容分表/分目录模式），计算摘要/表格后拼装 Prompt（`ReportPromptBuilders`），通过 `LlmWorkflowClient`（`ReportKey`）获取分析 Markdown，再由 `ReportMarkdownFormatters` 合成最终正文。
-- 生成策略：UI 手动触发或后台 `ReportScheduler` 自动补齐（跳过当日未结束的日报），每 30 分钟检查一次；支持“重新生成”覆盖已有文件。
-- 预览/导出：`ReportStorageService` 扫描索引，按类型筛选并读取 Markdown；支持导出到任意路径、定位原始文件。
+- 报表类型：`DailyProd`、`DailyAlarm`、`WeeklyProd`、`WeeklyAlarm`。
+- 存储位置：`D:\DataAI\Reports\{Type}\`。
+- 命名规则：
+  - 日报：`{Type}_{yyyy-MM-dd}.md`
+  - 周报：`{Type}_{start~end}.md`
+- 生成链路：
+  - `ReportCalculators` 本地聚合 CSV
+  - `ReportPromptBuilders` 组装任务 + 数据 JSON
+  - `LlmWorkflowClient` 调用 `URL/workflows/run`（`ReportKey`）
+  - `ReportMarkdownFormatters` 合成最终 Markdown
+- 调度策略：
+  - `ReportScheduler` 每 30 分钟检查一次
+  - 检查最近 3 天窗口（含今天），自动跳过当天日报，仅补历史日报
+  - 自动补上一自然周周报
+- 异常策略：
+  - 生成失败写 UI 信息流与 `AiLog/Reports`，不阻塞主线程
 
 ## 预警中心
-- 数据源：`ProductionCsvReader`/`AlarmCsvReader` 读取 `AppConfig` 配置的 CSV 路径，支持 `UseOkNgSplitTables` 与 `flatFileLayout`；编码探测同报警解析规则。
-- 规则引擎：`WarningRuleEngine` 组合良率/产能/报警/趋势规则，基线窗口默认 Lookback 14 天，支持 `warningOptions` 配置（良率阈值、趋势窗口、报警次数/时长阈值、SuppressHours、IgnoreMinutes、ResolveGraceMinutes 等）；跨小时压制和基线缓存 5 分钟。
-- 工单与缓存：工单持久化 `D:\DataAI\warning_tickets.json`（保留 7 天），AI 分析缓存 `WarningAnalysisCache.json`；样例 `warning_tickets.sample.json` 可参考字段。
-- AI 分析：`AiWarningAnalysisService` 调用 `Config.URL/workflows/run` + `EarlyWarningKey` 返回 Markdown，日志写 `D:\Data\AiLog\WarningAI`，结果缓存避免重复调用；支持过滤工单状态（Pending/InProgress/Resolved）。
+- 数据源：
+  - `ProductionCsvReader`、`AlarmCsvReader` 读取 `AppConfig` 指定路径
+  - 支持 `UseOkNgSplitTables` 与 `flatFileLayout`
+- 规则引擎：
+  - `WarningRuleEngine.BuildWarnings(now)` 当前按**最近 12 小时窗口**计算（`now-12h ~ now`）
+  - 基线参数来自 `warningOptions`，默认 Lookback 14 天
+  - 基线缓存 TTL 5 分钟，支持规则压制（`SuppressionHours`）
+- 工单与状态：
+  - 持久化文件 `D:\DataAI\warning_tickets.json`，保留 7 天
+  - 当前常用状态流转：`Active -> Processed -> Resolved`
+  - UI 的 `Pending` 过滤等价于 `Active/Acknowledged`
+- AI 分析：
+  - `AiWarningAnalysisService` 调用 `URL/workflows/run` + `EarlyWarningKey`
+  - 结果缓存到 `WarningAnalysisCache.json`，同会话失败项避免重复请求
 
 ## 库存管理
-- `InventoryModule` 在应用启动时初始化文件仓储，数据目录固定 `D:\DataAI`。
-- `FileInventoryRepository` 使用 `inventory_spareparts.json` / `inventory_transactions.json`，SemaphoreSlim 保护并发，记录入库/出库/调整流水（字段包含 QtyChange/AfterQty/Reason/Operator/RelatedDevice）。
-- 未来可通过修改 `App.config` 的 `InventoryRepositoryMode` 切换实现（当前仅 File 模式，Api 模式未实现）。
+- `InventoryModule` 启动时初始化，数据目录固定 `D:\DataAI`。
+- `FileInventoryRepository` 使用 `SemaphoreSlim` 串行化读写。
+- 文件：
+  - 备件主数据：`inventory_spareparts.json`
+  - 流水：`inventory_transactions.json`
+- 流水字段包含：`QtyChange`、`AfterQty`、`Reason`、`Operator`、`RelatedDevice`。
+- `InventoryRepositoryMode=Api` 仍未实现，当前仅可用 File 模式。
 
 ## MCP 工具与数据接口
-- `MCPTools`：通用命令工具（ClearMachineAlarms/ResetMachine/StartMachine/PauseMachine/VisionCalibrateMachine/QuickInspectionMachine），基地址 `http://127.0.0.1:8081`，JSON `{action,target,params}`。
-- `ProdCsvTools`：产能相关工具 `GetProductionSummary`、`GetWeeklyProductionSummary`、`GetHourlyStats`、`QuickQueryWindow`、`GetSummaryLastHours`、`GetProductionRangeSummary` 等，依赖 `CsvProductionRepository`（`ProductionLogPath` + `DailyFilePattern`/`UseOkNgSplitTables`）。日期参数兼容 `yyyy-MM-dd/MM-dd/dd`，小时窗口钳制 0-24；周报输出波动率/Top3/Bottom3，跨天与最近 N 小时接口缺 CSV 会返回警告并保持行数齐全，最近小时按整点对齐。
-- `ProdAlarmTools`：跨报警/产能的融合分析 `GetHourlyProdWithAlarms`、`GetAlarmImpactSummary`、`GetTopAlarmsDuringLowYield`、`AnalyzeProdAndAlarmsNL`，读取 `AlarmCsvRepository` + `CsvProductionRepository`；日期参数兼容 `yyyy-MM-dd/MM-dd/dd`（留空默认今天），小时窗口会钳制在 0-24 之间，Top 报警按去重后的 CodeDuration 选取并映射首条非空 Content。`GetAlarmImpactSummary` 会在缺产能时跳过该日并返回警告、缺报警仅记警告；按小时汇总的报警秒数已去重且不会钳位，周度返回 `weeklyTotals`（alarmSeconds/activeHours/lowYieldRowCount）与相关性系数。`GetTopAlarmsDuringLowYield` 仅在 Total>0 且良率低于阈值的小时聚合代码秒数/次数，并附带缺数据警告。`AnalyzeProdAndAlarmsNL` 仅支持“本月d1-d2”范围表达，命中后委托 `GetAlarmImpactSummary`。
-- `AlarmCsvTools`：报警统计 `GetAlarmRangeWindowSummary`、`QueryAlarms`，支持时间窗口与 TopN，编码容错 GB2312/GB18030；时间窗口为闭区间，flatFileLayout 模式逐日解析当天目录；RangeSummary 按类别与代码聚合（sortBy=count/duration），Query 按 Start 倒序返回 start/end 字符串并支持 code/keyword 过滤。
-- `IoMcpTools.IoCommand`：仅支持 open/close 意图（拒绝 toggle，支持中英文/数字别名），写入地址按映射：组1 open=30001/close=30000，组2 open=30002/close=30003；open 时读回地址会在 3010x 基础上替换成 3012x，按 MSB 位比对预期开关状态。调用前必须加载映射（缺名称/地址直接报错），请求与读回结果写入 `D:\Data\AiLog\McpTools`（不可写时回落运行目录）。
-- 所有工具返回 JSON 字符串，错误格式 `{type:"error", where, message}`；调用前确保配置路径/文件存在。
+- `MCPTools.Tool`（通用命令）：
+  - 基础样例：`GetCurrentTime`、`OpenThisPC`
+  - 机台命令：`ClearMachineAlarms`、`ResetMachine`、`StartMachine`、`PauseMachine`、`VisionCalibrateMachine`、`QuickInspectionMachine`
+  - 命令网关固定 `http://127.0.0.1:8081`，请求 JSON `{action,target,params}`
+- `ProdCsvTools`（产能）：
+  - `GetProductionSummary`、`GetWeeklyProductionSummary`、`GetHourlyStats`、`QuickQueryWindow`、`GetSummaryLastHours`、`GetProductionRangeSummary`
+  - 支持单表与 OK/NG 分表；最近 N 小时按整点对齐；缺文件返回 warnings 并补齐结构
+- `ProdAlarmTools`（产能+报警融合）：
+  - `GetHourlyProdWithAlarms`、`GetAlarmImpactSummary`、`GetTopAlarmsDuringLowYield`、`AnalyzeProdAndAlarmsNL`
+  - 影响分析使用去重并集后的报警秒数，返回相关系数与 `weeklyTotals`
+  - 日期支持 `yyyy-MM-dd / MM-dd / dd`（自然语言入口仅支持“本月 d1-d2”表达）
+- `AlarmCsvTools`（报警统计）：
+  - `GetAlarmRangeWindowSummary`、`QueryAlarms`
+  - 日期参数要求 `yyyy-MM-dd`
+  - `TimeWindow` 为闭区间（`Contains: t >= From && t <= To`）
+  - `flatFileLayout=true` 时按日目录逐天读取
+- `IoMcpTools`（IO）：
+  - `IoCommand`：仅支持 open/close 语义（拒绝 toggle）
+  - `IoQueryStatus`：批量查询 IO 当前状态
+  - `IoCommand` 打开时会将 `3010x` 读回地址映射为 `3012x` 做状态核验
+- 返回格式约定：
+  - 数据分析类工具主要返回 JSON 字符串
+  - 机台通用命令工具可返回普通文本
+  - 大部分参数错误按 `{type:"error", where, message}` 返回
+
+## 故障排查入口
+- 自动分析接口返回 429：
+  - 先看 `WorkHttpServer` 请求频率与 `DifyWorkflowClient` 单闸门状态（`IsBusy`）。
+- 性能监控无数据/无 AI：
+  - 检查 `EnablePerformanceMonitor`、`PerformanceKey`、`DiskUsageThresholdPercent`。
+  - 查看 `D:\Data\AiLog\PerformanceAI` 与 `D:\DataAI\performance_ai_history.json`。
+- 预警中心无记录：
+  - 核对 `ProductionLogPath`、`AlarmLogPath`、`flatFileLayout`、`UseOkNgSplitTables`。
+  - 确认文件名是否符合 `yyyy-MM-dd*.csv` 约定。
+- MCP 工具失效：
+  - 检查 `EW-Assistant/bin/Debug/McpServer/` 是否存在完整产物。
+  - 查看 `D:\Data\AiLog\McpTools` 与 UI 信息流中的 `McpServerProcessHost` 启停日志。
+- 报警知识库未生效：
+  - `MainWindow_Loaded` 会按 `IoMapCsvPath` 同目录加载 `报警知识库IO.xlsx`。
+  - 入口日志：UI 信息流关键字“报警知识库”。
 
 ## 开发注意事项
 - 全程使用 UTF-8（无 BOM）读写文件；非 ASCII 文本一律使用简体中文。
 - 本地依赖仅限 Windows（托盘/HttpListener/WinExe），避免引入跨平台不支持的 API。
-- 兼容旧数据：解析 CSV/报警文件时已有较强容错，新增字段时保持向后兼容；不要更改现有文件命名/位置约定（D 盘配置/日志）除非同步更新读取逻辑。
-- MCP 工具调用日志默认写入 `D:\Data\AiLog\McpTools\yyyy-MM-dd.txt`，失败会忽略但不会中断业务。
-- MCP 监听端口、WorkHttpServer urlacl 等需要管理员权限时提前处理；慎用破坏性命令（删除配置/覆盖日志）。
-
-
-
-
-
-
+- 新增 CSV 字段时保持向后兼容，不得破坏现有命名与路径约定（D 盘默认目录）。
+- MCP 工具日志写入失败时必须静默，不得阻断业务主流程。
+- 涉及端口监听（MCP、HttpListener urlacl）时需提前处理管理员权限。
