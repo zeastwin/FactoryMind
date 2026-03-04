@@ -167,6 +167,7 @@ namespace EW_Assistant.Net
             CancellationToken ct = default)
         {
             ct.ThrowIfCancellationRequested();
+            var effectiveMachineCode = ResolveMachineCode(machineCode);
 
             var handle = new RunHandle();
             var stopwatch = Stopwatch.StartNew();
@@ -176,7 +177,7 @@ namespace EW_Assistant.Net
             var ioInput = string.Empty;
             var alarmContext = string.Empty;
             BuildAlarmContext(prompt, out ioInput, out alarmContext);
-            var triggerLog = BuildAutoTriggerLog(machineCode, prompt);
+            var triggerLog = BuildAutoTriggerLog(effectiveMachineCode, prompt);
             if (!string.IsNullOrWhiteSpace(triggerLog))
             {
                 Post(triggerLog, "error");
@@ -188,7 +189,7 @@ namespace EW_Assistant.Net
                 {
                     ErrorCode = errorCode,
                     ErrorDesc = prompt,
-                    machineCode = machineCode,
+                    machineCode = effectiveMachineCode,
                     IOInput = ioInput,
                     alarm_context = alarmContext
                 },
@@ -337,7 +338,7 @@ namespace EW_Assistant.Net
                     var accepted = await AgentAutomationService.Instance
                         .EnqueueFromAiTextAsync(
                             handle.FinalText,
-                            machineCode,
+                            effectiveMachineCode,
                             completed =>
                             {
                                 if (aiView != null && !string.IsNullOrWhiteSpace(completed.MarkdownSummary))
@@ -580,6 +581,13 @@ namespace EW_Assistant.Net
             }
 
             return string.Format(CultureInfo.InvariantCulture, "{0:0.000}秒", totalSeconds);
+        }
+
+        private static string ResolveMachineCode(string incomingMachineCode)
+        {
+            _ = incomingMachineCode; // 保留参数仅为兼容既有调用方
+            var configuredMachine = ConfigService.Current?.MachineCode;
+            return string.IsNullOrWhiteSpace(configuredMachine) ? string.Empty : configuredMachine.Trim();
         }
 
         private static string BuildAutoTriggerLog(string machineCode, string errorDesc)

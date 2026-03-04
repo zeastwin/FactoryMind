@@ -32,6 +32,7 @@ namespace EW_Assistant.Views
                     || string.IsNullOrWhiteSpace(Config.MCPServerIP)
                     || string.IsNullOrWhiteSpace(Config.URL)
                     || string.IsNullOrWhiteSpace(Config.AutoKey)
+                    || string.IsNullOrWhiteSpace(Config.MachineCode)
                     || string.IsNullOrWhiteSpace(Config.ChatKey)
                     || string.IsNullOrWhiteSpace(Config.DocumentKey)
                     || string.IsNullOrWhiteSpace(Config.VisionKey)
@@ -74,6 +75,7 @@ namespace EW_Assistant.Views
                     this.Config.MCPServerIP = fresh.MCPServerIP;
                     this.Config.URL = fresh.URL;
                     this.Config.AutoKey = fresh.AutoKey;
+                    this.Config.MachineCode = fresh.MachineCode;
                     this.Config.ChatKey = fresh.ChatKey;
                     this.Config.DocumentKey = fresh.DocumentKey;
                     this.Config.VisionKey = fresh.VisionKey;
@@ -178,6 +180,13 @@ namespace EW_Assistant.Settings
         {
             get => _autoKey;
             set { if (_autoKey != value) { _autoKey = value; OnPropertyChanged(); } }
+        }
+
+        private string _machineCode = "";
+        public string MachineCode
+        {
+            get => _machineCode;
+            set { if (_machineCode != value) { _machineCode = value; OnPropertyChanged(); } }
         }
 
         private string _chatKey = "";
@@ -428,6 +437,7 @@ namespace EW_Assistant.Services
                 _current.MCPServerIP = cfg.MCPServerIP;
                 _current.URL = cfg.URL;
                 _current.AutoKey = cfg.AutoKey;
+                _current.MachineCode = cfg.MachineCode;
                 _current.ChatKey = cfg.ChatKey;
                 _current.DocumentKey = cfg.DocumentKey;
                 _current.VisionKey = cfg.VisionKey;
@@ -471,6 +481,8 @@ namespace EW_Assistant.Services
                 cfg.ReportKey = string.Empty;
             if (cfg.VisionKey == null)
                 cfg.VisionKey = string.Empty;
+            if (cfg.MachineCode == null)
+                cfg.MachineCode = string.Empty;
             if (cfg.PerformanceKey == null)
                 cfg.PerformanceKey = string.Empty;
             if (cfg.DesktopVisionIntervalSeconds <= 0)

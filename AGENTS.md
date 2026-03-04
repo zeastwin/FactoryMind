@@ -37,11 +37,12 @@
 - WPF 配置文件：`D:\AppConfig.json`（`ConfigService` 读写）。
 - WPF 字段清单：
   - 数据路径与服务：`ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`、`URL`
+  - 业务标识：`MachineCode`
   - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`VisionKey`、`ReportKey`、`EarlyWarningKey`、`PerformanceKey`
   - 开关与阈值：`EnablePerformanceMonitor`、`EnableDesktopVision`、`DesktopVisionIntervalSeconds`、`DiskUsageThresholdPercent`、`EnableAgentAutomation`、`EnableAgentApproval`、`AgentApprovalHighRiskOnly`、`AgentDryRun`、`AgentMaxRetries`、`AgentActionVerifyTimeoutMs`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
 - 智能体运行约束：`AgentAutomationService.ModuleEnabled=false`（代码级硬禁用）；当前版本下“智能体自动执行”与“桌面视觉截图分析”均不会运行，相关配置项仅保留存档，不触发执行。
 - 配置校验约束：
-  - `ConfigView` 保存时，上述关键字段不能为空（含 `VisionKey`）。
+  - `ConfigView` 保存时，上述关键字段不能为空（含 `VisionKey`、`MachineCode`）。
   - `EnablePerformanceMonitor=true` 时，`PerformanceKey` 必填。
   - `DesktopVisionIntervalSeconds` 允许范围 `1~3600`。
   - `DiskUsageThresholdPercent` 允许范围 `1~100`。
@@ -50,6 +51,7 @@
 - WPF 默认值（缺字段自动补齐）：
   - 路径默认 `D:\`
   - `MCPServerIP` 默认 `127.0.0.1:8081`
+  - `MachineCode` 缺失时补齐为空字符串
   - `VisionKey` 缺失时补齐为空字符串
   - `DesktopVisionIntervalSeconds` 默认 `10`
   - `DiskUsageThresholdPercent` 默认 `90`
@@ -70,6 +72,7 @@
 - 本地 HTTP 协议（`WorkHttpServer`）：
   - 仅接受 `POST`
   - 请求体支持 lowerCamel/Pascal 双命名：`errorCode|ErrorCode`、`prompt|ErrorDesc`、`machineCode|MachineCode`、`workflowId|WorkflowId`、`onlyMajorNodes`
+  - `machineCode|MachineCode` 字段仅用于兼容保留，AUTO 执行时实际机台编码统一读取 `AppConfig.MachineCode`
   - 返回语义：受理 `200 {ok:true}`；繁忙 `429 {ok:false,busy:true}`；内部异常 `500`
   - 并发约束：单通道闸门，不排队，最多 1 个自动分析任务
 - McpServer 本地 UI 桥接接口（同 `MCPServerIP`）：
@@ -155,6 +158,7 @@
   - 本地库存管理（文件仓储），支持备件 CRUD 与入库/出库/调整、流水查看。
 - **ConfigView**：
   - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
+  - 设置页提供 `MachineCode` 配置入口，作为 AUTO 分析与后续自动执行链路的统一机台编码来源。
   - 设置页不提供“桌面视觉/智能体自动执行”参数编辑入口；该组参数当前处于模块冻结状态，不参与运行。
   - 视觉 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）与 `inputs.prompt`（文本提示词）。
 
