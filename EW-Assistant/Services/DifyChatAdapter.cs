@@ -19,6 +19,7 @@ namespace EW_Assistant.Services
     public sealed class DifyChatAdapter
     {
         private readonly HttpClient _http; // 复用外部HttpClient
+        private readonly string _fallbackUser;
 
         /// <summary>上次对话的 conversation_id（用于续聊）</summary>
         public string ConversationId { get; private set; }
@@ -29,6 +30,7 @@ namespace EW_Assistant.Services
         public DifyChatAdapter(HttpClient http, string baseUrl, string apiKey, string user, string conversationId = null)
         {
             _http = http ?? throw new ArgumentNullException(nameof(http));
+            _fallbackUser = user ?? string.Empty;
             ConversationId = conversationId;
         }
 
@@ -87,7 +89,7 @@ namespace EW_Assistant.Services
                 ["query"] = query ?? string.Empty,
                 ["response_mode"] = "streaming",
                 ["conversation_id"] = ConversationId ?? string.Empty,
-                ["user"] = "abc-123"
+                ["user"] = ResolveUser()
             };
             if (!string.IsNullOrWhiteSpace(workflowId)) payload["workflow_id"] = workflowId;
             if (autoGenerateName.HasValue) payload["auto_generate_name"] = autoGenerateName.Value;
@@ -298,7 +300,7 @@ namespace EW_Assistant.Services
             var url = $"{ConfigService.Current.URL + "/chat-messages"}/{LastTaskId}/stop";
             using var req = new HttpRequestMessage(HttpMethod.Post, url);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ConfigService.Current.ChatKey);
-            req.Content = new StringContent(JsonConvert.SerializeObject(new { user = "abc-123" }), Encoding.UTF8, "application/json");
+            req.Content = new StringContent(JsonConvert.SerializeObject(new { user = ResolveUser() }), Encoding.UTF8, "application/json");
 
             try
             {
@@ -306,6 +308,18 @@ namespace EW_Assistant.Services
                 return resp.IsSuccessStatusCode;
             }
             catch { return false; }
+        }
+
+        private string ResolveUser()
+        {
+            var configuredUser = ConfigService.Current?.User;
+            if (!string.IsNullOrWhiteSpace(configuredUser))
+                return configuredUser.Trim();
+
+            if (!string.IsNullOrWhiteSpace(_fallbackUser))
+                return _fallbackUser.Trim();
+
+            return Environment.MachineName;
         }
     }
 }

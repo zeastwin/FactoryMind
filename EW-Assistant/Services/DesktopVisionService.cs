@@ -21,7 +21,6 @@ namespace EW_Assistant.Services
         private static readonly Lazy<DesktopVisionService> s_lazy =
             new Lazy<DesktopVisionService>(() => new DesktopVisionService());
 
-        private const string UserId = "abc-123";
         private const string PromptText = "请分析图片并提取关键信息。";
         private static readonly object s_logLock = new object();
 
@@ -41,7 +40,6 @@ namespace EW_Assistant.Services
             if (!AgentAutomationService.ModuleEnabled)
             {
                 Stop();
-                MainWindow.PostProgramInfo("[DesktopVision] 智能体控制模块已停用，桌面视觉不会启动。", "warn");
                 return;
             }
 
@@ -59,7 +57,6 @@ namespace EW_Assistant.Services
             if (!AgentAutomationService.ModuleEnabled)
             {
                 Stop();
-                MainWindow.PostProgramInfo("[DesktopVision] 智能体控制模块已停用，桌面视觉不会启动。", "warn");
                 return;
             }
 
@@ -197,7 +194,8 @@ namespace EW_Assistant.Services
             using var fileContent = new StreamContent(stream);
             fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
             form.Add(fileContent, "file", fileName);
-            form.Add(new StringContent(UserId, Encoding.UTF8), "user");
+            var user = ResolveUser();
+            form.Add(new StringContent(user, Encoding.UTF8), "user");
 
             using var uploadResponse = await http.PostAsync(uploadUrl, form, token).ConfigureAwait(false);
             var uploadBody = await uploadResponse.Content.ReadAsStringAsync().ConfigureAwait(false);
@@ -224,7 +222,7 @@ namespace EW_Assistant.Services
                     ["prompt"] = PromptText
                 },
                 ["response_mode"] = "blocking",
-                ["user"] = UserId
+                ["user"] = user
             };
 
             var runUrl = baseUrl + "/workflows/run";
@@ -264,6 +262,12 @@ namespace EW_Assistant.Services
             if (seconds < 1) return 10;
             if (seconds > 3600) return 3600;
             return seconds;
+        }
+
+        private static string ResolveUser()
+        {
+            var configuredUser = ConfigService.Current?.User;
+            return string.IsNullOrWhiteSpace(configuredUser) ? Environment.MachineName : configuredUser.Trim();
         }
 
         private static string BuildPreview(string text, int maxLength)

@@ -194,7 +194,7 @@ namespace EW_Assistant.Net
                     alarm_context = alarmContext
                 },
                 response_mode = "streaming",
-                user = "abc-123"
+                user = ResolveUser()
             };
             var json = JsonConvert.SerializeObject(body);
 
@@ -367,7 +367,8 @@ namespace EW_Assistant.Net
                     }
                     else if (!string.IsNullOrWhiteSpace(accepted.Message))
                     {
-                        Post("🤖 UI自动执行未启动：" + accepted.Message, "warn");
+                        if (!IsAgentModuleDisabledMessage(accepted.Message))
+                            Post("🤖 UI自动执行未启动：" + accepted.Message, "warn");
                     }
                 }
                 catch (Exception ex)
@@ -428,7 +429,7 @@ namespace EW_Assistant.Net
             using var client = new HttpClient();
             using var req = new HttpRequestMessage(HttpMethod.Post, url);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", cfg.AutoKey);
-            req.Content = new StringContent(JsonConvert.SerializeObject(new { user = "abc-123" }), Encoding.UTF8, "application/json");
+            req.Content = new StringContent(JsonConvert.SerializeObject(new { user = ResolveUser() }), Encoding.UTF8, "application/json");
 
             using var resp = await client.SendAsync(req, default).ConfigureAwait(false);
             var ok = resp.IsSuccessStatusCode;
@@ -588,6 +589,22 @@ namespace EW_Assistant.Net
             _ = incomingMachineCode; // 保留参数仅为兼容既有调用方
             var configuredMachine = ConfigService.Current?.MachineCode;
             return string.IsNullOrWhiteSpace(configuredMachine) ? string.Empty : configuredMachine.Trim();
+        }
+
+        private static string ResolveUser()
+        {
+            var configuredUser = ConfigService.Current?.User;
+            return string.IsNullOrWhiteSpace(configuredUser) ? Environment.MachineName : configuredUser.Trim();
+        }
+
+        private static bool IsAgentModuleDisabledMessage(string message)
+        {
+            if (string.IsNullOrWhiteSpace(message))
+                return false;
+
+            return message.IndexOf("智能体控制模块已临时停用", StringComparison.Ordinal) >= 0
+                || message.IndexOf("智能体控制模块已停用", StringComparison.Ordinal) >= 0
+                || message.IndexOf("智能体控制模块已禁用", StringComparison.Ordinal) >= 0;
         }
 
         private static string BuildAutoTriggerLog(string machineCode, string errorDesc)

@@ -532,6 +532,10 @@
                         <TextBlock Text="AI运行信息" FontSize="16" FontWeight="SemiBold" Foreground="#0B1220"
                                    VerticalAlignment="Center" DockPanel.Dock="Left"/>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                            <Button Content="复制选中"
+                                    Click="BtnCopyInfo_Click"
+                                    Margin="8,0,0,0"
+                                    Style="{StaticResource RoundSmallButton}"/>
                             <Button Content="清空"
                                     Click="BtnClearInfo_Click"
                                     Margin="8,0,0,0"
@@ -546,9 +550,17 @@
                              Background="Transparent"
                              FontSize="14"
                              ItemsSource="{Binding InfoItems}"
+                             SelectionMode="Extended"
+                             PreviewKeyDown="InfoList_PreviewKeyDown"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              ScrollViewer.VerticalScrollBarVisibility="Auto"
                              ScrollViewer.CanContentScroll="False">
+                        <ListBox.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="复制选中" Click="BtnCopyInfo_Click"/>
+                                <MenuItem Header="复制全部" Click="BtnCopyAllInfo_Click"/>
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
 
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">

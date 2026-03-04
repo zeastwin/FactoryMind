@@ -354,7 +354,6 @@ namespace EW_Assistant
             if (string.Equals(label, AgentControlPageLabel, StringComparison.Ordinal) &&
                 !Services.AgentAutomationService.ModuleEnabled)
             {
-                PostProgramInfo("[AgentControl] 智能体控制模块已临时停用。", "warn");
                 return;
             }
 
@@ -511,6 +510,88 @@ namespace EW_Assistant
         {
             InfoItems.Clear();
             StatusText = "已清空";
+        }
+
+        private void BtnCopyInfo_Click(object sender, RoutedEventArgs e)
+        {
+            CopySelectedInfoItems();
+        }
+
+        private void BtnCopyAllInfo_Click(object sender, RoutedEventArgs e)
+        {
+            CopyInfoItems(InfoItems, $"已复制 {InfoItems.Count} 条信息");
+        }
+
+        private void InfoList_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.C && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            {
+                CopySelectedInfoItems();
+                e.Handled = true;
+            }
+        }
+
+        private void CopySelectedInfoItems()
+        {
+            var selected = InfoList.SelectedItems.Cast<ProgramInfoItem>().ToList();
+            if (selected.Count == 0 && InfoList.SelectedItem is ProgramInfoItem one)
+            {
+                selected.Add(one);
+            }
+
+            if (selected.Count == 0)
+            {
+                StatusText = "请先选择要复制的信息";
+                return;
+            }
+
+            CopyInfoItems(selected, $"已复制 {selected.Count} 条信息");
+        }
+
+        private void CopyInfoItems(IEnumerable<ProgramInfoItem> items, string successStatus)
+        {
+            var text = BuildInfoClipboardText(items);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                StatusText = "无可复制内容";
+                return;
+            }
+
+            try
+            {
+                Clipboard.SetText(text);
+                StatusText = successStatus;
+            }
+            catch (Exception ex)
+            {
+                StatusText = "复制失败";
+                Debug.WriteLine("复制信息流失败：" + ex.Message);
+            }
+        }
+
+        private static string BuildInfoClipboardText(IEnumerable<ProgramInfoItem> items)
+        {
+            if (items == null)
+                return string.Empty;
+
+            var rows = items.Where(x => x != null).ToList();
+            if (rows.Count == 0)
+                return string.Empty;
+
+            var sb = new StringBuilder();
+            foreach (var item in rows)
+            {
+                var level = string.IsNullOrWhiteSpace(item.Level) ? "INFO" : item.Level.ToUpperInvariant();
+                sb.Append('[')
+                  .Append(item.Time.ToString("HH:mm:ss"))
+                  .Append("] [")
+                  .Append(level)
+                  .Append("] ")
+                  .Append(item.Text ?? string.Empty)
+                  .AppendLine();
+            }
+
+            return sb.ToString().TrimEnd();
         }
 
         public event PropertyChangedEventHandler PropertyChanged;

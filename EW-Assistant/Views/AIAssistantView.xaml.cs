@@ -29,7 +29,7 @@ namespace EW_Assistant.Views
         public ObservableCollection<MessageItem> Messages { get; } = new();
         // === 新增：Dify配置（可从外部注入/绑定）===
 
-        public string ChatUserId { get; set; } = "abc-123"; // 保证唯一即可
+        public string ChatUserId { get; set; } = string.Empty; // 保证唯一即可
         public string WorkflowId { get; set; } = null;      // 选填，如需锁定特定工作流版本
 
         private DifyChatAdapter _dify;
@@ -122,6 +122,9 @@ namespace EW_Assistant.Views
             InitializeComponent();
             DataContext = this;
             GlobalInstance = this;
+
+            var cfg = ConfigService.Current;
+            ChatUserId = string.IsNullOrWhiteSpace(cfg?.User) ? Environment.MachineName : cfg.User.Trim();
 
             // 初始化 Dify 适配器（复用你已有的静态 HttpClient）
             _dify = new DifyChatAdapter(s_http, ConfigService.Current.URL + "/chat-messages", ConfigService.Current.ChatKey, ChatUserId);
