@@ -38,6 +38,13 @@ namespace EW_Assistant.Services
 
         public void ApplyConfig(AppConfig cfg)
         {
+            if (!AgentAutomationService.ModuleEnabled)
+            {
+                Stop();
+                MainWindow.PostProgramInfo("[DesktopVision] 智能体控制模块已停用，桌面视觉不会启动。", "warn");
+                return;
+            }
+
             if (cfg == null || !cfg.EnableDesktopVision)
             {
                 Stop();
@@ -49,6 +56,13 @@ namespace EW_Assistant.Services
 
         public void StartOrRestart(string baseUrl, string apiKey, int intervalSeconds)
         {
+            if (!AgentAutomationService.ModuleEnabled)
+            {
+                Stop();
+                MainWindow.PostProgramInfo("[DesktopVision] 智能体控制模块已停用，桌面视觉不会启动。", "warn");
+                return;
+            }
+
             var url = string.IsNullOrWhiteSpace(baseUrl) ? string.Empty : baseUrl.TrimEnd('/');
             var key = string.IsNullOrWhiteSpace(apiKey) ? string.Empty : apiKey.Trim();
             var interval = NormalizeIntervalSeconds(intervalSeconds);

@@ -1,5 +1,4 @@
 ﻿// ConfigView.xaml.cs  —— 合并版（包含 ConfigView + AppConfig + ConfigService）
-using EW_Assistant.Services;
 using EW_Assistant.Warnings;
 using Newtonsoft.Json;   // 需安装包：Install-Package Newtonsoft.Json
 using System;
@@ -51,12 +50,6 @@ namespace EW_Assistant.Views
                     return;
                 }
 
-                if (Config.DesktopVisionIntervalSeconds < 1 || Config.DesktopVisionIntervalSeconds > 3600)
-                {
-                    MainWindow.PostProgramInfo("桌面视觉间隔需在 1-3600 秒之间。", "warn");
-                    return;
-                }
-
                 EW_Assistant.Services.ConfigService.Save(Config);
                 MainWindow.PostProgramInfo(
                $"配置已保存：{EW_Assistant.Services.ConfigService.FilePath}", "ok");
@@ -91,6 +84,12 @@ namespace EW_Assistant.Views
                     this.Config.EnableDesktopVision = fresh.EnableDesktopVision;
                     this.Config.DesktopVisionIntervalSeconds = fresh.DesktopVisionIntervalSeconds;
                     this.Config.DiskUsageThresholdPercent = fresh.DiskUsageThresholdPercent;
+                    this.Config.EnableAgentAutomation = fresh.EnableAgentAutomation;
+                    this.Config.EnableAgentApproval = fresh.EnableAgentApproval;
+                    this.Config.AgentApprovalHighRiskOnly = fresh.AgentApprovalHighRiskOnly;
+                    this.Config.AgentDryRun = fresh.AgentDryRun;
+                    this.Config.AgentMaxRetries = fresh.AgentMaxRetries;
+                    this.Config.AgentActionVerifyTimeoutMs = fresh.AgentActionVerifyTimeoutMs;
                     this.Config.FlatFileLayout = fresh.FlatFileLayout;
                     this.Config.UseOkNgSplitTables = fresh.UseOkNgSplitTables;
                     this.Config.WarningOptions = fresh.WarningOptions;
@@ -108,36 +107,6 @@ namespace EW_Assistant.Views
             catch (Exception ex)
             {
                 MainWindow.PostProgramInfo("重新读取失败：" + ex.Message, "error");
-            }
-        }
-
-        private void DesktopVisionToggle_Changed(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                if (Config == null)
-                    return;
-
-                if (Config.DesktopVisionIntervalSeconds < 1)
-                    Config.DesktopVisionIntervalSeconds = 10;
-                if (Config.DesktopVisionIntervalSeconds > 3600)
-                    Config.DesktopVisionIntervalSeconds = 3600;
-
-                if (Config.EnableDesktopVision)
-                {
-                    DesktopVisionService.Instance.StartOrRestart(
-                        Config.URL,
-                        Config.VisionKey,
-                        Config.DesktopVisionIntervalSeconds);
-                }
-                else
-                {
-                    DesktopVisionService.Instance.Stop();
-                }
-            }
-            catch (Exception ex)
-            {
-                MainWindow.PostProgramInfo("[DesktopVision] 开关切换失败：" + ex.Message, "error");
             }
         }
 
@@ -295,6 +264,62 @@ namespace EW_Assistant.Settings
             }
         }
 
+        private bool _enableAgentAutomation = true;
+        public bool EnableAgentAutomation
+        {
+            get => _enableAgentAutomation;
+            set { if (_enableAgentAutomation != value) { _enableAgentAutomation = value; OnPropertyChanged(); } }
+        }
+
+        private bool _enableAgentApproval = true;
+        public bool EnableAgentApproval
+        {
+            get => _enableAgentApproval;
+            set { if (_enableAgentApproval != value) { _enableAgentApproval = value; OnPropertyChanged(); } }
+        }
+
+        private bool _agentApprovalHighRiskOnly = true;
+        public bool AgentApprovalHighRiskOnly
+        {
+            get => _agentApprovalHighRiskOnly;
+            set { if (_agentApprovalHighRiskOnly != value) { _agentApprovalHighRiskOnly = value; OnPropertyChanged(); } }
+        }
+
+        private bool _agentDryRun;
+        public bool AgentDryRun
+        {
+            get => _agentDryRun;
+            set { if (_agentDryRun != value) { _agentDryRun = value; OnPropertyChanged(); } }
+        }
+
+        private int _agentMaxRetries = 1;
+        public int AgentMaxRetries
+        {
+            get => _agentMaxRetries;
+            set
+            {
+                if (_agentMaxRetries != value)
+                {
+                    _agentMaxRetries = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        private int _agentActionVerifyTimeoutMs = 900;
+        public int AgentActionVerifyTimeoutMs
+        {
+            get => _agentActionVerifyTimeoutMs;
+            set
+            {
+                if (_agentActionVerifyTimeoutMs != value)
+                {
+                    _agentActionVerifyTimeoutMs = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
         private bool _flatFileLayout;
         [JsonProperty("flatFileLayout")]
         public bool FlatFileLayout
@@ -413,6 +438,12 @@ namespace EW_Assistant.Services
                 _current.EnableDesktopVision = cfg.EnableDesktopVision;
                 _current.DesktopVisionIntervalSeconds = cfg.DesktopVisionIntervalSeconds;
                 _current.DiskUsageThresholdPercent = cfg.DiskUsageThresholdPercent;
+                _current.EnableAgentAutomation = cfg.EnableAgentAutomation;
+                _current.EnableAgentApproval = cfg.EnableAgentApproval;
+                _current.AgentApprovalHighRiskOnly = cfg.AgentApprovalHighRiskOnly;
+                _current.AgentDryRun = cfg.AgentDryRun;
+                _current.AgentMaxRetries = cfg.AgentMaxRetries;
+                _current.AgentActionVerifyTimeoutMs = cfg.AgentActionVerifyTimeoutMs;
                 _current.FlatFileLayout = cfg.FlatFileLayout;
                 _current.UseOkNgSplitTables = cfg.UseOkNgSplitTables;
                 _current.WarningOptions = cfg.WarningOptions ?? WarningRuleOptions.CreateDefault();
@@ -450,6 +481,14 @@ namespace EW_Assistant.Services
                 cfg.DiskUsageThresholdPercent = 90f;
             if (cfg.DiskUsageThresholdPercent > 100f)
                 cfg.DiskUsageThresholdPercent = 100f;
+            if (cfg.AgentMaxRetries < 0)
+                cfg.AgentMaxRetries = 0;
+            if (cfg.AgentMaxRetries > 3)
+                cfg.AgentMaxRetries = 3;
+            if (cfg.AgentActionVerifyTimeoutMs < 200)
+                cfg.AgentActionVerifyTimeoutMs = 900;
+            if (cfg.AgentActionVerifyTimeoutMs > 5000)
+                cfg.AgentActionVerifyTimeoutMs = 5000;
             cfg.WarningOptions = WarningRuleOptions.Normalize(cfg.WarningOptions);
         }
 

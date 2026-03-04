@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using System.Windows.Forms;
 using EW_Assistant.Io;
+using EW_Assistant.McpTools;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -46,6 +47,7 @@ namespace McpServer
 
             app.MapMcp();
             app.MapGet("/", () => "MCP Server (local bridge) running on localhost");
+            WindowsUiHttpBridge.Map(app);
 
             var exitSignal = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 

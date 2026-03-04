@@ -69,6 +69,8 @@ actionName: "设备暂停");
     public static async Task<string> VisionCalibrateMachine()
     {
         return await SendCommand(
+
+
 action: "VisionCalibrateMachine",
 actionName: "视觉标定");
     }

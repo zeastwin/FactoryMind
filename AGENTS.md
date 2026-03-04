@@ -26,7 +26,7 @@
 ## 不需要编译验证
 
 ## 仓库总览
-- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口导航 11 个视图：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、性能监控、报表中心、预警中心、机台控制、库存管理、设置。
+- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口导航 12 个视图：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、性能监控、报表中心、预警中心、机台控制、智能体控制（入口按钮禁用）、库存管理、设置。
 - `McpServer`：.NET 8 `net8.0-windows` 可执行 + 托盘程序，使用 MCP HTTP Transport 暴露工具（产能、报警、融合分析、IO、机台命令）。
 - 核心后台流程：
   - WPF 启动时会初始化库存模块、按配置启动性能监控与性能自动分析。
@@ -38,18 +38,27 @@
 - WPF 字段清单：
   - 数据路径与服务：`ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`、`URL`
   - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`VisionKey`、`ReportKey`、`EarlyWarningKey`、`PerformanceKey`
-  - 开关与阈值：`EnablePerformanceMonitor`、`EnableDesktopVision`、`DesktopVisionIntervalSeconds`、`DiskUsageThresholdPercent`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
+  - 开关与阈值：`EnablePerformanceMonitor`、`EnableDesktopVision`、`DesktopVisionIntervalSeconds`、`DiskUsageThresholdPercent`、`EnableAgentAutomation`、`EnableAgentApproval`、`AgentApprovalHighRiskOnly`、`AgentDryRun`、`AgentMaxRetries`、`AgentActionVerifyTimeoutMs`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
+- 智能体运行约束：`AgentAutomationService.ModuleEnabled=false`（代码级硬禁用）；当前版本下“智能体自动执行”与“桌面视觉截图分析”均不会运行，相关配置项仅保留存档，不触发执行。
 - 配置校验约束：
   - `ConfigView` 保存时，上述关键字段不能为空（含 `VisionKey`）。
   - `EnablePerformanceMonitor=true` 时，`PerformanceKey` 必填。
   - `DesktopVisionIntervalSeconds` 允许范围 `1~3600`。
   - `DiskUsageThresholdPercent` 允许范围 `1~100`。
+  - `AgentMaxRetries` 允许范围 `0~3`。
+  - `AgentActionVerifyTimeoutMs` 允许范围 `200~5000`。
 - WPF 默认值（缺字段自动补齐）：
   - 路径默认 `D:\`
   - `MCPServerIP` 默认 `127.0.0.1:8081`
   - `VisionKey` 缺失时补齐为空字符串
   - `DesktopVisionIntervalSeconds` 默认 `10`
   - `DiskUsageThresholdPercent` 默认 `90`
+  - `EnableAgentAutomation` 默认 `true`
+  - `EnableAgentApproval` 默认 `true`
+  - `AgentApprovalHighRiskOnly` 默认 `true`
+  - `AgentDryRun` 默认 `false`
+  - `AgentMaxRetries` 默认 `1`
+  - `AgentActionVerifyTimeoutMs` 默认 `900`
   - `warningOptions` 自动归一化为默认规则参数
 - MCP 配置读取：`McpServer/Base.ReadAppConfig()` 也读取 `D:\AppConfig.json`，使用字段：
   - `ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`
@@ -63,6 +72,13 @@
   - 请求体支持 lowerCamel/Pascal 双命名：`errorCode|ErrorCode`、`prompt|ErrorDesc`、`machineCode|MachineCode`、`workflowId|WorkflowId`、`onlyMajorNodes`
   - 返回语义：受理 `200 {ok:true}`；繁忙 `429 {ok:false,busy:true}`；内部异常 `500`
   - 并发约束：单通道闸门，不排队，最多 1 个自动分析任务
+- McpServer 本地 UI 桥接接口（同 `MCPServerIP`）：
+  - `POST /agent/ui/snapshot`：调用 `UiSnapshot`，返回窗口/控件快照与 `snapshotId/ref`。
+  - `POST /agent/ui/act/ref`：调用 `UiActByRef`，按 `snapshotId+refId` 执行动作。
+  - `POST /agent/ui/act/hwnd`：调用 `UiActByHwnd`，按窗口句柄直控动作。
+  - `POST /agent/ui/act/selector`：调用 `UiActBySelector`，按稳定 selector（标题/类名/进程名/子控件）执行动作。
+  - `POST /agent/ui/wait`：调用 `UiWaitWindow`，等待目标窗口出现。
+  - `POST /agent/ui/monitor/status`：调用 `UiMonitorStatus`，查看增量窗口缓存命中与版本状态。
 
 ## 日志与本地数据
 - WPF 日志目录：
@@ -128,11 +144,18 @@
   - 页面每 10 秒检查产能/报警文件写入时间，变更后重算并异步补齐 AI 分析。
 - **MachineControl**：
   - 调用 `http://127.0.0.1:8081` 统一命令接口，所有操作先确认再执行。
+- **AgentControlView**：
+  - 智能体能力中心页面当前处于临时停用状态：主导航“智能体控制”按钮禁用，路由层拒绝进入页面。
+  - 页面根容器按 `AgentAutomationService.ModuleEnabled` 绑定禁用；即使被打开，任务控制台、配置面板与测试按钮也不可交互。
+- **AgentAutomationService**：
+  - 服务由常量 `ModuleEnabled=false` 硬禁用：`TryExecuteFromAiTextAsync/EnqueueFromAiTextAsync` 直接返回“智能体控制模块已临时停用”，不解析动作计划、不入队。
+  - 队列 Worker 在禁用状态不启动；`GetRuntimeSnapshot()` 返回空队列 + 暂停态快照。
+  - 队列控制接口 `PauseQueue/ResumeQueue/ApproveTask/RejectTask/CancelTask` 在禁用状态全部返回 `false`，不改变任务状态。
 - **InventoryView**：
   - 本地库存管理（文件仓储），支持备件 CRUD 与入库/出库/调整、流水查看。
 - **ConfigView**：
   - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
-  - 设置页提供“桌面视觉”开关与“桌面视觉间隔(秒)”：开启后按循环执行 `截图 -> Workflow 分析 -> 间隔等待`；每轮结果返回后再按配置间隔开始下一轮。
+  - 设置页不提供“桌面视觉/智能体自动执行”参数编辑入口；该组参数当前处于模块冻结状态，不参与运行。
   - 视觉 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）与 `inputs.prompt`（文本提示词）。
 
 ## 性能监控模块
@@ -216,6 +239,16 @@
   - `IoCommand`：仅支持 open/close 语义（拒绝 toggle）
   - `IoQueryStatus`：批量查询 IO 当前状态
   - `IoCommand` 打开时会将 `3010x` 读回地址映射为 `3012x` 做状态核验
+- `WindowsUiTools`（Windows UI 自动化）：
+  - `UiSnapshot`：采集可见窗口与目标窗口子控件，返回 `snapshotId` 与 `ref` 映射。
+  - `UiActByRef`：按 `snapshotId + refId` 执行动作（`activate/click/set_text/close`），支持验收与重试。
+  - `UiActByHwnd`：按窗口句柄直控动作（建议仅在 ref 缺失时使用），支持验收与重试。
+  - `UiActBySelector`：按稳定 selector（窗口标题/类名/进程名/子控件）执行动作，适合 ref 失效恢复。
+  - `UiWaitWindow`：按标题关键字等待窗口出现。
+  - `UiMonitorStatus`：输出增量窗口缓存版本、命中率、刷新时间，用于监控性能。
+  - 并发约束：按 `lane` 串行 + 全局并发阈值，避免多任务抢占同一 UI 环境。
+  - 风险约束：`close` 属于高风险动作，必须显式传入 `confirmed=true`。
+  - 幂等约束：`UiActByRef/UiActByHwnd/UiActBySelector` 支持 `idempotencyKey` 结果复用，避免重复执行。
 - 返回格式约定：
   - 数据分析类工具主要返回 JSON 字符串
   - 机台通用命令工具可返回普通文本
@@ -228,11 +261,13 @@
   - 检查 `EnablePerformanceMonitor`、`PerformanceKey`、`DiskUsageThresholdPercent`。
   - 查看 `D:\Data\AiLog\PerformanceAI` 与 `D:\DataAI\performance_ai_history.json`。
 - 桌面视觉上传失败：
+  - 当前代码约束：`AgentAutomationService.ModuleEnabled=false`，桌面视觉链路被冻结，不会启动上传。
   - 检查 `URL`、`VisionKey` 是否已保存且生效。
   - 检查 `D:\Data\AiLog\VisionDeskTopLog\` 是否可写、桌面尺寸是否有效。
   - 核对应用图片大小限制（截图默认以 `png` 上传）。
   - 查看 UI 信息流关键字 `[DesktopVision]`。
 - 桌面视觉 Workflow 失败：
+  - 当前代码约束：`AgentAutomationService.ModuleEnabled=false`，桌面视觉链路被冻结，不会调用 Workflow。
   - 核对 Workflow 开始节点变量名是否为 `picture`（单文件）与 `prompt`。
   - 确认目标应用已发布且 `VisionKey` 对应该 Workflow 应用。
   - 查看 UI 信息流关键字 `[DesktopVision]` 与日志中的 HTTP 返回体。
@@ -242,6 +277,15 @@
 - MCP 工具失效：
   - 检查 `EW-Assistant/bin/Debug/McpServer/` 是否存在完整产物。
   - 查看 `D:\Data\AiLog\McpTools` 与 UI 信息流中的 `McpServerProcessHost` 启停日志。
+- Windows UI 工具执行异常：
+  - 先调用 `UiSnapshot` 验证目标窗口是否可见，确认 `snapshotId/refId` 未过期。
+  - `UiActByRef/UiActByHwnd/UiActBySelector` 如返回策略拒绝，检查 `action` 与 `confirmed` 参数是否符合风险约束。
+  - 若返回验收失败，检查 `retries`、`verifyTimeoutMs`、`verifyTitleContains` 参数是否与现场界面一致。
+  - 若动作重复触发，核对 `lane` 与 `idempotencyKey` 是否复用导致结果去重。
+- AUTO 分析未触发 UI 自动执行：
+  - 当前代码约束：`AgentAutomationService.ModuleEnabled=false`，AUTO 阶段不会触发 UI 自动执行，属于预期行为。
+  - 检查 UI 信息流关键字 `[AgentAuto]`，应看到“智能体控制模块已临时停用”提示。
+  - 如需恢复执行，需先修改代码常量并重新发布客户端；仅修改 `AppConfig.json` 智能体开关无效。
 - 报警知识库未生效：
   - `MainWindow_Loaded` 会按 `IoMapCsvPath` 同目录加载 `报警知识库IO.xlsx`。
   - 入口日志：UI 信息流关键字“报警知识库”。

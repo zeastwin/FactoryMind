@@ -185,6 +185,8 @@
     <Compile Include="Infrastructure\Inventory\ApiInventoryRepository.cs" />
     <Compile Include="Infrastructure\Inventory\InventoryRepositoryFactory.cs" />
     <Compile Include="Services\DifyWorkflowStreaming.cs" />
+    <Compile Include="Services\AgentMcpBridgeClient.cs" />
+    <Compile Include="Services\AgentAutomationService.cs" />
     <Compile Include="Services\DesktopVisionService.cs" />
     <Compile Include="Services\DocumentMindMapParser.cs" />
     <Compile Include="Services\DocumentChecklistParser.cs" />
@@ -260,6 +262,9 @@
     </Compile>
     <Compile Include="Views\MachineControl.xaml.cs">
       <DependentUpon>MachineControl.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\AgentControlView.xaml.cs">
+      <DependentUpon>AgentControlView.xaml</DependentUpon>
     </Compile>
     <Compile Include="Views\ProductionBoardView.xaml.cs">
       <DependentUpon>ProductionBoardView.xaml</DependentUpon>
@@ -347,6 +352,10 @@
       <SubType>Code</SubType>
     </Compile>
     <Page Include="Views\MachineControl.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\AgentControlView.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

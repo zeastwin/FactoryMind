@@ -58,6 +58,7 @@ namespace EW_Assistant
             }
         }
         private string _currentPageTitle = "总览";
+        private const string AgentControlPageLabel = "智能体控制";
 
         // 主导航映射：标签 -> 对应视图的工厂方法
         private readonly Dictionary<string, Func<UIElement>> _routes = new Dictionary<string, Func<UIElement>>()
@@ -71,6 +72,7 @@ namespace EW_Assistant
             ["报表中心"] = () => new ReportsCenterView(),
             ["预警中心"] = () => new WarningCenterView(),
             ["机台控制"] = () => new MachineControl(),
+            [AgentControlPageLabel] = () => new AgentControlView(),
             ["库存管理"] = () => new InventoryView(),
             ["设置"] = () => new ConfigView(),
         };
@@ -349,6 +351,13 @@ namespace EW_Assistant
 
         private void NavigateByContent(string label)
         {
+            if (string.Equals(label, AgentControlPageLabel, StringComparison.Ordinal) &&
+                !Services.AgentAutomationService.ModuleEnabled)
+            {
+                PostProgramInfo("[AgentControl] 智能体控制模块已临时停用。", "warn");
+                return;
+            }
+
             if (!_viewCache.TryGetValue(label, out var view))
             {
                 if (_routes.TryGetValue(label, out var factory))

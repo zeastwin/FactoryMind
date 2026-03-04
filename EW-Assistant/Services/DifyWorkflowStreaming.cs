@@ -330,6 +330,51 @@ namespace EW_Assistant.Net
                 }
             }
 
+            if (handle.Succeeded && !string.IsNullOrWhiteSpace(handle.FinalText))
+            {
+                try
+                {
+                    var accepted = await AgentAutomationService.Instance
+                        .EnqueueFromAiTextAsync(
+                            handle.FinalText,
+                            machineCode,
+                            completed =>
+                            {
+                                if (aiView != null && !string.IsNullOrWhiteSpace(completed.MarkdownSummary))
+                                {
+                                    Ui(() => aiView.AddBotMarkdownFinal(completed.MarkdownSummary));
+                                }
+
+                                if (completed.Executed)
+                                {
+                                    var doneLevel = completed.Success ? "ok" : "warn";
+                                    Post($"🤖 UI自动执行任务完成：{completed.TaskId}（成功 {Math.Max(0, completed.ActionCount)} 步）", doneLevel);
+                                }
+
+                                return Task.CompletedTask;
+                            },
+                            ct)
+                        .ConfigureAwait(false);
+
+                    if (accepted.Queued)
+                    {
+                        var qLevel = accepted.RequiresApproval ? "warn" : "info";
+                        var qText = accepted.RequiresApproval
+                            ? $"🤖 UI自动执行任务待审批：{accepted.TaskId}"
+                            : $"🤖 UI自动执行任务已入队：{accepted.TaskId}";
+                        Post(qText, qLevel);
+                    }
+                    else if (!string.IsNullOrWhiteSpace(accepted.Message))
+                    {
+                        Post("🤖 UI自动执行未启动：" + accepted.Message, "warn");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Post("UI自动执行异常：" + ex.Message, "warn");
+                }
+            }
+
             return handle;
         }
         private static readonly object s_autoLogLock = new object();
