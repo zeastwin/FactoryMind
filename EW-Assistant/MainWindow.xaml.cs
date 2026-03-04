@@ -1,6 +1,7 @@
 using EW_Assistant.Views;
 using EW_Assistant.Views.Inventory;
 using EW_Assistant.Views.Reports;
+using EW_Assistant.Settings;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -45,6 +46,21 @@ namespace EW_Assistant
         }
         private string _statusText = "就绪";
 
+        /// <summary>顶部标题栏中间文案。</summary>
+        public string HeaderTitleText
+        {
+            get => _headerTitleText;
+            set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_headerTitleText, next, StringComparison.Ordinal))
+                    return;
+                _headerTitleText = next;
+                SafeNotifyPropertyChanged(nameof(HeaderTitleText));
+            }
+        }
+        private string _headerTitleText = "T66-TCT Program Powered By EW AI";
+
         /// <summary>当前导航标题。</summary>
         public string CurrentPageTitle
         {
@@ -84,11 +100,14 @@ namespace EW_Assistant
         private readonly ReportGeneratorService _reportGenerator;
         private readonly ReportScheduler _reportScheduler;
         private readonly CancellationTokenSource _reportSchedulerCts = new CancellationTokenSource();
+        private const string DefaultHeaderTitle = "T66-TCT Program Powered By EW AI";
         public MainWindow()
         {
             InitializeComponent();
             Instance = this;
             DataContext = this;
+            ApplyHeaderTitleFromConfig(Services.ConfigService.Current ?? Services.ConfigService.Load());
+            Services.ConfigService.ConfigChanged += ConfigService_ConfigChanged;
             _reportGenerator = new ReportGeneratorService(_reportStorage, new LlmWorkflowClient());
             _reportScheduler = new ReportScheduler(_reportStorage, _reportGenerator);
 
@@ -103,6 +122,7 @@ namespace EW_Assistant
             {
                 try { _serverCts.Cancel(); } catch { }
                 try { _reportSchedulerCts.Cancel(); } catch { }
+                try { Services.ConfigService.ConfigChanged -= ConfigService_ConfigChanged; } catch { }
                 Net.WorkHttpServer.Instance.Stop();
                 _mcpHost.Stop(LogMcpMessage);
             };
@@ -145,6 +165,17 @@ namespace EW_Assistant
 
             await InitializeReportsAsync();
             _ = StartReportSchedulerLoopAsync();
+        }
+
+        private void ConfigService_ConfigChanged(object sender, AppConfig cfg)
+        {
+            ApplyHeaderTitleFromConfig(cfg);
+        }
+
+        private void ApplyHeaderTitleFromConfig(AppConfig cfg)
+        {
+            var title = cfg?.TitleBarText;
+            HeaderTitleText = title == null ? DefaultHeaderTitle : title;
         }
 
         private async Task InitializeReportsAsync()

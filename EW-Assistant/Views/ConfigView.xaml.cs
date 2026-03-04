@@ -76,6 +76,7 @@ namespace EW_Assistant.Views
                     this.Config.MCPServerIP = fresh.MCPServerIP;
                     this.Config.URL = fresh.URL;
                     this.Config.AutoKey = fresh.AutoKey;
+                    this.Config.TitleBarText = fresh.TitleBarText;
                     this.Config.User = fresh.User;
                     this.Config.MachineCode = fresh.MachineCode;
                     this.Config.ChatKey = fresh.ChatKey;
@@ -182,6 +183,13 @@ namespace EW_Assistant.Settings
         {
             get => _autoKey;
             set { if (_autoKey != value) { _autoKey = value; OnPropertyChanged(); } }
+        }
+
+        private string _titleBarText = "T66-TCT Program Powered By EW AI";
+        public string TitleBarText
+        {
+            get => _titleBarText;
+            set { if (_titleBarText != value) { _titleBarText = value; OnPropertyChanged(); } }
         }
 
         private string _user = string.Empty;
@@ -446,6 +454,7 @@ namespace EW_Assistant.Services
                 _current.MCPServerIP = cfg.MCPServerIP;
                 _current.URL = cfg.URL;
                 _current.AutoKey = cfg.AutoKey;
+                _current.TitleBarText = cfg.TitleBarText;
                 _current.User = cfg.User;
                 _current.MachineCode = cfg.MachineCode;
                 _current.ChatKey = cfg.ChatKey;
@@ -491,6 +500,8 @@ namespace EW_Assistant.Services
                 cfg.ReportKey = string.Empty;
             if (cfg.VisionKey == null)
                 cfg.VisionKey = string.Empty;
+            if (cfg.TitleBarText == null)
+                cfg.TitleBarText = "T66-TCT Program Powered By EW AI";
             if (string.IsNullOrWhiteSpace(cfg.User))
                 cfg.User = Environment.MachineName;
             if (cfg.MachineCode == null)

@@ -37,6 +37,7 @@
 - WPF 配置文件：`D:\AppConfig.json`（`ConfigService` 读写）。
 - WPF 字段清单：
   - 数据路径与服务：`ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`、`URL`
+  - UI 显示：`TitleBarText`
   - 业务标识：`MachineCode`、`User`
   - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`VisionKey`、`ReportKey`、`EarlyWarningKey`、`PerformanceKey`
   - 开关与阈值：`EnablePerformanceMonitor`、`EnableDesktopVision`、`DesktopVisionIntervalSeconds`、`DiskUsageThresholdPercent`、`EnableAgentAutomation`、`EnableAgentApproval`、`AgentApprovalHighRiskOnly`、`AgentDryRun`、`AgentMaxRetries`、`AgentActionVerifyTimeoutMs`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
@@ -51,6 +52,7 @@
 - WPF 默认值（缺字段自动补齐）：
   - 路径默认 `D:\`
   - `MCPServerIP` 默认 `127.0.0.1:8081`
+  - `TitleBarText` 缺失时补齐为 `T66-TCT Program Powered By EW AI`
   - `MachineCode` 缺失时补齐为空字符串
   - `User` 缺失或为空时补齐为当前系统机器名（`Environment.MachineName`）
   - `VisionKey` 缺失时补齐为空字符串
@@ -161,7 +163,9 @@
   - 本地库存管理（文件仓储），支持备件 CRUD 与入库/出库/调整、流水查看。
 - **ConfigView**：
   - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
-  - 设置页提供 `MachineCode`、`User` 配置入口；页面文案分别为“机台编码”“User”。前者作为 AUTO 分析与后续自动执行链路的统一机台编码来源，后者作为 Dify 调用统一用户标识来源。
+  - 设置页提供 `MachineCode`、`User`、`TitleBarText` 配置入口；页面文案分别为“机台编码”“User”“顶部标题栏”。
+  - `TitleBarText` 用于主窗体顶部标题栏中间文案，保存后会通过 `ConfigChanged` 动态生效。
+  - `MachineCode` 作为 AUTO 分析与后续自动执行链路的统一机台编码来源，`User` 作为 Dify 调用统一用户标识来源。
   - 设置页不提供“桌面视觉/智能体自动执行”参数编辑入口；该组参数当前处于模块冻结状态，不参与运行。
   - 视觉 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）与 `inputs.prompt`（文本提示词）。
 

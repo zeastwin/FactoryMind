@@ -406,7 +406,7 @@
 
                 <!-- 中间标题（可截断） -->
                 <TextBlock Grid.Column="1"
-                           Text="T66-TCT Program Powered By EW AI"
+                           Text="{Binding HeaderTitleText, RelativeSource={RelativeSource AncestorType=Window}}"
                            Foreground="White"
                            FontSize="14"
                            FontWeight="SemiBold"
