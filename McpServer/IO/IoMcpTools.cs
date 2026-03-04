@@ -297,14 +297,14 @@ namespace EW_Assistant.McpTools
 
             string verdict =
                 (statusWord is null || bitValue is null) ? "readback_unavailable" :
-                (bitValue == expected) ? "ok" : "mismatch";
+                (bitValue == expected) ? "ok" : "readback_unexpected";
 
             var res = JsonConvert.SerializeObject(
                 new
                 {
                     type = "io.command",
                     ok = verdict == "ok",
-                    status = verdict,          // ok / mismatch / readback_unavailable
+                    status = verdict,          // ok / readback_unexpected / readback_unavailable
                     io = entry.Name,
                     intent,                    // open / close
                     expected,                  // true / false
@@ -501,7 +501,7 @@ namespace EW_Assistant.McpTools
                     var role = GetAddressRole(addr);
                     if (statusByAddress.TryGetValue(addr, out var word))
                     {
-                        bool bitValue = GetBit((ushort)(word & 0xFFFF), item.entry.CheckIndex, msbIndexing: true);
+                        bool bitValue = GetBit((ushort)(word & 0xFFFF), item.entry.CheckIndex);
                         bool? bitValueBoxed = bitValue;
                         int? wordBoxed = word;
                         if (role == "state0") state0Bit = bitValue;
@@ -731,8 +731,8 @@ namespace EW_Assistant.McpTools
                 word &= 0xFFFF;
                 var bits16 = Convert.ToString(word, 2).PadLeft(16, '0');
 
-                // MSB 编号（1..16）
-                bool bitValue = GetBit((ushort)(word & 0xFFFF), checkIndex, msbIndexing: true);
+                // LSB 编号（1..16）：1=最低位（右一位），16=最高位（左一位）
+                bool bitValue = GetBit((ushort)(word & 0xFFFF), checkIndex);
 
                 return (word, bits16, bitValue);
             }
@@ -742,10 +742,10 @@ namespace EW_Assistant.McpTools
             }
         }
 
-        private static bool GetBit(ushort word, int checkIndex, bool msbIndexing)
+        private static bool GetBit(ushort word, int checkIndex)
         {
             if (checkIndex < 1 || checkIndex > 16) throw new ArgumentOutOfRangeException(nameof(checkIndex));
-            int bit0 = msbIndexing ? (16 - checkIndex) : (checkIndex - 1);
+            int bit0 = checkIndex - 1;
             return ((word >> bit0) & 1) != 0;
         }
 

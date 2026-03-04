@@ -115,7 +115,7 @@
   - 仅使用第 1 列和第 9 列：
     - 组1：`Close=30000`、`Open=30001`、`CheckBase=30100`
     - 组2：`Close=30003`、`Open=30002`、`CheckBase=30140`
-  - 每组 `CheckIndex` 为 1..16，超过 16 个点后 `CheckAddress` 递增 1。
+  - 每组 `CheckIndex` 为 1..16，按 LSB 编号（`1=最低位/右一位`，`16=最高位/左一位`）；超过 16 个点后 `CheckAddress` 递增 1。
 
 ## 核心模块速览
 - **AIAssistantView**：
@@ -239,6 +239,7 @@
   - `IoCommand`：仅支持 open/close 语义（拒绝 toggle）
   - `IoQueryStatus`：批量查询 IO 当前状态
   - `IoCommand` 打开时会将 `3010x` 读回地址映射为 `3012x` 做状态核验
+  - `IoCommand` 回读校验状态：`ok`、`readback_unexpected`、`readback_unavailable`、`timeout`
 - `WindowsUiTools`（Windows UI 自动化）：
   - `UiSnapshot`：采集可见窗口与目标窗口子控件，返回 `snapshotId` 与 `ref` 映射。
   - `UiActByRef`：按 `snapshotId + refId` 执行动作（`activate/click/set_text/close`），支持验收与重试。

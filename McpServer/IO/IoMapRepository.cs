@@ -12,7 +12,7 @@ namespace EW_Assistant.Io
         public string CloseAddress { get; set; } = "";  // e.g. 30000
         public string OpenAddress { get; set; } = "";  // e.g. 30001
 
-        public int CheckIndex { get; init; }       // 1..16（MSB 编号）
+        public int CheckIndex { get; init; }       // 1..16（LSB 编号：1=最低位，16=最高位）
         public string CheckAddress { get; init; } = ""; // e.g. 30100/20/40/… + 每16个+1
     }
 
