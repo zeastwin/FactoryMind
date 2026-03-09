@@ -501,6 +501,8 @@
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Content="机台控制" Checked="NavItem_Checked" Tag="&#xE707;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
+                                     Content="界面感知" Checked="NavItem_Checked" Tag="&#xE8A1;"/>
+                        <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Content="智能体控制" Checked="NavItem_Checked" Tag="&#xE8A5;"
                                      IsEnabled="False" ToolTip="智能体控制模块已临时停用"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"

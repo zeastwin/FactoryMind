@@ -18,8 +18,8 @@ namespace EW_Assistant.McpTools
     [McpServerToolType]
     public static class IoMcpTools
     {
-        // === 配置：读回位含义（true 表示“开”）===
-        private const bool CHECK_TRUE_MEANS_OPEN = true;
+        // === 配置：非 3010/3012 直读地址的位语义（true 表示“开”）===
+        private const bool DIRECT_CHECK_TRUE_MEANS_OPEN = true;
 
         private static string Err(string where, string msg) =>
             JsonConvert.SerializeObject(new { type = "error", where, message = msg });
@@ -209,10 +209,14 @@ namespace EW_Assistant.McpTools
 
             var checkAddress = entry.CheckAddress;
 
-            if (!string.IsNullOrWhiteSpace(checkAddress) && targetAddress == "30001")
+            // open 指令若落在 3010x 读回域，切到 3012x（1态）做验收。
+            if (intent == "open" &&
+                !string.IsNullOrWhiteSpace(checkAddress) &&
+                checkAddress.StartsWith("3010", StringComparison.OrdinalIgnoreCase))
             {
-                checkAddress = checkAddress.Replace("3010", "3012");
+                checkAddress = "3012" + checkAddress.Substring(4);
             }
+            var checkRole = GetAddressRole(checkAddress);
 
             LogIoTrace(new
             {
@@ -221,6 +225,7 @@ namespace EW_Assistant.McpTools
                 intent,
                 targetAddress,
                 checkAddress,
+                checkRole,
                 ioIndex = entry.Index,
                 checkIndex = entry.CheckIndex,
                 rawOp = op
@@ -246,6 +251,7 @@ namespace EW_Assistant.McpTools
                 intent,
                 targetAddress,
                 checkAddress,
+                checkRole,
                 ioIndex = entry.Index,
                 checkIndex = entry.CheckIndex,
                 httpStatus = trace?.HttpStatus?.ToString(),
@@ -285,10 +291,19 @@ namespace EW_Assistant.McpTools
                 return resTimeout;
             }
 
-            // —— 读回期望：open=true / close=false（可通过常量翻转语义）——
-            bool? expected = intent == "open"
-                ? (CHECK_TRUE_MEANS_OPEN ? true : false)
-                : (CHECK_TRUE_MEANS_OPEN ? false : true);
+            // —— 读回期望：优先按地址角色判定（3010=close态位，3012=open态位）——
+            // 规则：
+            // - state0(3010x): bit=1 表示 close
+            // - state1(3012x): bit=1 表示 open
+            // - direct(其他): 走兼容常量语义
+            bool? expected = checkRole switch
+            {
+                "state0" => intent == "close",
+                "state1" => intent == "open",
+                _ => intent == "open"
+                    ? (DIRECT_CHECK_TRUE_MEANS_OPEN ? true : false)
+                    : (DIRECT_CHECK_TRUE_MEANS_OPEN ? false : true)
+            };
 
             // 解析服务端返回的状态字（16位）
             var parsed = ParseIoWriteResponse(writeRaw, entry.CheckIndex);
@@ -319,6 +334,8 @@ namespace EW_Assistant.McpTools
                 ioName = entry.Name,
                 intent,
                 targetAddress,
+                checkAddress,
+                checkRole,
                 bitIndex = entry.CheckIndex,
                 expected,
                 statusWord,

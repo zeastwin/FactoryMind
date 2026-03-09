@@ -48,6 +48,7 @@ namespace McpServer
             app.MapMcp();
             app.MapGet("/", () => "MCP Server (local bridge) running on localhost");
             WindowsUiHttpBridge.Map(app);
+            UiRuntimeHttpBridge.Map(app);
 
             var exitSignal = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 

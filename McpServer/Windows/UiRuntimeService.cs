@@ -1,0 +1,895 @@
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using PaddleOCRSharp;
+using System.Collections;
+using System.Collections.Concurrent;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Windows.Forms;
+
+namespace EW_Assistant.McpTools
+{
+    /// <summary>
+    /// UI 运行时核心：截图、OCR、候选融合、执行与验收。
+    /// </summary>
+    internal static class UiRuntimeService
+    {
+        private static readonly object s_ocrLock = new();
+        private static readonly Lazy<UiRuntimeOcrEngineHolder> s_ocrEngine =
+            new(CreateOcrEngine, LazyThreadSafetyMode.ExecutionAndPublication);
+
+        public static async Task<string> ObserveAsync(UiRuntimeHttpBridge.UiRuntimeObserveRequest? req)
+        {
+            var observe = await BuildObserveResultAsync(
+                lane: req?.Lane ?? "default",
+                scope: req?.Scope ?? "foreground_window",
+                windowTitleContains: req?.WindowTitleContains,
+                includeChildren: req?.IncludeChildren ?? true,
+                maxChildren: req?.MaxChildren ?? 120,
+                includeOcr: req?.IncludeOcr ?? true,
+                maxCandidates: req?.MaxCandidates ?? 80,
+                includeImages: req?.IncludeImages ?? true,
+                persistSession: true).ConfigureAwait(false);
+
+            return observe.ToJson();
+        }
+
+        public static async Task<string> ExecuteAsync(UiRuntimeHttpBridge.UiRuntimeExecuteRequest? req)
+        {
+            if (req == null)
+                return BuildError("UiRuntimeExecute", "请求体为空。");
+
+            if (string.IsNullOrWhiteSpace(req.RuntimeId))
+                return BuildError("UiRuntimeExecute", "缺少 runtimeId。");
+
+            if (string.IsNullOrWhiteSpace(req.TargetId))
+                return BuildError("UiRuntimeExecute", "缺少 targetId。");
+
+            if (!UiRuntimeSessionStore.TryGet(req.RuntimeId, out var session))
+                return BuildError("UiRuntimeExecute", "runtimeId 不存在或已过期。");
+
+            if (!session.Candidates.TryGetValue(req.TargetId.Trim(), out var candidate))
+                return BuildError("UiRuntimeExecute", $"targetId 不存在：{req.TargetId}");
+
+            var lane = string.IsNullOrWhiteSpace(req.Lane) ? session.Lane : req.Lane.Trim();
+            var action = UiActionPolicy.NormalizeAction(req.Action);
+            if (string.IsNullOrWhiteSpace(action))
+                action = "click";
+
+            string actionResult;
+            if (!string.IsNullOrWhiteSpace(candidate.RefId))
+            {
+                actionResult = await WindowsUiTools.UiActByRef(
+                    snapshotId: session.SnapshotId,
+                    refId: candidate.RefId,
+                    action: action,
+                    text: req.Text,
+                    confirmed: req.Confirmed,
+                    lane: lane,
+                    idempotencyKey: req.IdempotencyKey,
+                    retries: req.Retries,
+                    verifyTimeoutMs: req.VerifyTimeoutMs,
+                    verifyTitleContains: req.VerifyTitleContains).ConfigureAwait(false);
+            }
+            else if (candidate.Selector != null)
+            {
+                actionResult = await WindowsUiTools.UiActBySelector(
+                    titleContains: candidate.Selector.Value<string>("titleContains"),
+                    className: candidate.Selector.Value<string>("className"),
+                    processName: candidate.Selector.Value<string>("processName"),
+                    childTitleContains: candidate.Selector.Value<string>("childTitleContains"),
+                    childClassName: candidate.Selector.Value<string>("childClassName"),
+                    windowIndex: candidate.Selector.Value<int?>("windowIndex") ?? 0,
+                    action: action,
+                    text: req.Text,
+                    confirmed: req.Confirmed,
+                    lane: lane,
+                    idempotencyKey: req.IdempotencyKey,
+                    retries: req.Retries,
+                    verifyTimeoutMs: req.VerifyTimeoutMs,
+                    verifyTitleContains: req.VerifyTitleContains).ConfigureAwait(false);
+            }
+            else
+            {
+                if (string.Equals(action, "set_text", StringComparison.OrdinalIgnoreCase))
+                    return BuildError("UiRuntimeExecute", "当前候选元素缺少稳定引用，无法执行 set_text。");
+
+                if (candidate.Hwnd == 0)
+                    return BuildError("UiRuntimeExecute", "当前候选元素缺少 hwnd，无法执行坐标兜底点击。");
+
+                actionResult = await WindowsUiTools.UiActByHwnd(
+                    hwnd: candidate.Hwnd,
+                    action: action,
+                    text: req.Text,
+                    confirmed: req.Confirmed,
+                    lane: lane,
+                    idempotencyKey: req.IdempotencyKey,
+                    x: candidate.CenterX,
+                    y: candidate.CenterY,
+                    retries: req.Retries,
+                    verifyTimeoutMs: req.VerifyTimeoutMs,
+                    verifyTitleContains: req.VerifyTitleContains).ConfigureAwait(false);
+            }
+
+            var wrapper = ParseJsonOrFallback(actionResult, "UiRuntimeExecute");
+            wrapper["type"] = "ui.runtime.execute";
+            wrapper["runtimeId"] = session.RuntimeId;
+            wrapper["snapshotId"] = session.SnapshotId;
+            wrapper["targetId"] = candidate.TargetId;
+            wrapper["targetType"] = candidate.Type;
+            wrapper["targetText"] = candidate.Text;
+            wrapper["source"] = candidate.Source;
+            wrapper["refId"] = candidate.RefId ?? string.Empty;
+            return wrapper.ToString(Formatting.None);
+        }
+
+        public static async Task<string> VerifyAsync(UiRuntimeHttpBridge.UiRuntimeVerifyRequest? req)
+        {
+            var observe = await BuildObserveResultAsync(
+                lane: req?.Lane ?? "default",
+                scope: req?.Scope ?? "foreground_window",
+                windowTitleContains: req?.WindowTitleContains,
+                includeChildren: req?.IncludeChildren ?? false,
+                maxChildren: req?.MaxChildren ?? 60,
+                includeOcr: req?.IncludeOcr ?? true,
+                maxCandidates: 30,
+                includeImages: false,
+                persistSession: false).ConfigureAwait(false);
+
+            var expectedTitle = req?.ExpectedTitleContains?.Trim() ?? string.Empty;
+            var expectedText = req?.ExpectedTextContains?.Trim() ?? string.Empty;
+            var titleMatched = string.IsNullOrWhiteSpace(expectedTitle)
+                || ContainsIgnoreCase(observe.TargetTitle, expectedTitle)
+                || observe.WindowTitles.Any(x => ContainsIgnoreCase(x, expectedTitle));
+            var textMatched = string.IsNullOrWhiteSpace(expectedText)
+                || ContainsIgnoreCase(observe.OcrText, expectedText)
+                || observe.Candidates.Any(x => ContainsIgnoreCase(x.Text, expectedText));
+            var targetVisible = !(req?.RequireTargetVisible ?? true) || observe.TargetVisible;
+
+            var result = new JObject
+            {
+                ["type"] = "ui.runtime.verify",
+                ["ok"] = observe.Ok && titleMatched && textMatched && targetVisible,
+                ["lane"] = observe.Lane,
+                ["scope"] = observe.Scope,
+                ["targetVisible"] = observe.TargetVisible,
+                ["titleMatched"] = titleMatched,
+                ["textMatched"] = textMatched,
+                ["currentTitle"] = observe.TargetTitle ?? string.Empty,
+                ["ocrText"] = observe.OcrText ?? string.Empty,
+                ["candidateCount"] = observe.Candidates.Count,
+                ["expectedTitleContains"] = expectedTitle,
+                ["expectedTextContains"] = expectedText
+            };
+
+            if (!observe.Ok && !string.IsNullOrWhiteSpace(observe.Message))
+                result["message"] = observe.Message;
+            if (!string.IsNullOrWhiteSpace(observe.OcrError))
+                result["ocrError"] = observe.OcrError;
+            return result.ToString(Formatting.None);
+        }
+
+        private static async Task<UiRuntimeObserveResult> BuildObserveResultAsync(
+            string lane,
+            string scope,
+            string? windowTitleContains,
+            bool includeChildren,
+            int maxChildren,
+            bool includeOcr,
+            int maxCandidates,
+            bool includeImages,
+            bool persistSession)
+        {
+            var laneKey = UiLaneScheduler.NormalizeLane(lane);
+            var scopeKey = NormalizeScope(scope);
+            var titleFilter = string.Equals(scopeKey, "foreground_window", StringComparison.Ordinal)
+                ? null
+                : windowTitleContains;
+
+            var snapshotJson = await WindowsUiTools.UiSnapshot(
+                lane: laneKey,
+                windowTitleContains: titleFilter,
+                includeChildren: includeChildren,
+                maxChildren: maxChildren).ConfigureAwait(false);
+
+            var snapshot = ParseJsonOrFallback(snapshotJson, "UiRuntimeObserve");
+            var ok = snapshot.Value<bool?>("ok") ?? false;
+            if (!ok)
+            {
+                return new UiRuntimeObserveResult
+                {
+                    Ok = false,
+                    Lane = laneKey,
+                    Scope = scopeKey,
+                    Message = snapshot.Value<string>("message") ?? "UiSnapshot 失败。"
+                };
+            }
+
+            var target = snapshot["target"] as JObject;
+            var captureBounds = ResolveCaptureBounds(scopeKey, target);
+            using var bitmap = CaptureBounds(captureBounds);
+
+            var structuredCandidates = BuildStructuredCandidates(snapshot, target);
+            var ocrBlocks = includeOcr
+                ? DetectOcrBlocks(bitmap, captureBounds.Left, captureBounds.Top)
+                : new List<UiRuntimeOcrBlock>();
+            MergeOcrBlocks(structuredCandidates, ocrBlocks, target);
+
+            var candidates = structuredCandidates
+                .Where(x => x.Width > 0 && x.Height > 0)
+                .OrderByDescending(x => x.Source.StartsWith("uia", StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(x => x.Confidence)
+                .Take(Math.Clamp(maxCandidates, 10, 200))
+                .ToList();
+
+            AssignTargetIds(candidates);
+
+            var imageBytes = includeImages ? BitmapToBytes(bitmap) : Array.Empty<byte>();
+            var annotatedBytes = includeImages ? BuildAnnotatedImage(bitmap, captureBounds, candidates) : Array.Empty<byte>();
+            var result = new UiRuntimeObserveResult
+            {
+                Ok = true,
+                Lane = laneKey,
+                Scope = scopeKey,
+                SnapshotId = snapshot.Value<string>("snapshotId") ?? string.Empty,
+                TargetVisible = target != null,
+                TargetTitle = GetString(target, "Title"),
+                TargetHwnd = GetLong(target, "Hwnd"),
+                CaptureLeft = captureBounds.Left,
+                CaptureTop = captureBounds.Top,
+                CaptureWidth = captureBounds.Width,
+                CaptureHeight = captureBounds.Height,
+                ImageBase64 = imageBytes.Length == 0 ? string.Empty : Convert.ToBase64String(imageBytes),
+                AnnotatedImageBase64 = annotatedBytes.Length == 0 ? string.Empty : Convert.ToBase64String(annotatedBytes),
+                OcrAvailable = includeOcr && string.IsNullOrWhiteSpace(s_ocrEngine.Value.Error),
+                OcrError = includeOcr ? s_ocrEngine.Value.Error : string.Empty,
+                OcrText = string.Join("\n", ocrBlocks.Select(x => x.Text).Where(x => !string.IsNullOrWhiteSpace(x))),
+                WindowTitles = ReadWindowTitles(snapshot),
+                Candidates = candidates
+            };
+
+            if (persistSession)
+            {
+                result.RuntimeId = UiRuntimeSessionStore.Create(new UiRuntimeSession
+                {
+                    Lane = result.Lane,
+                    Scope = result.Scope,
+                    SnapshotId = result.SnapshotId,
+                    Candidates = candidates.ToDictionary(x => x.TargetId, x => x, StringComparer.OrdinalIgnoreCase)
+                });
+            }
+
+            return result;
+        }
+
+        private static UiRuntimeOcrEngineHolder CreateOcrEngine()
+        {
+            try
+            {
+                var engine = new PaddleOCREngine(OCRModelConfig.Default, new OCRParameter
+                {
+                    use_gpu = false,
+                    enable_mkldnn = true,
+                    cpu_math_library_num_threads = Math.Clamp(Environment.ProcessorCount / 2, 1, 8),
+                    rec_batch_num = 4,
+                    cls_batch_num = 4
+                });
+                return new UiRuntimeOcrEngineHolder(engine, string.Empty);
+            }
+            catch (Exception ex)
+            {
+                return new UiRuntimeOcrEngineHolder(null, ex.Message);
+            }
+        }
+
+        private static List<UiRuntimeCandidate> BuildStructuredCandidates(JObject snapshot, JObject? target)
+        {
+            var candidates = new List<UiRuntimeCandidate>();
+            if (target != null)
+            {
+                candidates.Add(new UiRuntimeCandidate
+                {
+                    RefId = target.Value<string>("refId") ?? "TARGET",
+                    Hwnd = GetLong(target, "Hwnd"),
+                    Text = GetString(target, "Title"),
+                    Type = "window",
+                    Left = GetInt(target, "Left"),
+                    Top = GetInt(target, "Top"),
+                    Width = GetInt(target, "Width"),
+                    Height = GetInt(target, "Height"),
+                    Visible = true,
+                    Enabled = true,
+                    Source = "uia",
+                    Confidence = 0.92,
+                    Selector = BuildWindowSelector(target)
+                });
+            }
+
+            if (snapshot["children"] is not JArray children)
+                return candidates;
+
+            foreach (var token in children.OfType<JObject>())
+            {
+                var width = GetInt(token, "Width");
+                var height = GetInt(token, "Height");
+                if (width <= 0 || height <= 0)
+                    continue;
+
+                candidates.Add(new UiRuntimeCandidate
+                {
+                    RefId = token.Value<string>("refId") ?? string.Empty,
+                    Hwnd = GetLong(token, "Hwnd"),
+                    Text = GetString(token, "Title"),
+                    Type = InferElementType(GetString(token, "ClassName"), GetString(token, "Title")),
+                    Left = GetInt(token, "Left"),
+                    Top = GetInt(token, "Top"),
+                    Width = width,
+                    Height = height,
+                    Visible = GetBool(token, "Visible", true),
+                    Enabled = GetBool(token, "Enabled", true),
+                    Source = "uia",
+                    Confidence = 0.85,
+                    Selector = token["selector"] is JObject selector ? (JObject)selector.DeepClone() : null
+                });
+            }
+
+            return candidates;
+        }
+
+        private static List<UiRuntimeOcrBlock> DetectOcrBlocks(Bitmap bitmap, int offsetLeft, int offsetTop)
+        {
+            var output = new List<UiRuntimeOcrBlock>();
+            if (!string.IsNullOrWhiteSpace(s_ocrEngine.Value.Error) || s_ocrEngine.Value.Engine == null)
+                return output;
+
+            try
+            {
+                OCRResult? result;
+                lock (s_ocrLock)
+                {
+                    result = s_ocrEngine.Value.Engine.DetectText(bitmap);
+                }
+
+                if (result?.TextBlocks == null)
+                    return output;
+
+                foreach (var block in result.TextBlocks)
+                {
+                    var points = ReadPoints(block.BoxPoints);
+                    if (points.Count == 0)
+                        continue;
+
+                    var left = points.Min(x => x.X) + offsetLeft;
+                    var top = points.Min(x => x.Y) + offsetTop;
+                    var right = points.Max(x => x.X) + offsetLeft;
+                    var bottom = points.Max(x => x.Y) + offsetTop;
+                    var text = (block.Text ?? string.Empty).Trim();
+                    if (string.IsNullOrWhiteSpace(text))
+                        continue;
+
+                    output.Add(new UiRuntimeOcrBlock
+                    {
+                        Text = text,
+                        Score = Math.Clamp(block.Score, 0, 1),
+                        Left = left,
+                        Top = top,
+                        Width = Math.Max(1, right - left),
+                        Height = Math.Max(1, bottom - top)
+                    });
+                }
+            }
+            catch
+            {
+                // OCR 失败时静默降级，结构化候选仍可继续使用。
+            }
+
+            return output;
+        }
+
+        private static void MergeOcrBlocks(List<UiRuntimeCandidate> candidates, List<UiRuntimeOcrBlock> ocrBlocks, JObject? target)
+        {
+            foreach (var block in ocrBlocks)
+            {
+                UiRuntimeCandidate? best = null;
+                double bestIou = 0;
+
+                foreach (var candidate in candidates)
+                {
+                    var iou = ComputeIou(
+                        block.Left, block.Top, block.Width, block.Height,
+                        candidate.Left, candidate.Top, candidate.Width, candidate.Height);
+                    if (iou > bestIou)
+                    {
+                        bestIou = iou;
+                        best = candidate;
+                    }
+                }
+
+                if (best != null && bestIou >= 0.15)
+                {
+                    if (string.IsNullOrWhiteSpace(best.Text) || block.Text.Length > best.Text.Length)
+                        best.Text = block.Text;
+                    if (!best.Source.Contains("ocr", StringComparison.OrdinalIgnoreCase))
+                        best.Source += "+ocr";
+                    best.Confidence = Math.Max(best.Confidence, Math.Min(0.98, 0.65 + block.Score * 0.3));
+                    continue;
+                }
+
+                candidates.Add(new UiRuntimeCandidate
+                {
+                    Hwnd = GetLong(target, "Hwnd"),
+                    Text = block.Text,
+                    Type = "text",
+                    Left = block.Left,
+                    Top = block.Top,
+                    Width = block.Width,
+                    Height = block.Height,
+                    Visible = true,
+                    Enabled = true,
+                    Source = "ocr",
+                    Confidence = Math.Min(0.95, 0.55 + block.Score * 0.35)
+                });
+            }
+        }
+
+        private static void AssignTargetIds(List<UiRuntimeCandidate> candidates)
+        {
+            for (var i = 0; i < candidates.Count; i++)
+            {
+                candidates[i].TargetId = "E" + (i + 1).ToString("000");
+            }
+        }
+
+        private static byte[] BuildAnnotatedImage(Bitmap bitmap, Rectangle captureBounds, List<UiRuntimeCandidate> candidates)
+        {
+            using var copy = new Bitmap(bitmap);
+            using var graphics = Graphics.FromImage(copy);
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+
+            using var penUia = new Pen(Color.FromArgb(45, 127, 249), 2f);
+            using var penOcr = new Pen(Color.FromArgb(16, 185, 129), 2f);
+            using var font = new Font("Microsoft YaHei UI", 10, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var textBrush = new SolidBrush(Color.White);
+            using var labelBack = new SolidBrush(Color.FromArgb(220, 17, 24, 39));
+
+            foreach (var item in candidates.Take(80))
+            {
+                var rect = new Rectangle(
+                    item.Left - captureBounds.Left,
+                    item.Top - captureBounds.Top,
+                    item.Width,
+                    item.Height);
+                if (rect.Width <= 0 || rect.Height <= 0)
+                    continue;
+
+                var pen = item.Source.StartsWith("ocr", StringComparison.OrdinalIgnoreCase) ? penOcr : penUia;
+                graphics.DrawRectangle(pen, rect);
+
+                var label = item.TargetId + " " + Truncate(item.Text, 10);
+                var size = graphics.MeasureString(label, font);
+                var labelRect = new RectangleF(
+                    rect.Left,
+                    Math.Max(0, rect.Top - size.Height - 2),
+                    size.Width + 8,
+                    size.Height + 4);
+                graphics.FillRectangle(labelBack, labelRect);
+                graphics.DrawString(label, font, textBrush, labelRect.Left + 4, labelRect.Top + 2);
+            }
+
+            return BitmapToBytes(copy);
+        }
+
+        private static Rectangle ResolveCaptureBounds(string scope, JObject? target)
+        {
+            if (string.Equals(scope, "full_screen", StringComparison.OrdinalIgnoreCase))
+                return SystemInformation.VirtualScreen;
+
+            var width = GetInt(target, "Width");
+            var height = GetInt(target, "Height");
+            if (width > 0 && height > 0)
+            {
+                return new Rectangle(
+                    GetInt(target, "Left"),
+                    GetInt(target, "Top"),
+                    width,
+                    height);
+            }
+
+            return SystemInformation.VirtualScreen;
+        }
+
+        private static Bitmap CaptureBounds(Rectangle bounds)
+        {
+            var width = Math.Max(1, bounds.Width);
+            var height = Math.Max(1, bounds.Height);
+            var bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+            using var graphics = Graphics.FromImage(bitmap);
+            graphics.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, new Size(width, height), CopyPixelOperation.SourceCopy);
+            return bitmap;
+        }
+
+        private static byte[] BitmapToBytes(Bitmap bitmap)
+        {
+            using var ms = new MemoryStream();
+            bitmap.Save(ms, ImageFormat.Png);
+            return ms.ToArray();
+        }
+
+        private static string NormalizeScope(string? scope)
+        {
+            var text = (scope ?? string.Empty).Trim().ToLowerInvariant();
+            return text switch
+            {
+                "full_screen" => "full_screen",
+                "window_title" => "window_title",
+                _ => "foreground_window"
+            };
+        }
+
+        private static string InferElementType(string? className, string? title)
+        {
+            var cls = (className ?? string.Empty).Trim().ToLowerInvariant();
+            var text = (title ?? string.Empty).Trim();
+
+            if (cls.Contains("button"))
+                return "button";
+            if (cls.Contains("edit") || cls.Contains("textbox"))
+                return "input";
+            if (cls.Contains("checkbox"))
+                return "checkbox";
+            if (cls.Contains("radiobutton"))
+                return "radio";
+            if (cls.Contains("combobox"))
+                return "combobox";
+            if (cls.Contains("listview") || cls.Contains("listbox"))
+                return "list";
+            if (cls.Contains("treeview"))
+                return "tree";
+            if (cls.Contains("menu"))
+                return "menu";
+            if (cls.Contains("window"))
+                return "window";
+            if (text.EndsWith("...", StringComparison.Ordinal) || text.Contains("浏览", StringComparison.Ordinal))
+                return "button";
+            return string.IsNullOrWhiteSpace(text) ? "control" : "label";
+        }
+
+        private static List<Point> ReadPoints(object? pointsObject)
+        {
+            var output = new List<Point>();
+            if (pointsObject is not IEnumerable points)
+                return output;
+
+            foreach (var item in points)
+            {
+                if (item == null)
+                    continue;
+
+                var type = item.GetType();
+                var x = type.GetProperty("X")?.GetValue(item);
+                var y = type.GetProperty("Y")?.GetValue(item);
+                if (x == null || y == null)
+                    continue;
+
+                output.Add(new Point(Convert.ToInt32(x), Convert.ToInt32(y)));
+            }
+
+            return output;
+        }
+
+        private static List<string> ReadWindowTitles(JObject snapshot)
+        {
+            var output = new List<string>();
+            if (snapshot["windows"] is not JArray windows)
+                return output;
+
+            foreach (var item in windows.OfType<JObject>())
+            {
+                var title = GetString(item, "Title");
+                if (!string.IsNullOrWhiteSpace(title))
+                    output.Add(title);
+            }
+
+            return output;
+        }
+
+        private static JObject BuildWindowSelector(JObject target)
+        {
+            return new JObject
+            {
+                ["titleContains"] = GetString(target, "Title"),
+                ["className"] = GetString(target, "ClassName"),
+                ["processName"] = GetString(target, "ProcessName"),
+                ["windowIndex"] = 0
+            };
+        }
+
+        private static JObject ParseJsonOrFallback(string text, string where)
+        {
+            try
+            {
+                return JObject.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text);
+            }
+            catch
+            {
+                return new JObject
+                {
+                    ["type"] = "error",
+                    ["where"] = where,
+                    ["ok"] = false,
+                    ["message"] = "返回体不是有效 JSON。",
+                    ["raw"] = text ?? string.Empty
+                };
+            }
+        }
+
+        private static string BuildError(string where, string message)
+        {
+            return new JObject
+            {
+                ["type"] = "error",
+                ["where"] = where,
+                ["ok"] = false,
+                ["message"] = message
+            }.ToString(Formatting.None);
+        }
+
+        private static int GetInt(JObject? jo, string name)
+        {
+            if (jo == null)
+                return 0;
+            return jo.Value<int?>(name)
+                ?? jo.Value<int?>(ToCamel(name))
+                ?? 0;
+        }
+
+        private static long GetLong(JObject? jo, string name)
+        {
+            if (jo == null)
+                return 0;
+            return jo.Value<long?>(name)
+                ?? jo.Value<long?>(ToCamel(name))
+                ?? 0;
+        }
+
+        private static bool GetBool(JObject? jo, string name, bool fallback)
+        {
+            if (jo == null)
+                return fallback;
+            return jo.Value<bool?>(name)
+                ?? jo.Value<bool?>(ToCamel(name))
+                ?? fallback;
+        }
+
+        private static string GetString(JObject? jo, string name)
+        {
+            if (jo == null)
+                return string.Empty;
+            return jo.Value<string>(name)
+                ?? jo.Value<string>(ToCamel(name))
+                ?? string.Empty;
+        }
+
+        private static string ToCamel(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return string.Empty;
+            return char.ToLowerInvariant(name[0]) + name[1..];
+        }
+
+        private static bool ContainsIgnoreCase(string? text, string value)
+        {
+            return !string.IsNullOrWhiteSpace(text)
+                && text.IndexOf(value, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static double ComputeIou(int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh)
+        {
+            var left = Math.Max(ax, bx);
+            var top = Math.Max(ay, by);
+            var right = Math.Min(ax + aw, bx + bw);
+            var bottom = Math.Min(ay + ah, by + bh);
+            var width = Math.Max(0, right - left);
+            var height = Math.Max(0, bottom - top);
+            if (width == 0 || height == 0)
+                return 0;
+
+            var inter = width * height;
+            var union = aw * ah + bw * bh - inter;
+            if (union <= 0)
+                return 0;
+            return (double)inter / union;
+        }
+
+        private static string Truncate(string? text, int length)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return string.Empty;
+            return text.Length <= length ? text : text[..length];
+        }
+    }
+
+    internal sealed class UiRuntimeObserveResult
+    {
+        public bool Ok { get; set; }
+        public string RuntimeId { get; set; } = string.Empty;
+        public string SnapshotId { get; set; } = string.Empty;
+        public string Lane { get; set; } = "default";
+        public string Scope { get; set; } = "foreground_window";
+        public bool TargetVisible { get; set; }
+        public string TargetTitle { get; set; } = string.Empty;
+        public long TargetHwnd { get; set; }
+        public int CaptureLeft { get; set; }
+        public int CaptureTop { get; set; }
+        public int CaptureWidth { get; set; }
+        public int CaptureHeight { get; set; }
+        public string ImageBase64 { get; set; } = string.Empty;
+        public string AnnotatedImageBase64 { get; set; } = string.Empty;
+        public bool OcrAvailable { get; set; }
+        public string OcrError { get; set; } = string.Empty;
+        public string OcrText { get; set; } = string.Empty;
+        public string Message { get; set; } = string.Empty;
+        public List<string> WindowTitles { get; set; } = new();
+        public List<UiRuntimeCandidate> Candidates { get; set; } = new();
+
+        public string ToJson()
+        {
+            var payload = new JObject
+            {
+                ["type"] = "ui.runtime.observe",
+                ["ok"] = Ok,
+                ["runtimeId"] = RuntimeId,
+                ["snapshotId"] = SnapshotId,
+                ["lane"] = Lane,
+                ["scope"] = Scope,
+                ["targetVisible"] = TargetVisible,
+                ["targetTitle"] = TargetTitle,
+                ["targetHwnd"] = TargetHwnd,
+                ["capture"] = new JObject
+                {
+                    ["left"] = CaptureLeft,
+                    ["top"] = CaptureTop,
+                    ["width"] = CaptureWidth,
+                    ["height"] = CaptureHeight
+                },
+                ["ocr"] = new JObject
+                {
+                    ["available"] = OcrAvailable,
+                    ["error"] = OcrError,
+                    ["text"] = OcrText
+                },
+                ["windowTitles"] = new JArray(WindowTitles),
+                ["candidates"] = new JArray(Candidates.Select(x => x.ToJObject()))
+            };
+
+            if (!string.IsNullOrWhiteSpace(ImageBase64))
+                payload["imageBase64"] = ImageBase64;
+            if (!string.IsNullOrWhiteSpace(AnnotatedImageBase64))
+                payload["annotatedImageBase64"] = AnnotatedImageBase64;
+            if (!string.IsNullOrWhiteSpace(Message))
+                payload["message"] = Message;
+
+            return payload.ToString(Formatting.None);
+        }
+    }
+
+    internal sealed class UiRuntimeCandidate
+    {
+        public string TargetId { get; set; } = string.Empty;
+        public string RefId { get; set; } = string.Empty;
+        public long Hwnd { get; set; }
+        public string Type { get; set; } = "control";
+        public string Text { get; set; } = string.Empty;
+        public int Left { get; set; }
+        public int Top { get; set; }
+        public int Width { get; set; }
+        public int Height { get; set; }
+        public bool Enabled { get; set; } = true;
+        public bool Visible { get; set; } = true;
+        public string Source { get; set; } = "uia";
+        public double Confidence { get; set; } = 0.5;
+        public JObject? Selector { get; set; }
+        public int CenterX => Left + Math.Max(1, Width) / 2;
+        public int CenterY => Top + Math.Max(1, Height) / 2;
+
+        public JObject ToJObject()
+        {
+            var payload = new JObject
+            {
+                ["targetId"] = TargetId,
+                ["refId"] = RefId ?? string.Empty,
+                ["hwnd"] = Hwnd,
+                ["type"] = Type,
+                ["text"] = Text ?? string.Empty,
+                ["bbox"] = new JArray(Left, Top, Left + Width, Top + Height),
+                ["left"] = Left,
+                ["top"] = Top,
+                ["width"] = Width,
+                ["height"] = Height,
+                ["centerX"] = CenterX,
+                ["centerY"] = CenterY,
+                ["enabled"] = Enabled,
+                ["visible"] = Visible,
+                ["source"] = Source,
+                ["confidence"] = Math.Round(Confidence, 4)
+            };
+            if (Selector != null)
+                payload["selector"] = Selector.DeepClone();
+            return payload;
+        }
+    }
+
+    internal sealed class UiRuntimeOcrBlock
+    {
+        public string Text { get; set; } = string.Empty;
+        public double Score { get; set; }
+        public int Left { get; set; }
+        public int Top { get; set; }
+        public int Width { get; set; }
+        public int Height { get; set; }
+    }
+
+    internal sealed class UiRuntimeSession
+    {
+        public string RuntimeId { get; set; } = string.Empty;
+        public string SnapshotId { get; set; } = string.Empty;
+        public string Lane { get; set; } = "default";
+        public string Scope { get; set; } = "foreground_window";
+        public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+        public Dictionary<string, UiRuntimeCandidate> Candidates { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    internal static class UiRuntimeSessionStore
+    {
+        private static readonly ConcurrentDictionary<string, UiRuntimeSession> s_sessions =
+            new(StringComparer.OrdinalIgnoreCase);
+        private static readonly TimeSpan SessionTtl = TimeSpan.FromMinutes(20);
+        private static int s_sequence;
+
+        public static string Create(UiRuntimeSession session)
+        {
+            CleanupExpired();
+            var runtimeId = $"rt-{DateTime.UtcNow:yyyyMMddHHmmssfff}-{Interlocked.Increment(ref s_sequence)}";
+            session.RuntimeId = runtimeId;
+            session.CreatedAtUtc = DateTime.UtcNow;
+            s_sessions[runtimeId] = session;
+            return runtimeId;
+        }
+
+        public static bool TryGet(string runtimeId, out UiRuntimeSession session)
+        {
+            CleanupExpired();
+            if (string.IsNullOrWhiteSpace(runtimeId))
+            {
+                session = null!;
+                return false;
+            }
+
+            return s_sessions.TryGetValue(runtimeId.Trim(), out session!);
+        }
+
+        private static void CleanupExpired()
+        {
+            var now = DateTime.UtcNow;
+            foreach (var pair in s_sessions)
+            {
+                if ((now - pair.Value.CreatedAtUtc) > SessionTtl)
+                    s_sessions.TryRemove(pair.Key, out _);
+            }
+        }
+    }
+
+    internal sealed class UiRuntimeOcrEngineHolder
+    {
+        public UiRuntimeOcrEngineHolder(PaddleOCREngine? engine, string error)
+        {
+            Engine = engine;
+            Error = error ?? string.Empty;
+        }
+
+        public PaddleOCREngine? Engine { get; }
+        public string Error { get; }
+    }
+}

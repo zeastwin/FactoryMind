@@ -169,6 +169,87 @@ namespace EW_Assistant.Services
             return PostJsonAsync("/agent/ui/monitor/status", body, ct);
         }
 
+        public Task<JObject> UiRuntimeObserveAsync(
+            string lane,
+            string scope,
+            string windowTitleContains,
+            bool includeChildren,
+            int maxChildren,
+            bool includeOcr,
+            int maxCandidates,
+            bool includeImages = true,
+            CancellationToken ct = default)
+        {
+            var body = new JObject
+            {
+                ["lane"] = lane ?? "default",
+                ["scope"] = scope ?? "foreground_window",
+                ["windowTitleContains"] = windowTitleContains ?? string.Empty,
+                ["includeChildren"] = includeChildren,
+                ["maxChildren"] = maxChildren,
+                ["includeOcr"] = includeOcr,
+                ["maxCandidates"] = maxCandidates,
+                ["includeImages"] = includeImages
+            };
+            return PostJsonAsync("/runtime/observe", body, ct);
+        }
+
+        public Task<JObject> UiRuntimeExecuteAsync(
+            string runtimeId,
+            string targetId,
+            string action,
+            string text,
+            bool confirmed,
+            string lane,
+            string idempotencyKey,
+            int retries = 1,
+            int verifyTimeoutMs = 900,
+            string verifyTitleContains = null,
+            CancellationToken ct = default)
+        {
+            var body = new JObject
+            {
+                ["runtimeId"] = runtimeId ?? string.Empty,
+                ["targetId"] = targetId ?? string.Empty,
+                ["action"] = action ?? "click",
+                ["text"] = text ?? string.Empty,
+                ["confirmed"] = confirmed,
+                ["lane"] = lane ?? "default",
+                ["idempotencyKey"] = idempotencyKey ?? string.Empty,
+                ["retries"] = retries,
+                ["verifyTimeoutMs"] = verifyTimeoutMs,
+                ["verifyTitleContains"] = verifyTitleContains ?? string.Empty
+            };
+            return PostJsonAsync("/runtime/execute", body, ct);
+        }
+
+        public Task<JObject> UiRuntimeVerifyAsync(
+            string lane,
+            string scope,
+            string windowTitleContains,
+            string expectedTitleContains,
+            string expectedTextContains,
+            bool requireTargetVisible,
+            bool includeChildren,
+            int maxChildren,
+            bool includeOcr,
+            CancellationToken ct = default)
+        {
+            var body = new JObject
+            {
+                ["lane"] = lane ?? "default",
+                ["scope"] = scope ?? "foreground_window",
+                ["windowTitleContains"] = windowTitleContains ?? string.Empty,
+                ["expectedTitleContains"] = expectedTitleContains ?? string.Empty,
+                ["expectedTextContains"] = expectedTextContains ?? string.Empty,
+                ["requireTargetVisible"] = requireTargetVisible,
+                ["includeChildren"] = includeChildren,
+                ["maxChildren"] = maxChildren,
+                ["includeOcr"] = includeOcr
+            };
+            return PostJsonAsync("/runtime/verify", body, ct);
+        }
+
         private async Task<JObject> PostJsonAsync(string path, JObject body, CancellationToken ct)
         {
             var baseUrl = BuildBaseUrl(ConfigService.Current);

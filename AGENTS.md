@@ -26,7 +26,7 @@
 ## 不需要编译验证
 
 ## 仓库总览
-- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口导航 12 个视图：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、性能监控、报表中心、预警中心、机台控制、智能体控制（入口按钮禁用）、库存管理、设置。
+- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口导航 13 个视图：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、性能监控、报表中心、预警中心、机台控制、界面感知、智能体控制（入口按钮禁用）、库存管理、设置。
 - `McpServer`：.NET 8 `net8.0-windows` 可执行 + 托盘程序，使用 MCP HTTP Transport 暴露工具（产能、报警、融合分析、IO、机台命令）。
 - 核心后台流程：
   - WPF 启动时会初始化库存模块、按配置启动性能监控与性能自动分析。
@@ -72,6 +72,8 @@
 - 构建顺序：
   - 先编译 `McpServer`，其 `CopyMcpToAssistantBin` 会复制输出到 `EW-Assistant/bin/Debug/McpServer/`
   - 再启动 WPF；WPF 通过 `McpServerProcessHost` 复用/拉起该目录下的可执行文件
+- 运行位数约束：
+  - `McpServer` 当前固定为 `x64` 输出；`PaddleOCRSharp` 运行时依赖为 AMD64，工控机需使用 64 位 Windows 环境。
 - 本地 HTTP 协议（`WorkHttpServer`）：
   - 仅接受 `POST`
   - 请求体支持 lowerCamel/Pascal 双命名：`errorCode|ErrorCode`、`prompt|ErrorDesc`、`machineCode|MachineCode`、`workflowId|WorkflowId`、`onlyMajorNodes`
@@ -86,6 +88,10 @@
   - `POST /agent/ui/act/selector`：调用 `UiActBySelector`，按稳定 selector（标题/类名/进程名/子控件）执行动作。
   - `POST /agent/ui/wait`：调用 `UiWaitWindow`，等待目标窗口出现。
   - `POST /agent/ui/monitor/status`：调用 `UiMonitorStatus`，查看增量窗口缓存命中与版本状态。
+- McpServer 本地 UI 运行时接口（同 `MCPServerIP`，供 Assistant 内部页面调用，不走 MCP tool 语义）：
+  - `POST /runtime/observe`：调用 `UiRuntimeService.ObserveAsync`，执行截图、结构化快照、OCR 融合并返回 `runtimeId/snapshotId/candidates/imageBase64/annotatedImageBase64`。
+  - `POST /runtime/execute`：调用 `UiRuntimeService.ExecuteAsync`，按 `targetId -> refId/selector/hwnd` 优先级执行动作。
+  - `POST /runtime/verify`：调用 `UiRuntimeService.VerifyAsync`，按标题、文本、目标可见性做本地验收。
 
 ## 日志与本地数据
 - WPF 日志目录：
@@ -152,6 +158,9 @@
   - 页面每 10 秒检查产能/报警文件写入时间，变更后重算并异步补齐 AI 分析。
 - **MachineControl**：
   - 调用 `http://127.0.0.1:8081` 统一命令接口，所有操作先确认再执行。
+- **UiRuntimeView**：
+  - 主导航“界面感知”页面用于手动触发本地 `observe / execute / verify`，展示截图预览、统一候选列表与原始 JSON。
+  - 页面会生成供 Dify 决策工作流使用的输入载荷预览；当前只做人工调试与链路联调，不直接接管自动执行队列。
 - **AgentControlView**：
   - 智能体能力中心页面当前处于临时停用状态：主导航“智能体控制”按钮禁用，路由层拒绝进入页面。
   - 页面根容器按 `AgentAutomationService.ModuleEnabled` 绑定禁用；即使被打开，任务控制台、配置面板与测试按钮也不可交互。
@@ -249,7 +258,8 @@
 - `IoMcpTools`（IO）：
   - `IoCommand`：仅支持 open/close 语义（拒绝 toggle）
   - `IoQueryStatus`：批量查询 IO 当前状态
-  - `IoCommand` 打开时会将 `3010x` 读回地址映射为 `3012x` 做状态核验
+  - `IoCommand` 在执行 open 且读回地址前缀为 `3010` 时，会将读回地址切换为对应 `3012x` 做状态核验
+  - `IoCommand` 回读位语义按地址角色判定：`3010x` 的 bit=1 表示 close，`3012x` 的 bit=1 表示 open；其他地址按兼容默认语义判定
   - `IoCommand` 回读校验状态：`ok`、`readback_unexpected`、`readback_unavailable`、`timeout`
 - `WindowsUiTools`（Windows UI 自动化）：
   - `UiSnapshot`：采集可见窗口与目标窗口子控件，返回 `snapshotId` 与 `ref` 映射。
@@ -294,6 +304,10 @@
   - `UiActByRef/UiActByHwnd/UiActBySelector` 如返回策略拒绝，检查 `action` 与 `confirmed` 参数是否符合风险约束。
   - 若返回验收失败，检查 `retries`、`verifyTimeoutMs`、`verifyTitleContains` 参数是否与现场界面一致。
   - 若动作重复触发，核对 `lane` 与 `idempotencyKey` 是否复用导致结果去重。
+- 界面感知页面无候选或无截图：
+  - 先检查 `POST /runtime/observe` 返回的 `ok`、`message`、`ocr.error` 字段，再确认目标窗口是否位于前台或标题过滤是否过严。
+  - 若只返回结构化候选、没有 OCR 文字，检查工控机上的 `PaddleOCRSharp` 运行时依赖与位数是否匹配。
+  - 若执行失败，优先检查候选是否含 `refId`；没有稳定引用时，确认 `selector/hwnd` 与现场窗口句柄是否一致。
 - AUTO 分析未触发 UI 自动执行：
   - 当前代码约束：`AgentAutomationService.ModuleEnabled=false`，AUTO 阶段不会触发 UI 自动执行，属于预期行为。
   - 当前实现不会向主窗体右侧 AI 信息流注入“智能体控制模块已停用/禁用”提示；排查时请以业务状态与 `D:\Data\AiLog\UI\` 日志文件为准。
