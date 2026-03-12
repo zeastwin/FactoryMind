@@ -26,7 +26,7 @@
 ## 不需要编译验证
 
 ## 仓库总览
-- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口导航 13 个视图：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、性能监控、报表中心、预警中心、机台控制、界面感知、智能体控制（入口按钮禁用）、库存管理、设置。
+- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口当前显示 11 个导航入口：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、性能监控、报表中心、预警中心、机台控制、库存管理、设置；“界面感知”“智能体控制”页面实现保留，但主导航入口已隐藏。
 - `McpServer`：.NET 8 `net8.0-windows` 可执行 + 托盘程序，使用 MCP HTTP Transport 暴露工具（产能、报警、融合分析、IO、机台命令）。
 - 核心后台流程：
   - WPF 启动时会初始化库存模块、按配置启动性能监控与性能自动分析。
@@ -159,10 +159,10 @@
 - **MachineControl**：
   - 调用 `http://127.0.0.1:8081` 统一命令接口，所有操作先确认再执行。
 - **UiRuntimeView**：
-  - 主导航“界面感知”页面用于手动触发本地 `observe / execute / verify`，展示截图预览、统一候选列表与原始 JSON。
+  - 页面用于手动触发本地 `observe / execute / verify`，展示截图预览、统一候选列表与原始 JSON；当前版本主导航入口“界面感知”隐藏。
   - 页面会生成供 Dify 决策工作流使用的输入载荷预览；当前只做人工调试与链路联调，不直接接管自动执行队列。
 - **AgentControlView**：
-  - 智能体能力中心页面当前处于临时停用状态：主导航“智能体控制”按钮禁用，路由层拒绝进入页面。
+  - 智能体能力中心页面当前处于临时停用状态：主导航入口“智能体控制”隐藏，路由层拒绝进入页面。
   - 页面根容器按 `AgentAutomationService.ModuleEnabled` 绑定禁用；即使被打开，任务控制台、配置面板与测试按钮也不可交互。
 - **AgentAutomationService**：
   - 服务由常量 `ModuleEnabled=false` 硬禁用：`TryExecuteFromAiTextAsync/EnqueueFromAiTextAsync` 直接返回“智能体控制模块已临时停用”，不解析动作计划、不入队。
