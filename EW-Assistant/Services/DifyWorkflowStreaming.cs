@@ -331,52 +331,6 @@ namespace EW_Assistant.Net
                 }
             }
 
-            if (handle.Succeeded && !string.IsNullOrWhiteSpace(handle.FinalText))
-            {
-                try
-                {
-                    var accepted = await AgentAutomationService.Instance
-                        .EnqueueFromAiTextAsync(
-                            handle.FinalText,
-                            effectiveMachineCode,
-                            completed =>
-                            {
-                                if (aiView != null && !string.IsNullOrWhiteSpace(completed.MarkdownSummary))
-                                {
-                                    Ui(() => aiView.AddBotMarkdownFinal(completed.MarkdownSummary));
-                                }
-
-                                if (completed.Executed)
-                                {
-                                    var doneLevel = completed.Success ? "ok" : "warn";
-                                    Post($"🤖 UI自动执行任务完成：{completed.TaskId}（成功 {Math.Max(0, completed.ActionCount)} 步）", doneLevel);
-                                }
-
-                                return Task.CompletedTask;
-                            },
-                            ct)
-                        .ConfigureAwait(false);
-
-                    if (accepted.Queued)
-                    {
-                        var qLevel = accepted.RequiresApproval ? "warn" : "info";
-                        var qText = accepted.RequiresApproval
-                            ? $"🤖 UI自动执行任务待审批：{accepted.TaskId}"
-                            : $"🤖 UI自动执行任务已入队：{accepted.TaskId}";
-                        Post(qText, qLevel);
-                    }
-                    else if (!string.IsNullOrWhiteSpace(accepted.Message))
-                    {
-                        if (!IsAgentModuleDisabledMessage(accepted.Message))
-                            Post("🤖 UI自动执行未启动：" + accepted.Message, "warn");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Post("UI自动执行异常：" + ex.Message, "warn");
-                }
-            }
-
             return handle;
         }
         private static readonly object s_autoLogLock = new object();
@@ -595,16 +549,6 @@ namespace EW_Assistant.Net
         {
             var configuredUser = ConfigService.Current?.User;
             return string.IsNullOrWhiteSpace(configuredUser) ? Environment.MachineName : configuredUser.Trim();
-        }
-
-        private static bool IsAgentModuleDisabledMessage(string message)
-        {
-            if (string.IsNullOrWhiteSpace(message))
-                return false;
-
-            return message.IndexOf("智能体控制模块已临时停用", StringComparison.Ordinal) >= 0
-                || message.IndexOf("智能体控制模块已停用", StringComparison.Ordinal) >= 0
-                || message.IndexOf("智能体控制模块已禁用", StringComparison.Ordinal) >= 0;
         }
 
         private static string BuildAutoTriggerLog(string machineCode, string errorDesc)

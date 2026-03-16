@@ -103,18 +103,10 @@ namespace EW_Assistant.Net
                 // 允许两种命名：lowerCamel 或 大写开头
                 string errCode = (string)(jo["errorCode"] ?? jo["ErrorCode"] ?? "0");
                 string prompt = (string)(jo["prompt"] ?? jo["ErrorDesc"] ?? "");
-                string incomingMachine = (string)(jo["machineCode"] ?? jo["MachineCode"] ?? "");
                 var configuredMachine = EW_Assistant.Services.ConfigService.Current?.MachineCode;
                 string machine = string.IsNullOrWhiteSpace(configuredMachine) ? string.Empty : configuredMachine.Trim();
                 string workflowId = (string)(jo["workflowId"] ?? jo["WorkflowId"] ?? null);
                 bool onlyMajor = (bool?)(jo["onlyMajorNodes"] ?? true) ?? true;
-
-                if (!string.IsNullOrWhiteSpace(incomingMachine)
-                    && !string.IsNullOrWhiteSpace(machine)
-                    && !string.Equals(incomingMachine.Trim(), machine, StringComparison.OrdinalIgnoreCase))
-                {
-                    MainWindow.PostProgramInfo("AUTO 入参 machineCode 已忽略，使用设置页 MachineCode。", "info");
-                }
 
                 // 没有 UI 也要能跑：取全局实例作为结果接收器（可为空，则仅写日志）
                 var sink = EW_Assistant.Views.AIAssistantView.GlobalInstance;

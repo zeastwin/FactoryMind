@@ -164,7 +164,7 @@
   - 智能体能力中心页面主导航入口“智能体控制”已启用；页面内部分为“控制台”“界面感知”两个子页签。
   - 页面根容器按 `AgentAutomationService.ModuleEnabled` 绑定可交互状态；当前版本下配置面板、任务控制台、策略测试按钮与界面感知子页均可使用。
 - **AgentAutomationService**：
-  - 服务由常量 `ModuleEnabled=true` 启用：`TryExecuteFromAiTextAsync/EnqueueFromAiTextAsync` 会解析 AI 返回的 `agent_actions` JSON，按配置决定入队、待审或执行。
+  - 服务由常量 `ModuleEnabled=true` 启用：`TryExecuteFromAiTextAsync/EnqueueFromAiTextAsync` 仅在智能体控制模块或显式调用入口中解析 `agent_actions` JSON，默认不挂接 AUTO 工作流返回文本。
   - 队列 Worker 在服务初始化后自动启动；`GetRuntimeSnapshot()` 返回当前队列、待审批与运行中任务快照。
   - 队列控制接口 `PauseQueue/ResumeQueue/ApproveTask/RejectTask/CancelTask` 可通过智能体控制页直接操作。
 - **InventoryView**：
@@ -173,7 +173,7 @@
   - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
   - 设置页提供 `MachineCode`、`User`、`TitleBarText` 配置入口；页面文案分别为“机台编码”“User”“顶部标题栏”。
   - `TitleBarText` 用于主窗体顶部标题栏中间文案，保存后会通过 `ConfigChanged` 动态生效。
-  - `MachineCode` 作为 AUTO 分析与后续自动执行链路的统一机台编码来源，`User` 作为 Dify 调用统一用户标识来源。
+  - `MachineCode` 作为 AUTO 分析统一机台编码来源，也作为智能体控制独立链路的默认机台标识来源；`User` 作为 Dify 调用统一用户标识来源。
   - 设置页不提供“桌面视觉/智能体自动执行”参数编辑入口；该组参数通过“智能体控制”页面维护并立即生效。
   - 视觉 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）与 `inputs.prompt`（文本提示词）。
 
@@ -307,9 +307,8 @@
   - 若只返回结构化候选、没有 OCR 文字，检查工控机上的 `PaddleOCRSharp` 运行时依赖与位数是否匹配。
   - 若执行失败，优先检查候选是否含 `refId`；没有稳定引用时，确认 `selector/hwnd` 与现场窗口句柄是否一致。
 - AUTO 分析未触发 UI 自动执行：
-  - 检查 `EnableAgentAutomation` 是否开启，以及 AI 最终文本是否包含合法 `agent_actions` JSON。
-  - 若任务进入待审批，前往“智能体控制”页面查看任务控制台并执行审批。
-  - 查看 `D:\Data\AiLog\UI\` 中 `[AgentAuto]`、`🤖 UI自动执行` 相关日志，确认是解析失败、审批阻塞还是步骤执行失败。
+  - 当前实现为默认不关联：AUTO 工作流完成后不会自动把返回文本送入智能体控制模块，属于预期行为。
+  - 如需使用智能体执行链路，应通过“智能体控制”模块内的独立入口或后续专用集成点触发，而不是复用原 AUTO 文本输出。
 - 报警知识库未生效：
   - `MainWindow_Loaded` 会按 `IoMapCsvPath` 同目录加载 `报警知识库IO.xlsx`。
   - 入口日志：UI 信息流关键字“报警知识库”。
