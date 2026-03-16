@@ -82,7 +82,7 @@ namespace EW_Assistant.Services
         private int _taskCounter;
 
         public static AgentAutomationService Instance => s_lazy.Value;
-        public const bool ModuleEnabled = false;
+        public const bool ModuleEnabled = true;
         private const string ModuleDisabledMessage = "智能体控制模块已临时停用。";
 
         public event EventHandler RuntimeChanged;

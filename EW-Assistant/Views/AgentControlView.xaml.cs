@@ -18,7 +18,7 @@ using System.Windows.Threading;
 namespace EW_Assistant.Views
 {
     /// <summary>
-    /// 智能体能力中心页面：展示 Windows/UI 智能体能力建设进度与调用说明。
+    /// 智能体能力中心页面：统一承载任务控制、配置管理与界面感知子模块。
     /// </summary>
     public partial class AgentControlView : UserControl, INotifyPropertyChanged
     {

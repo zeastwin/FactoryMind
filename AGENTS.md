@@ -25,7 +25,7 @@
 ## 不需要编译验证
 
 ## 仓库总览
-- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口当前显示 11 个导航入口：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、性能监控、报表中心、预警中心、机台控制、库存管理、设置；“界面感知”“智能体控制”页面实现保留，但主导航入口已隐藏。
+- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口当前显示 12 个导航入口：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、性能监控、报表中心、预警中心、机台控制、智能体控制、库存管理、设置；“界面感知”作为“智能体控制”页面内的子模块呈现。
 - `McpServer`：.NET 8 `net8.0-windows` 可执行 + 托盘程序，使用 MCP HTTP Transport 暴露工具（产能、报警、融合分析、IO、机台命令）。
 - 核心后台流程：
   - WPF 启动时会初始化库存模块、按配置启动性能监控与性能自动分析。
@@ -40,7 +40,7 @@
   - 业务标识：`MachineCode`、`User`
   - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`VisionKey`、`ReportKey`、`EarlyWarningKey`、`PerformanceKey`
   - 开关与阈值：`EnablePerformanceMonitor`、`EnableDesktopVision`、`DesktopVisionIntervalSeconds`、`DiskUsageThresholdPercent`、`EnableAgentAutomation`、`EnableAgentApproval`、`AgentApprovalHighRiskOnly`、`AgentDryRun`、`AgentMaxRetries`、`AgentActionVerifyTimeoutMs`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
-- 智能体运行约束：`AgentAutomationService.ModuleEnabled=false`（代码级硬禁用）；当前版本下“智能体自动执行”与“桌面视觉截图分析”均不会运行，相关配置项仅保留存档，不触发执行。
+- 智能体运行约束：`AgentAutomationService.ModuleEnabled=true`；“智能体自动执行”受 `EnableAgentAutomation` 控制，“桌面视觉截图分析”受 `EnableDesktopVision + VisionKey + URL` 控制。
 - 配置校验约束：
   - `ConfigView` 保存时，上述关键字段不能为空（含 `VisionKey`、`MachineCode`、`User`）。
   - `EnablePerformanceMonitor=true` 时，`PerformanceKey` 必填。
@@ -158,15 +158,15 @@
 - **MachineControl**：
   - 调用 `http://127.0.0.1:8081` 统一命令接口，所有操作先确认再执行。
 - **UiRuntimeView**：
-  - 页面用于手动触发本地 `observe / execute / verify`，展示截图预览、统一候选列表与原始 JSON；当前版本主导航入口“界面感知”隐藏。
+  - 页面用于手动触发本地 `observe / execute / verify`，展示截图预览、统一候选列表与原始 JSON；当前作为“智能体控制”中的“界面感知”子页签承载。
   - 页面会生成供 Dify 决策工作流使用的输入载荷预览；当前只做人工调试与链路联调，不直接接管自动执行队列。
 - **AgentControlView**：
-  - 智能体能力中心页面当前处于临时停用状态：主导航入口“智能体控制”隐藏，路由层拒绝进入页面。
-  - 页面根容器按 `AgentAutomationService.ModuleEnabled` 绑定禁用；即使被打开，任务控制台、配置面板与测试按钮也不可交互。
+  - 智能体能力中心页面主导航入口“智能体控制”已启用；页面内部分为“控制台”“界面感知”两个子页签。
+  - 页面根容器按 `AgentAutomationService.ModuleEnabled` 绑定可交互状态；当前版本下配置面板、任务控制台、策略测试按钮与界面感知子页均可使用。
 - **AgentAutomationService**：
-  - 服务由常量 `ModuleEnabled=false` 硬禁用：`TryExecuteFromAiTextAsync/EnqueueFromAiTextAsync` 直接返回“智能体控制模块已临时停用”，不解析动作计划、不入队。
-  - 队列 Worker 在禁用状态不启动；`GetRuntimeSnapshot()` 返回空队列 + 暂停态快照。
-  - 队列控制接口 `PauseQueue/ResumeQueue/ApproveTask/RejectTask/CancelTask` 在禁用状态全部返回 `false`，不改变任务状态。
+  - 服务由常量 `ModuleEnabled=true` 启用：`TryExecuteFromAiTextAsync/EnqueueFromAiTextAsync` 会解析 AI 返回的 `agent_actions` JSON，按配置决定入队、待审或执行。
+  - 队列 Worker 在服务初始化后自动启动；`GetRuntimeSnapshot()` 返回当前队列、待审批与运行中任务快照。
+  - 队列控制接口 `PauseQueue/ResumeQueue/ApproveTask/RejectTask/CancelTask` 可通过智能体控制页直接操作。
 - **InventoryView**：
   - 本地库存管理（文件仓储），支持备件 CRUD 与入库/出库/调整、流水查看。
 - **ConfigView**：
@@ -174,7 +174,7 @@
   - 设置页提供 `MachineCode`、`User`、`TitleBarText` 配置入口；页面文案分别为“机台编码”“User”“顶部标题栏”。
   - `TitleBarText` 用于主窗体顶部标题栏中间文案，保存后会通过 `ConfigChanged` 动态生效。
   - `MachineCode` 作为 AUTO 分析与后续自动执行链路的统一机台编码来源，`User` 作为 Dify 调用统一用户标识来源。
-  - 设置页不提供“桌面视觉/智能体自动执行”参数编辑入口；该组参数当前处于模块冻结状态，不参与运行。
+  - 设置页不提供“桌面视觉/智能体自动执行”参数编辑入口；该组参数通过“智能体控制”页面维护并立即生效。
   - 视觉 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）与 `inputs.prompt`（文本提示词）。
 
 ## 性能监控模块
@@ -282,13 +282,12 @@
   - 检查 `EnablePerformanceMonitor`、`PerformanceKey`、`DiskUsageThresholdPercent`。
   - 查看 `D:\Data\AiLog\PerformanceAI` 与 `D:\DataAI\performance_ai_history.json`。
 - 桌面视觉上传失败：
-  - 当前代码约束：`AgentAutomationService.ModuleEnabled=false`，桌面视觉链路被冻结，不会启动上传。
-  - 检查 `URL`、`VisionKey` 是否已保存且生效。
+  - 检查 `EnableDesktopVision`、`URL`、`VisionKey` 是否已保存且生效。
+  - 确认“智能体控制”页面中桌面视觉配置未被关闭。
   - 检查 `D:\Data\AiLog\VisionDeskTopLog\` 是否可写、桌面尺寸是否有效。
   - 核对应用图片大小限制（截图默认以 `png` 上传）。
   - 查看 UI 信息流关键字 `[DesktopVision]`。
 - 桌面视觉 Workflow 失败：
-  - 当前代码约束：`AgentAutomationService.ModuleEnabled=false`，桌面视觉链路被冻结，不会调用 Workflow。
   - 核对 Workflow 开始节点变量名是否为 `picture`（单文件）与 `prompt`。
   - 确认目标应用已发布且 `VisionKey` 对应该 Workflow 应用。
   - 查看 UI 信息流关键字 `[DesktopVision]` 与日志中的 HTTP 返回体。
@@ -303,14 +302,14 @@
   - `UiActByRef/UiActByHwnd/UiActBySelector` 如返回策略拒绝，检查 `action` 与 `confirmed` 参数是否符合风险约束。
   - 若返回验收失败，检查 `retries`、`verifyTimeoutMs`、`verifyTitleContains` 参数是否与现场界面一致。
   - 若动作重复触发，核对 `lane` 与 `idempotencyKey` 是否复用导致结果去重。
-- 界面感知页面无候选或无截图：
+- 智能体控制 > 界面感知 子页无候选或无截图：
   - 先检查 `POST /runtime/observe` 返回的 `ok`、`message`、`ocr.error` 字段，再确认目标窗口是否位于前台或标题过滤是否过严。
   - 若只返回结构化候选、没有 OCR 文字，检查工控机上的 `PaddleOCRSharp` 运行时依赖与位数是否匹配。
   - 若执行失败，优先检查候选是否含 `refId`；没有稳定引用时，确认 `selector/hwnd` 与现场窗口句柄是否一致。
 - AUTO 分析未触发 UI 自动执行：
-  - 当前代码约束：`AgentAutomationService.ModuleEnabled=false`，AUTO 阶段不会触发 UI 自动执行，属于预期行为。
-  - 当前实现不会向主窗体右侧 AI 信息流注入“智能体控制模块已停用/禁用”提示；排查时请以业务状态与 `D:\Data\AiLog\UI\` 日志文件为准。
-  - 如需恢复执行，需先修改代码常量并重新发布客户端；仅修改 `AppConfig.json` 智能体开关无效。
+  - 检查 `EnableAgentAutomation` 是否开启，以及 AI 最终文本是否包含合法 `agent_actions` JSON。
+  - 若任务进入待审批，前往“智能体控制”页面查看任务控制台并执行审批。
+  - 查看 `D:\Data\AiLog\UI\` 中 `[AgentAuto]`、`🤖 UI自动执行` 相关日志，确认是解析失败、审批阻塞还是步骤执行失败。
 - 报警知识库未生效：
   - `MainWindow_Loaded` 会按 `IoMapCsvPath` 同目录加载 `报警知识库IO.xlsx`。
   - 入口日志：UI 信息流关键字“报警知识库”。

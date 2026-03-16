@@ -240,7 +240,7 @@ Dify 固定工作流：
 
 已新增：
 
-- 主导航入口“界面感知”
+- “智能体控制”页内子页签“界面感知”
 - `UiRuntimeView.xaml`
 - `UiRuntimeView.xaml.cs`
 - `AgentMcpBridgeClient` 对 `/runtime/*` 的调用方法
@@ -296,16 +296,16 @@ Dify 固定工作流：
 - 标准 Win32/WPF/WinForms 界面可用性较高
 - 纯图标、自绘、图片按钮场景仍然依赖后续的 `Qwen3-VL`
 
-### 7.3 自动执行主模块仍处于冻结状态
+### 7.3 自动执行主模块已启用
 
-项目当前仍保留：
+项目当前为：
 
-- `AgentAutomationService.ModuleEnabled = false`
+- `AgentAutomationService.ModuleEnabled = true`
 
 这意味着：
 
-- 现阶段不应该直接把新链路挂进旧的 AUTO 自动执行队列
-- 应先完成独立闭环，再决定是否接回自动执行模块
+- `agent_actions` 计划已可接回旧的 AUTO 自动执行队列
+- 是否实际入队/执行仍受 `EnableAgentAutomation`、审批闸门与动作校验结果控制
 
 
 ## 8. Dify 侧的固定约定

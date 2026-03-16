@@ -88,7 +88,6 @@ namespace EW_Assistant
             ["报表中心"] = () => new ReportsCenterView(),
             ["预警中心"] = () => new WarningCenterView(),
             ["机台控制"] = () => new MachineControl(),
-            ["界面感知"] = () => new UiRuntimeView(),
             [AgentControlPageLabel] = () => new AgentControlView(),
             ["库存管理"] = () => new InventoryView(),
             ["设置"] = () => new ConfigView(),
@@ -383,12 +382,6 @@ namespace EW_Assistant
 
         private void NavigateByContent(string label)
         {
-            if (string.Equals(label, AgentControlPageLabel, StringComparison.Ordinal) &&
-                !Services.AgentAutomationService.ModuleEnabled)
-            {
-                return;
-            }
-
             if (!_viewCache.TryGetValue(label, out var view))
             {
                 if (_routes.TryGetValue(label, out var factory))
