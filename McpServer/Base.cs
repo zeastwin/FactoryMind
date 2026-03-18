@@ -20,6 +20,7 @@ namespace McpServer
             public string ChatKey { get; set; } = string.Empty;
             public string DocumentKey { get; set; } = string.Empty;
             public string EarlyWarningKey { get; set; } = string.Empty;
+            public bool EnableAgentControlModule { get; set; } = true;
             public bool ClearMachineAlarmsShadowMode { get; set; }
             public bool FlatFileLayout { get; set; }
             public bool UseOkNgSplitTables { get; set; }
@@ -89,6 +90,12 @@ namespace McpServer
                 cfg.IoMapCsvPath = @"D:\";
             if (string.IsNullOrWhiteSpace(cfg.MCPServerIP))
                 cfg.MCPServerIP = "127.0.0.1:8081";
+        }
+
+        public static bool IsAgentControlModuleEnabled(AppConfig? cfg = null)
+        {
+            var current = cfg ?? ReadAppConfig();
+            return current?.EnableAgentControlModule ?? true;
         }
 
     }

@@ -15,6 +15,7 @@ namespace EW_Assistant.McpTools
         private const uint WM_CLOSE = 0x0010;
         private const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
         private const uint MOUSEEVENTF_LEFTUP = 0x0004;
+        private const string ModuleDisabledMessage = "智能体控制模块已冻结。";
         private static readonly TimeSpan TopWindowCacheTtl = TimeSpan.FromMilliseconds(400);
 
         private static readonly object s_cacheLock = new();
@@ -34,6 +35,9 @@ namespace EW_Assistant.McpTools
             [Description("是否采集目标窗口的子控件。")] bool includeChildren = true,
             [Description("子控件采集上限，范围建议 10~300。")] int maxChildren = 120)
         {
+            if (!Base.IsAgentControlModuleEnabled())
+                return BuildError(nameof(UiSnapshot), ModuleDisabledMessage);
+
             return await UiLaneScheduler.RunAsync(lane, () =>
             {
                 var laneKey = UiLaneScheduler.NormalizeLane(lane);
@@ -172,6 +176,9 @@ namespace EW_Assistant.McpTools
             [Description("动作验收超时（毫秒，200~5000）。")] int verifyTimeoutMs = 900,
             [Description("验收时可选标题关键字。")] string verifyTitleContains = null)
         {
+            if (!Base.IsAgentControlModuleEnabled())
+                return BuildError(nameof(UiActByRef), ModuleDisabledMessage);
+
             return await UiLaneScheduler.RunAsync(lane, () =>
             {
                 if (UiSnapshotStore.TryGetCachedAction(lane, idempotencyKey, out var cached))
@@ -223,6 +230,9 @@ namespace EW_Assistant.McpTools
             [Description("动作验收超时（毫秒，200~5000）。")] int verifyTimeoutMs = 900,
             [Description("验收时可选标题关键字。")] string verifyTitleContains = null)
         {
+            if (!Base.IsAgentControlModuleEnabled())
+                return BuildError(nameof(UiActByHwnd), ModuleDisabledMessage);
+
             return await UiLaneScheduler.RunAsync(lane, () =>
             {
                 if (hwnd == 0)
@@ -276,6 +286,9 @@ namespace EW_Assistant.McpTools
             [Description("动作验收超时（毫秒，200~5000）。")] int verifyTimeoutMs = 900,
             [Description("验收时可选标题关键字。")] string verifyTitleContains = null)
         {
+            if (!Base.IsAgentControlModuleEnabled())
+                return BuildError(nameof(UiActBySelector), ModuleDisabledMessage);
+
             return await UiLaneScheduler.RunAsync(lane, () =>
             {
                 if (UiSnapshotStore.TryGetCachedAction(lane, idempotencyKey, out var cached))
@@ -351,6 +364,9 @@ namespace EW_Assistant.McpTools
             [Description("轮询间隔（毫秒），默认 200。")] int pollMs = 200,
             [Description("会话通道标识，同一 lane 串行执行。")] string lane = "default")
         {
+            if (!Base.IsAgentControlModuleEnabled())
+                return BuildError(nameof(UiWaitWindow), ModuleDisabledMessage);
+
             return await UiLaneScheduler.RunAsync(lane, async () =>
             {
                 if (string.IsNullOrWhiteSpace(titleContains))
@@ -404,6 +420,9 @@ namespace EW_Assistant.McpTools
             [Description("true 时强制刷新窗口缓存。")] bool forceRefresh = false,
             [Description("会话通道标识，同一 lane 串行执行。")] string lane = "default")
         {
+            if (!Base.IsAgentControlModuleEnabled())
+                return BuildError(nameof(UiMonitorStatus), ModuleDisabledMessage);
+
             return await UiLaneScheduler.RunAsync(lane, () =>
             {
                 var windows = GetTopWindows(forceRefresh);

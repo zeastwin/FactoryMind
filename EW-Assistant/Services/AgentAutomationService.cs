@@ -76,19 +76,26 @@ namespace EW_Assistant.Services
         private readonly Dictionary<string, AgentTaskContext> _tasks = new Dictionary<string, AgentTaskContext>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, AgentTaskContext> _pendingApprovals = new Dictionary<string, AgentTaskContext>(StringComparer.OrdinalIgnoreCase);
         private readonly CancellationTokenSource _workerCts = new CancellationTokenSource();
+        private bool _moduleConfigSubscribed;
 
         private bool _workerStarted;
         private bool _queuePaused;
         private int _taskCounter;
 
         public static AgentAutomationService Instance => s_lazy.Value;
-        public const bool ModuleEnabled = true;
-        private const string ModuleDisabledMessage = "智能体控制模块已临时停用。";
+        public static bool ModuleEnabled => ConfigService.IsAgentControlModuleEnabled();
+        private const string ModuleDisabledMessage = "智能体控制模块已冻结。";
 
         public event EventHandler RuntimeChanged;
 
         private AgentAutomationService()
         {
+            if (!_moduleConfigSubscribed)
+            {
+                ConfigService.ConfigChanged += ConfigService_ConfigChanged;
+                _moduleConfigSubscribed = true;
+            }
+
             if (ModuleEnabled)
                 EnsureWorkerStarted();
         }
@@ -407,6 +414,17 @@ namespace EW_Assistant.Services
             return true;
         }
 
+        private void ConfigService_ConfigChanged(object sender, AppConfig cfg)
+        {
+            if (ConfigService.IsAgentControlModuleEnabled(cfg))
+            {
+                EnsureWorkerStarted();
+                return;
+            }
+
+            CancelTasksForModuleFreeze();
+        }
+
         private void EnsureWorkerStarted()
         {
             lock (_sync)
@@ -417,6 +435,69 @@ namespace EW_Assistant.Services
             }
 
             _ = Task.Run(WorkerLoopAsync);
+        }
+
+        private void CancelTasksForModuleFreeze()
+        {
+            var completed = new List<(AgentTaskContext Task, AgentAutomationResult Result)>();
+            var runningTasks = new List<AgentTaskContext>();
+
+            lock (_sync)
+            {
+                foreach (var task in _pendingApprovals.Values.ToList())
+                {
+                    if (IsTerminalStatus(task.Status))
+                        continue;
+
+                    task.Status = AgentTaskStatus.Cancelled;
+                    task.UpdatedAt = DateTime.Now;
+                    task.Message = "智能体控制模块已冻结，任务已取消。";
+                    completed.Add((task, BuildModuleFrozenResult(task.TaskId, queued: true)));
+                }
+
+                _pendingApprovals.Clear();
+
+                foreach (var task in _queue.ToList())
+                {
+                    if (IsTerminalStatus(task.Status))
+                        continue;
+
+                    task.Status = AgentTaskStatus.Cancelled;
+                    task.UpdatedAt = DateTime.Now;
+                    task.Message = "智能体控制模块已冻结，任务已取消。";
+                    completed.Add((task, BuildModuleFrozenResult(task.TaskId, queued: true)));
+                }
+
+                _queue.Clear();
+                _queuePaused = false;
+
+                runningTasks = _tasks.Values
+                    .Where(x => x.Status == AgentTaskStatus.Running || x.Status == AgentTaskStatus.Paused)
+                    .ToList();
+
+                foreach (var task in runningTasks)
+                {
+                    task.CancelRequested = true;
+                    task.UpdatedAt = DateTime.Now;
+                    task.Message = "智能体控制模块已冻结，正在终止当前任务。";
+                    try { task.Cts.Cancel(); } catch { }
+                }
+            }
+
+            foreach (var item in completed)
+            {
+                item.Task.Completion.TrySetResult(item.Result);
+                _ = NotifyCompletionAsync(item.Task, item.Result);
+            }
+
+            if (completed.Count > 0 || runningTasks.Count > 0)
+            {
+                MainWindow.PostProgramInfo(
+                    $"[AgentAuto] 智能体控制模块已冻结，已取消 {completed.Count} 个待执行任务，终止中 {runningTasks.Count} 个运行中任务。",
+                    "warn");
+            }
+
+            RaiseRuntimeChanged();
         }
 
         private async Task WorkerLoopAsync()
@@ -858,6 +939,28 @@ namespace EW_Assistant.Services
         {
             var suffix = string.IsNullOrWhiteSpace(tool) ? "act" : tool.ToLowerInvariant();
             return $"{taskId}-s{stepNo}-{suffix}";
+        }
+
+        private static bool IsTerminalStatus(AgentTaskStatus status)
+        {
+            return status == AgentTaskStatus.Completed
+                   || status == AgentTaskStatus.Failed
+                   || status == AgentTaskStatus.Cancelled
+                   || status == AgentTaskStatus.Rejected;
+        }
+
+        private static AgentAutomationResult BuildModuleFrozenResult(string taskId, bool queued)
+        {
+            return new AgentAutomationResult
+            {
+                TaskId = taskId,
+                Queued = queued,
+                RequiresApproval = false,
+                Executed = false,
+                Success = false,
+                ActionCount = 0,
+                Message = ModuleDisabledMessage
+            };
         }
 
         private void TrimHistoryNoLock(int keep)

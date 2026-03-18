@@ -1,3 +1,4 @@
+using McpServer;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using PaddleOCRSharp;
@@ -18,9 +19,13 @@ namespace EW_Assistant.McpTools
         private static readonly object s_ocrLock = new();
         private static readonly Lazy<UiRuntimeOcrEngineHolder> s_ocrEngine =
             new(CreateOcrEngine, LazyThreadSafetyMode.ExecutionAndPublication);
+        private const string ModuleDisabledMessage = "智能体控制模块已冻结。";
 
         public static async Task<string> ObserveAsync(UiRuntimeHttpBridge.UiRuntimeObserveRequest? req)
         {
+            if (!Base.IsAgentControlModuleEnabled())
+                return BuildError("UiRuntimeObserve", ModuleDisabledMessage);
+
             var observe = await BuildObserveResultAsync(
                 lane: req?.Lane ?? "default",
                 scope: req?.Scope ?? "foreground_window",
@@ -37,6 +42,9 @@ namespace EW_Assistant.McpTools
 
         public static async Task<string> ExecuteAsync(UiRuntimeHttpBridge.UiRuntimeExecuteRequest? req)
         {
+            if (!Base.IsAgentControlModuleEnabled())
+                return BuildError("UiRuntimeExecute", ModuleDisabledMessage);
+
             if (req == null)
                 return BuildError("UiRuntimeExecute", "请求体为空。");
 
@@ -126,6 +134,9 @@ namespace EW_Assistant.McpTools
 
         public static async Task<string> VerifyAsync(UiRuntimeHttpBridge.UiRuntimeVerifyRequest? req)
         {
+            if (!Base.IsAgentControlModuleEnabled())
+                return BuildError("UiRuntimeVerify", ModuleDisabledMessage);
+
             var observe = await BuildObserveResultAsync(
                 lane: req?.Lane ?? "default",
                 scope: req?.Scope ?? "foreground_window",

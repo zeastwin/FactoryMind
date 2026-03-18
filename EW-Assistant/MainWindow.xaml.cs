@@ -76,6 +76,20 @@ namespace EW_Assistant
         private string _currentPageTitle = "总览";
         private const string AgentControlPageLabel = "智能体控制";
 
+        public bool IsAgentControlEntryEnabled
+        {
+            get => _isAgentControlEntryEnabled;
+            private set
+            {
+                if (_isAgentControlEntryEnabled == value)
+                    return;
+
+                _isAgentControlEntryEnabled = value;
+                SafeNotifyPropertyChanged(nameof(IsAgentControlEntryEnabled));
+            }
+        }
+        private bool _isAgentControlEntryEnabled = true;
+
         // 主导航映射：标签 -> 对应视图的工厂方法
         private readonly Dictionary<string, Func<UIElement>> _routes = new Dictionary<string, Func<UIElement>>()
         {
@@ -106,7 +120,9 @@ namespace EW_Assistant
             InitializeComponent();
             Instance = this;
             DataContext = this;
-            ApplyHeaderTitleFromConfig(Services.ConfigService.Current ?? Services.ConfigService.Load());
+            var currentConfig = Services.ConfigService.Current ?? Services.ConfigService.Load();
+            ApplyHeaderTitleFromConfig(currentConfig);
+            ApplyAgentControlEntryState(currentConfig, emitInfoLog: false);
             Services.ConfigService.ConfigChanged += ConfigService_ConfigChanged;
             _reportGenerator = new ReportGeneratorService(_reportStorage, new LlmWorkflowClient());
             _reportScheduler = new ReportScheduler(_reportStorage, _reportGenerator);
@@ -169,13 +185,54 @@ namespace EW_Assistant
 
         private void ConfigService_ConfigChanged(object sender, AppConfig cfg)
         {
-            ApplyHeaderTitleFromConfig(cfg);
+            if (Dispatcher.CheckAccess())
+            {
+                ApplyHeaderTitleFromConfig(cfg);
+                ApplyAgentControlEntryState(cfg, emitInfoLog: true);
+            }
+            else
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    ApplyHeaderTitleFromConfig(cfg);
+                    ApplyAgentControlEntryState(cfg, emitInfoLog: true);
+                });
+            }
         }
 
         private void ApplyHeaderTitleFromConfig(AppConfig cfg)
         {
             var title = cfg?.TitleBarText;
             HeaderTitleText = title == null ? DefaultHeaderTitle : title;
+        }
+
+        private void ApplyAgentControlEntryState(AppConfig cfg, bool emitInfoLog)
+        {
+            var enabled = Services.ConfigService.IsAgentControlModuleEnabled(cfg);
+            var changed = IsAgentControlEntryEnabled != enabled;
+            IsAgentControlEntryEnabled = enabled;
+
+            if (!enabled)
+            {
+                if (NavAgentControlButton != null && NavAgentControlButton.IsChecked == true)
+                {
+                    if (NavDashboardButton != null)
+                        NavDashboardButton.IsChecked = true;
+                    else
+                        NavigateByContent("总览");
+                }
+                else if (string.Equals(CurrentPageTitle, AgentControlPageLabel, StringComparison.Ordinal))
+                {
+                    NavigateByContent("总览");
+                }
+            }
+
+            if (emitInfoLog && changed)
+            {
+                PostProgramInfo(
+                    enabled ? "智能体控制模块已解冻，入口与相关能力恢复可用。" : "智能体控制模块已冻结，入口与相关能力已停用。",
+                    enabled ? "info" : "warn");
+            }
         }
 
         private async Task InitializeReportsAsync()
@@ -382,6 +439,12 @@ namespace EW_Assistant
 
         private void NavigateByContent(string label)
         {
+            if (string.Equals(label, AgentControlPageLabel, StringComparison.Ordinal) && !IsAgentControlEntryEnabled)
+            {
+                PostProgramInfo("智能体控制模块已冻结，已阻止打开对应页面。", "warn");
+                return;
+            }
+
             if (!_viewCache.TryGetValue(label, out var view))
             {
                 if (_routes.TryGetValue(label, out var factory))

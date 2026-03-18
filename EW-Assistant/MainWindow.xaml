@@ -19,6 +19,8 @@
 
     <!-- ===== 左侧栏配色与样式（仿图风格） ===== -->
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+
         <!-- 左侧背景的轻微渐变 -->
         <LinearGradientBrush x:Key="SideBgBrush" StartPoint="0,0" EndPoint="0,1">
             <GradientStop Color="#FAFBFF" Offset="0"/>
@@ -482,7 +484,7 @@
                                            VerticalAlignment="Bottom"/>
                             </StackPanel>
                         </Border>
-                        <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}" IsChecked="True"
+                        <RadioButton x:Name="NavDashboardButton" GroupName="Nav" Style="{StaticResource SidebarNavStyle}" IsChecked="True"
                                      Content="总览" Checked="NavItem_Checked" Tag="&#xE770;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Content="AI助手" Checked="NavItem_Checked" Tag="&#xE7FD;"/>
@@ -500,7 +502,9 @@
                                      Content="预警中心" Checked="NavItem_Checked" Tag="&#xE7BA;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Content="机台控制" Checked="NavItem_Checked" Tag="&#xE707;"/>
-                        <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
+                        <RadioButton x:Name="NavAgentControlButton" GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
+                                     Visibility="{Binding IsAgentControlEntryEnabled, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}"
+                                     IsEnabled="{Binding IsAgentControlEntryEnabled, RelativeSource={RelativeSource AncestorType=Window}}"
                                      Content="智能体控制" Checked="NavItem_Checked" Tag="&#xE8A5;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Content="库存管理" Checked="NavItem_Checked" Tag="&#xE142;"/>

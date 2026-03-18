@@ -269,7 +269,9 @@ namespace EW_Assistant.Views
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
+                OnPropertyChanged(nameof(IsModuleEnabled));
                 LoadAutomationConfig(cfg);
+                RefreshTaskRuntime();
             }), DispatcherPriority.Background);
         }
 

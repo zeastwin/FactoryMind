@@ -89,6 +89,7 @@ namespace EW_Assistant.Views
                     this.Config.EnableDesktopVision = fresh.EnableDesktopVision;
                     this.Config.DesktopVisionIntervalSeconds = fresh.DesktopVisionIntervalSeconds;
                     this.Config.DiskUsageThresholdPercent = fresh.DiskUsageThresholdPercent;
+                    this.Config.EnableAgentControlModule = fresh.EnableAgentControlModule;
                     this.Config.EnableAgentAutomation = fresh.EnableAgentAutomation;
                     this.Config.EnableAgentApproval = fresh.EnableAgentApproval;
                     this.Config.AgentApprovalHighRiskOnly = fresh.AgentApprovalHighRiskOnly;
@@ -291,6 +292,13 @@ namespace EW_Assistant.Settings
             }
         }
 
+        private bool _enableAgentControlModule = true;
+        public bool EnableAgentControlModule
+        {
+            get => _enableAgentControlModule;
+            set { if (_enableAgentControlModule != value) { _enableAgentControlModule = value; OnPropertyChanged(); } }
+        }
+
         private bool _enableAgentAutomation = true;
         public bool EnableAgentAutomation
         {
@@ -482,6 +490,7 @@ namespace EW_Assistant.Services
                 _current.EnableDesktopVision = cfg.EnableDesktopVision;
                 _current.DesktopVisionIntervalSeconds = cfg.DesktopVisionIntervalSeconds;
                 _current.DiskUsageThresholdPercent = cfg.DiskUsageThresholdPercent;
+                _current.EnableAgentControlModule = cfg.EnableAgentControlModule;
                 _current.EnableAgentAutomation = cfg.EnableAgentAutomation;
                 _current.EnableAgentApproval = cfg.EnableAgentApproval;
                 _current.AgentApprovalHighRiskOnly = cfg.AgentApprovalHighRiskOnly;
@@ -541,6 +550,15 @@ namespace EW_Assistant.Services
             if (cfg.AgentActionVerifyTimeoutMs > 5000)
                 cfg.AgentActionVerifyTimeoutMs = 5000;
             cfg.WarningOptions = WarningRuleOptions.Normalize(cfg.WarningOptions);
+        }
+
+        public static bool IsAgentControlModuleEnabled(AppConfig cfg = null)
+        {
+            var current = cfg ?? _current;
+            if (current == null)
+                current = Load();
+
+            return current?.EnableAgentControlModule ?? true;
         }
 
     }
