@@ -10,7 +10,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="220"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <Border Margin="16,16,16,10"
@@ -270,24 +270,34 @@
                 BorderBrush="#E5E7EB"
                 BorderThickness="1">
             <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
 
-                <TextBlock Text="最新调试输出"
-                           FontSize="16"
-                           FontWeight="SemiBold"
-                           Foreground="#111827"/>
+                <StackPanel>
+                    <TextBlock Text="调试窗口"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               Foreground="#111827"/>
+                    <TextBlock Margin="0,6,0,0"
+                               Text="最新返回已移到独立弹窗；每次观察、执行、验收后会自动刷新。"
+                               Foreground="#64748B"
+                               TextWrapping="Wrap"/>
+                </StackPanel>
 
-                <TextBox Grid.Row="1"
-                         Margin="0,10,0,0"
-                         FontFamily="Consolas"
-                         IsReadOnly="True"
-                         AcceptsReturn="True"
-                         TextWrapping="Wrap"
-                         VerticalScrollBarVisibility="Auto"
-                         Text="{Binding LatestResponseJson}"/>
+                <StackPanel Grid.Column="1"
+                            Margin="16,0,0,0"
+                            VerticalAlignment="Center">
+                    <CheckBox Margin="0,0,0,10"
+                              Content="调试窗保持最上层"
+                              IsChecked="{Binding KeepDebugWindowTopmost}"/>
+                    <Button Width="120"
+                            Height="34"
+                            HorizontalAlignment="Right"
+                            Content="打开调试窗"
+                            Click="BtnOpenDebugWindow_Click"/>
+                </StackPanel>
             </Grid>
         </Border>
     </Grid>

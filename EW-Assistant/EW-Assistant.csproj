@@ -269,6 +269,9 @@
     <Compile Include="Views\UiRuntimeView.xaml.cs">
       <DependentUpon>UiRuntimeView.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Views\UiRuntimeDebugWindow.xaml.cs">
+      <DependentUpon>UiRuntimeDebugWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Views\AgentControlView.xaml.cs">
       <DependentUpon>AgentControlView.xaml</DependentUpon>
     </Compile>
@@ -362,6 +365,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\UiRuntimeView.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\UiRuntimeDebugWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

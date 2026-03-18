@@ -8,6 +8,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
@@ -50,8 +51,10 @@ namespace EW_Assistant.Views
         private string _sessionSummary = "等待观察结果";
         private string _selectedCandidateSummary = "先观察界面，再从候选列表中选择目标。";
         private string _latestResponseJson = string.Empty;
+        private bool _keepDebugWindowTopmost;
         private BitmapImage _previewImage;
         private UiRuntimeCandidateDisplayItem _selectedCandidate;
+        private UiRuntimeDebugWindow _debugWindow;
 
         private string _runtimeId = string.Empty;
         private string _snapshotId = string.Empty;
@@ -62,6 +65,7 @@ namespace EW_Assistant.Views
         {
             InitializeComponent();
             DataContext = this;
+            Unloaded += UiRuntimeView_Unloaded;
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
@@ -175,7 +179,24 @@ namespace EW_Assistant.Views
         public string LatestResponseJson
         {
             get => _latestResponseJson;
-            set => SetField(ref _latestResponseJson, value);
+            set
+            {
+                if (SetField(ref _latestResponseJson, value) &&
+                    !string.IsNullOrWhiteSpace(value))
+                {
+                    ShowDebugWindow(activate: false);
+                }
+            }
+        }
+
+        public bool KeepDebugWindowTopmost
+        {
+            get => _keepDebugWindowTopmost;
+            set
+            {
+                if (SetField(ref _keepDebugWindowTopmost, value) && _debugWindow != null)
+                    _debugWindow.Topmost = value;
+            }
         }
 
         public BitmapImage PreviewImage
@@ -192,6 +213,11 @@ namespace EW_Assistant.Views
                 if (SetField(ref _selectedCandidate, value))
                     RefreshSelectedCandidateSummary();
             }
+        }
+
+        private void BtnOpenDebugWindow_Click(object sender, RoutedEventArgs e)
+        {
+            ShowDebugWindow(activate: true);
         }
 
         private async void BtnObserve_Click(object sender, RoutedEventArgs e)
@@ -216,7 +242,7 @@ namespace EW_Assistant.Views
             catch (Exception ex)
             {
                 ObserveStatus = "观察失败";
-                LatestResponseJson = $"[{DateTime.Now:HH:mm:ss}] 观察异常{Environment.NewLine}{ex.Message}";
+                LatestResponseJson = BuildExceptionOutput("观察", ex.Message);
                 MainWindow.PostProgramInfo("[UiRuntime] 观察异常：" + ex.Message, "error");
             }
         }
@@ -272,7 +298,7 @@ namespace EW_Assistant.Views
             catch (Exception ex)
             {
                 ExecuteStatus = "执行异常：" + ex.Message;
-                LatestResponseJson = $"[{DateTime.Now:HH:mm:ss}] 执行异常{Environment.NewLine}{ex.Message}";
+                LatestResponseJson = BuildExceptionOutput("执行", ex.Message);
                 MainWindow.PostProgramInfo("[UiRuntime] 执行异常：" + ex.Message, "error");
             }
         }
@@ -300,7 +326,7 @@ namespace EW_Assistant.Views
             catch (Exception ex)
             {
                 VerifyStatus = "验收异常：" + ex.Message;
-                LatestResponseJson = $"[{DateTime.Now:HH:mm:ss}] 验收异常{Environment.NewLine}{ex.Message}";
+                LatestResponseJson = BuildExceptionOutput("验收", ex.Message);
                 MainWindow.PostProgramInfo("[UiRuntime] 验收异常：" + ex.Message, "error");
             }
         }
@@ -399,16 +425,352 @@ namespace EW_Assistant.Views
 
         private static string BuildResponseOutput(string stage, JObject response)
         {
-            var header = $"[{DateTime.Now:HH:mm:ss}] {stage}";
-            if (response == null)
-                return header;
+            var sb = new StringBuilder();
+            sb.AppendLine($"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+            sb.AppendLine($"阶段：{stage}");
 
-            return header + Environment.NewLine + response.ToString(Formatting.Indented);
+            if (response == null)
+            {
+                sb.AppendLine("结果：无返回内容");
+                return sb.ToString().TrimEnd();
+            }
+
+            var ok = response.Value<bool?>("ok");
+            sb.AppendLine("结果：" + DescribeResult(ok));
+            sb.AppendLine();
+            sb.AppendLine("摘要");
+            sb.AppendLine("----------------------------------------");
+
+            switch (stage)
+            {
+                case "观察":
+                    AppendObserveSummary(sb, response);
+                    break;
+                case "执行":
+                    AppendExecuteSummary(sb, response);
+                    break;
+                case "验收":
+                    AppendVerifySummary(sb, response);
+                    break;
+                default:
+                    AppendGenericSummary(sb, response);
+                    break;
+            }
+
+            sb.AppendLine();
+            sb.AppendLine("原始响应 JSON");
+            sb.AppendLine("----------------------------------------");
+            sb.Append(response.ToString(Formatting.Indented));
+            return sb.ToString().TrimEnd();
+        }
+
+        private static string BuildExceptionOutput(string stage, string message)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine($"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+            sb.AppendLine($"阶段：{stage}");
+            sb.AppendLine("结果：发生异常");
+            sb.AppendLine();
+            sb.AppendLine("摘要");
+            sb.AppendLine("----------------------------------------");
+            sb.AppendLine("异常信息：" + NormalizeSingleLine(message));
+            return sb.ToString().TrimEnd();
+        }
+
+        private static void AppendObserveSummary(StringBuilder sb, JObject response)
+        {
+            var capture = response["capture"] as JObject;
+            var ocr = response["ocr"] as JObject;
+            var candidates = response["candidates"] as JArray;
+            var windowTitles = response["windowTitles"] as JArray;
+
+            AppendKeyValue(sb, "观察范围", response.Value<string>("scope"));
+            AppendKeyValue(sb, "运行会话", response.Value<string>("runtimeId"));
+            AppendKeyValue(sb, "快照会话", response.Value<string>("snapshotId"));
+            AppendKeyValue(sb, "目标窗口", response.Value<string>("targetTitle"));
+            AppendKeyValue(sb, "窗口可见", DescribeBool(response.Value<bool?>("targetVisible")));
+
+            if (capture != null)
+            {
+                var left = capture.Value<int?>("left") ?? 0;
+                var top = capture.Value<int?>("top") ?? 0;
+                var width = capture.Value<int?>("width") ?? 0;
+                var height = capture.Value<int?>("height") ?? 0;
+                AppendKeyValue(sb, "截图区域", $"{width} x {height} @ ({left}, {top})");
+            }
+
+            AppendKeyValue(sb, "候选数量", ((candidates?.Count) ?? 0).ToString());
+
+            if (ocr != null)
+            {
+                var available = ocr.Value<bool?>("available");
+                var error = ocr.Value<string>("error");
+                var text = ocr.Value<string>("text");
+                var ocrStatus = !string.IsNullOrWhiteSpace(error)
+                    ? "异常：" + NormalizeSingleLine(error)
+                    : available == true
+                        ? (string.IsNullOrWhiteSpace(text) ? "已启用，未识别到文字" : "已启用")
+                        : "未启用";
+                AppendKeyValue(sb, "OCR 状态", ocrStatus, showIfEmpty: true);
+                AppendKeyValue(sb, "OCR 摘录", TruncateSingleLine(text, 140));
+            }
+
+            if (windowTitles != null && windowTitles.Count > 0)
+            {
+                var titles = windowTitles
+                    .Values<string>()
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Take(3)
+                    .Select(x => NormalizeSingleLine(x));
+                AppendKeyValue(sb, "窗口标题预览", string.Join(" | ", titles));
+            }
+
+            if (candidates != null && candidates.Count > 0)
+            {
+                sb.AppendLine("候选预览：");
+                foreach (var line in BuildCandidatePreviewLines(candidates, 5))
+                    sb.AppendLine(line);
+            }
+
+            AppendCommonMessage(sb, response);
+        }
+
+        private static void AppendExecuteSummary(StringBuilder sb, JObject response)
+        {
+            AppendKeyValue(sb, "目标元素", BuildTargetSummary(response));
+            AppendKeyValue(sb, "执行动作", response.Value<string>("action") ?? response["detail"]?["action"]?.ToString());
+            AppendKeyValue(sb, "目标来源", BuildExecuteSourceSummary(response));
+            AppendKeyValue(sb, "动作验收", DescribeBool(response.Value<bool?>("verified")));
+            AppendKeyValue(sb, "尝试次数", BuildAttemptSummary(response));
+            AppendKeyValue(sb, "幂等复用", DescribeBool(response.Value<bool?>("deduplicated")));
+            AppendKeyValue(sb, "执行说明", response.Value<string>("message"));
+            AppendKeyValue(sb, "验收说明", response.Value<string>("verifyMessage"));
+            AppendKeyValue(sb, "错误位置", response.Value<string>("where"));
+            AppendDetailSummary(sb, response["detail"]);
+        }
+
+        private static void AppendVerifySummary(StringBuilder sb, JObject response)
+        {
+            AppendKeyValue(sb, "当前窗口标题", response.Value<string>("currentTitle"));
+            AppendKeyValue(sb, "标题匹配", DescribeBool(response.Value<bool?>("titleMatched")));
+            AppendKeyValue(sb, "文本匹配", DescribeBool(response.Value<bool?>("textMatched")));
+            AppendKeyValue(sb, "目标可见", DescribeBool(response.Value<bool?>("targetVisible")));
+            AppendKeyValue(sb, "候选数量", response.Value<int?>("candidateCount")?.ToString());
+            AppendKeyValue(sb, "期望标题包含", response.Value<string>("expectedTitleContains"));
+            AppendKeyValue(sb, "期望文本包含", response.Value<string>("expectedTextContains"));
+            AppendKeyValue(sb, "OCR 摘录", TruncateSingleLine(response.Value<string>("ocrText"), 140));
+            AppendKeyValue(sb, "OCR 异常", response.Value<string>("ocrError"));
+            AppendCommonMessage(sb, response);
+        }
+
+        private static void AppendGenericSummary(StringBuilder sb, JObject response)
+        {
+            AppendKeyValue(sb, "类型", response.Value<string>("type"));
+            AppendKeyValue(sb, "错误位置", response.Value<string>("where"));
+            AppendCommonMessage(sb, response);
+            AppendDetailSummary(sb, response["detail"]);
+        }
+
+        private static void AppendCommonMessage(StringBuilder sb, JObject response)
+        {
+            AppendKeyValue(sb, "返回信息", response.Value<string>("message"));
+        }
+
+        private static void AppendDetailSummary(StringBuilder sb, JToken detail)
+        {
+            if (detail == null || detail.Type == JTokenType.Null)
+                return;
+
+            if (detail is JObject jo)
+            {
+                var parts = new List<string>();
+                foreach (var property in jo.Properties())
+                {
+                    var value = CompactToken(property.Value);
+                    if (string.IsNullOrWhiteSpace(value))
+                        continue;
+
+                    parts.Add(property.Name + "=" + value);
+                }
+
+                if (parts.Count > 0)
+                    AppendKeyValue(sb, "附加信息", string.Join("，", parts), showIfEmpty: true);
+                return;
+            }
+
+            AppendKeyValue(sb, "附加信息", CompactToken(detail), showIfEmpty: true);
+        }
+
+        private static IEnumerable<string> BuildCandidatePreviewLines(JArray candidates, int maxCount)
+        {
+            var lines = new List<string>();
+            var index = 1;
+            foreach (var item in candidates.OfType<JObject>().Take(maxCount))
+            {
+                var targetId = item.Value<string>("targetId");
+                var type = item.Value<string>("type");
+                var text = item.Value<string>("text");
+                var source = item.Value<string>("source");
+                var refId = item.Value<string>("refId");
+                lines.Add($"{index}. {SafeText(targetId)} | {SafeText(type)} | {SafeText(TruncateSingleLine(text, 28))} | Ref={SafeText(refId)} | 来源={SafeText(source)}");
+                index++;
+            }
+
+            return lines;
+        }
+
+        private static string BuildTargetSummary(JObject response)
+        {
+            var targetId = response.Value<string>("targetId");
+            var targetType = response.Value<string>("targetType");
+            var targetText = response.Value<string>("targetText");
+            var parts = new List<string>();
+
+            if (!string.IsNullOrWhiteSpace(targetId))
+                parts.Add(targetId);
+            if (!string.IsNullOrWhiteSpace(targetType))
+                parts.Add(targetType);
+            if (!string.IsNullOrWhiteSpace(targetText))
+                parts.Add("文本=" + TruncateSingleLine(targetText, 40));
+
+            return parts.Count == 0 ? string.Empty : string.Join(" / ", parts);
+        }
+
+        private static string BuildExecuteSourceSummary(JObject response)
+        {
+            var source = response.Value<string>("source");
+            var refId = response.Value<string>("refId");
+            if (!string.IsNullOrWhiteSpace(source) && !string.IsNullOrWhiteSpace(refId))
+                return source + " / Ref=" + refId;
+            if (!string.IsNullOrWhiteSpace(source))
+                return source;
+            if (!string.IsNullOrWhiteSpace(refId))
+                return "Ref=" + refId;
+            return string.Empty;
+        }
+
+        private static string BuildAttemptSummary(JObject response)
+        {
+            var attemptsUsed = response.Value<int?>("attemptsUsed");
+            var retries = response.Value<int?>("retries");
+            if (attemptsUsed == null && retries == null)
+                return string.Empty;
+
+            if (attemptsUsed != null && retries != null)
+                return $"{attemptsUsed} 次，允许重试 {retries} 次";
+            if (attemptsUsed != null)
+                return attemptsUsed + " 次";
+            return "允许重试 " + retries + " 次";
+        }
+
+        private static void AppendKeyValue(StringBuilder sb, string label, string value, bool showIfEmpty = false)
+        {
+            var normalized = NormalizeSingleLine(value);
+            if (!showIfEmpty && string.IsNullOrWhiteSpace(normalized))
+                return;
+
+            sb.AppendLine(label + "：" + SafeText(normalized));
+        }
+
+        private static string DescribeResult(bool? ok)
+        {
+            if (ok == true) return "成功";
+            if (ok == false) return "失败";
+            return "未提供";
+        }
+
+        private static string DescribeBool(bool? value)
+        {
+            if (value == true) return "是";
+            if (value == false) return "否";
+            return string.Empty;
+        }
+
+        private static string CompactToken(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null)
+                return string.Empty;
+
+            if (token.Type == JTokenType.Array)
+            {
+                var values = token.Values()
+                    .Select(CompactToken)
+                    .Where(x => !string.IsNullOrWhiteSpace(x));
+                return string.Join(", ", values);
+            }
+
+            if (token.Type == JTokenType.Object)
+                return NormalizeSingleLine(token.ToString(Formatting.None));
+
+            return NormalizeSingleLine(token.ToString());
+        }
+
+        private static string TruncateSingleLine(string value, int maxLength)
+        {
+            var normalized = NormalizeSingleLine(value);
+            if (normalized.Length <= maxLength)
+                return normalized;
+
+            return normalized.Substring(0, Math.Max(0, maxLength - 3)) + "...";
+        }
+
+        private static string NormalizeSingleLine(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return string.Empty;
+
+            return value
+                .Replace("\r", " ")
+                .Replace("\n", " / ")
+                .Trim();
+        }
+
+        private static string SafeText(string value)
+        {
+            return string.IsNullOrWhiteSpace(value) ? "-" : value;
         }
 
         private static string SafeValue(string value)
         {
             return string.IsNullOrWhiteSpace(value) ? "-" : value;
+        }
+
+        private void ShowDebugWindow(bool activate)
+        {
+            if (_debugWindow == null)
+            {
+                _debugWindow = new UiRuntimeDebugWindow(Window.GetWindow(this), this);
+                _debugWindow.Topmost = KeepDebugWindowTopmost;
+                _debugWindow.Closed += DebugWindow_Closed;
+                _debugWindow.Show();
+            }
+
+            if (activate)
+            {
+                if (_debugWindow.WindowState == WindowState.Minimized)
+                    _debugWindow.WindowState = WindowState.Normal;
+
+                _debugWindow.Activate();
+            }
+        }
+
+        private void DebugWindow_Closed(object sender, EventArgs e)
+        {
+            if (_debugWindow == null)
+                return;
+
+            _debugWindow.Closed -= DebugWindow_Closed;
+            _debugWindow = null;
+        }
+
+        private void UiRuntimeView_Unloaded(object sender, RoutedEventArgs e)
+        {
+            if (_debugWindow == null)
+                return;
+
+            _debugWindow.Closed -= DebugWindow_Closed;
+            _debugWindow.Close();
+            _debugWindow = null;
         }
 
         private bool SetField<T>(ref T field, T value, [CallerMemberName] string propertyName = null)
