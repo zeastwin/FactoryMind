@@ -46,13 +46,19 @@
                                TextWrapping="Wrap"/>
                 </StackPanel>
 
-                <Button Grid.Column="1"
-                        Width="120"
-                        Height="34"
-                        Margin="16,0,0,0"
-                        VerticalAlignment="Top"
-                        Content="刷新运行状态"
-                        Click="BtnRefreshStatus_Click"/>
+                <StackPanel Grid.Column="1"
+                            Margin="16,0,0,0"
+                            VerticalAlignment="Top">
+                    <Button Width="120"
+                            Height="34"
+                            Content="刷新运行状态"
+                            Click="BtnRefreshStatus_Click"/>
+                    <Button Width="120"
+                            Height="34"
+                            Margin="0,10,0,0"
+                            Content="打开调试窗"
+                            Click="BtnOpenDebugWindow_Click"/>
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -75,7 +81,8 @@
                            FontSize="13"
                            TextWrapping="Wrap"/>
 
-                <views:UiRuntimeView Grid.Row="1"
+                <views:UiRuntimeView x:Name="RuntimeView"
+                                     Grid.Row="1"
                                      IsEnabled="{Binding DataContext.IsModuleEnabled, RelativeSource={RelativeSource AncestorType={x:Type views:AgentControlView}}}"/>
             </Grid>
         </Border>

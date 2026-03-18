@@ -9,8 +9,10 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media.Imaging;
 
 namespace EW_Assistant.Views
@@ -23,6 +25,8 @@ namespace EW_Assistant.Views
         private const string ManualLane = "manual";
         private const int ObserveMaxChildren = 120;
         private const int ObserveMaxCandidates = 80;
+        private const string DefaultDifyCoarseTask =
+            "请结合当前截图、extra_hint 与 screen_json，粗筛当前屏幕上最值得进一步精查的窗口，只输出 inspect_one / inspect_top2 / need_human。";
 
         public ObservableCollection<UiRuntimeCandidateDisplayItem> Candidates { get; } =
             new ObservableCollection<UiRuntimeCandidateDisplayItem>();
@@ -35,6 +39,7 @@ namespace EW_Assistant.Views
 
         private string _observeScope = "foreground_window";
         private string _windowTitleContains = string.Empty;
+        private string _observeDelaySecondsText = "0";
         private bool _includeChildren = true;
         private bool _includeOcr = true;
         private bool _showAnnotatedImage = true;
@@ -50,21 +55,30 @@ namespace EW_Assistant.Views
         private string _candidateStatus = "暂无候选";
         private string _sessionSummary = "等待观察结果";
         private string _selectedCandidateSummary = "先观察界面，再从候选列表中选择目标。";
+        private string _difyCoarseTask = DefaultDifyCoarseTask;
+        private string _difyVisionDelaySecondsText = "0";
+        private string _difyVisionStatus = "发送到 Dify 前会先重新抓图；如需切换目标界面，可直接使用下方延时触发。";
+        private string _difyCoarseExtraHint = string.Empty;
         private string _latestResponseJson = string.Empty;
         private bool _keepDebugWindowTopmost;
         private BitmapImage _previewImage;
         private UiRuntimeCandidateDisplayItem _selectedCandidate;
         private UiRuntimeDebugWindow _debugWindow;
+        private UiRuntimeImagePreviewWindow _imagePreviewWindow;
+        private bool _observeRunning;
+        private bool _difyVisionRunning;
 
         private string _runtimeId = string.Empty;
         private string _snapshotId = string.Empty;
         private string _rawImageBase64 = string.Empty;
         private string _annotatedImageBase64 = string.Empty;
+        private JObject _lastObserveResponse;
 
         public UiRuntimeView()
         {
             InitializeComponent();
             DataContext = this;
+            RefreshDifyCoarseExtraHint();
             Unloaded += UiRuntimeView_Unloaded;
         }
 
@@ -73,13 +87,27 @@ namespace EW_Assistant.Views
         public string ObserveScope
         {
             get => _observeScope;
-            set => SetField(ref _observeScope, value);
+            set
+            {
+                if (SetField(ref _observeScope, value))
+                    RefreshDifyCoarseExtraHint();
+            }
         }
 
         public string WindowTitleContains
         {
             get => _windowTitleContains;
-            set => SetField(ref _windowTitleContains, value);
+            set
+            {
+                if (SetField(ref _windowTitleContains, value))
+                    RefreshDifyCoarseExtraHint();
+            }
+        }
+
+        public string ObserveDelaySecondsText
+        {
+            get => _observeDelaySecondsText;
+            set => SetField(ref _observeDelaySecondsText, value);
         }
 
         public bool IncludeChildren
@@ -176,6 +204,30 @@ namespace EW_Assistant.Views
             set => SetField(ref _selectedCandidateSummary, value);
         }
 
+        public string DifyCoarseExtraHint
+        {
+            get => _difyCoarseExtraHint;
+            set => SetField(ref _difyCoarseExtraHint, value);
+        }
+
+        public string DifyCoarseTask
+        {
+            get => _difyCoarseTask;
+            set => SetField(ref _difyCoarseTask, value);
+        }
+
+        public string DifyVisionDelaySecondsText
+        {
+            get => _difyVisionDelaySecondsText;
+            set => SetField(ref _difyVisionDelaySecondsText, value);
+        }
+
+        public string DifyVisionStatus
+        {
+            get => _difyVisionStatus;
+            set => SetField(ref _difyVisionStatus, value);
+        }
+
         public string LatestResponseJson
         {
             get => _latestResponseJson;
@@ -215,15 +267,215 @@ namespace EW_Assistant.Views
             }
         }
 
-        private void BtnOpenDebugWindow_Click(object sender, RoutedEventArgs e)
+        public void OpenDebugWindow()
         {
             ShowDebugWindow(activate: true);
         }
 
-        private async void BtnObserve_Click(object sender, RoutedEventArgs e)
+        private void BtnOpenDebugWindow_Click(object sender, RoutedEventArgs e)
+        {
+            OpenDebugWindow();
+        }
+
+        private void BtnCopyDifyExtraHint_Click(object sender, RoutedEventArgs e)
         {
             try
             {
+                var text = DifyCoarseExtraHint ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    MainWindow.PostProgramInfo("[UiRuntime] 当前没有可复制的 extra_hint。", "warn");
+                    return;
+                }
+
+                Clipboard.SetText(text);
+                MainWindow.PostProgramInfo("[UiRuntime] 已复制 Dify 粗识别 extra_hint。", "ok");
+            }
+            catch (Exception ex)
+            {
+                MainWindow.PostProgramInfo("[UiRuntime] 复制 extra_hint 失败：" + ex.Message, "error");
+            }
+        }
+
+        private void BtnCopyDifyScreenJson_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var screenJson = BuildDifyScreenJson();
+                if (screenJson == null)
+                {
+                    MainWindow.PostProgramInfo("[UiCoarseVision] 当前没有可复制的 screen_json，请先观察界面。", "warn");
+                    return;
+                }
+
+                Clipboard.SetText(screenJson.ToString(Formatting.Indented));
+                MainWindow.PostProgramInfo("[UiCoarseVision] 已复制当前 coarse screen_json。", "ok");
+            }
+            catch (Exception ex)
+            {
+                MainWindow.PostProgramInfo("[UiCoarseVision] 复制 screen_json 失败：" + ex.Message, "error");
+            }
+        }
+
+        private async void BtnRunDifyCoarseVision_Click(object sender, RoutedEventArgs e)
+        {
+            if (_difyVisionRunning)
+            {
+                MainWindow.PostProgramInfo("[UiCoarseVision] 图像 workflow 正在执行，请稍候。", "warn");
+                return;
+            }
+
+            if (_observeRunning)
+            {
+                MainWindow.PostProgramInfo("[UiCoarseVision] 本地观察正在进行，请稍候再触发图像 workflow。", "warn");
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(DifyCoarseTask))
+            {
+                MainWindow.PostProgramInfo("[UiCoarseVision] 请先填写粗识别任务。", "warn");
+                return;
+            }
+
+            try
+            {
+                if (!TryParseDelaySeconds(DifyVisionDelaySecondsText, 120, out var delaySeconds, out var delayError))
+                {
+                    DifyVisionStatus = delayError;
+                    MainWindow.PostProgramInfo("[UiCoarseVision] " + delayError, "warn");
+                    return;
+                }
+
+                _difyVisionRunning = true;
+                if (delaySeconds > 0)
+                {
+                    for (var remaining = delaySeconds; remaining > 0; remaining--)
+                    {
+                        DifyVisionStatus = $"{remaining} 秒后发送截图到 Dify，请切到目标界面。";
+                        await Task.Delay(1000).ConfigureAwait(true);
+                    }
+                }
+
+                DifyVisionStatus = "正在刷新本地截图...";
+                JObject observeResponse;
+                _observeRunning = true;
+                try
+                {
+                    observeResponse = await AgentMcpBridgeClient.Instance.UiRuntimeObserveAsync(
+                        lane: ManualLane,
+                        scope: ObserveScope,
+                        windowTitleContains: WindowTitleContains,
+                        includeChildren: IncludeChildren,
+                        maxChildren: ObserveMaxChildren,
+                        includeOcr: IncludeOcr,
+                        maxCandidates: ObserveMaxCandidates,
+                        includeImages: true).ConfigureAwait(true);
+                }
+                finally
+                {
+                    _observeRunning = false;
+                }
+
+                ApplyObserveResult(observeResponse);
+                if (!(observeResponse.Value<bool?>("ok") ?? false))
+                {
+                    DifyVisionStatus = observeResponse.Value<string>("message") ?? "本地截图刷新失败。";
+                    LatestResponseJson = BuildResponseOutput("观察", observeResponse);
+                    MainWindow.PostProgramInfo("[UiCoarseVision] 联调前本地观察失败。", "warn");
+                    return;
+                }
+
+                if (!TryGetDifyImageBase64(out var imageBase64, out var imageKind, out var imageError))
+                {
+                    DifyVisionStatus = imageError;
+                    MainWindow.PostProgramInfo("[UiCoarseVision] " + imageError, "warn");
+                    return;
+                }
+
+                var screenJson = BuildDifyScreenJson();
+                if (screenJson == null)
+                {
+                    DifyVisionStatus = "当前没有可发送的 screen_json。";
+                    MainWindow.PostProgramInfo("[UiCoarseVision] 当前没有可发送的 screen_json。", "warn");
+                    return;
+                }
+
+                DifyVisionStatus = "正在发送截图到 Dify...";
+                var result = await UiCoarseVisionWorkflowService.Instance.RunAsync(
+                    new UiCoarseVisionWorkflowRequest
+                    {
+                        ImageBase64 = imageBase64,
+                        ImageKind = imageKind,
+                        Task = DifyCoarseTask,
+                        ExtraHint = DifyCoarseExtraHint,
+                        ScreenJson = screenJson.ToString(Formatting.None)
+                    }).ConfigureAwait(true);
+
+                LatestResponseJson = BuildVisionWorkflowOutput(result);
+                if (result.Succeeded)
+                {
+                    var decision = TryExtractDecision(result.ResultJson);
+                    DifyVisionStatus = string.IsNullOrWhiteSpace(decision)
+                        ? "Dify 图像 workflow 已返回结果。"
+                        : "Dify 图像 workflow 已返回：" + decision;
+                    MainWindow.PostProgramInfo("[UiCoarseVision] 图像 workflow 返回成功。", "ok");
+                }
+                else
+                {
+                    DifyVisionStatus = "Dify 图像 workflow 失败：" + SafeValue(result.ErrorMessage);
+                    MainWindow.PostProgramInfo("[UiCoarseVision] 图像 workflow 失败：" + SafeValue(result.ErrorMessage), "warn");
+                }
+            }
+            catch (Exception ex)
+            {
+                DifyVisionStatus = "Dify 图像 workflow 异常：" + ex.Message;
+                LatestResponseJson = BuildExceptionOutput("Dify 粗识别", ex.Message);
+                MainWindow.PostProgramInfo("[UiCoarseVision] 图像 workflow 异常：" + ex.Message, "error");
+            }
+            finally
+            {
+                _difyVisionRunning = false;
+            }
+        }
+
+        private void PreviewImage_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (PreviewImage == null)
+            {
+                MainWindow.PostProgramInfo("[UiRuntime] 当前没有可放大的截图。", "warn");
+                return;
+            }
+
+            ShowImagePreviewWindow(activate: true);
+        }
+
+        private async void BtnObserve_Click(object sender, RoutedEventArgs e)
+        {
+            if (_observeRunning)
+            {
+                MainWindow.PostProgramInfo("[UiRuntime] 观察流程正在进行，请稍候。", "warn");
+                return;
+            }
+
+            _observeRunning = true;
+            try
+            {
+                if (!TryParseObserveDelaySeconds(ObserveDelaySecondsText, out var delaySeconds, out var error))
+                {
+                    ObserveStatus = error;
+                    MainWindow.PostProgramInfo("[UiRuntime] " + error, "warn");
+                    return;
+                }
+
+                if (delaySeconds > 0)
+                {
+                    for (var remaining = delaySeconds; remaining > 0; remaining--)
+                    {
+                        ObserveStatus = $"{remaining} 秒后开始观察，请切到目标界面。";
+                        await Task.Delay(1000).ConfigureAwait(true);
+                    }
+                }
+
                 ObserveStatus = "观察中...";
                 var response = await AgentMcpBridgeClient.Instance.UiRuntimeObserveAsync(
                     lane: ManualLane,
@@ -244,6 +496,10 @@ namespace EW_Assistant.Views
                 ObserveStatus = "观察失败";
                 LatestResponseJson = BuildExceptionOutput("观察", ex.Message);
                 MainWindow.PostProgramInfo("[UiRuntime] 观察异常：" + ex.Message, "error");
+            }
+            finally
+            {
+                _observeRunning = false;
             }
         }
 
@@ -334,6 +590,7 @@ namespace EW_Assistant.Views
         private void ApplyObserveResult(JObject response)
         {
             var ok = response.Value<bool?>("ok") ?? false;
+            _lastObserveResponse = ok ? (response?.DeepClone() as JObject) : null;
             if (!ok)
             {
                 _runtimeId = string.Empty;
@@ -344,6 +601,7 @@ namespace EW_Assistant.Views
                 CandidateStatus = "暂无候选";
                 SessionSummary = "当前没有有效观察会话";
                 SelectedCandidateSummary = "请调整观察范围或标题过滤后重试。";
+                DifyVisionStatus = "请先完成一次有效观察，再发送截图到 Dify。";
                 ExecuteStatus = "尚未执行";
                 VerifyStatus = "尚未验收";
                 Candidates.Clear();
@@ -361,6 +619,9 @@ namespace EW_Assistant.Views
             SessionSummary = string.IsNullOrWhiteSpace(_snapshotId)
                 ? "观察完成"
                 : $"runtimeId={_runtimeId}，snapshotId={_snapshotId}";
+            DifyVisionStatus = HasDifyImageSource()
+                ? "已准备当前截图、extra_hint 和 screen_json，可发送到 Dify。"
+                : "当前观察未返回图片，无法发送到 Dify。";
             ExecuteStatus = "请选择候选目标并执行动作。";
             VerifyStatus = "执行动作后可做验收。";
 
@@ -396,6 +657,200 @@ namespace EW_Assistant.Views
 
             SelectedCandidateSummary =
                 $"当前目标：{SelectedCandidate.TargetId} / {SelectedCandidate.Type} / Ref={SafeValue(SelectedCandidate.RefId)} / 文本={SafeValue(SelectedCandidate.Text)}";
+        }
+
+        private void RefreshDifyCoarseExtraHint()
+        {
+            DifyCoarseExtraHint = UiCoarseRecognitionHintBuilder.BuildExtraHint(
+                ObserveScope,
+                WindowTitleContains);
+        }
+
+        private JObject BuildDifyScreenJson()
+        {
+            if (_lastObserveResponse == null || !(_lastObserveResponse.Value<bool?>("ok") ?? false))
+                return null;
+
+            var capture = _lastObserveResponse["capture"] as JObject;
+            var candidates = _lastObserveResponse["candidates"] as JArray;
+            var windowTitles = _lastObserveResponse["windowTitles"] as JArray;
+            var ocr = _lastObserveResponse["ocr"] as JObject;
+
+            var result = new JObject
+            {
+                ["runtimeId"] = _lastObserveResponse.Value<string>("runtimeId") ?? string.Empty,
+                ["snapshotId"] = _lastObserveResponse.Value<string>("snapshotId") ?? string.Empty,
+                ["scope"] = _lastObserveResponse.Value<string>("scope") ?? ObserveScope ?? string.Empty,
+                ["windowTitleContains"] = WindowTitleContains ?? string.Empty,
+                ["targetTitle"] = _lastObserveResponse.Value<string>("targetTitle") ?? string.Empty,
+                ["targetVisible"] = _lastObserveResponse.Value<bool?>("targetVisible") ?? false,
+                ["candidateCount"] = candidates?.Count ?? 0,
+                ["ocrPreview"] = ocr?.Value<string>("text") ?? string.Empty
+            };
+
+            if (capture != null)
+            {
+                result["capture"] = new JObject
+                {
+                    ["left"] = capture.Value<int?>("left") ?? 0,
+                    ["top"] = capture.Value<int?>("top") ?? 0,
+                    ["width"] = capture.Value<int?>("width") ?? 0,
+                    ["height"] = capture.Value<int?>("height") ?? 0
+                };
+            }
+
+            if (windowTitles != null)
+            {
+                result["windowTitles"] = new JArray(
+                    windowTitles
+                        .Values<string>()
+                        .Where(x => !string.IsNullOrWhiteSpace(x))
+                        .Take(12));
+            }
+
+            if (candidates != null)
+            {
+                var normalizedCandidates = new JArray();
+                foreach (var item in candidates.OfType<JObject>().Take(20))
+                {
+                    normalizedCandidates.Add(new JObject
+                    {
+                        ["targetId"] = item.Value<string>("targetId") ?? string.Empty,
+                        ["refId"] = item.Value<string>("refId") ?? string.Empty,
+                        ["type"] = item.Value<string>("type") ?? string.Empty,
+                        ["text"] = item.Value<string>("text") ?? string.Empty,
+                        ["source"] = item.Value<string>("source") ?? string.Empty,
+                        ["visible"] = item.Value<bool?>("visible") ?? false,
+                        ["enabled"] = item.Value<bool?>("enabled") ?? false,
+                        ["left"] = item.Value<int?>("left") ?? 0,
+                        ["top"] = item.Value<int?>("top") ?? 0,
+                        ["width"] = item.Value<int?>("width") ?? 0,
+                        ["height"] = item.Value<int?>("height") ?? 0
+                    });
+                }
+
+                result["candidates"] = normalizedCandidates;
+            }
+
+            return result;
+        }
+
+        private bool HasDifyImageSource()
+        {
+            return !string.IsNullOrWhiteSpace(_rawImageBase64)
+                || !string.IsNullOrWhiteSpace(_annotatedImageBase64);
+        }
+
+        private bool TryGetDifyImageBase64(out string imageBase64, out string imageKind, out string error)
+        {
+            imageBase64 = string.Empty;
+            imageKind = string.Empty;
+            error = string.Empty;
+
+            if (!string.IsNullOrWhiteSpace(_rawImageBase64))
+            {
+                imageBase64 = _rawImageBase64;
+                imageKind = "raw";
+                return true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(_annotatedImageBase64))
+            {
+                imageBase64 = _annotatedImageBase64;
+                imageKind = "annotated";
+                return true;
+            }
+
+            error = "当前观察没有返回可发送的截图。";
+            return false;
+        }
+
+        private static string BuildVisionWorkflowOutput(UiCoarseVisionWorkflowResult result)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine($"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+            sb.AppendLine("阶段：Dify 粗识别");
+            sb.AppendLine("结果：" + (result?.Succeeded == true ? "成功" : "失败"));
+            sb.AppendLine();
+            sb.AppendLine("摘要");
+            sb.AppendLine("----------------------------------------");
+            AppendKeyValue(sb, "任务", result?.Task);
+            AppendKeyValue(sb, "图片来源", result?.ImageKind);
+            AppendKeyValue(sb, "截图文件", result?.ImageFilePath);
+            AppendKeyValue(sb, "WorkflowRunId", result?.WorkflowRunId);
+            AppendKeyValue(sb, "TaskId", result?.TaskId);
+            AppendKeyValue(sb, "标准结果", TruncateSingleLine(result?.ResultJson, 180), showIfEmpty: true);
+            AppendKeyValue(sb, "错误信息", result?.ErrorMessage);
+            AppendKeyValue(sb, "extra_hint 摘录", TruncateSingleLine(result?.ExtraHint, 180));
+            AppendKeyValue(sb, "screen_json 摘录", TruncateSingleLine(result?.ScreenJson, 220));
+
+            if (!string.IsNullOrWhiteSpace(result?.ResultJson))
+            {
+                sb.AppendLine();
+                sb.AppendLine("标准结果 JSON");
+                sb.AppendLine("----------------------------------------");
+                sb.AppendLine(PrettyPrintPossibleJson(result.ResultJson));
+            }
+
+            if (result?.Outputs != null)
+            {
+                sb.AppendLine();
+                sb.AppendLine("Workflow Outputs");
+                sb.AppendLine("----------------------------------------");
+                sb.AppendLine(result.Outputs.ToString(Formatting.Indented));
+            }
+
+            if (!string.IsNullOrWhiteSpace(result?.ScreenJson))
+            {
+                sb.AppendLine();
+                sb.AppendLine("screen_json");
+                sb.AppendLine("----------------------------------------");
+                sb.AppendLine(PrettyPrintPossibleJson(result.ScreenJson));
+            }
+
+            if (!string.IsNullOrWhiteSpace(result?.RawResponse))
+            {
+                sb.AppendLine();
+                sb.AppendLine("原始响应 JSON");
+                sb.AppendLine("----------------------------------------");
+                sb.AppendLine(PrettyPrintPossibleJson(result.RawResponse));
+            }
+
+            return sb.ToString().TrimEnd();
+        }
+
+        private static string TryExtractDecision(string resultJson)
+        {
+            if (string.IsNullOrWhiteSpace(resultJson))
+                return string.Empty;
+
+            try
+            {
+                var token = JToken.Parse(resultJson);
+                if (token is JObject jo)
+                    return jo.Value<string>("decision") ?? string.Empty;
+            }
+            catch
+            {
+            }
+
+            return string.Empty;
+        }
+
+        private static string PrettyPrintPossibleJson(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return string.Empty;
+
+            try
+            {
+                var token = JToken.Parse(text);
+                return token.ToString(Formatting.Indented);
+            }
+            catch
+            {
+                return text.Trim();
+            }
         }
 
         private static BitmapImage DecodeBase64Image(string base64)
@@ -730,6 +1185,35 @@ namespace EW_Assistant.Views
             return string.IsNullOrWhiteSpace(value) ? "-" : value;
         }
 
+        private static bool TryParseObserveDelaySeconds(string raw, out int seconds, out string error)
+        {
+            return TryParseDelaySeconds(raw, 60, out seconds, out error);
+        }
+
+        private static bool TryParseDelaySeconds(string raw, int maxSeconds, out int seconds, out string error)
+        {
+            seconds = 0;
+            error = string.Empty;
+
+            if (string.IsNullOrWhiteSpace(raw))
+                return true;
+
+            if (!int.TryParse(raw.Trim(), out var parsed))
+            {
+                error = "延迟触发秒数必须是整数。";
+                return false;
+            }
+
+            if (parsed < 0 || parsed > maxSeconds)
+            {
+                error = $"延迟触发秒数需在 0 到 {maxSeconds} 之间。";
+                return false;
+            }
+
+            seconds = parsed;
+            return true;
+        }
+
         private static string SafeValue(string value)
         {
             return string.IsNullOrWhiteSpace(value) ? "-" : value;
@@ -754,6 +1238,24 @@ namespace EW_Assistant.Views
             }
         }
 
+        private void ShowImagePreviewWindow(bool activate)
+        {
+            if (_imagePreviewWindow == null)
+            {
+                _imagePreviewWindow = new UiRuntimeImagePreviewWindow(Window.GetWindow(this), this);
+                _imagePreviewWindow.Closed += ImagePreviewWindow_Closed;
+                _imagePreviewWindow.Show();
+            }
+
+            if (activate)
+            {
+                if (_imagePreviewWindow.WindowState == WindowState.Minimized)
+                    _imagePreviewWindow.WindowState = WindowState.Normal;
+
+                _imagePreviewWindow.Activate();
+            }
+        }
+
         private void DebugWindow_Closed(object sender, EventArgs e)
         {
             if (_debugWindow == null)
@@ -763,14 +1265,38 @@ namespace EW_Assistant.Views
             _debugWindow = null;
         }
 
+        private void ImagePreviewWindow_Closed(object sender, EventArgs e)
+        {
+            if (_imagePreviewWindow == null)
+                return;
+
+            _imagePreviewWindow.Closed -= ImagePreviewWindow_Closed;
+            _imagePreviewWindow = null;
+        }
+
         private void UiRuntimeView_Unloaded(object sender, RoutedEventArgs e)
         {
             if (_debugWindow == null)
+            {
+                if (_imagePreviewWindow != null)
+                {
+                    _imagePreviewWindow.Closed -= ImagePreviewWindow_Closed;
+                    _imagePreviewWindow.Close();
+                    _imagePreviewWindow = null;
+                }
                 return;
+            }
 
             _debugWindow.Closed -= DebugWindow_Closed;
             _debugWindow.Close();
             _debugWindow = null;
+
+            if (_imagePreviewWindow != null)
+            {
+                _imagePreviewWindow.Closed -= ImagePreviewWindow_Closed;
+                _imagePreviewWindow.Close();
+                _imagePreviewWindow = null;
+            }
         }
 
         private bool SetField<T>(ref T field, T value, [CallerMemberName] string propertyName = null)

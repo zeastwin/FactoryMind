@@ -20,9 +20,32 @@
     <PackageReference Include="ModelContextProtocolServer.Sse" Version="0.4.0" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="OpenCvSharp4.Windows" Version="4.13.0.20260302" />
+    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.13.0.20260302" GeneratePathProperty="true" />
+    <PackageReference Include="Paddle.Runtime.win_x64" Version="3.3.0.1" GeneratePathProperty="true" />
     <PackageReference Include="PaddleOCRSharp" Version="6.1.0" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
     <PackageReference Include="System.Text.Encoding.CodePages" Version="9.0.10" />
+  </ItemGroup>
+
+  <ItemGroup Condition=" '$(PkgOpenCvSharp4_runtime_win)' != '' ">
+    <Content Include="$(PkgOpenCvSharp4_runtime_win)\runtimes\win-x64\native\OpenCvSharpExtern.dll"
+             Condition="Exists('$(PkgOpenCvSharp4_runtime_win)\runtimes\win-x64\native\OpenCvSharpExtern.dll')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <TargetPath>OpenCvSharpExtern.dll</TargetPath>
+    </Content>
+    <Content Include="$(PkgOpenCvSharp4_runtime_win)\runtimes\win-x64\native\opencv_videoio_ffmpeg4130_64.dll"
+             Condition="Exists('$(PkgOpenCvSharp4_runtime_win)\runtimes\win-x64\native\opencv_videoio_ffmpeg4130_64.dll')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <TargetPath>opencv_videoio_ffmpeg4130_64.dll</TargetPath>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup Condition=" '$(PkgPaddle_Runtime_win_x64)' != '' ">
+    <Content Include="$(PkgPaddle_Runtime_win_x64)\build\win_x64\*.*"
+             Condition="Exists('$(PkgPaddle_Runtime_win_x64)\build\win_x64')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <TargetPath>%(Filename)%(Extension)</TargetPath>
+    </Content>
   </ItemGroup>
 
   <ItemGroup>

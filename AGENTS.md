@@ -39,12 +39,11 @@
   - UI 显示：`TitleBarText`
   - 业务标识：`MachineCode`、`User`
   - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`VisionKey`、`ReportKey`、`EarlyWarningKey`、`PerformanceKey`
-  - 开关与阈值：`EnablePerformanceMonitor`、`EnableDesktopVision`、`DesktopVisionIntervalSeconds`、`DiskUsageThresholdPercent`、`EnableAgentControlModule`、`ClearMachineAlarmsShadowMode`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
-- 智能体运行约束：总开关 `EnableAgentControlModule` 默认 `true`；当其为 `false` 时，左侧“智能体控制”入口被隐藏，`DesktopVisionService` 与 `/runtime/*` 本地 UI 运行时接口统一停用；底层 `WindowsUiTools` 也会返回“智能体控制模块已冻结”。“桌面视觉截图分析”仍受 `EnableDesktopVision + VisionKey + URL` 控制。
+  - 开关与阈值：`EnablePerformanceMonitor`、`DiskUsageThresholdPercent`、`EnableAgentControlModule`、`ClearMachineAlarmsShadowMode`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
+- 智能体运行约束：总开关 `EnableAgentControlModule` 默认 `true`；当其为 `false` 时，左侧“智能体控制”入口被隐藏，`/runtime/*` 本地 UI 运行时接口与 `UiCoarseVisionWorkflowService` 粗识别图像联调统一停用；底层 `WindowsUiTools` 也会返回“智能体控制模块已冻结”。
 - 配置校验约束：
-  - `ConfigView` 保存时，上述关键字段不能为空（含 `VisionKey`、`MachineCode`、`User`）。
+  - `ConfigView` 保存时，上述关键字段不能为空（含 `MachineCode`、`User`）。
   - `EnablePerformanceMonitor=true` 时，`PerformanceKey` 必填。
-  - `DesktopVisionIntervalSeconds` 允许范围 `1~3600`。
   - `DiskUsageThresholdPercent` 允许范围 `1~100`。
 - WPF 默认值（缺字段自动补齐）：
   - 路径默认 `D:\`
@@ -53,7 +52,6 @@
   - `MachineCode` 缺失时补齐为空字符串
   - `User` 缺失或为空时补齐为当前系统机器名（`Environment.MachineName`）
   - `VisionKey` 缺失时补齐为空字符串
-  - `DesktopVisionIntervalSeconds` 默认 `10`
   - `DiskUsageThresholdPercent` 默认 `90`
   - `EnableAgentControlModule` 默认 `true`
   - `ClearMachineAlarmsShadowMode` 默认 `false`
@@ -90,7 +88,7 @@
   - 文档 AI：`D:\Data\AiLog\DocumentAI\yyyy-MM-dd.txt`
   - 预警 AI：`D:\Data\AiLog\WarningAI\yyyy-MM-dd.log`
   - 性能 AI：`D:\Data\AiLog\PerformanceAI\yyyy-MM-dd.log`
-  - 桌面视觉：`D:\Data\AiLog\VisionDeskTopLog\yyyy-MM-dd.log`（同目录保存轮询截图 `desktop-yyyyMMdd-HHmmssfff.png`）
+  - 粗识别图像联调：`D:\Data\AiLog\UiCoarseVision\yyyy-MM-dd.log`（同目录保存手动发送的截图 `coarse-yyyyMMdd-HHmmssfff.png`）
   - 报表生成日志：`D:\Data\AiLog\Reports\yyyy-MM-dd.log`
 - MCP 日志目录：
   - 工具调用总日志：`D:\Data\AiLog\McpTools\yyyy-MM-dd.txt`
@@ -150,7 +148,9 @@
   - `ClearMachineAlarms` 的实际执行受 `ClearMachineAlarmsShadowMode` 控制；影子模式开启时仅记录调用，不向命令网关下发真实清除报警请求。
 - **UiRuntimeView**：
   - 页面用于手动触发本地 `observe / execute / verify`，聚焦“读取界面 -> 选择目标 -> 执行动作 -> 验收结果”最小闭环。
-  - 页面展示截图预览、候选目标列表与最新一次接口返回 JSON；默认固定走 `lane=manual` 做人工验证。
+  - 页面展示截图预览、候选目标列表、Dify 粗识别 `task/extra_hint/screen_json` 联调入口与最新一次接口返回 JSON；默认固定走 `lane=manual` 做人工验证。
+  - 页面可手动把当前观察得到的原始截图发送到独立 Dify 图像 Workflow；发送时会携带 `picture`、`task`、`extra_hint`、`screen_json`，并支持单独的延时触发。
+  - `full_screen` 观察时，OCR 在整屏识别无结果后会额外对目标窗口做一次局部放大识别；运行时 OCR 异常会回写到 `ocr.error`，不再静默吞掉。
 - **AgentControlView**：
   - 智能体控制页面主导航入口受 `EnableAgentControlModule` 控制；关闭后左侧入口隐藏，页面不可进入。
   - 页面当前只保留最小闭环验证入口：顶部展示模块/MCP 状态，下方直接承载 `UiRuntimeView`；旧控制台、审批/排队入口、桌面视觉配置与测试台入口均已移除。
@@ -160,13 +160,13 @@
   - 本地库存管理（文件仓储），支持备件 CRUD 与入库/出库/调整、流水查看。
 - **ConfigView**：
   - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
-  - 设置页提供 `MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule` 配置入口；页面文案分别为“机台编码”“User”“顶部标题栏”“清除报警影子模式”“智能体控制模块”。
+  - 设置页提供 `URL`、各业务 Key、`MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule` 等配置入口；粗识别图像联调当前依赖 `URL + VisionKey + User`。
   - `TitleBarText` 用于主窗体顶部标题栏中间文案，保存后会通过 `ConfigChanged` 动态生效。
   - `MachineCode` 作为 AUTO 分析统一机台编码来源，也作为智能体控制独立链路的默认机台标识来源；`User` 作为 Dify 调用统一用户标识来源。
+  - `VisionKey` 当前用于 `UiRuntimeView` 的粗识别图像 Workflow 联调通道，不再用于旧桌面视觉轮询。
   - `ClearMachineAlarmsShadowMode` 用于控制 `McpServer.ClearMachineAlarms` 是否只记录审计、不实际下发命令。
-  - `EnableAgentControlModule=false` 时，设置页会隐藏左侧“智能体控制”入口，并同步停用桌面视觉与 McpServer 本地 UI 运行时接口。
-  - 设置页不提供桌面视觉细分参数编辑入口；相关字段仍保留在 `AppConfig.json` 中供后台服务读取。
-  - 视觉 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）与 `inputs.prompt`（文本提示词）。
+  - `EnableAgentControlModule=false` 时，设置页会隐藏左侧“智能体控制”入口，并同步停用粗识别图像联调与 McpServer 本地 UI 运行时接口。
+  - 粗识别图像 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）、`inputs.task`、`inputs.extra_hint`、`inputs.screen_json`。
 
 ## 性能监控模块
 - 采样频率：
@@ -273,17 +273,12 @@
 - 性能监控无数据/无 AI：
   - 检查 `EnablePerformanceMonitor`、`PerformanceKey`、`DiskUsageThresholdPercent`。
   - 查看 `D:\Data\AiLog\PerformanceAI` 与 `D:\DataAI\performance_ai_history.json`。
-- 桌面视觉上传失败：
-  - 先检查 `EnableAgentControlModule` 是否被冻结；冻结时桌面视觉不会启动。
-  - 检查 `EnableDesktopVision`、`URL`、`VisionKey` 是否已保存且生效。
-  - 当前页面不再提供桌面视觉开关，需直接核对 `D:\AppConfig.json` 中 `EnableDesktopVision` 配置值。
-  - 检查 `D:\Data\AiLog\VisionDeskTopLog\` 是否可写、桌面尺寸是否有效。
-  - 核对应用图片大小限制（截图默认以 `png` 上传）。
-  - 查看 UI 信息流关键字 `[DesktopVision]`。
-- 桌面视觉 Workflow 失败：
-  - 核对 Workflow 开始节点变量名是否为 `picture`（单文件）与 `prompt`。
-  - 确认目标应用已发布且 `VisionKey` 对应该 Workflow 应用。
-  - 查看 UI 信息流关键字 `[DesktopVision]` 与日志中的 HTTP 返回体。
+- 粗识别图像 Workflow 失败：
+  - 先检查 `EnableAgentControlModule` 是否被冻结；冻结时手动图像联调会直接拒绝。
+  - 检查 `URL`、`VisionKey`、`User` 是否已保存且生效。
+  - 核对 Workflow 开始节点变量名是否为 `picture`（单文件）、`task`、`extra_hint`、`screen_json`。
+  - 检查 `D:\Data\AiLog\UiCoarseVision\` 是否可写，以及最新保存的 `coarse-*.png` 是否符合预期。
+  - 查看 UI 信息流关键字 `[UiCoarseVision]` 与调试窗中的原始响应 JSON。
 - 预警中心无记录：
   - 核对 `ProductionLogPath`、`AlarmLogPath`、`flatFileLayout`、`UseOkNgSplitTables`。
   - 确认文件名是否符合 `yyyy-MM-dd*.csv` 约定。

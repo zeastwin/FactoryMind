@@ -174,6 +174,11 @@ namespace EW_Assistant.Views
             MainWindow.PostProgramInfo("[AgentControl] 已刷新智能体模块运行状态。", "info");
         }
 
+        private void BtnOpenDebugWindow_Click(object sender, RoutedEventArgs e)
+        {
+            RuntimeView?.OpenDebugWindow();
+        }
+
         public event PropertyChangedEventHandler PropertyChanged;
 
         private void OnPropertyChanged([CallerMemberName] string propertyName = null)

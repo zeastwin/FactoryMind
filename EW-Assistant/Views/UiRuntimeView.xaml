@@ -63,6 +63,26 @@
                                  Text="{Binding WindowTitleContains, UpdateSourceTrigger=PropertyChanged}"/>
                     </Grid>
 
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="延迟触发"
+                                   VerticalAlignment="Center"
+                                   Foreground="#374151"/>
+                        <StackPanel Grid.Column="1"
+                                    Orientation="Horizontal">
+                            <TextBox Width="72"
+                                     Height="30"
+                                     Text="{Binding ObserveDelaySecondsText, UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBlock Margin="8,0,0,0"
+                                       VerticalAlignment="Center"
+                                       Text="秒，0 表示立即观察"
+                                       Foreground="#64748B"/>
+                        </StackPanel>
+                    </Grid>
+
                     <WrapPanel Margin="0,2,0,0">
                         <CheckBox Margin="0,0,16,8"
                                   Content="采集子控件"
@@ -206,11 +226,17 @@
                                    Text="{Binding SessionSummary}"
                                    Foreground="#2563EB"
                                    TextWrapping="Wrap"/>
+                        <TextBlock Margin="0,6,0,0"
+                                   Text="点击下方预览图可放大查看整张图片。"
+                                   Foreground="#64748B"
+                                   TextWrapping="Wrap"/>
                     </StackPanel>
 
                     <ScrollViewer Grid.Row="1"
+                                  Cursor="Hand"
                                   HorizontalScrollBarVisibility="Auto"
-                                  VerticalScrollBarVisibility="Auto">
+                                  VerticalScrollBarVisibility="Auto"
+                                  MouseLeftButtonUp="PreviewImage_MouseLeftButtonUp">
                         <Image Source="{Binding PreviewImage}"
                                Stretch="Uniform"/>
                     </ScrollViewer>
@@ -276,27 +302,86 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel>
-                    <TextBlock Text="调试窗口"
-                               FontSize="16"
+                    <TextBlock Text="Dify 粗识别图像联调"
+                               FontSize="15"
                                FontWeight="SemiBold"
                                Foreground="#111827"/>
-                    <TextBlock Margin="0,6,0,0"
-                               Text="最新返回已移到独立弹窗；每次观察、执行、验收后会自动刷新。"
+                    <TextBlock Margin="0,6,0,10"
+                               Text="发送到 Dify 前会先按当前观察参数重新抓一次本地截图，再把原始截图、task、extra_hint 和 screen_json 送到独立 workflow；详细请求和返回可直接看调试窗。"
                                Foreground="#64748B"
                                TextWrapping="Wrap"/>
+
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="联调 Task"
+                                   VerticalAlignment="Top"
+                                   Foreground="#374151"/>
+                        <TextBox Grid.Column="1"
+                                 MinHeight="64"
+                                 Padding="10"
+                                 AcceptsReturn="True"
+                                 Text="{Binding DifyCoarseTask, UpdateSourceTrigger=PropertyChanged}"
+                                 TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"/>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="触发延时"
+                                   VerticalAlignment="Center"
+                                   Foreground="#374151"/>
+                        <StackPanel Grid.Column="1"
+                                    Orientation="Horizontal">
+                            <TextBox Width="72"
+                                     Height="30"
+                                     Text="{Binding DifyVisionDelaySecondsText, UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBlock Margin="8,0,0,0"
+                                       VerticalAlignment="Center"
+                                       Text="秒，0 表示立即发送到 Dify"
+                                       Foreground="#64748B"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Margin="0,0,0,10"
+                               Text="{Binding DifyVisionStatus}"
+                               Foreground="#0F766E"
+                               TextWrapping="Wrap"/>
+
+                    <TextBlock Margin="0,0,0,6"
+                               Text="Extra Hint"
+                               Foreground="#374151"/>
+                    <TextBox MinHeight="108"
+                             Padding="10"
+                             AcceptsReturn="True"
+                             IsReadOnly="True"
+                             Text="{Binding DifyCoarseExtraHint}"
+                             TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1"
                             Margin="16,0,0,0"
-                            VerticalAlignment="Center">
-                    <CheckBox Margin="0,0,0,10"
-                              Content="调试窗保持最上层"
-                              IsChecked="{Binding KeepDebugWindowTopmost}"/>
-                    <Button Width="120"
+                            VerticalAlignment="Top">
+                    <Button Width="146"
                             Height="34"
-                            HorizontalAlignment="Right"
-                            Content="打开调试窗"
-                            Click="BtnOpenDebugWindow_Click"/>
+                            Content="发送图像到 Dify"
+                            Click="BtnRunDifyCoarseVision_Click"/>
+                    <Button Width="146"
+                            Height="34"
+                            Margin="0,10,0,0"
+                            Content="复制 screen_json"
+                            Click="BtnCopyDifyScreenJson_Click"/>
+                    <Button Width="146"
+                            Height="34"
+                            Margin="0,10,0,0"
+                            Content="复制 extra_hint"
+                            Click="BtnCopyDifyExtraHint_Click"/>
                 </StackPanel>
             </Grid>
         </Border>

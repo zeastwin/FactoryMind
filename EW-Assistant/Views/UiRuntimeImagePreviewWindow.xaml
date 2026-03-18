@@ -1,0 +1,45 @@
+<Window x:Class="EW_Assistant.Views.UiRuntimeImagePreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        Title="UiRuntime 截图放大预览"
+        Width="1280"
+        Height="860"
+        MinWidth="760"
+        MinHeight="520"
+        Background="#0F172A"
+        WindowStartupLocation="CenterOwner"
+        mc:Ignorable="d">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel>
+            <TextBlock Text="截图放大预览"
+                       FontSize="20"
+                       FontWeight="SemiBold"
+                       Foreground="White"/>
+            <TextBlock Margin="0,6,0,0"
+                       Text="{Binding SessionSummary}"
+                       Foreground="#CBD5E1"
+                       TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <Border Grid.Row="1"
+                Margin="0,14,0,0"
+                Padding="12"
+                CornerRadius="16"
+                Background="#111827"
+                BorderBrush="#334155"
+                BorderThickness="1">
+            <Viewbox Stretch="Uniform"
+                     StretchDirection="Both">
+                <Image Source="{Binding PreviewImage}"
+                       SnapsToDevicePixels="True"/>
+            </Viewbox>
+        </Border>
+    </Grid>
+</Window>

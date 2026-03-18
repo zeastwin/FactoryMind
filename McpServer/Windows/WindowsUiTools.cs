@@ -692,7 +692,11 @@ namespace EW_Assistant.McpTools
             }
 
             var fg = windows.FirstOrDefault(w => w.Hwnd == foreground);
-            return fg ?? windows[0];
+            if (fg != null && !IsDesktopShellWindow(fg))
+                return fg;
+
+            var fallback = windows.FirstOrDefault(IsPreferredObserveTarget);
+            return fallback ?? fg ?? windows[0];
         }
 
         private static List<WindowNode> ResolveWindowsBySelector(string titleContains, string className, string processName)
@@ -796,7 +800,15 @@ namespace EW_Assistant.McpTools
             }, IntPtr.Zero);
 
             var fg = ToHwndLong(GetForegroundWindow());
-            return result.OrderByDescending(x => x.Hwnd == fg).ThenBy(x => x.Title).ToList();
+            var foregroundIndex = result.FindIndex(x => x.Hwnd == fg);
+            if (foregroundIndex > 0)
+            {
+                var foregroundWindow = result[foregroundIndex];
+                result.RemoveAt(foregroundIndex);
+                result.Insert(0, foregroundWindow);
+            }
+
+            return result;
         }
 
         private static List<WindowNode> EnumerateChildWindows(IntPtr parent, int maxChildren)
@@ -852,6 +864,29 @@ namespace EW_Assistant.McpTools
                 Enabled = IsWindowEnabled(hWnd),
                 Visible = IsWindowVisible(hWnd)
             };
+        }
+
+        private static bool IsPreferredObserveTarget(WindowNode window)
+        {
+            return window != null
+                && window.Visible
+                && window.Width >= 160
+                && window.Height >= 120
+                && !IsDesktopShellWindow(window);
+        }
+
+        private static bool IsDesktopShellWindow(WindowNode window)
+        {
+            if (window == null)
+                return false;
+
+            var className = (window.ClassName ?? string.Empty).Trim();
+            if (string.Equals(className, "Progman", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(className, "WorkerW", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            var title = (window.Title ?? string.Empty).Trim();
+            return string.Equals(title, "Program Manager", StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool ContainsIgnoreCase(string value, string keyword)

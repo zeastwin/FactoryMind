@@ -36,7 +36,6 @@ namespace EW_Assistant.Views
                     || string.IsNullOrWhiteSpace(Config.MachineCode)
                     || string.IsNullOrWhiteSpace(Config.ChatKey)
                     || string.IsNullOrWhiteSpace(Config.DocumentKey)
-                    || string.IsNullOrWhiteSpace(Config.VisionKey)
                     || string.IsNullOrWhiteSpace(Config.ReportKey)
                     || string.IsNullOrWhiteSpace(Config.EarlyWarningKey)
                     || (Config.EnablePerformanceMonitor && string.IsNullOrWhiteSpace(Config.PerformanceKey)))
@@ -86,8 +85,6 @@ namespace EW_Assistant.Views
                     this.Config.EarlyWarningKey = fresh.EarlyWarningKey;
                     this.Config.PerformanceKey = fresh.PerformanceKey;
                     this.Config.EnablePerformanceMonitor = fresh.EnablePerformanceMonitor;
-                    this.Config.EnableDesktopVision = fresh.EnableDesktopVision;
-                    this.Config.DesktopVisionIntervalSeconds = fresh.DesktopVisionIntervalSeconds;
                     this.Config.DiskUsageThresholdPercent = fresh.DiskUsageThresholdPercent;
                     this.Config.EnableAgentControlModule = fresh.EnableAgentControlModule;
                     this.Config.ClearMachineAlarmsShadowMode = fresh.ClearMachineAlarmsShadowMode;
@@ -251,27 +248,6 @@ namespace EW_Assistant.Settings
             set { if (_enablePerformanceMonitor != value) { _enablePerformanceMonitor = value; OnPropertyChanged(); } }
         }
 
-        private bool _enableDesktopVision;
-        public bool EnableDesktopVision
-        {
-            get => _enableDesktopVision;
-            set { if (_enableDesktopVision != value) { _enableDesktopVision = value; OnPropertyChanged(); } }
-        }
-
-        private int _desktopVisionIntervalSeconds = 10;
-        public int DesktopVisionIntervalSeconds
-        {
-            get => _desktopVisionIntervalSeconds;
-            set
-            {
-                if (_desktopVisionIntervalSeconds != value)
-                {
-                    _desktopVisionIntervalSeconds = value;
-                    OnPropertyChanged();
-                }
-            }
-        }
-
         private float _diskUsageThresholdPercent = 90f;
         public float DiskUsageThresholdPercent
         {
@@ -425,8 +401,6 @@ namespace EW_Assistant.Services
                 _current.EarlyWarningKey = cfg.EarlyWarningKey;
                 _current.PerformanceKey = cfg.PerformanceKey;
                 _current.EnablePerformanceMonitor = cfg.EnablePerformanceMonitor;
-                _current.EnableDesktopVision = cfg.EnableDesktopVision;
-                _current.DesktopVisionIntervalSeconds = cfg.DesktopVisionIntervalSeconds;
                 _current.DiskUsageThresholdPercent = cfg.DiskUsageThresholdPercent;
                 _current.EnableAgentControlModule = cfg.EnableAgentControlModule;
                 _current.ClearMachineAlarmsShadowMode = cfg.ClearMachineAlarmsShadowMode;
@@ -465,10 +439,6 @@ namespace EW_Assistant.Services
                 cfg.MachineCode = string.Empty;
             if (cfg.PerformanceKey == null)
                 cfg.PerformanceKey = string.Empty;
-            if (cfg.DesktopVisionIntervalSeconds <= 0)
-                cfg.DesktopVisionIntervalSeconds = 10;
-            if (cfg.DesktopVisionIntervalSeconds > 3600)
-                cfg.DesktopVisionIntervalSeconds = 3600;
             if (cfg.DiskUsageThresholdPercent <= 0f)
                 cfg.DiskUsageThresholdPercent = 90f;
             if (cfg.DiskUsageThresholdPercent > 100f)
