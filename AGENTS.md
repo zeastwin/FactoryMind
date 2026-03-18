@@ -25,7 +25,7 @@
 ## 不需要编译验证
 
 ## 仓库总览
-- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口当前显示 12 个导航入口：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、性能监控、报表中心、预警中心、机台控制、智能体控制、库存管理、设置；“界面感知”作为“智能体控制”页面内的子模块呈现。
+- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口当前显示 12 个导航入口：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、性能监控、报表中心、预警中心、机台控制、智能体控制、库存管理、设置；“智能体控制”页面当前聚焦本地 UI 读取/控制的最小闭环验证，不再拆分“控制台/界面感知”子页签。
 - `McpServer`：.NET 8 `net8.0-windows` 可执行 + 托盘程序，使用 MCP HTTP Transport 暴露工具（产能、报警、融合分析、IO、机台命令）。
 - 核心后台流程：
   - WPF 启动时会初始化库存模块、按配置启动性能监控与性能自动分析。
@@ -39,15 +39,13 @@
   - UI 显示：`TitleBarText`
   - 业务标识：`MachineCode`、`User`
   - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`VisionKey`、`ReportKey`、`EarlyWarningKey`、`PerformanceKey`
-  - 开关与阈值：`EnablePerformanceMonitor`、`EnableDesktopVision`、`DesktopVisionIntervalSeconds`、`DiskUsageThresholdPercent`、`EnableAgentControlModule`、`EnableAgentAutomation`、`EnableAgentApproval`、`AgentApprovalHighRiskOnly`、`AgentDryRun`、`AgentMaxRetries`、`AgentActionVerifyTimeoutMs`、`ClearMachineAlarmsShadowMode`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
-- 智能体运行约束：总开关 `EnableAgentControlModule` 默认 `true`；当其为 `false` 时，左侧“智能体控制”入口被隐藏，`DesktopVisionService`、`AgentAutomationService`、`/agent/ui/*` 与 `/runtime/*` 本地 UI 自动化接口统一停用。“智能体自动执行”仍受 `EnableAgentAutomation` 控制，“桌面视觉截图分析”仍受 `EnableDesktopVision + VisionKey + URL` 控制。
+  - 开关与阈值：`EnablePerformanceMonitor`、`EnableDesktopVision`、`DesktopVisionIntervalSeconds`、`DiskUsageThresholdPercent`、`EnableAgentControlModule`、`ClearMachineAlarmsShadowMode`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
+- 智能体运行约束：总开关 `EnableAgentControlModule` 默认 `true`；当其为 `false` 时，左侧“智能体控制”入口被隐藏，`DesktopVisionService` 与 `/runtime/*` 本地 UI 运行时接口统一停用；底层 `WindowsUiTools` 也会返回“智能体控制模块已冻结”。“桌面视觉截图分析”仍受 `EnableDesktopVision + VisionKey + URL` 控制。
 - 配置校验约束：
   - `ConfigView` 保存时，上述关键字段不能为空（含 `VisionKey`、`MachineCode`、`User`）。
   - `EnablePerformanceMonitor=true` 时，`PerformanceKey` 必填。
   - `DesktopVisionIntervalSeconds` 允许范围 `1~3600`。
   - `DiskUsageThresholdPercent` 允许范围 `1~100`。
-  - `AgentMaxRetries` 允许范围 `0~3`。
-  - `AgentActionVerifyTimeoutMs` 允许范围 `200~5000`。
 - WPF 默认值（缺字段自动补齐）：
   - 路径默认 `D:\`
   - `MCPServerIP` 默认 `127.0.0.1:8081`
@@ -58,12 +56,6 @@
   - `DesktopVisionIntervalSeconds` 默认 `10`
   - `DiskUsageThresholdPercent` 默认 `90`
   - `EnableAgentControlModule` 默认 `true`
-  - `EnableAgentAutomation` 默认 `true`
-  - `EnableAgentApproval` 默认 `true`
-  - `AgentApprovalHighRiskOnly` 默认 `true`
-  - `AgentDryRun` 默认 `false`
-  - `AgentMaxRetries` 默认 `1`
-  - `AgentActionVerifyTimeoutMs` 默认 `900`
   - `ClearMachineAlarmsShadowMode` 默认 `false`
   - `warningOptions` 自动归一化为默认规则参数
 - MCP 配置读取：`McpServer/Base.ReadAppConfig()` 也读取 `D:\AppConfig.json`，使用字段：
@@ -83,13 +75,6 @@
   - 每次 AUTO 受理前会生成内部 `traceId`，用于跨进程串联“发给 AI 的内容 / AI 最终回复 / 是否调用 `ClearMachineAlarms`”
   - 返回语义：受理 `200 {ok:true}`；繁忙 `429 {ok:false,busy:true}`；内部异常 `500`
   - 并发约束：单通道闸门，不排队，最多 1 个自动分析任务
-- McpServer 本地 UI 桥接接口（同 `MCPServerIP`）：
-  - `POST /agent/ui/snapshot`：调用 `UiSnapshot`，返回窗口/控件快照与 `snapshotId/ref`。
-  - `POST /agent/ui/act/ref`：调用 `UiActByRef`，按 `snapshotId+refId` 执行动作。
-  - `POST /agent/ui/act/hwnd`：调用 `UiActByHwnd`，按窗口句柄直控动作。
-  - `POST /agent/ui/act/selector`：调用 `UiActBySelector`，按稳定 selector（标题/类名/进程名/子控件）执行动作。
-  - `POST /agent/ui/wait`：调用 `UiWaitWindow`，等待目标窗口出现。
-  - `POST /agent/ui/monitor/status`：调用 `UiMonitorStatus`，查看增量窗口缓存命中与版本状态。
 - McpServer 本地 UI 运行时接口（同 `MCPServerIP`，供 Assistant 内部页面调用，不走 MCP tool 语义）：
   - `POST /runtime/observe`：调用 `UiRuntimeService.ObserveAsync`，执行截图、结构化快照、OCR 融合并返回 `runtimeId/snapshotId/candidates/imageBase64/annotatedImageBase64`。
   - `POST /runtime/execute`：调用 `UiRuntimeService.ExecuteAsync`，按 `targetId -> refId/selector/hwnd` 优先级执行动作。
@@ -164,15 +149,13 @@
   - 调用 `http://127.0.0.1:8081` 统一命令接口，所有操作先确认再执行。
   - `ClearMachineAlarms` 的实际执行受 `ClearMachineAlarmsShadowMode` 控制；影子模式开启时仅记录调用，不向命令网关下发真实清除报警请求。
 - **UiRuntimeView**：
-  - 页面用于手动触发本地 `observe / execute / verify`，展示截图预览、统一候选列表与原始 JSON；当前作为“智能体控制”中的“界面感知”子页签承载。
-  - 页面会生成供 Dify 决策工作流使用的输入载荷预览；当前只做人工调试与链路联调，不直接接管自动执行队列。
+  - 页面用于手动触发本地 `observe / execute / verify`，聚焦“读取界面 -> 选择目标 -> 执行动作 -> 验收结果”最小闭环。
+  - 页面展示截图预览、候选目标列表与最新一次接口返回 JSON；默认固定走 `lane=manual` 做人工验证。
 - **AgentControlView**：
-  - 智能体能力中心页面主导航入口受 `EnableAgentControlModule` 控制；关闭后左侧入口隐藏，页面不可进入。
-  - 页面内部分为“控制台”“界面感知”两个子页签；页面根容器按 `AgentAutomationService.ModuleEnabled` 绑定可交互状态。
+  - 智能体控制页面主导航入口受 `EnableAgentControlModule` 控制；关闭后左侧入口隐藏，页面不可进入。
+  - 页面当前只保留最小闭环验证入口：顶部展示模块/MCP 状态，下方直接承载 `UiRuntimeView`；旧控制台、审批/排队入口、桌面视觉配置与测试台入口均已移除。
 - **AgentAutomationService**：
-  - 服务总开关改为动态读取 `EnableAgentControlModule`；当模块冻结时拒绝新任务，并取消待审批/排队任务、终止运行中任务。
-  - `TryExecuteFromAiTextAsync/EnqueueFromAiTextAsync` 仅在智能体控制模块或显式调用入口中解析 `agent_actions` JSON，默认不挂接 AUTO 工作流返回文本；`GetRuntimeSnapshot()` 返回当前队列、待审批与运行中任务快照。
-  - 队列控制接口 `PauseQueue/ResumeQueue/ApproveTask/RejectTask/CancelTask` 可通过智能体控制页直接操作。
+  - 当前已收缩为模块状态门禁，仅提供 `ModuleEnabled` 判断智能体控制模块是否冻结。
 - **InventoryView**：
   - 本地库存管理（文件仓储），支持备件 CRUD 与入库/出库/调整、流水查看。
 - **ConfigView**：
@@ -181,8 +164,8 @@
   - `TitleBarText` 用于主窗体顶部标题栏中间文案，保存后会通过 `ConfigChanged` 动态生效。
   - `MachineCode` 作为 AUTO 分析统一机台编码来源，也作为智能体控制独立链路的默认机台标识来源；`User` 作为 Dify 调用统一用户标识来源。
   - `ClearMachineAlarmsShadowMode` 用于控制 `McpServer.ClearMachineAlarms` 是否只记录审计、不实际下发命令。
-  - `EnableAgentControlModule=false` 时，设置页会隐藏左侧“智能体控制”入口，并同步停用桌面视觉、智能体任务队列与 McpServer 本地 UI 自动化接口。
-  - 设置页不提供“桌面视觉/智能体自动执行”细分参数编辑入口；该组参数通过“智能体控制”页面维护并立即生效。
+  - `EnableAgentControlModule=false` 时，设置页会隐藏左侧“智能体控制”入口，并同步停用桌面视觉与 McpServer 本地 UI 运行时接口。
+  - 设置页不提供桌面视觉细分参数编辑入口；相关字段仍保留在 `AppConfig.json` 中供后台服务读取。
   - 视觉 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）与 `inputs.prompt`（文本提示词）。
 
 ## 性能监控模块
@@ -293,7 +276,7 @@
 - 桌面视觉上传失败：
   - 先检查 `EnableAgentControlModule` 是否被冻结；冻结时桌面视觉不会启动。
   - 检查 `EnableDesktopVision`、`URL`、`VisionKey` 是否已保存且生效。
-  - 确认“智能体控制”页面中桌面视觉配置未被关闭。
+  - 当前页面不再提供桌面视觉开关，需直接核对 `D:\AppConfig.json` 中 `EnableDesktopVision` 配置值。
   - 检查 `D:\Data\AiLog\VisionDeskTopLog\` 是否可写、桌面尺寸是否有效。
   - 核对应用图片大小限制（截图默认以 `png` 上传）。
   - 查看 UI 信息流关键字 `[DesktopVision]`。
@@ -308,18 +291,18 @@
   - 检查 `EW-Assistant/bin/Debug/McpServer/` 是否存在完整产物。
   - 查看 `D:\Data\AiLog\McpTools` 与 UI 信息流中的 `McpServerProcessHost` 启停日志。
 - Windows UI 工具执行异常：
-  - 先检查 `EnableAgentControlModule`；若已冻结，`/agent/ui/*` 与 `/runtime/*` 会直接返回“智能体控制模块已冻结”。
+  - 先检查 `EnableAgentControlModule`；若已冻结，`/runtime/*` 与底层 `WindowsUiTools` 都会返回“智能体控制模块已冻结”。
   - 先调用 `UiSnapshot` 验证目标窗口是否可见，确认 `snapshotId/refId` 未过期。
   - `UiActByRef/UiActByHwnd/UiActBySelector` 如返回策略拒绝，检查 `action` 与 `confirmed` 参数是否符合风险约束。
   - 若返回验收失败，检查 `retries`、`verifyTimeoutMs`、`verifyTitleContains` 参数是否与现场界面一致。
   - 若动作重复触发，核对 `lane` 与 `idempotencyKey` 是否复用导致结果去重。
-- 智能体控制 > 界面感知 子页无候选或无截图：
+- 智能体控制最小闭环页无候选或无截图：
   - 先检查 `POST /runtime/observe` 返回的 `ok`、`message`、`ocr.error` 字段，再确认目标窗口是否位于前台或标题过滤是否过严。
   - 若只返回结构化候选、没有 OCR 文字，检查工控机上的 `PaddleOCRSharp` 运行时依赖与位数是否匹配。
   - 若执行失败，优先检查候选是否含 `refId`；没有稳定引用时，确认 `selector/hwnd` 与现场窗口句柄是否一致。
-- AUTO 分析未触发 UI 自动执行：
-  - 当前实现为默认不关联：AUTO 工作流完成后不会自动把返回文本送入智能体控制模块，属于预期行为。
-  - 如需使用智能体执行链路，应通过“智能体控制”模块内的独立入口或后续专用集成点触发，而不是复用原 AUTO 文本输出。
+- AUTO 分析未触发 UI 控制：
+  - 当前客户端仅保留人工最小闭环，不再包含 UI 自动执行队列；AUTO 工作流完成后不会自动驱动本地界面，属于预期行为。
+  - 如需恢复自动执行链路，需要重新设计独立入口与执行协议，而不是直接复用当前最小闭环页。
 - AUTO 是否命中过清除报警：
   - 直接看 `D:\Data\AiLog\AutoClearAlarm\yyyy-MM-dd.log` 的最终多行块；其中会分行写出“发送给AI”“AI最终回复”“调用ClearMachineAlarms: 是/否”。
 - 报警知识库未生效：

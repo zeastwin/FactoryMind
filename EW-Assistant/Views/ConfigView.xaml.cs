@@ -90,12 +90,6 @@ namespace EW_Assistant.Views
                     this.Config.DesktopVisionIntervalSeconds = fresh.DesktopVisionIntervalSeconds;
                     this.Config.DiskUsageThresholdPercent = fresh.DiskUsageThresholdPercent;
                     this.Config.EnableAgentControlModule = fresh.EnableAgentControlModule;
-                    this.Config.EnableAgentAutomation = fresh.EnableAgentAutomation;
-                    this.Config.EnableAgentApproval = fresh.EnableAgentApproval;
-                    this.Config.AgentApprovalHighRiskOnly = fresh.AgentApprovalHighRiskOnly;
-                    this.Config.AgentDryRun = fresh.AgentDryRun;
-                    this.Config.AgentMaxRetries = fresh.AgentMaxRetries;
-                    this.Config.AgentActionVerifyTimeoutMs = fresh.AgentActionVerifyTimeoutMs;
                     this.Config.ClearMachineAlarmsShadowMode = fresh.ClearMachineAlarmsShadowMode;
                     this.Config.FlatFileLayout = fresh.FlatFileLayout;
                     this.Config.UseOkNgSplitTables = fresh.UseOkNgSplitTables;
@@ -299,62 +293,6 @@ namespace EW_Assistant.Settings
             set { if (_enableAgentControlModule != value) { _enableAgentControlModule = value; OnPropertyChanged(); } }
         }
 
-        private bool _enableAgentAutomation = true;
-        public bool EnableAgentAutomation
-        {
-            get => _enableAgentAutomation;
-            set { if (_enableAgentAutomation != value) { _enableAgentAutomation = value; OnPropertyChanged(); } }
-        }
-
-        private bool _enableAgentApproval = true;
-        public bool EnableAgentApproval
-        {
-            get => _enableAgentApproval;
-            set { if (_enableAgentApproval != value) { _enableAgentApproval = value; OnPropertyChanged(); } }
-        }
-
-        private bool _agentApprovalHighRiskOnly = true;
-        public bool AgentApprovalHighRiskOnly
-        {
-            get => _agentApprovalHighRiskOnly;
-            set { if (_agentApprovalHighRiskOnly != value) { _agentApprovalHighRiskOnly = value; OnPropertyChanged(); } }
-        }
-
-        private bool _agentDryRun;
-        public bool AgentDryRun
-        {
-            get => _agentDryRun;
-            set { if (_agentDryRun != value) { _agentDryRun = value; OnPropertyChanged(); } }
-        }
-
-        private int _agentMaxRetries = 1;
-        public int AgentMaxRetries
-        {
-            get => _agentMaxRetries;
-            set
-            {
-                if (_agentMaxRetries != value)
-                {
-                    _agentMaxRetries = value;
-                    OnPropertyChanged();
-                }
-            }
-        }
-
-        private int _agentActionVerifyTimeoutMs = 900;
-        public int AgentActionVerifyTimeoutMs
-        {
-            get => _agentActionVerifyTimeoutMs;
-            set
-            {
-                if (_agentActionVerifyTimeoutMs != value)
-                {
-                    _agentActionVerifyTimeoutMs = value;
-                    OnPropertyChanged();
-                }
-            }
-        }
-
         private bool _clearMachineAlarmsShadowMode;
         public bool ClearMachineAlarmsShadowMode
         {
@@ -491,12 +429,6 @@ namespace EW_Assistant.Services
                 _current.DesktopVisionIntervalSeconds = cfg.DesktopVisionIntervalSeconds;
                 _current.DiskUsageThresholdPercent = cfg.DiskUsageThresholdPercent;
                 _current.EnableAgentControlModule = cfg.EnableAgentControlModule;
-                _current.EnableAgentAutomation = cfg.EnableAgentAutomation;
-                _current.EnableAgentApproval = cfg.EnableAgentApproval;
-                _current.AgentApprovalHighRiskOnly = cfg.AgentApprovalHighRiskOnly;
-                _current.AgentDryRun = cfg.AgentDryRun;
-                _current.AgentMaxRetries = cfg.AgentMaxRetries;
-                _current.AgentActionVerifyTimeoutMs = cfg.AgentActionVerifyTimeoutMs;
                 _current.ClearMachineAlarmsShadowMode = cfg.ClearMachineAlarmsShadowMode;
                 _current.FlatFileLayout = cfg.FlatFileLayout;
                 _current.UseOkNgSplitTables = cfg.UseOkNgSplitTables;
@@ -541,14 +473,6 @@ namespace EW_Assistant.Services
                 cfg.DiskUsageThresholdPercent = 90f;
             if (cfg.DiskUsageThresholdPercent > 100f)
                 cfg.DiskUsageThresholdPercent = 100f;
-            if (cfg.AgentMaxRetries < 0)
-                cfg.AgentMaxRetries = 0;
-            if (cfg.AgentMaxRetries > 3)
-                cfg.AgentMaxRetries = 3;
-            if (cfg.AgentActionVerifyTimeoutMs < 200)
-                cfg.AgentActionVerifyTimeoutMs = 900;
-            if (cfg.AgentActionVerifyTimeoutMs > 5000)
-                cfg.AgentActionVerifyTimeoutMs = 5000;
             cfg.WarningOptions = WarningRuleOptions.Normalize(cfg.WarningOptions);
         }
 

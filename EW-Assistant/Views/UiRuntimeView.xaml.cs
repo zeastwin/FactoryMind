@@ -15,25 +15,28 @@ using System.Windows.Media.Imaging;
 namespace EW_Assistant.Views
 {
     /// <summary>
-    /// 本地 UI 运行时调试页：观察、候选预览、手动执行与验收。
+    /// 本地 UI 最小闭环页：观察、选目标、执行、验收。
     /// </summary>
     public partial class UiRuntimeView : UserControl, INotifyPropertyChanged
     {
+        private const string ManualLane = "manual";
+        private const int ObserveMaxChildren = 120;
+        private const int ObserveMaxCandidates = 80;
+
         public ObservableCollection<UiRuntimeCandidateDisplayItem> Candidates { get; } =
             new ObservableCollection<UiRuntimeCandidateDisplayItem>();
 
         public IReadOnlyList<string> ScopeOptions { get; } =
             new[] { "foreground_window", "window_title", "full_screen" };
 
-        private string _lane = "manual";
+        public IReadOnlyList<string> ActionOptions { get; } =
+            new[] { "click", "activate", "set_text", "close" };
+
         private string _observeScope = "foreground_window";
         private string _windowTitleContains = string.Empty;
         private bool _includeChildren = true;
         private bool _includeOcr = true;
         private bool _showAnnotatedImage = true;
-        private int _maxChildren = 120;
-        private int _maxCandidates = 80;
-        private string _taskText = string.Empty;
         private string _actionName = "click";
         private string _actionText = string.Empty;
         private bool _actionConfirmed;
@@ -41,11 +44,12 @@ namespace EW_Assistant.Views
         private string _verifyTextContains = string.Empty;
         private bool _requireTargetVisible = true;
         private string _observeStatus = "尚未观察";
+        private string _executeStatus = "尚未执行";
+        private string _verifyStatus = "尚未验收";
         private string _candidateStatus = "暂无候选";
-        private string _decisionPayloadPreview = string.Empty;
-        private string _rawObserveJson = string.Empty;
-        private string _rawExecuteJson = string.Empty;
-        private string _rawVerifyJson = string.Empty;
+        private string _sessionSummary = "等待观察结果";
+        private string _selectedCandidateSummary = "先观察界面，再从候选列表中选择目标。";
+        private string _latestResponseJson = string.Empty;
         private BitmapImage _previewImage;
         private UiRuntimeCandidateDisplayItem _selectedCandidate;
 
@@ -61,16 +65,6 @@ namespace EW_Assistant.Views
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
-
-        public string Lane
-        {
-            get => _lane;
-            set
-            {
-                if (SetField(ref _lane, value))
-                    BuildDecisionPayloadPreview();
-            }
-        }
 
         public string ObserveScope
         {
@@ -103,28 +97,6 @@ namespace EW_Assistant.Views
             {
                 if (SetField(ref _showAnnotatedImage, value))
                     RefreshPreviewImage();
-            }
-        }
-
-        public int MaxChildren
-        {
-            get => _maxChildren;
-            set => SetField(ref _maxChildren, value);
-        }
-
-        public int MaxCandidates
-        {
-            get => _maxCandidates;
-            set => SetField(ref _maxCandidates, value);
-        }
-
-        public string TaskText
-        {
-            get => _taskText;
-            set
-            {
-                if (SetField(ref _taskText, value))
-                    BuildDecisionPayloadPreview();
             }
         }
 
@@ -170,34 +142,40 @@ namespace EW_Assistant.Views
             set => SetField(ref _observeStatus, value);
         }
 
+        public string ExecuteStatus
+        {
+            get => _executeStatus;
+            set => SetField(ref _executeStatus, value);
+        }
+
+        public string VerifyStatus
+        {
+            get => _verifyStatus;
+            set => SetField(ref _verifyStatus, value);
+        }
+
         public string CandidateStatus
         {
             get => _candidateStatus;
             set => SetField(ref _candidateStatus, value);
         }
 
-        public string DecisionPayloadPreview
+        public string SessionSummary
         {
-            get => _decisionPayloadPreview;
-            set => SetField(ref _decisionPayloadPreview, value);
+            get => _sessionSummary;
+            set => SetField(ref _sessionSummary, value);
         }
 
-        public string RawObserveJson
+        public string SelectedCandidateSummary
         {
-            get => _rawObserveJson;
-            set => SetField(ref _rawObserveJson, value);
+            get => _selectedCandidateSummary;
+            set => SetField(ref _selectedCandidateSummary, value);
         }
 
-        public string RawExecuteJson
+        public string LatestResponseJson
         {
-            get => _rawExecuteJson;
-            set => SetField(ref _rawExecuteJson, value);
-        }
-
-        public string RawVerifyJson
-        {
-            get => _rawVerifyJson;
-            set => SetField(ref _rawVerifyJson, value);
+            get => _latestResponseJson;
+            set => SetField(ref _latestResponseJson, value);
         }
 
         public BitmapImage PreviewImage
@@ -212,7 +190,7 @@ namespace EW_Assistant.Views
             set
             {
                 if (SetField(ref _selectedCandidate, value))
-                    BuildDecisionPayloadPreview();
+                    RefreshSelectedCandidateSummary();
             }
         }
 
@@ -222,22 +200,23 @@ namespace EW_Assistant.Views
             {
                 ObserveStatus = "观察中...";
                 var response = await AgentMcpBridgeClient.Instance.UiRuntimeObserveAsync(
-                    lane: Lane,
+                    lane: ManualLane,
                     scope: ObserveScope,
                     windowTitleContains: WindowTitleContains,
                     includeChildren: IncludeChildren,
-                    maxChildren: MaxChildren,
+                    maxChildren: ObserveMaxChildren,
                     includeOcr: IncludeOcr,
-                    maxCandidates: MaxCandidates,
+                    maxCandidates: ObserveMaxCandidates,
                     includeImages: true).ConfigureAwait(true);
 
-                RawObserveJson = response.ToString(Formatting.Indented);
+                LatestResponseJson = BuildResponseOutput("观察", response);
                 ApplyObserveResult(response);
                 MainWindow.PostProgramInfo("[UiRuntime] 已完成本地观察。", "info");
             }
             catch (Exception ex)
             {
                 ObserveStatus = "观察失败";
+                LatestResponseJson = $"[{DateTime.Now:HH:mm:ss}] 观察异常{Environment.NewLine}{ex.Message}";
                 MainWindow.PostProgramInfo("[UiRuntime] 观察异常：" + ex.Message, "error");
             }
         }
@@ -256,6 +235,13 @@ namespace EW_Assistant.Views
                 return;
             }
 
+            if (string.Equals(ActionName, "set_text", StringComparison.OrdinalIgnoreCase) &&
+                string.IsNullOrWhiteSpace(ActionText))
+            {
+                MainWindow.PostProgramInfo("[UiRuntime] set_text 需要输入文本。", "warn");
+                return;
+            }
+
             try
             {
                 var response = await AgentMcpBridgeClient.Instance.UiRuntimeExecuteAsync(
@@ -264,15 +250,19 @@ namespace EW_Assistant.Views
                     action: ActionName,
                     text: ActionText,
                     confirmed: ActionConfirmed,
-                    lane: Lane,
+                    lane: ManualLane,
                     idempotencyKey: string.Empty,
                     retries: 1,
                     verifyTimeoutMs: 900,
                     verifyTitleContains: VerifyTitleContains).ConfigureAwait(true);
 
-                RawExecuteJson = response.ToString(Formatting.Indented);
+                LatestResponseJson = BuildResponseOutput("执行", response);
                 var ok = response.Value<bool?>("ok") ?? false;
                 var message = response.Value<string>("message") ?? "未知错误";
+                ExecuteStatus = ok
+                    ? $"执行成功：{SelectedCandidate.TargetId} / {ActionName}"
+                    : "执行失败：" + message;
+
                 MainWindow.PostProgramInfo(
                     ok
                         ? "[UiRuntime] 已执行候选元素：" + SelectedCandidate.TargetId
@@ -281,6 +271,8 @@ namespace EW_Assistant.Views
             }
             catch (Exception ex)
             {
+                ExecuteStatus = "执行异常：" + ex.Message;
+                LatestResponseJson = $"[{DateTime.Now:HH:mm:ss}] 执行异常{Environment.NewLine}{ex.Message}";
                 MainWindow.PostProgramInfo("[UiRuntime] 执行异常：" + ex.Message, "error");
             }
         }
@@ -290,7 +282,7 @@ namespace EW_Assistant.Views
             try
             {
                 var response = await AgentMcpBridgeClient.Instance.UiRuntimeVerifyAsync(
-                    lane: Lane,
+                    lane: ManualLane,
                     scope: ObserveScope,
                     windowTitleContains: WindowTitleContains,
                     expectedTitleContains: VerifyTitleContains,
@@ -300,32 +292,16 @@ namespace EW_Assistant.Views
                     maxChildren: 60,
                     includeOcr: IncludeOcr).ConfigureAwait(true);
 
-                RawVerifyJson = response.ToString(Formatting.Indented);
+                LatestResponseJson = BuildResponseOutput("验收", response);
                 var ok = response.Value<bool?>("ok") ?? false;
+                VerifyStatus = ok ? "验收通过" : "验收未通过";
                 MainWindow.PostProgramInfo(ok ? "[UiRuntime] 验收通过。" : "[UiRuntime] 验收未通过。", ok ? "ok" : "warn");
             }
             catch (Exception ex)
             {
+                VerifyStatus = "验收异常：" + ex.Message;
+                LatestResponseJson = $"[{DateTime.Now:HH:mm:ss}] 验收异常{Environment.NewLine}{ex.Message}";
                 MainWindow.PostProgramInfo("[UiRuntime] 验收异常：" + ex.Message, "error");
-            }
-        }
-
-        private void BtnCopyDecisionPayload_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                if (string.IsNullOrWhiteSpace(DecisionPayloadPreview))
-                {
-                    MainWindow.PostProgramInfo("[UiRuntime] 当前没有可复制的决策输入。", "warn");
-                    return;
-                }
-
-                Clipboard.SetText(DecisionPayloadPreview);
-                MainWindow.PostProgramInfo("[UiRuntime] 已复制决策输入。", "info");
-            }
-            catch (Exception ex)
-            {
-                MainWindow.PostProgramInfo("[UiRuntime] 复制失败：" + ex.Message, "error");
             }
         }
 
@@ -334,11 +310,18 @@ namespace EW_Assistant.Views
             var ok = response.Value<bool?>("ok") ?? false;
             if (!ok)
             {
+                _runtimeId = string.Empty;
+                _snapshotId = string.Empty;
+                _rawImageBase64 = string.Empty;
+                _annotatedImageBase64 = string.Empty;
                 ObserveStatus = response.Value<string>("message") ?? "观察失败";
                 CandidateStatus = "暂无候选";
+                SessionSummary = "当前没有有效观察会话";
+                SelectedCandidateSummary = "请调整观察范围或标题过滤后重试。";
+                ExecuteStatus = "尚未执行";
+                VerifyStatus = "尚未验收";
                 Candidates.Clear();
                 PreviewImage = null;
-                DecisionPayloadPreview = string.Empty;
                 return;
             }
 
@@ -349,6 +332,11 @@ namespace EW_Assistant.Views
             ObserveStatus = string.IsNullOrWhiteSpace(_runtimeId)
                 ? "观察完成"
                 : "runtimeId=" + _runtimeId;
+            SessionSummary = string.IsNullOrWhiteSpace(_snapshotId)
+                ? "观察完成"
+                : $"runtimeId={_runtimeId}，snapshotId={_snapshotId}";
+            ExecuteStatus = "请选择候选目标并执行动作。";
+            VerifyStatus = "执行动作后可做验收。";
 
             RefreshPreviewImage();
 
@@ -356,54 +344,12 @@ namespace EW_Assistant.Views
             if (response["candidates"] is JArray candidates)
             {
                 foreach (var item in candidates.OfType<JObject>())
-                {
                     Candidates.Add(new UiRuntimeCandidateDisplayItem(item));
-                }
             }
 
             CandidateStatus = "共 " + Candidates.Count + " 个候选";
             SelectedCandidate = Candidates.FirstOrDefault();
-            BuildDecisionPayloadPreview();
-        }
-
-        private void BuildDecisionPayloadPreview()
-        {
-            if (Candidates.Count == 0)
-            {
-                DecisionPayloadPreview = string.Empty;
-                return;
-            }
-
-            var payload = new JObject
-            {
-                ["task"] = TaskText ?? string.Empty,
-                ["runtimeId"] = _runtimeId,
-                ["snapshotId"] = _snapshotId,
-                ["lane"] = Lane ?? "default",
-                ["selectedTargetId"] = SelectedCandidate?.TargetId ?? string.Empty,
-                ["riskRules"] = new JArray
-                {
-                    "必须从 candidates[].targetId 中选择 targetId。",
-                    "优先选择 visible=true 且 enabled=true 的元素。",
-                    "优先使用带 refId 的稳定元素；若没有 refId，再使用 selector 或 hwnd。",
-                    "禁止输出候选列表之外的新目标。"
-                },
-                ["actionConstraints"] = new JObject
-                {
-                    ["preferredAction"] = ActionName ?? "click",
-                    ["text"] = ActionText ?? string.Empty,
-                    ["confirmed"] = ActionConfirmed
-                },
-                ["verifyHints"] = new JObject
-                {
-                    ["titleContains"] = VerifyTitleContains ?? string.Empty,
-                    ["textContains"] = VerifyTextContains ?? string.Empty,
-                    ["requireTargetVisible"] = RequireTargetVisible
-                },
-                ["candidates"] = new JArray(Candidates.Select(x => x.ToDecisionJObject()))
-            };
-
-            DecisionPayloadPreview = payload.ToString(Formatting.Indented);
+            RefreshSelectedCandidateSummary();
         }
 
         private void RefreshPreviewImage()
@@ -412,6 +358,18 @@ namespace EW_Assistant.Views
                 ? _annotatedImageBase64
                 : _rawImageBase64;
             PreviewImage = DecodeBase64Image(base64);
+        }
+
+        private void RefreshSelectedCandidateSummary()
+        {
+            if (SelectedCandidate == null)
+            {
+                SelectedCandidateSummary = "先观察界面，再从候选列表中选择目标。";
+                return;
+            }
+
+            SelectedCandidateSummary =
+                $"当前目标：{SelectedCandidate.TargetId} / {SelectedCandidate.Type} / Ref={SafeValue(SelectedCandidate.RefId)} / 文本={SafeValue(SelectedCandidate.Text)}";
         }
 
         private static BitmapImage DecodeBase64Image(string base64)
@@ -439,6 +397,20 @@ namespace EW_Assistant.Views
             }
         }
 
+        private static string BuildResponseOutput(string stage, JObject response)
+        {
+            var header = $"[{DateTime.Now:HH:mm:ss}] {stage}";
+            if (response == null)
+                return header;
+
+            return header + Environment.NewLine + response.ToString(Formatting.Indented);
+        }
+
+        private static string SafeValue(string value)
+        {
+            return string.IsNullOrWhiteSpace(value) ? "-" : value;
+        }
+
         private bool SetField<T>(ref T field, T value, [CallerMemberName] string propertyName = null)
         {
             if (EqualityComparer<T>.Default.Equals(field, value))
@@ -454,55 +426,24 @@ namespace EW_Assistant.Views
     {
         public UiRuntimeCandidateDisplayItem(JObject raw)
         {
-            Raw = raw;
             TargetId = raw.Value<string>("targetId") ?? string.Empty;
             RefId = raw.Value<string>("refId") ?? string.Empty;
             Type = raw.Value<string>("type") ?? string.Empty;
             Text = raw.Value<string>("text") ?? string.Empty;
             Source = raw.Value<string>("source") ?? string.Empty;
-            Confidence = raw.Value<double?>("confidence") ?? 0;
 
             var left = raw.Value<int?>("left") ?? 0;
             var top = raw.Value<int?>("top") ?? 0;
             var width = raw.Value<int?>("width") ?? 0;
             var height = raw.Value<int?>("height") ?? 0;
             BoundsText = string.Format("{0},{1},{2},{3}", left, top, width, height);
-            ConfidenceText = Confidence.ToString("0.000");
         }
 
-        public JObject Raw { get; }
         public string TargetId { get; }
         public string RefId { get; }
         public string Type { get; }
         public string Text { get; }
         public string Source { get; }
-        public double Confidence { get; }
-        public string ConfidenceText { get; }
         public string BoundsText { get; }
-
-        public JObject ToDecisionJObject()
-        {
-            var payload = new JObject
-            {
-                ["targetId"] = TargetId,
-                ["refId"] = RefId,
-                ["type"] = Type,
-                ["text"] = Text,
-                ["source"] = Source,
-                ["confidence"] = Confidence,
-                ["bbox"] = Raw["bbox"]?.DeepClone()
-            };
-
-            if (Raw["selector"] != null)
-                payload["selector"] = Raw["selector"].DeepClone();
-            if (Raw["hwnd"] != null)
-                payload["hwnd"] = Raw["hwnd"].DeepClone();
-            if (Raw["enabled"] != null)
-                payload["enabled"] = Raw["enabled"].DeepClone();
-            if (Raw["visible"] != null)
-                payload["visible"] = Raw["visible"].DeepClone();
-
-            return payload;
-        }
     }
 }

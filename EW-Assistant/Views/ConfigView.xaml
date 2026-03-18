@@ -412,7 +412,7 @@
                         <TextBlock Margin="0,6,0,0"
                                    Foreground="#6B7280"
                                    FontSize="12"
-                                   Text="关闭后会隐藏左侧“智能体控制”入口，并停止桌面视觉、智能体任务队列及本地 UI 自动化接口。"/>
+                                   Text="关闭后会隐藏左侧“智能体控制”入口，并停止桌面视觉与本地 UI 自动化接口。"/>
                     </StackPanel>
 
                 </Grid>
