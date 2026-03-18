@@ -39,7 +39,7 @@
   - UI 显示：`TitleBarText`
   - 业务标识：`MachineCode`、`User`
   - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`VisionKey`、`ReportKey`、`EarlyWarningKey`、`PerformanceKey`
-  - 开关与阈值：`EnablePerformanceMonitor`、`EnableDesktopVision`、`DesktopVisionIntervalSeconds`、`DiskUsageThresholdPercent`、`EnableAgentAutomation`、`EnableAgentApproval`、`AgentApprovalHighRiskOnly`、`AgentDryRun`、`AgentMaxRetries`、`AgentActionVerifyTimeoutMs`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
+  - 开关与阈值：`EnablePerformanceMonitor`、`EnableDesktopVision`、`DesktopVisionIntervalSeconds`、`DiskUsageThresholdPercent`、`EnableAgentAutomation`、`EnableAgentApproval`、`AgentApprovalHighRiskOnly`、`AgentDryRun`、`AgentMaxRetries`、`AgentActionVerifyTimeoutMs`、`ClearMachineAlarmsShadowMode`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
 - 智能体运行约束：`AgentAutomationService.ModuleEnabled=true`；“智能体自动执行”受 `EnableAgentAutomation` 控制，“桌面视觉截图分析”受 `EnableDesktopVision + VisionKey + URL` 控制。
 - 配置校验约束：
   - `ConfigView` 保存时，上述关键字段不能为空（含 `VisionKey`、`MachineCode`、`User`）。
@@ -63,10 +63,11 @@
   - `AgentDryRun` 默认 `false`
   - `AgentMaxRetries` 默认 `1`
   - `AgentActionVerifyTimeoutMs` 默认 `900`
+  - `ClearMachineAlarmsShadowMode` 默认 `false`
   - `warningOptions` 自动归一化为默认规则参数
 - MCP 配置读取：`McpServer/Base.ReadAppConfig()` 也读取 `D:\AppConfig.json`，使用字段：
   - `ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`
-  - `FlatFileLayout`、`UseOkNgSplitTables`
+  - `FlatFileLayout`、`UseOkNgSplitTables`、`ClearMachineAlarmsShadowMode`
   - 兼容保留：`URL`、`AutoKey`、`ChatKey`、`DocumentKey`、`EarlyWarningKey`
 - 构建顺序：
   - 先编译 `McpServer`，其 `CopyMcpToAssistantBin` 会复制输出到 `EW-Assistant/bin/Debug/McpServer/`
@@ -78,6 +79,7 @@
   - 请求体支持 lowerCamel/Pascal 双命名：`errorCode|ErrorCode`、`prompt|ErrorDesc`、`machineCode|MachineCode`、`workflowId|WorkflowId`、`onlyMajorNodes`
   - `machineCode|MachineCode` 字段仅用于兼容保留，AUTO 执行时实际机台编码统一读取 `AppConfig.MachineCode`
   - Dify 请求体中的 `user` 字段统一读取 `AppConfig.User`，不再使用代码硬编码常量
+  - 每次 AUTO 受理前会生成内部 `traceId`，用于跨进程串联“发给 AI 的内容 / AI 最终回复 / 是否调用 `ClearMachineAlarms`”
   - 返回语义：受理 `200 {ok:true}`；繁忙 `429 {ok:false,busy:true}`；内部异常 `500`
   - 并发约束：单通道闸门，不排队，最多 1 个自动分析任务
 - McpServer 本地 UI 桥接接口（同 `MCPServerIP`）：
@@ -98,6 +100,7 @@
   - 主窗体右侧“AI运行信息”列表支持复制：可多选后点击“复制选中”、右键菜单复制、或使用 `Ctrl+C`。
   - 聊天：`D:\Data\AiLog\Chat\yyyy-MM-dd.txt`
   - 自动分析：`D:\Data\AiLog\Auto\yyyy-MM-dd.txt`
+  - AUTO 清除报警审计：`D:\Data\AiLog\AutoClearAlarm\yyyy-MM-dd.log`，每条以多行块记录“发送给AI / AI最终回复 / 调用ClearMachineAlarms”
   - 文档 AI：`D:\Data\AiLog\DocumentAI\yyyy-MM-dd.txt`
   - 预警 AI：`D:\Data\AiLog\WarningAI\yyyy-MM-dd.log`
   - 性能 AI：`D:\Data\AiLog\PerformanceAI\yyyy-MM-dd.log`
@@ -107,6 +110,7 @@
   - 工具调用总日志：`D:\Data\AiLog\McpTools\yyyy-MM-dd.txt`
   - IO 细粒度日志：`D:\Data\AiLog\McpTools\io-command-yyyy-MM-dd.log`（D 盘不可写时回落到运行目录 `AiLog/McpTools`）
 - 本地业务数据目录：`D:\DataAI`
+  - AUTO 清除报警状态：`auto_clear_alarm_state.json`
   - 库存：`inventory_spareparts.json`、`inventory_transactions.json`
   - 报表：`Reports/{ReportType}/...md`
   - 预警：`warning_tickets.json`、`WarningAnalysisCache.json`
@@ -157,6 +161,7 @@
   - 页面每 10 秒检查产能/报警文件写入时间，变更后重算并异步补齐 AI 分析。
 - **MachineControl**：
   - 调用 `http://127.0.0.1:8081` 统一命令接口，所有操作先确认再执行。
+  - `ClearMachineAlarms` 的实际执行受 `ClearMachineAlarmsShadowMode` 控制；影子模式开启时仅记录调用，不向命令网关下发真实清除报警请求。
 - **UiRuntimeView**：
   - 页面用于手动触发本地 `observe / execute / verify`，展示截图预览、统一候选列表与原始 JSON；当前作为“智能体控制”中的“界面感知”子页签承载。
   - 页面会生成供 Dify 决策工作流使用的输入载荷预览；当前只做人工调试与链路联调，不直接接管自动执行队列。
@@ -171,9 +176,10 @@
   - 本地库存管理（文件仓储），支持备件 CRUD 与入库/出库/调整、流水查看。
 - **ConfigView**：
   - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
-  - 设置页提供 `MachineCode`、`User`、`TitleBarText` 配置入口；页面文案分别为“机台编码”“User”“顶部标题栏”。
+  - 设置页提供 `MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode` 配置入口；页面文案分别为“机台编码”“User”“顶部标题栏”“清除报警影子模式”。
   - `TitleBarText` 用于主窗体顶部标题栏中间文案，保存后会通过 `ConfigChanged` 动态生效。
   - `MachineCode` 作为 AUTO 分析统一机台编码来源，也作为智能体控制独立链路的默认机台标识来源；`User` 作为 Dify 调用统一用户标识来源。
+  - `ClearMachineAlarmsShadowMode` 用于控制 `McpServer.ClearMachineAlarms` 是否只记录审计、不实际下发命令。
   - 设置页不提供“桌面视觉/智能体自动执行”参数编辑入口；该组参数通过“智能体控制”页面维护并立即生效。
   - 视觉 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）与 `inputs.prompt`（文本提示词）。
 
@@ -242,6 +248,7 @@
   - 基础样例：`GetCurrentTime`、`OpenThisPC`
   - 机台命令：`ClearMachineAlarms`、`ResetMachine`、`StartMachine`、`PauseMachine`、`VisionCalibrateMachine`、`QuickInspectionMachine`
   - 命令网关固定 `http://127.0.0.1:8081`，请求 JSON `{action,target,params}`
+  - `ClearMachineAlarms` 实际被调用时，会把当前 AUTO 审计状态标记为“已调用”；当 `ClearMachineAlarmsShadowMode=true` 时仍记为已调用，但不实际调用命令网关
 - `ProdCsvTools`（产能）：
   - `GetProductionSummary`、`GetWeeklyProductionSummary`、`GetHourlyStats`、`QuickQueryWindow`、`GetSummaryLastHours`、`GetProductionRangeSummary`
   - 支持单表与 OK/NG 分表；最近 N 小时按整点对齐；缺文件返回 warnings 并补齐结构
@@ -309,6 +316,8 @@
 - AUTO 分析未触发 UI 自动执行：
   - 当前实现为默认不关联：AUTO 工作流完成后不会自动把返回文本送入智能体控制模块，属于预期行为。
   - 如需使用智能体执行链路，应通过“智能体控制”模块内的独立入口或后续专用集成点触发，而不是复用原 AUTO 文本输出。
+- AUTO 是否命中过清除报警：
+  - 直接看 `D:\Data\AiLog\AutoClearAlarm\yyyy-MM-dd.log` 的最终多行块；其中会分行写出“发送给AI”“AI最终回复”“调用ClearMachineAlarms: 是/否”。
 - 报警知识库未生效：
   - `MainWindow_Loaded` 会按 `IoMapCsvPath` 同目录加载 `报警知识库IO.xlsx`。
   - 入口日志：UI 信息流关键字“报警知识库”。

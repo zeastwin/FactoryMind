@@ -20,6 +20,7 @@ namespace McpServer
             public string ChatKey { get; set; } = string.Empty;
             public string DocumentKey { get; set; } = string.Empty;
             public string EarlyWarningKey { get; set; } = string.Empty;
+            public bool ClearMachineAlarmsShadowMode { get; set; }
             public bool FlatFileLayout { get; set; }
             public bool UseOkNgSplitTables { get; set; }
         }

@@ -95,6 +95,7 @@ namespace EW_Assistant.Views
                     this.Config.AgentDryRun = fresh.AgentDryRun;
                     this.Config.AgentMaxRetries = fresh.AgentMaxRetries;
                     this.Config.AgentActionVerifyTimeoutMs = fresh.AgentActionVerifyTimeoutMs;
+                    this.Config.ClearMachineAlarmsShadowMode = fresh.ClearMachineAlarmsShadowMode;
                     this.Config.FlatFileLayout = fresh.FlatFileLayout;
                     this.Config.UseOkNgSplitTables = fresh.UseOkNgSplitTables;
                     this.Config.WarningOptions = fresh.WarningOptions;
@@ -346,6 +347,20 @@ namespace EW_Assistant.Settings
             }
         }
 
+        private bool _clearMachineAlarmsShadowMode;
+        public bool ClearMachineAlarmsShadowMode
+        {
+            get => _clearMachineAlarmsShadowMode;
+            set
+            {
+                if (_clearMachineAlarmsShadowMode != value)
+                {
+                    _clearMachineAlarmsShadowMode = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
         private bool _flatFileLayout;
         [JsonProperty("flatFileLayout")]
         public bool FlatFileLayout
@@ -473,6 +488,7 @@ namespace EW_Assistant.Services
                 _current.AgentDryRun = cfg.AgentDryRun;
                 _current.AgentMaxRetries = cfg.AgentMaxRetries;
                 _current.AgentActionVerifyTimeoutMs = cfg.AgentActionVerifyTimeoutMs;
+                _current.ClearMachineAlarmsShadowMode = cfg.ClearMachineAlarmsShadowMode;
                 _current.FlatFileLayout = cfg.FlatFileLayout;
                 _current.UseOkNgSplitTables = cfg.UseOkNgSplitTables;
                 _current.WarningOptions = cfg.WarningOptions ?? WarningRuleOptions.CreateDefault();

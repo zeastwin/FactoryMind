@@ -1,4 +1,5 @@
-﻿using Newtonsoft.Json.Linq;
+﻿using EW_Assistant.Diagnostics;
+using Newtonsoft.Json.Linq;
 using System;
 using System.IO;
 using System.Net;
@@ -85,6 +86,7 @@ namespace EW_Assistant.Net
         /// </summary>
         private async Task HandleContextAsync(HttpListenerContext context)
         {
+            string traceId = null;
             if (context.Request.HttpMethod != "POST")
             {
                 context.Response.StatusCode = 405;
@@ -107,6 +109,8 @@ namespace EW_Assistant.Net
                 string machine = string.IsNullOrWhiteSpace(configuredMachine) ? string.Empty : configuredMachine.Trim();
                 string workflowId = (string)(jo["workflowId"] ?? jo["WorkflowId"] ?? null);
                 bool onlyMajor = (bool?)(jo["onlyMajorNodes"] ?? true) ?? true;
+                traceId = AutoClearAlarmAudit.CreateTraceId();
+                AutoClearAlarmAudit.StartAutoTrace(traceId, errCode, prompt, machine, workflowId);
 
                 // 没有 UI 也要能跑：取全局实例作为结果接收器（可为空，则仅写日志）
                 var sink = EW_Assistant.Views.AIAssistantView.GlobalInstance;
@@ -118,22 +122,27 @@ namespace EW_Assistant.Net
                     prompt: prompt,
                     machineCode: machine,
                     workflowId: workflowId,
-                    onlyMajorNodes: onlyMajor
+                    onlyMajorNodes: onlyMajor,
+                    autoTraceId: traceId
                 );
 
                 if (!accepted)
                 {
+                    AutoClearAlarmAudit.MarkAutoRejected(traceId, "busy_or_invalid_config");
                     context.Response.StatusCode = 429; // Too Many Requests / Busy
                     await WriteJsonAsync(context, new { ok = false, busy = true, msg = "busy" });
                     return;
                 }
 
+                AutoClearAlarmAudit.MarkAutoAccepted(traceId);
                 // 立即确认已受理；答案只在接收端 UI 呈现
                 context.Response.StatusCode = 200;
                 await WriteJsonAsync(context, new { ok = true, busy = false, msg = "accepted" });
             }
             catch (Exception ex)
             {
+                if (!string.IsNullOrWhiteSpace(traceId))
+                    AutoClearAlarmAudit.MarkWorkflowDispatchFailed(traceId, ex.Message);
                 context.Response.StatusCode = 500;
                 await WriteJsonAsync(context, new { ok = false, error = ex.Message, body });
             }

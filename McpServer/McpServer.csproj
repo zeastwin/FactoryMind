@@ -30,6 +30,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\AutoClearAlarmAudit.cs" Link="Shared\AutoClearAlarmAudit.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Content Include="Tray\gear.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

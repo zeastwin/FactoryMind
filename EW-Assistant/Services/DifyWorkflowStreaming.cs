@@ -1,4 +1,5 @@
 ﻿// Net/DifyWorkflowClient.cs
+using EW_Assistant.Diagnostics;
 using EW_Assistant.Services;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -50,6 +51,7 @@ namespace EW_Assistant.Net
             string machineCode,
             string workflowId = null,
             bool onlyMajorNodes = true,
+            string autoTraceId = null,
             CancellationToken ct = default)
         {
             var cfg = EW_Assistant.Services.ConfigService.Current;
@@ -78,6 +80,7 @@ namespace EW_Assistant.Net
                     aiView: aiView,
                     workflowId: workflowId,
                     onlyMajorNodes: onlyMajorNodes,
+                    autoTraceId: autoTraceId,
                     ct: ct
                 ).ConfigureAwait(false);
 
@@ -102,7 +105,8 @@ namespace EW_Assistant.Net
             string prompt,
             string machineCode,
             string workflowId = null,
-            bool onlyMajorNodes = true)
+            bool onlyMajorNodes = true,
+            string autoTraceId = null)
         {
             var cfg = EW_Assistant.Services.ConfigService.Current;
             if (cfg == null || string.IsNullOrWhiteSpace(cfg.URL) || string.IsNullOrWhiteSpace(cfg.AutoKey))
@@ -133,11 +137,13 @@ namespace EW_Assistant.Net
                         aiView: aiView,                 // 可为 null，内部已判空
                         workflowId: workflowId,
                         onlyMajorNodes: onlyMajorNodes,
+                        autoTraceId: autoTraceId,
                         ct: CancellationToken.None
                     ).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
+                    AutoClearAlarmAudit.MarkWorkflowDispatchFailed(autoTraceId, "后台执行异常: " + ex.Message);
                     Post("后台执行异常：" + ex.Message, "warn");
                 }
                 finally
@@ -164,6 +170,7 @@ namespace EW_Assistant.Net
             EW_Assistant.Views.AIAssistantView aiView,
             string workflowId = null,             // 为空走 /workflows/run
             bool onlyMajorNodes = true,           // 只上报大节点
+            string autoTraceId = null,
             CancellationToken ct = default)
         {
             ct.ThrowIfCancellationRequested();
@@ -209,6 +216,7 @@ namespace EW_Assistant.Net
             {
                 var err = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
                 handle.FinalText = $"HTTP {(int)resp.StatusCode}: {err}";
+                AutoClearAlarmAudit.MarkWorkflowDispatchFailed(autoTraceId, handle.FinalText);
                 var elapsedText = FormatElapsed(stopwatch.Elapsed);
                 Post($"❌ AUTO分析失败（耗时 {elapsedText}）", "error");
                 return handle;
@@ -260,11 +268,13 @@ namespace EW_Assistant.Net
                             handle.TaskId = taskId;
                             _currentRunId = handle.WorkflowRunId;
                             _currentTaskId = handle.TaskId;
+                            AutoClearAlarmAudit.MarkWorkflowStarted(autoTraceId, handle.WorkflowRunId, handle.TaskId);
                             break;
                         }
 
                         case "node_started":
                             {
+                                TryMarkClearMachineAlarmsNode(autoTraceId, "node_started", d);
                                 if (!ShouldReportNode(d, onlyMajorNodes)) break;
                                 break;
                             }
@@ -276,6 +286,7 @@ namespace EW_Assistant.Net
 
                         case "node_finished":
                             {
+                                TryMarkClearMachineAlarmsNode(autoTraceId, "node_finished", d);
                                 // 仅在 LLM / 输出 节点上尝试抓取文本
                                 var nodeType = d?["node_type"]?.ToString()?.ToLowerInvariant() ?? "";
                                 var title = d?["title"]?.ToString() ?? "";
@@ -318,6 +329,7 @@ namespace EW_Assistant.Net
                                 var prefix = handle.Succeeded ? "✅" : "⚠";
                                 Post($"{prefix} AUTO分析完成（耗时 {elapsedText}）", handle.Succeeded ? "ok" : "warn");
                                 WriteLog(handle.FinalText);
+                                AutoClearAlarmAudit.MarkWorkflowFinished(autoTraceId, handle.Succeeded, handle.FinalText);
                             }
                             break;
 
@@ -566,6 +578,58 @@ namespace EW_Assistant.Net
         private static string FormatLogValue(string value)
         {
             return string.IsNullOrWhiteSpace(value) ? "空" : value;
+        }
+
+        private static void TryMarkClearMachineAlarmsNode(string autoTraceId, string source, JObject data)
+        {
+            if (string.IsNullOrWhiteSpace(autoTraceId) || data == null)
+            {
+                return;
+            }
+
+            if (!ContainsClearMachineAlarmsSignature(data))
+            {
+                return;
+            }
+
+            var detail = new
+            {
+                source,
+                nodeType = data.Value<string>("node_type"),
+                title = data.Value<string>("title"),
+                raw = data.ToString(Formatting.None)
+            };
+            AutoClearAlarmAudit.MarkClearMachineAlarmsDetectedInWorkflow(
+                autoTraceId,
+                source,
+                JsonConvert.SerializeObject(detail, Formatting.None));
+        }
+
+        private static bool ContainsClearMachineAlarmsSignature(JObject data)
+        {
+            if (data == null)
+            {
+                return false;
+            }
+
+            var nodeType = data.Value<string>("node_type") ?? string.Empty;
+            var title = data.Value<string>("title") ?? string.Empty;
+            var raw = data.ToString(Formatting.None);
+
+            if (raw.IndexOf("ClearMachineAlarms", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+
+            if (!string.Equals(nodeType, "tool", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            return title.IndexOf("清除报警", StringComparison.OrdinalIgnoreCase) >= 0
+                   || title.IndexOf("报警消除", StringComparison.OrdinalIgnoreCase) >= 0
+                   || raw.IndexOf("清除报警", StringComparison.OrdinalIgnoreCase) >= 0
+                   || raw.IndexOf("报警消除", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
     }

@@ -7,6 +7,8 @@ using System.Reflection.PortableExecutable;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using EW_Assistant.Diagnostics;
+using McpServer;
 
 [McpServerToolType]
 public static class Tool
@@ -37,9 +39,38 @@ public static class Tool
             "不会控制任何气缸、电磁阀或 IO 点位，不负责『打开/关闭 某个气缸/电磁阀/IO』。")]
     public static async Task<string> ClearMachineAlarms()
     {
-        return await SendCommand(
-    action: "ClearMachineAlarms",
-    actionName: "机台报警消除");
+        var shadowMode = false;
+        try
+        {
+            shadowMode = Base.ReadAppConfig()?.ClearMachineAlarmsShadowMode ?? false;
+        }
+        catch
+        {
+            shadowMode = false;
+        }
+
+        if (shadowMode)
+        {
+            var shadowResult = "机台报警消除已命中影子模式：仅记录调用，未实际执行 ClearMachineAlarms。";
+            ToolCallLogger.Log(nameof(ClearMachineAlarms), new { shadowMode = true }, shadowResult);
+            AutoClearAlarmAudit.RecordClearMachineAlarmsToolCall(
+                shadowMode: true,
+                executed: false,
+                result: shadowResult,
+                source: "mcp_tool");
+            return shadowResult;
+        }
+
+        var result = await SendCommand(
+            action: "ClearMachineAlarms",
+            actionName: "机台报警消除");
+        ToolCallLogger.Log(nameof(ClearMachineAlarms), new { shadowMode = false }, result);
+        AutoClearAlarmAudit.RecordClearMachineAlarmsToolCall(
+            shadowMode: false,
+            executed: true,
+            result: result,
+            source: "mcp_tool");
+        return result;
     }
 
     [McpServerTool, Description("Reset the Machine，初始化、复位机台设备")]
