@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 namespace EW_Assistant.Services
 {
     /// <summary>
-    /// 手动触发的 Dify 区域路由图像 Workflow 通道。
+    /// 手动触发的 Dify 图像点击定位 Workflow 通道。
     /// </summary>
     public sealed class UiCoarseVisionWorkflowService
     {
@@ -33,14 +33,14 @@ namespace EW_Assistant.Services
                 throw new ArgumentNullException(nameof(request));
             if (string.IsNullOrWhiteSpace(request.ImageBase64))
                 throw new InvalidOperationException("当前没有可发送的截图。");
-            if (string.IsNullOrWhiteSpace(request.Task))
-                throw new InvalidOperationException("请先填写区域路由任务。");
+            if (string.IsNullOrWhiteSpace(request.Goal))
+                throw new InvalidOperationException("请先填写目标。");
 
             var cfg = ConfigService.Current ?? throw new InvalidOperationException("配置尚未加载。");
             if (string.IsNullOrWhiteSpace(cfg.URL))
-                throw new InvalidOperationException("URL 未配置，无法调用区域路由图像 Workflow。");
+                throw new InvalidOperationException("URL 未配置，无法调用图像点击定位 Workflow。");
             if (string.IsNullOrWhiteSpace(cfg.VisionKey))
-                throw new InvalidOperationException("VisionKey 未配置，无法调用区域路由图像 Workflow。");
+                throw new InvalidOperationException("VisionKey 未配置，无法调用图像点击定位 Workflow。");
 
             var rootDir = Path.Combine(@"D:\", "Data", "AiLog", "UiCoarseVision");
             Directory.CreateDirectory(rootDir);
@@ -50,19 +50,11 @@ namespace EW_Assistant.Services
             File.WriteAllBytes(imagePath, Convert.FromBase64String(request.ImageBase64));
 
             var userId = ResolveUser(cfg);
-            var screenJson = string.IsNullOrWhiteSpace(request.ScreenJson)
-                ? "{}"
-                : request.ScreenJson.Trim();
-
+            var commandCatalog = UiCommandCatalogService.BuildCatalog();
             var extraInputs = new Dictionary<string, object>
             {
-                ["goal"] = request.Task.Trim(),
-                ["task"] = request.Task.Trim(),
-                ["extra_hint"] = request.ExtraHint ?? string.Empty,
-                ["screen_json"] = screenJson,
-                ["channel"] = string.IsNullOrWhiteSpace(request.Channel)
-                    ? "ui_runtime_region_router"
-                    : request.Channel.Trim()
+                ["goal"] = request.Goal.Trim(),
+                ["command_catalog"] = commandCatalog.ToString(Formatting.None)
             };
 
             FileWorkflowResult workflowResult;
@@ -91,9 +83,8 @@ namespace EW_Assistant.Services
                 ImageFilePath = imagePath,
                 ImageKind = request.ImageKind ?? string.Empty,
                 UserId = userId,
-                Task = request.Task ?? string.Empty,
-                ExtraHint = request.ExtraHint ?? string.Empty,
-                ScreenJson = screenJson,
+                Goal = request.Goal ?? string.Empty,
+                CommandCatalogJson = commandCatalog.ToString(Formatting.None),
                 ResultJson = ExtractResultJson(workflowResult),
                 Outputs = workflowResult.Outputs,
                 RawResponse = workflowResult.RawResponse ?? string.Empty,
@@ -158,14 +149,13 @@ namespace EW_Assistant.Services
                 sb.AppendLine("结果：" + (result?.Succeeded == true ? "成功" : "失败"));
                 sb.AppendLine("图片文件：" + (result?.ImageFilePath ?? string.Empty));
                 sb.AppendLine("图片来源：" + (result?.ImageKind ?? string.Empty));
-                sb.AppendLine("任务：" + (result?.Task ?? string.Empty));
+                sb.AppendLine("目标：" + (result?.Goal ?? string.Empty));
+                sb.AppendLine("CommandCatalog：" + (result?.CommandCatalogJson ?? string.Empty));
                 sb.AppendLine("用户：" + (result?.UserId ?? string.Empty));
                 sb.AppendLine("WorkflowRunId：" + (result?.WorkflowRunId ?? string.Empty));
                 sb.AppendLine("TaskId：" + (result?.TaskId ?? string.Empty));
                 sb.AppendLine("标准结果：" + (result?.ResultJson ?? string.Empty));
                 sb.AppendLine("错误信息：" + (result?.ErrorMessage ?? string.Empty));
-                sb.AppendLine("screen_json：" + (result?.ScreenJson ?? string.Empty));
-                sb.AppendLine("extra_hint：" + (result?.ExtraHint ?? string.Empty));
                 sb.AppendLine("原始响应：");
                 sb.AppendLine(result?.RawResponse ?? string.Empty);
                 sb.AppendLine(new string('-', 64));
@@ -186,11 +176,8 @@ namespace EW_Assistant.Services
     {
         public string ImageBase64 { get; set; }
         public string ImageKind { get; set; }
-        public string Task { get; set; }
-        public string ExtraHint { get; set; }
-        public string ScreenJson { get; set; }
+        public string Goal { get; set; }
         public string WorkflowId { get; set; }
-        public string Channel { get; set; }
     }
 
     public sealed class UiCoarseVisionWorkflowResult
@@ -199,9 +186,8 @@ namespace EW_Assistant.Services
         public string ImageFilePath { get; set; }
         public string ImageKind { get; set; }
         public string UserId { get; set; }
-        public string Task { get; set; }
-        public string ExtraHint { get; set; }
-        public string ScreenJson { get; set; }
+        public string Goal { get; set; }
+        public string CommandCatalogJson { get; set; }
         public string ResultJson { get; set; }
         public JObject Outputs { get; set; }
         public string RawResponse { get; set; }

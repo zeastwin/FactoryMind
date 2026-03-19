@@ -1,12 +1,13 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Newtonsoft.Json.Linq;
+using System;
 using System.Text;
 
 namespace EW_Assistant.McpTools
 {
     /// <summary>
-    /// 面向 Assistant 的本地 UI 运行时桥接接口，负责观察、执行与验收。
+    /// 面向 Assistant 的本地 UI 运行时桥接接口，负责观察、执行、验收与通用本地命令。
     /// </summary>
     internal static class UiRuntimeHttpBridge
     {
@@ -27,6 +28,12 @@ namespace EW_Assistant.McpTools
             app.MapPost("/runtime/verify", async (UiRuntimeVerifyRequest req) =>
             {
                 var json = await UiRuntimeService.VerifyAsync(req).ConfigureAwait(false);
+                return AsJsonContent(json);
+            });
+
+            app.MapPost("/runtime/command", async (UiRuntimeCommandRequest req) =>
+            {
+                var json = await UiRuntimeService.CommandAsync(req).ConfigureAwait(false);
                 return AsJsonContent(json);
             });
         }
@@ -83,6 +90,29 @@ namespace EW_Assistant.McpTools
             public bool IncludeChildren { get; set; }
             public int MaxChildren { get; set; } = 60;
             public bool IncludeOcr { get; set; } = true;
+        }
+
+        internal sealed class UiRuntimeCommandRequest
+        {
+            public string Lane { get; set; } = "default";
+            public string CommandType { get; set; } = "mouse";
+            public string Operation { get; set; } = "move";
+            public int? X { get; set; }
+            public int? Y { get; set; }
+            public int? RelativeX { get; set; }
+            public int? RelativeY { get; set; }
+            public int[] Point_2d { get; set; } = Array.Empty<int>();
+            public int[] Point2d { get; set; } = Array.Empty<int>();
+            public int? CaptureLeft { get; set; }
+            public int? CaptureTop { get; set; }
+            public int? CaptureWidth { get; set; }
+            public int? CaptureHeight { get; set; }
+            public string Text { get; set; } = string.Empty;
+            public string[] Keys { get; set; } = Array.Empty<string>();
+            public string[] Modifiers { get; set; } = Array.Empty<string>();
+            public string CommandLine { get; set; } = string.Empty;
+            public string WorkingDirectory { get; set; } = string.Empty;
+            public string TargetWindowTitleContains { get; set; } = string.Empty;
         }
     }
 }

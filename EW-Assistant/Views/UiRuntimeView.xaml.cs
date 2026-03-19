@@ -25,8 +25,8 @@ namespace EW_Assistant.Views
         private const string ManualLane = "manual";
         private const int ObserveMaxChildren = 120;
         private const int ObserveMaxCandidates = 80;
-        private const string DefaultDifyCoarseTask =
-            "请根据目标、整屏截图、extra_hint 与 screen_json，判断下一步最值得细看的区域或窗口，以推进目标完成。";
+        private const string DefaultDifyGoal =
+            "打开此电脑";
 
         public ObservableCollection<UiRuntimeCandidateDisplayItem> Candidates { get; } =
             new ObservableCollection<UiRuntimeCandidateDisplayItem>();
@@ -37,7 +37,7 @@ namespace EW_Assistant.Views
         public IReadOnlyList<string> ActionOptions { get; } =
             new[] { "click", "activate", "set_text", "close" };
 
-        private string _observeScope = "foreground_window";
+        private string _observeScope = "full_screen";
         private string _windowTitleContains = string.Empty;
         private string _observeDelaySecondsText = "0";
         private bool _includeChildren = true;
@@ -55,10 +55,10 @@ namespace EW_Assistant.Views
         private string _candidateStatus = "暂无候选";
         private string _sessionSummary = "等待观察结果";
         private string _selectedCandidateSummary = "先观察界面，再从候选列表中选择目标。";
-        private string _difyCoarseTask = DefaultDifyCoarseTask;
+        private string _difyGoal = DefaultDifyGoal;
         private string _difyVisionDelaySecondsText = "0";
-        private string _difyVisionStatus = "发送到 Dify 前会先重新抓图；如需切换目标界面，可直接使用下方延时触发，再让模型判断下一步更该细看 desktop、taskbar 还是某个 window。";
-        private string _difyCoarseExtraHint = string.Empty;
+        private string _difyVisionStatus = "发送到 Dify 前会先重新抓图；如需切换目标界面，可直接使用下方延时触发，再让模型直接看图定位点击点。";
+        private string _visionPointStatus = "等待 Dify 返回 click_point 点位，可先移动鼠标，再执行单击、双击或右击验证。";
         private string _latestResponseJson = string.Empty;
         private bool _keepDebugWindowTopmost;
         private BitmapImage _previewImage;
@@ -73,12 +73,16 @@ namespace EW_Assistant.Views
         private string _rawImageBase64 = string.Empty;
         private string _annotatedImageBase64 = string.Empty;
         private JObject _lastObserveResponse;
+        private string _lastVisionDecision = string.Empty;
+        private string _lastVisionAction = string.Empty;
+        private int? _lastVisionPointX;
+        private int? _lastVisionPointY;
+        private string _lastVisionTargetHint = string.Empty;
 
         public UiRuntimeView()
         {
             InitializeComponent();
             DataContext = this;
-            RefreshDifyCoarseExtraHint();
             Unloaded += UiRuntimeView_Unloaded;
         }
 
@@ -87,21 +91,13 @@ namespace EW_Assistant.Views
         public string ObserveScope
         {
             get => _observeScope;
-            set
-            {
-                if (SetField(ref _observeScope, value))
-                    RefreshDifyCoarseExtraHint();
-            }
+            set => SetField(ref _observeScope, value);
         }
 
         public string WindowTitleContains
         {
             get => _windowTitleContains;
-            set
-            {
-                if (SetField(ref _windowTitleContains, value))
-                    RefreshDifyCoarseExtraHint();
-            }
+            set => SetField(ref _windowTitleContains, value);
         }
 
         public string ObserveDelaySecondsText
@@ -204,16 +200,10 @@ namespace EW_Assistant.Views
             set => SetField(ref _selectedCandidateSummary, value);
         }
 
-        public string DifyCoarseExtraHint
+        public string DifyGoal
         {
-            get => _difyCoarseExtraHint;
-            set => SetField(ref _difyCoarseExtraHint, value);
-        }
-
-        public string DifyCoarseTask
-        {
-            get => _difyCoarseTask;
-            set => SetField(ref _difyCoarseTask, value);
+            get => _difyGoal;
+            set => SetField(ref _difyGoal, value);
         }
 
         public string DifyVisionDelaySecondsText
@@ -226,6 +216,12 @@ namespace EW_Assistant.Views
         {
             get => _difyVisionStatus;
             set => SetField(ref _difyVisionStatus, value);
+        }
+
+        public string VisionPointStatus
+        {
+            get => _visionPointStatus;
+            set => SetField(ref _visionPointStatus, value);
         }
 
         public string LatestResponseJson
@@ -277,63 +273,23 @@ namespace EW_Assistant.Views
             OpenDebugWindow();
         }
 
-        private void BtnCopyDifyExtraHint_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var text = DifyCoarseExtraHint ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(text))
-                {
-                    MainWindow.PostProgramInfo("[UiRuntime] 当前没有可复制的 extra_hint。", "warn");
-                    return;
-                }
-
-                Clipboard.SetText(text);
-                MainWindow.PostProgramInfo("[UiRuntime] 已复制 Dify 区域路由 extra_hint。", "ok");
-            }
-            catch (Exception ex)
-            {
-                MainWindow.PostProgramInfo("[UiRuntime] 复制 extra_hint 失败：" + ex.Message, "error");
-            }
-        }
-
-        private void BtnCopyDifyScreenJson_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var screenJson = BuildDifyScreenJson();
-                if (screenJson == null)
-                {
-                    MainWindow.PostProgramInfo("[UiCoarseVision] 当前没有可复制的 screen_json，请先观察界面。", "warn");
-                    return;
-                }
-
-                Clipboard.SetText(screenJson.ToString(Formatting.Indented));
-                MainWindow.PostProgramInfo("[UiCoarseVision] 已复制当前 coarse screen_json。", "ok");
-            }
-            catch (Exception ex)
-            {
-                MainWindow.PostProgramInfo("[UiCoarseVision] 复制 screen_json 失败：" + ex.Message, "error");
-            }
-        }
-
         private async void BtnRunDifyCoarseVision_Click(object sender, RoutedEventArgs e)
         {
             if (_difyVisionRunning)
             {
-                MainWindow.PostProgramInfo("[UiCoarseVision] 图像 workflow 正在执行，请稍候。", "warn");
+                MainWindow.PostProgramInfo("[UiCoarseVision] 图像点击定位 workflow 正在执行，请稍候。", "warn");
                 return;
             }
 
             if (_observeRunning)
             {
-                MainWindow.PostProgramInfo("[UiCoarseVision] 本地观察正在进行，请稍候再触发图像 workflow。", "warn");
+                MainWindow.PostProgramInfo("[UiCoarseVision] 本地观察正在进行，请稍候再触发图像点击定位 workflow。", "warn");
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(DifyCoarseTask))
+            if (string.IsNullOrWhiteSpace(DifyGoal))
             {
-                MainWindow.PostProgramInfo("[UiCoarseVision] 请先填写区域路由任务。", "warn");
+                MainWindow.PostProgramInfo("[UiCoarseVision] 请先填写目标。", "warn");
                 return;
             }
 
@@ -351,7 +307,7 @@ namespace EW_Assistant.Views
                 {
                     for (var remaining = delaySeconds; remaining > 0; remaining--)
                     {
-                        DifyVisionStatus = $"{remaining} 秒后发送截图到 Dify，请切到目标界面。";
+                        DifyVisionStatus = $"{remaining} 秒后发送截图到 Dify 图像点击定位 workflow，请切到目标界面。";
                         await Task.Delay(1000).ConfigureAwait(true);
                     }
                 }
@@ -367,7 +323,7 @@ namespace EW_Assistant.Views
                         windowTitleContains: WindowTitleContains,
                         includeChildren: IncludeChildren,
                         maxChildren: ObserveMaxChildren,
-                        includeOcr: IncludeOcr,
+                        includeOcr: false,
                         maxCandidates: ObserveMaxCandidates,
                         includeImages: true).ConfigureAwait(true);
                 }
@@ -392,49 +348,112 @@ namespace EW_Assistant.Views
                     return;
                 }
 
-                var screenJson = BuildDifyScreenJson();
-                if (screenJson == null)
-                {
-                    DifyVisionStatus = "当前没有可发送的 screen_json。";
-                    MainWindow.PostProgramInfo("[UiCoarseVision] 当前没有可发送的 screen_json。", "warn");
-                    return;
-                }
-
-                DifyVisionStatus = "正在发送截图到 Dify...";
+                DifyVisionStatus = "正在发送截图到 Dify 图像点击定位 workflow...";
                 var result = await UiCoarseVisionWorkflowService.Instance.RunAsync(
                     new UiCoarseVisionWorkflowRequest
                     {
                         ImageBase64 = imageBase64,
                         ImageKind = imageKind,
-                        Task = DifyCoarseTask,
-                        ExtraHint = DifyCoarseExtraHint,
-                        ScreenJson = screenJson.ToString(Formatting.None)
+                        Goal = DifyGoal
                     }).ConfigureAwait(true);
 
                 LatestResponseJson = BuildVisionWorkflowOutput(result);
+                ApplyVisionResult(result?.ResultJson);
                 if (result.Succeeded)
                 {
-                    var routingSummary = TryExtractVisionDecisionSummary(result.ResultJson);
-                    DifyVisionStatus = string.IsNullOrWhiteSpace(routingSummary)
-                        ? "Dify 图像 workflow 已返回结果。"
-                        : "Dify 图像 workflow 已返回：" + routingSummary;
-                    MainWindow.PostProgramInfo("[UiCoarseVision] 图像 workflow 返回成功。", "ok");
+                    var clickSummary = TryExtractVisionDecisionSummary(result.ResultJson);
+                    DifyVisionStatus = string.IsNullOrWhiteSpace(clickSummary)
+                        ? "Dify 图像点击定位 workflow 已返回结果。"
+                        : "Dify 图像点击定位 workflow 已返回：" + clickSummary;
+                    MainWindow.PostProgramInfo("[UiCoarseVision] 图像点击定位 workflow 返回成功。", "ok");
                 }
                 else
                 {
-                    DifyVisionStatus = "Dify 图像 workflow 失败：" + SafeValue(result.ErrorMessage);
-                    MainWindow.PostProgramInfo("[UiCoarseVision] 图像 workflow 失败：" + SafeValue(result.ErrorMessage), "warn");
+                    DifyVisionStatus = "Dify 图像点击定位 workflow 失败：" + SafeValue(result.ErrorMessage);
+                    MainWindow.PostProgramInfo("[UiCoarseVision] 图像点击定位 workflow 失败：" + SafeValue(result.ErrorMessage), "warn");
                 }
             }
             catch (Exception ex)
             {
-                DifyVisionStatus = "Dify 图像 workflow 异常：" + ex.Message;
-                LatestResponseJson = BuildExceptionOutput("Dify 区域路由", ex.Message);
-                MainWindow.PostProgramInfo("[UiCoarseVision] 图像 workflow 异常：" + ex.Message, "error");
+                DifyVisionStatus = "Dify 图像点击定位 workflow 异常：" + ex.Message;
+                LatestResponseJson = BuildExceptionOutput("Dify 图像点击定位", ex.Message);
+                MainWindow.PostProgramInfo("[UiCoarseVision] 图像点击定位 workflow 异常：" + ex.Message, "error");
             }
             finally
             {
                 _difyVisionRunning = false;
+            }
+        }
+
+        private async void BtnMoveCursorToVisionPoint_Click(object sender, RoutedEventArgs e)
+        {
+            await RunVisionPointMouseActionAsync("move", "移动鼠标", "移动到点位").ConfigureAwait(true);
+        }
+
+        private async void BtnClickVisionPoint_Click(object sender, RoutedEventArgs e)
+        {
+            await RunVisionPointMouseActionAsync("move_click", "单击点位", "移动并单击").ConfigureAwait(true);
+        }
+
+        private async void BtnDoubleClickVisionPoint_Click(object sender, RoutedEventArgs e)
+        {
+            await RunVisionPointMouseActionAsync("move_double_click", "双击点位", "移动并双击").ConfigureAwait(true);
+        }
+
+        private async void BtnRightClickVisionPoint_Click(object sender, RoutedEventArgs e)
+        {
+            await RunVisionPointMouseActionAsync("move_right_click", "右击点位", "移动并右击").ConfigureAwait(true);
+        }
+
+        private async Task RunVisionPointMouseActionAsync(string operation, string stageName, string summaryVerb)
+        {
+            try
+            {
+                if (!TryResolveVisionPoint(out var relativeX, out var relativeY, out var screenX, out var screenY, out var error))
+                {
+                    VisionPointStatus = error;
+                    MainWindow.PostProgramInfo("[UiCoarseVision] " + error, "warn");
+                    return;
+                }
+
+                if (!TryGetCurrentCaptureBounds(out var captureLeft, out var captureTop, out var captureWidth, out var captureHeight, out error))
+                {
+                    VisionPointStatus = error;
+                    MainWindow.PostProgramInfo("[UiCoarseVision] " + error, "warn");
+                    return;
+                }
+
+                var response = await AgentMcpBridgeClient.Instance.UiRuntimeCommandAsync(
+                    commandType: "mouse",
+                    operation: operation,
+                    relativeX: relativeX,
+                    relativeY: relativeY,
+                    captureLeft: captureLeft,
+                    captureTop: captureTop,
+                    captureWidth: captureWidth,
+                    captureHeight: captureHeight,
+                    lane: ManualLane).ConfigureAwait(true);
+
+                LatestResponseJson = BuildResponseOutput(stageName, response);
+                var ok = response.Value<bool?>("ok") ?? false;
+                if (!ok)
+                {
+                    var message = response.Value<string>("message") ?? $"{summaryVerb}失败。";
+                    VisionPointStatus = $"{summaryVerb}失败：" + message;
+                    MainWindow.PostProgramInfo("[UiCoarseVision] " + summaryVerb + "失败：" + message, "warn");
+                    return;
+                }
+
+                VisionPointStatus =
+                    $"已通过 MCP {summaryVerb}：相对 [{relativeX}, {relativeY}]，屏幕 ({screenX}, {screenY})，模型建议动作={SafeValue(_lastVisionAction)}，目标={SafeValue(_lastVisionTargetHint)}";
+                MainWindow.PostProgramInfo(
+                    $"[UiCoarseVision] 已通过 MCP {summaryVerb}：({screenX}, {screenY})。",
+                    "ok");
+            }
+            catch (Exception ex)
+            {
+                VisionPointStatus = summaryVerb + "异常：" + ex.Message;
+                MainWindow.PostProgramInfo("[UiCoarseVision] " + summaryVerb + "异常：" + ex.Message, "error");
             }
         }
 
@@ -597,6 +616,7 @@ namespace EW_Assistant.Views
                 _snapshotId = string.Empty;
                 _rawImageBase64 = string.Empty;
                 _annotatedImageBase64 = string.Empty;
+                ResetVisionPointState("请先发送截图到 Dify 并获得 click_point 点位。");
                 ObserveStatus = response.Value<string>("message") ?? "观察失败";
                 CandidateStatus = "暂无候选";
                 SessionSummary = "当前没有有效观察会话";
@@ -613,6 +633,7 @@ namespace EW_Assistant.Views
             _snapshotId = response.Value<string>("snapshotId") ?? string.Empty;
             _rawImageBase64 = response.Value<string>("imageBase64") ?? string.Empty;
             _annotatedImageBase64 = response.Value<string>("annotatedImageBase64") ?? string.Empty;
+            ResetVisionPointState("当前截图已刷新，等待 Dify 返回新的 click_point 点位。");
             ObserveStatus = string.IsNullOrWhiteSpace(_runtimeId)
                 ? "观察完成"
                 : "runtimeId=" + _runtimeId;
@@ -620,7 +641,7 @@ namespace EW_Assistant.Views
                 ? "观察完成"
                 : $"runtimeId={_runtimeId}，snapshotId={_snapshotId}";
             DifyVisionStatus = HasDifyImageSource()
-                ? "已准备当前截图、extra_hint 和 screen_json，可发送到 Dify。"
+                ? "已准备当前截图和目标，可发送到 Dify。"
                 : "当前观察未返回图片，无法发送到 Dify。";
             ExecuteStatus = "请选择候选目标并执行动作。";
             VerifyStatus = "执行动作后可做验收。";
@@ -659,365 +680,6 @@ namespace EW_Assistant.Views
                 $"当前目标：{SelectedCandidate.TargetId} / {SelectedCandidate.Type} / Ref={SafeValue(SelectedCandidate.RefId)} / 文本={SafeValue(SelectedCandidate.Text)}";
         }
 
-        private void RefreshDifyCoarseExtraHint()
-        {
-            DifyCoarseExtraHint = UiCoarseRecognitionHintBuilder.BuildExtraHint(
-                ObserveScope,
-                WindowTitleContains);
-        }
-
-        private JObject BuildDifyScreenJson()
-        {
-            if (_lastObserveResponse == null || !(_lastObserveResponse.Value<bool?>("ok") ?? false))
-                return null;
-
-            var capture = _lastObserveResponse["capture"] as JObject;
-            var candidates = _lastObserveResponse["candidates"] as JArray;
-            var windowTitles = _lastObserveResponse["windowTitles"] as JArray;
-            var topWindows = _lastObserveResponse["topWindows"] as JArray;
-            var ocr = _lastObserveResponse["ocr"] as JObject;
-            var scope = _lastObserveResponse.Value<string>("scope") ?? ObserveScope ?? string.Empty;
-            var desktopRegion = BuildDesktopRegion(capture, scope);
-            var taskbarRegion = BuildTaskbarRegion(capture, scope);
-            var windowTargets = BuildRoutingWindows(topWindows, candidates);
-            var targets = BuildRoutingTargets(desktopRegion, taskbarRegion, windowTargets);
-
-            var result = new JObject
-            {
-                ["goal"] = DifyCoarseTask ?? string.Empty,
-                ["schemaVersion"] = "ui-screen-region-router.v1",
-                ["routingMode"] = "screen_region_router",
-                ["runtimeId"] = _lastObserveResponse.Value<string>("runtimeId") ?? string.Empty,
-                ["snapshotId"] = _lastObserveResponse.Value<string>("snapshotId") ?? string.Empty,
-                ["scope"] = scope,
-                ["windowTitleContains"] = WindowTitleContains ?? string.Empty,
-                ["targetTitle"] = _lastObserveResponse.Value<string>("targetTitle") ?? string.Empty,
-                ["targetVisible"] = _lastObserveResponse.Value<bool?>("targetVisible") ?? false,
-                ["candidateCount"] = candidates?.Count ?? 0,
-                ["ocrPreview"] = ocr?.Value<string>("text") ?? string.Empty,
-                ["selectionContract"] = new JObject
-                {
-                    ["allowedDecisionTypes"] = new JArray("inspect_target", "need_human"),
-                    ["allowedTargetKinds"] = new JArray("desktop", "taskbar", "window"),
-                    ["preferredTargetsField"] = "targets",
-                    ["outputExample"] = new JObject
-                    {
-                        ["decision"] = "inspect_target",
-                        ["targetKind"] = "desktop",
-                        ["targetId"] = "R_DESKTOP",
-                        ["reason"] = "目标更可能从桌面入口进入。"
-                    }
-                }
-            };
-
-            if (capture != null)
-            {
-                result["capture"] = new JObject
-                {
-                    ["left"] = capture.Value<int?>("left") ?? 0,
-                    ["top"] = capture.Value<int?>("top") ?? 0,
-                    ["width"] = capture.Value<int?>("width") ?? 0,
-                    ["height"] = capture.Value<int?>("height") ?? 0
-                };
-            }
-
-            if (windowTitles != null)
-            {
-                result["windowTitles"] = new JArray(
-                    windowTitles
-                        .Values<string>()
-                        .Where(x => !string.IsNullOrWhiteSpace(x))
-                        .Take(12));
-            }
-
-            result["targets"] = targets;
-            result["regions"] = new JObject
-            {
-                ["desktop"] = desktopRegion,
-                ["taskbar"] = taskbarRegion
-            };
-            result["windows"] = windowTargets;
-
-            if (candidates != null && candidates.Count > 0)
-            {
-                var normalizedCandidates = new JArray();
-                foreach (var item in candidates.OfType<JObject>().Take(20))
-                {
-                    normalizedCandidates.Add(new JObject
-                    {
-                        ["targetId"] = item.Value<string>("targetId") ?? string.Empty,
-                        ["refId"] = item.Value<string>("refId") ?? string.Empty,
-                        ["type"] = item.Value<string>("type") ?? string.Empty,
-                        ["text"] = item.Value<string>("text") ?? string.Empty,
-                        ["source"] = item.Value<string>("source") ?? string.Empty,
-                        ["visible"] = item.Value<bool?>("visible") ?? false,
-                        ["enabled"] = item.Value<bool?>("enabled") ?? false,
-                        ["left"] = item.Value<int?>("left") ?? 0,
-                        ["top"] = item.Value<int?>("top") ?? 0,
-                        ["width"] = item.Value<int?>("width") ?? 0,
-                        ["height"] = item.Value<int?>("height") ?? 0
-                    });
-                }
-
-                result["currentCandidates"] = normalizedCandidates;
-            }
-
-            return result;
-        }
-
-        private static JObject BuildDesktopRegion(JObject capture, string scope)
-        {
-            var desktopBounds = BuildDesktopBounds(capture, scope);
-            var available = string.Equals(scope, "full_screen", StringComparison.OrdinalIgnoreCase);
-            return new JObject
-            {
-                ["targetKind"] = "desktop",
-                ["targetId"] = "R_DESKTOP",
-                ["displayName"] = "桌面",
-                ["available"] = available,
-                ["visible"] = available,
-                ["enabled"] = available,
-                ["left"] = desktopBounds.Value<int?>("left") ?? 0,
-                ["top"] = desktopBounds.Value<int?>("top") ?? 0,
-                ["width"] = desktopBounds.Value<int?>("width") ?? 0,
-                ["height"] = desktopBounds.Value<int?>("height") ?? 0,
-                ["hint"] = "桌面图标、快捷方式与桌面空白区域。适合查找“此电脑”、回收站、桌面快捷方式等入口。",
-                ["summary"] = "当目标更像桌面图标或桌面入口时，应优先细看 desktop。",
-                ["bounds"] = desktopBounds
-            };
-        }
-
-        private static JObject BuildTaskbarRegion(JObject capture, string scope)
-        {
-            var taskbarBounds = BuildTaskbarBounds(capture, scope);
-            var available = string.Equals(scope, "full_screen", StringComparison.OrdinalIgnoreCase);
-            return new JObject
-            {
-                ["targetKind"] = "taskbar",
-                ["targetId"] = "R_TASKBAR",
-                ["displayName"] = "任务栏",
-                ["available"] = available,
-                ["visible"] = available,
-                ["enabled"] = available,
-                ["left"] = taskbarBounds.Value<int?>("left") ?? 0,
-                ["top"] = taskbarBounds.Value<int?>("top") ?? 0,
-                ["width"] = taskbarBounds.Value<int?>("width") ?? 0,
-                ["height"] = taskbarBounds.Value<int?>("height") ?? 0,
-                ["hint"] = "任务栏、开始按钮、固定应用按钮与托盘区域。适合查找资源管理器、开始菜单或已固定程序入口。",
-                ["summary"] = "当目标更像任务栏入口、开始入口或固定程序入口时，应优先细看 taskbar。",
-                ["bounds"] = taskbarBounds
-            };
-        }
-
-        private static JObject BuildDesktopBounds(JObject capture, string scope)
-        {
-            var fullBounds = BuildBoundsObject(
-                capture?.Value<int?>("left") ?? 0,
-                capture?.Value<int?>("top") ?? 0,
-                capture?.Value<int?>("width") ?? 0,
-                capture?.Value<int?>("height") ?? 0);
-            if (!string.Equals(scope, "full_screen", StringComparison.OrdinalIgnoreCase))
-                return fullBounds;
-
-            var taskbarBounds = BuildTaskbarBounds(capture, scope);
-            var captureLeft = capture?.Value<int?>("left") ?? 0;
-            var captureTop = capture?.Value<int?>("top") ?? 0;
-            var captureWidth = capture?.Value<int?>("width") ?? 0;
-            var captureHeight = capture?.Value<int?>("height") ?? 0;
-            var taskbarLeft = taskbarBounds.Value<int?>("left") ?? captureLeft;
-            var taskbarTop = taskbarBounds.Value<int?>("top") ?? captureTop + captureHeight - 48;
-            var taskbarWidth = taskbarBounds.Value<int?>("width") ?? captureWidth;
-            var taskbarHeight = taskbarBounds.Value<int?>("height") ?? 48;
-
-            if (taskbarHeight > 0 && taskbarWidth >= captureWidth && taskbarTop > captureTop)
-            {
-                return BuildBoundsObject(
-                    captureLeft,
-                    captureTop,
-                    captureWidth,
-                    Math.Max(0, taskbarTop - captureTop));
-            }
-
-            if (taskbarWidth > 0 && taskbarLeft > captureLeft)
-            {
-                return BuildBoundsObject(
-                    captureLeft,
-                    captureTop,
-                    Math.Max(0, taskbarLeft - captureLeft),
-                    captureHeight);
-            }
-
-            return fullBounds;
-        }
-
-        private static JObject BuildTaskbarBounds(JObject capture, string scope)
-        {
-            var captureLeft = capture?.Value<int?>("left") ?? 0;
-            var captureTop = capture?.Value<int?>("top") ?? 0;
-            var captureWidth = capture?.Value<int?>("width") ?? 0;
-            var captureHeight = capture?.Value<int?>("height") ?? 0;
-
-            if (!string.Equals(scope, "full_screen", StringComparison.OrdinalIgnoreCase))
-                return BuildBoundsObject(0, 0, 0, 0);
-
-            try
-            {
-                var workArea = SystemParameters.WorkArea;
-                var heightDelta = Math.Max(0, captureHeight - (int)Math.Round(workArea.Height));
-                var widthDelta = Math.Max(0, captureWidth - (int)Math.Round(workArea.Width));
-
-                if (heightDelta >= 24 && heightDelta <= 160)
-                {
-                    return BuildBoundsObject(
-                        captureLeft,
-                        captureTop + captureHeight - heightDelta,
-                        captureWidth,
-                        heightDelta);
-                }
-
-                if (widthDelta >= 24 && widthDelta <= 220)
-                {
-                    return BuildBoundsObject(
-                        captureLeft + captureWidth - widthDelta,
-                        captureTop,
-                        widthDelta,
-                        captureHeight);
-                }
-            }
-            catch
-            {
-            }
-
-            return BuildBoundsObject(
-                captureLeft,
-                Math.Max(captureTop, captureTop + captureHeight - 48),
-                captureWidth,
-                Math.Min(48, captureHeight));
-        }
-
-        private static JObject BuildBoundsObject(int left, int top, int width, int height)
-        {
-            return new JObject
-            {
-                ["left"] = left,
-                ["top"] = top,
-                ["width"] = Math.Max(0, width),
-                ["height"] = Math.Max(0, height)
-            };
-        }
-
-        private static JArray BuildRoutingWindows(JArray topWindows, JArray candidates)
-        {
-            var output = new JArray();
-            if (topWindows != null)
-            {
-                var index = 0;
-                foreach (var item in topWindows.OfType<JObject>().Take(16))
-                {
-                    if (item.Value<bool?>("isShellWindow") == true)
-                    {
-                        index++;
-                        continue;
-                    }
-
-                    var title = item.Value<string>("title") ?? string.Empty;
-                    var processName = item.Value<string>("processName") ?? string.Empty;
-                    output.Add(new JObject
-                    {
-                        ["targetKind"] = "window",
-                        ["targetId"] = item.Value<string>("windowId") ?? string.Empty,
-                        ["windowId"] = item.Value<string>("windowId") ?? string.Empty,
-                        ["displayName"] = string.IsNullOrWhiteSpace(title) ? "窗口" : title,
-                        ["title"] = title,
-                        ["className"] = item.Value<string>("className") ?? string.Empty,
-                        ["processName"] = processName,
-                        ["left"] = item.Value<int?>("left") ?? 0,
-                        ["top"] = item.Value<int?>("top") ?? 0,
-                        ["width"] = item.Value<int?>("width") ?? 0,
-                        ["height"] = item.Value<int?>("height") ?? 0,
-                        ["bounds"] = BuildBoundsObject(
-                            item.Value<int?>("left") ?? 0,
-                            item.Value<int?>("top") ?? 0,
-                            item.Value<int?>("width") ?? 0,
-                            item.Value<int?>("height") ?? 0),
-                        ["visible"] = item.Value<bool?>("visible") ?? false,
-                        ["enabled"] = item.Value<bool?>("enabled") ?? false,
-                        ["isForeground"] = item.Value<bool?>("isForeground") ?? false,
-                        ["windowOrder"] = index,
-                        ["summary"] = BuildWindowSummary(title, processName, item.Value<bool?>("isForeground") ?? false)
-                    });
-                    index++;
-                }
-            }
-
-            if (output.Count == 0 && candidates != null)
-            {
-                foreach (var item in candidates.OfType<JObject>())
-                {
-                    if (!string.Equals(item.Value<string>("type"), "window", StringComparison.OrdinalIgnoreCase))
-                        continue;
-
-                    output.Add(new JObject
-                    {
-                        ["targetKind"] = "window",
-                        ["targetId"] = item.Value<string>("targetId") ?? string.Empty,
-                        ["windowId"] = item.Value<string>("targetId") ?? string.Empty,
-                        ["displayName"] = item.Value<string>("text") ?? "窗口",
-                        ["title"] = item.Value<string>("text") ?? string.Empty,
-                        ["className"] = item["selector"]?["className"]?.ToString() ?? string.Empty,
-                        ["processName"] = item["selector"]?["processName"]?.ToString() ?? string.Empty,
-                        ["left"] = item.Value<int?>("left") ?? 0,
-                        ["top"] = item.Value<int?>("top") ?? 0,
-                        ["width"] = item.Value<int?>("width") ?? 0,
-                        ["height"] = item.Value<int?>("height") ?? 0,
-                        ["bounds"] = BuildBoundsObject(
-                            item.Value<int?>("left") ?? 0,
-                            item.Value<int?>("top") ?? 0,
-                            item.Value<int?>("width") ?? 0,
-                            item.Value<int?>("height") ?? 0),
-                        ["visible"] = item.Value<bool?>("visible") ?? false,
-                        ["enabled"] = item.Value<bool?>("enabled") ?? false,
-                        ["isForeground"] = false,
-                        ["windowOrder"] = output.Count,
-                        ["summary"] = BuildWindowSummary(
-                            item.Value<string>("text") ?? string.Empty,
-                            item["selector"]?["processName"]?.ToString() ?? string.Empty,
-                            false)
-                    });
-                }
-            }
-
-            return output;
-        }
-
-        private static JArray BuildRoutingTargets(JObject desktopRegion, JObject taskbarRegion, JArray windowTargets)
-        {
-            var targets = new JArray();
-            if (desktopRegion != null)
-                targets.Add(desktopRegion.DeepClone());
-            if (taskbarRegion != null)
-                targets.Add(taskbarRegion.DeepClone());
-            if (windowTargets != null)
-            {
-                foreach (var item in windowTargets)
-                    targets.Add(item.DeepClone());
-            }
-
-            return targets;
-        }
-
-        private static string BuildWindowSummary(string title, string processName, bool isForeground)
-        {
-            var parts = new List<string>();
-            if (!string.IsNullOrWhiteSpace(title))
-                parts.Add("标题=" + title);
-            if (!string.IsNullOrWhiteSpace(processName))
-                parts.Add("进程=" + processName);
-            if (isForeground)
-                parts.Add("当前前台窗口");
-            return string.Join("，", parts);
-        }
-
         private bool HasDifyImageSource()
         {
             return !string.IsNullOrWhiteSpace(_rawImageBase64)
@@ -1048,25 +710,176 @@ namespace EW_Assistant.Views
             return false;
         }
 
+        private void ApplyVisionResult(string resultJson)
+        {
+            if (string.IsNullOrWhiteSpace(resultJson))
+            {
+                ResetVisionPointState("Dify 未返回标准结果，当前没有可验证点位。");
+                return;
+            }
+
+            try
+            {
+                var token = JToken.Parse(resultJson);
+                if (token is not JObject jo)
+                {
+                    ResetVisionPointState("Dify 返回结果不是对象，当前没有可验证点位。");
+                    return;
+                }
+
+                _lastVisionDecision = jo.Value<string>("decision") ?? string.Empty;
+                _lastVisionAction = jo.Value<string>("action") ?? string.Empty;
+                _lastVisionTargetHint = jo.Value<string>("target_hint") ?? string.Empty;
+
+                if (!string.Equals(_lastVisionDecision, "click_point", StringComparison.OrdinalIgnoreCase))
+                {
+                    var reason = jo.Value<string>("reason");
+                    ResetVisionPointState(
+                        $"Dify 返回 {SafeValue(_lastVisionDecision)}，当前没有可执行的点位。{(string.IsNullOrWhiteSpace(reason) ? string.Empty : " 原因：" + NormalizeSingleLine(reason))}");
+                    return;
+                }
+
+                if (jo["point_2d"] is not JArray pointArray ||
+                    pointArray.Count != 2 ||
+                    !TryReadInt(pointArray[0], out var relativeX) ||
+                    !TryReadInt(pointArray[1], out var relativeY))
+                {
+                    ResetVisionPointState("Dify 返回了 click_point，但 point_2d 无效。");
+                    return;
+                }
+
+                _lastVisionPointX = relativeX;
+                _lastVisionPointY = relativeY;
+
+                if (TryResolveVisionPoint(out _, out _, out var screenX, out var screenY, out _))
+                {
+                    VisionPointStatus =
+                        $"最近点位：相对 [{relativeX}, {relativeY}]，屏幕 ({screenX}, {screenY})，建议动作={SafeValue(_lastVisionAction)}，目标={SafeValue(_lastVisionTargetHint)}";
+                    return;
+                }
+
+                VisionPointStatus =
+                    $"最近点位：相对 [{relativeX}, {relativeY}]，建议动作={SafeValue(_lastVisionAction)}，目标={SafeValue(_lastVisionTargetHint)}；等待有效截图坐标映射。";
+            }
+            catch (Exception ex)
+            {
+                ResetVisionPointState("解析 Dify 点位失败：" + ex.Message);
+            }
+        }
+
+        private void ResetVisionPointState(string status)
+        {
+            _lastVisionDecision = string.Empty;
+            _lastVisionAction = string.Empty;
+            _lastVisionPointX = null;
+            _lastVisionPointY = null;
+            _lastVisionTargetHint = string.Empty;
+            VisionPointStatus = status;
+        }
+
+        private bool TryResolveVisionPoint(out int relativeX, out int relativeY, out int screenX, out int screenY, out string error)
+        {
+            relativeX = 0;
+            relativeY = 0;
+            screenX = 0;
+            screenY = 0;
+            error = string.Empty;
+
+            if (!string.Equals(_lastVisionDecision, "click_point", StringComparison.OrdinalIgnoreCase) ||
+                _lastVisionPointX == null ||
+                _lastVisionPointY == null)
+            {
+                error = "当前没有可执行的 click_point 点位，请先发送截图到 Dify。";
+                return false;
+            }
+
+            if (_lastObserveResponse?["capture"] is not JObject capture)
+            {
+                error = "当前没有有效截图范围，无法换算屏幕坐标。";
+                return false;
+            }
+
+            var left = capture.Value<int?>("left") ?? 0;
+            var top = capture.Value<int?>("top") ?? 0;
+            var width = capture.Value<int?>("width") ?? 0;
+            var height = capture.Value<int?>("height") ?? 0;
+            if (width <= 0 || height <= 0)
+            {
+                error = "截图范围无效，无法换算屏幕坐标。";
+                return false;
+            }
+
+            relativeX = _lastVisionPointX.Value;
+            relativeY = _lastVisionPointY.Value;
+            var maxX = left + Math.Max(width - 1, 0);
+            var maxY = top + Math.Max(height - 1, 0);
+            screenX = left + (int)Math.Round(relativeX * width / 1000.0, MidpointRounding.AwayFromZero);
+            screenY = top + (int)Math.Round(relativeY * height / 1000.0, MidpointRounding.AwayFromZero);
+            screenX = Math.Max(left, Math.Min(maxX, screenX));
+            screenY = Math.Max(top, Math.Min(maxY, screenY));
+            return true;
+        }
+
+        private bool TryGetCurrentCaptureBounds(out int left, out int top, out int width, out int height, out string error)
+        {
+            left = 0;
+            top = 0;
+            width = 0;
+            height = 0;
+            error = string.Empty;
+
+            if (_lastObserveResponse?["capture"] is not JObject capture)
+            {
+                error = "当前没有有效截图范围，无法发送移动鼠标请求。";
+                return false;
+            }
+
+            left = capture.Value<int?>("left") ?? 0;
+            top = capture.Value<int?>("top") ?? 0;
+            width = capture.Value<int?>("width") ?? 0;
+            height = capture.Value<int?>("height") ?? 0;
+            if (width <= 0 || height <= 0)
+            {
+                error = "当前截图范围无效，无法发送移动鼠标请求。";
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool TryReadInt(JToken token, out int value)
+        {
+            value = 0;
+            if (token == null || token.Type == JTokenType.Null)
+                return false;
+
+            if (token.Type == JTokenType.Integer)
+            {
+                value = token.Value<int>();
+                return true;
+            }
+
+            return int.TryParse(token.ToString(), out value);
+        }
+
         private static string BuildVisionWorkflowOutput(UiCoarseVisionWorkflowResult result)
         {
             var sb = new StringBuilder();
             sb.AppendLine($"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-            sb.AppendLine("阶段：Dify 区域路由");
+            sb.AppendLine("阶段：Dify 图像点击定位");
             sb.AppendLine("结果：" + (result?.Succeeded == true ? "成功" : "失败"));
             sb.AppendLine();
             sb.AppendLine("摘要");
             sb.AppendLine("----------------------------------------");
-            AppendKeyValue(sb, "任务", result?.Task);
+            AppendKeyValue(sb, "目标", result?.Goal);
             AppendKeyValue(sb, "图片来源", result?.ImageKind);
             AppendKeyValue(sb, "截图文件", result?.ImageFilePath);
             AppendKeyValue(sb, "WorkflowRunId", result?.WorkflowRunId);
             AppendKeyValue(sb, "TaskId", result?.TaskId);
-            AppendKeyValue(sb, "路由结果", TryExtractVisionDecisionSummary(result?.ResultJson), showIfEmpty: true);
+            AppendKeyValue(sb, "CommandCatalogVersion", TryExtractCommandCatalogVersion(result?.CommandCatalogJson), showIfEmpty: true);
+            AppendKeyValue(sb, "点击结果", TryExtractVisionDecisionSummary(result?.ResultJson), showIfEmpty: true);
             AppendKeyValue(sb, "标准结果", TruncateSingleLine(result?.ResultJson, 180), showIfEmpty: true);
             AppendKeyValue(sb, "错误信息", result?.ErrorMessage);
-            AppendKeyValue(sb, "extra_hint 摘录", TruncateSingleLine(result?.ExtraHint, 180));
-            AppendKeyValue(sb, "screen_json 摘录", TruncateSingleLine(result?.ScreenJson, 220));
 
             if (!string.IsNullOrWhiteSpace(result?.ResultJson))
             {
@@ -1084,12 +897,12 @@ namespace EW_Assistant.Views
                 sb.AppendLine(result.Outputs.ToString(Formatting.Indented));
             }
 
-            if (!string.IsNullOrWhiteSpace(result?.ScreenJson))
+            if (!string.IsNullOrWhiteSpace(result?.CommandCatalogJson))
             {
                 sb.AppendLine();
-                sb.AppendLine("screen_json");
+                sb.AppendLine("Command Catalog JSON");
                 sb.AppendLine("----------------------------------------");
-                sb.AppendLine(PrettyPrintPossibleJson(result.ScreenJson));
+                sb.AppendLine(PrettyPrintPossibleJson(result.CommandCatalogJson));
             }
 
             if (!string.IsNullOrWhiteSpace(result?.RawResponse))
@@ -1115,21 +928,42 @@ namespace EW_Assistant.Views
                     return string.Empty;
 
                 var decision = jo.Value<string>("decision") ?? string.Empty;
-                var targetKind = jo.Value<string>("targetKind") ?? string.Empty;
-                var targetId = jo.Value<string>("targetId") ?? string.Empty;
+                var action = jo.Value<string>("action") ?? string.Empty;
+                var point = jo["point_2d"] is JArray pointArray
+                    ? "[" + string.Join(", ", pointArray.Select(x => x.ToString())) + "]"
+                    : string.Empty;
+                var targetHint = jo.Value<string>("target_hint") ?? string.Empty;
                 var reason = jo.Value<string>("reason") ?? string.Empty;
 
                 var parts = new List<string>();
                 if (!string.IsNullOrWhiteSpace(decision))
                     parts.Add("decision=" + decision);
-                if (!string.IsNullOrWhiteSpace(targetKind))
-                    parts.Add("targetKind=" + targetKind);
-                if (!string.IsNullOrWhiteSpace(targetId))
-                    parts.Add("targetId=" + targetId);
+                if (!string.IsNullOrWhiteSpace(action))
+                    parts.Add("action=" + action);
+                if (!string.IsNullOrWhiteSpace(point))
+                    parts.Add("point_2d=" + point);
+                if (!string.IsNullOrWhiteSpace(targetHint))
+                    parts.Add("target_hint=" + TruncateSingleLine(targetHint, 50));
                 if (!string.IsNullOrWhiteSpace(reason))
                     parts.Add("reason=" + TruncateSingleLine(reason, 80));
 
                 return string.Join("，", parts);
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        private static string TryExtractCommandCatalogVersion(string commandCatalogJson)
+        {
+            if (string.IsNullOrWhiteSpace(commandCatalogJson))
+                return string.Empty;
+
+            try
+            {
+                var token = JToken.Parse(commandCatalogJson);
+                return token.Value<string>("version") ?? string.Empty;
             }
             catch
             {
@@ -1608,6 +1442,7 @@ namespace EW_Assistant.Views
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
             return true;
         }
+
     }
 
     public sealed class UiRuntimeCandidateDisplayItem

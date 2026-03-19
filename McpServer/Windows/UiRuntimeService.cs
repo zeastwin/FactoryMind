@@ -182,6 +182,45 @@ namespace EW_Assistant.McpTools
             return result.ToString(Formatting.None);
         }
 
+        public static async Task<string> CommandAsync(UiRuntimeHttpBridge.UiRuntimeCommandRequest? req)
+        {
+            if (!Base.IsAgentControlModuleEnabled())
+                return BuildError("UiRuntimeCommand", ModuleDisabledMessage);
+
+            if (req == null)
+                return BuildError("UiRuntimeCommand", "请求体为空。");
+
+            var pointArray = req.Point_2d is { Length: >= 2 }
+                ? req.Point_2d
+                : (req.Point2d is { Length: >= 2 } ? req.Point2d : null);
+
+            var relativeX = req.RelativeX ?? pointArray?[0];
+            var relativeY = req.RelativeY ?? pointArray?[1];
+
+            var actionResult = await WindowsUiTools.UiCommand(
+                commandType: req.CommandType,
+                operation: req.Operation,
+                x: req.X,
+                y: req.Y,
+                relativeX: relativeX,
+                relativeY: relativeY,
+                captureLeft: req.CaptureLeft,
+                captureTop: req.CaptureTop,
+                captureWidth: req.CaptureWidth,
+                captureHeight: req.CaptureHeight,
+                text: req.Text,
+                keys: req.Keys ?? Array.Empty<string>(),
+                modifiers: req.Modifiers ?? Array.Empty<string>(),
+                commandLine: req.CommandLine,
+                workingDirectory: req.WorkingDirectory,
+                targetWindowTitleContains: req.TargetWindowTitleContains,
+                lane: req.Lane ?? "default").ConfigureAwait(false);
+
+            var wrapper = ParseJsonOrFallback(actionResult, "UiRuntimeCommand");
+            wrapper["type"] = "ui.runtime.command";
+            return wrapper.ToString(Formatting.None);
+        }
+
         private static async Task<UiRuntimeObserveResult> BuildObserveResultAsync(
             string lane,
             string scope,

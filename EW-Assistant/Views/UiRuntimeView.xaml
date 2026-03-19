@@ -302,12 +302,12 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel>
-                    <TextBlock Text="Dify 区域路由图像联调"
+                    <TextBlock Text="Dify 图像点击定位联调"
                                FontSize="15"
                                FontWeight="SemiBold"
                                Foreground="#111827"/>
                     <TextBlock Margin="0,6,0,10"
-                               Text="发送到 Dify 前会先按当前观察参数重新抓一次本地截图，再把原始截图、task、extra_hint 和区域路由版 screen_json 送到独立 workflow；模型先判断 desktop、taskbar 或某个 window 哪个更值得细看。"
+                               Text="发送到 Dify 前会先按当前观察参数重新抓一次本地截图，然后把 picture、goal 和源码内置的 command_catalog 一起送到独立 workflow，让模型直接看图输出命令。"
                                Foreground="#64748B"
                                TextWrapping="Wrap"/>
 
@@ -316,14 +316,14 @@
                             <ColumnDefinition Width="90"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="联调 Task"
+                        <TextBlock Text="联调 Goal"
                                    VerticalAlignment="Top"
                                    Foreground="#374151"/>
                         <TextBox Grid.Column="1"
                                  MinHeight="64"
                                  Padding="10"
                                  AcceptsReturn="True"
-                                 Text="{Binding DifyCoarseTask, UpdateSourceTrigger=PropertyChanged}"
+                                 Text="{Binding DifyGoal, UpdateSourceTrigger=PropertyChanged}"
                                  TextWrapping="Wrap"
                                  VerticalScrollBarVisibility="Auto"/>
                     </Grid>
@@ -353,16 +353,9 @@
                                Foreground="#0F766E"
                                TextWrapping="Wrap"/>
 
-                    <TextBlock Margin="0,0,0,6"
-                               Text="区域路由 Hint"
-                               Foreground="#374151"/>
-                    <TextBox MinHeight="108"
-                             Padding="10"
-                             AcceptsReturn="True"
-                             IsReadOnly="True"
-                             Text="{Binding DifyCoarseExtraHint}"
-                             TextWrapping="Wrap"
-                             VerticalScrollBarVisibility="Auto"/>
+                    <TextBlock Text="{Binding VisionPointStatus}"
+                               Foreground="#1D4ED8"
+                               TextWrapping="Wrap"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1"
@@ -375,13 +368,23 @@
                     <Button Width="146"
                             Height="34"
                             Margin="0,10,0,0"
-                            Content="复制 screen_json"
-                            Click="BtnCopyDifyScreenJson_Click"/>
+                            Content="移动到点位"
+                            Click="BtnMoveCursorToVisionPoint_Click"/>
                     <Button Width="146"
                             Height="34"
                             Margin="0,10,0,0"
-                            Content="复制 extra_hint"
-                            Click="BtnCopyDifyExtraHint_Click"/>
+                            Content="单击点位"
+                            Click="BtnClickVisionPoint_Click"/>
+                    <Button Width="146"
+                            Height="34"
+                            Margin="0,10,0,0"
+                            Content="双击点位"
+                            Click="BtnDoubleClickVisionPoint_Click"/>
+                    <Button Width="146"
+                            Height="34"
+                            Margin="0,10,0,0"
+                            Content="右击点位"
+                            Click="BtnRightClickVisionPoint_Click"/>
                 </StackPanel>
             </Grid>
         </Border>

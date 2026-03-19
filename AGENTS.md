@@ -40,7 +40,7 @@
   - 业务标识：`MachineCode`、`User`
   - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`VisionKey`、`ReportKey`、`EarlyWarningKey`、`PerformanceKey`
   - 开关与阈值：`EnablePerformanceMonitor`、`DiskUsageThresholdPercent`、`EnableAgentControlModule`、`ClearMachineAlarmsShadowMode`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
-- 智能体运行约束：总开关 `EnableAgentControlModule` 默认 `true`；当其为 `false` 时，左侧“智能体控制”入口被隐藏，`/runtime/*` 本地 UI 运行时接口与 `UiCoarseVisionWorkflowService` 粗识别图像联调统一停用；底层 `WindowsUiTools` 也会返回“智能体控制模块已冻结”。
+- 智能体运行约束：总开关 `EnableAgentControlModule` 默认 `true`；当其为 `false` 时，左侧“智能体控制”入口被隐藏，`/runtime/*` 本地 UI 运行时接口与 `UiCoarseVisionWorkflowService` 图像点击定位联调统一停用；底层 `WindowsUiTools` 也会返回“智能体控制模块已冻结”。
 - 配置校验约束：
   - `ConfigView` 保存时，上述关键字段不能为空（含 `MachineCode`、`User`）。
   - `EnablePerformanceMonitor=true` 时，`PerformanceKey` 必填。
@@ -77,6 +77,7 @@
   - `POST /runtime/observe`：调用 `UiRuntimeService.ObserveAsync`，执行截图、结构化快照、OCR 融合并返回 `runtimeId/snapshotId/topWindows/candidates/imageBase64/annotatedImageBase64`。
   - `POST /runtime/execute`：调用 `UiRuntimeService.ExecuteAsync`，按 `targetId -> refId/selector/hwnd` 优先级执行动作。
   - `POST /runtime/verify`：调用 `UiRuntimeService.VerifyAsync`，按标题、文本、目标可见性做本地验收。
+  - `POST /runtime/command`：调用 `UiRuntimeService.CommandAsync`，以 `commandType + operation` 执行通用本地命令。当前 `commandType=mouse`，`operation` 支持 `move`、`move_click`、`move_double_click`、`move_right_click`；请求体保留 `text/keys/modifiers/commandLine/workingDirectory/targetWindowTitleContains` 等字段，供后续扩展 keyboard、shell、window 类命令。
 
 ## 日志与本地数据
 - WPF 日志目录：
@@ -88,7 +89,7 @@
   - 文档 AI：`D:\Data\AiLog\DocumentAI\yyyy-MM-dd.txt`
   - 预警 AI：`D:\Data\AiLog\WarningAI\yyyy-MM-dd.log`
   - 性能 AI：`D:\Data\AiLog\PerformanceAI\yyyy-MM-dd.log`
-  - 粗识别图像联调：`D:\Data\AiLog\UiCoarseVision\yyyy-MM-dd.log`（同目录保存手动发送的截图 `coarse-yyyyMMdd-HHmmssfff.png`）
+  - 图像点击定位联调：`D:\Data\AiLog\UiCoarseVision\yyyy-MM-dd.log`（同目录保存手动发送的截图 `coarse-yyyyMMdd-HHmmssfff.png`）
   - 报表生成日志：`D:\Data\AiLog\Reports\yyyy-MM-dd.log`
 - MCP 日志目录：
   - 工具调用总日志：`D:\Data\AiLog\McpTools\yyyy-MM-dd.txt`
@@ -148,9 +149,10 @@
   - `ClearMachineAlarms` 的实际执行受 `ClearMachineAlarmsShadowMode` 控制；影子模式开启时仅记录调用，不向命令网关下发真实清除报警请求。
 - **UiRuntimeView**：
   - 页面用于手动触发本地 `observe / execute / verify`，聚焦“读取界面 -> 选择目标 -> 执行动作 -> 验收结果”最小闭环。
-  - 页面展示截图预览、候选目标列表、Dify 区域路由 `task/extra_hint/screen_json` 联调入口与最新一次接口返回 JSON；默认固定走 `lane=manual` 做人工验证。
-  - 页面会把 `observe` 返回重组为“区域路由版 `screen_json`”：核心字段为并列的 `targets[]`，其中 `desktop`、`taskbar` 与普通 `window` 目标统一进入同一候选数组，便于多模态模型决定下一步最值得细看的区域。
-  - 页面可手动把当前观察得到的原始截图发送到独立 Dify 图像 Workflow；发送时会携带 `picture`、`goal`、`task`、`extra_hint`、`screen_json`，并支持单独的延时触发。
+  - 页面展示截图预览、候选目标列表、Dify 图像点击定位 `goal` 联调入口与最新一次接口返回 JSON；默认固定走 `lane=manual` 做人工验证。
+  - 页面可手动把当前观察得到的原始截图发送到独立 Dify 图像 Workflow；发送时携带 `picture`、`goal` 与源码内置 `command_catalog`，并支持单独的延时触发。
+  - 页面可把 Dify 返回的 `point_2d` 换算成当前截图对应的屏幕坐标，并通过 `/runtime/command` 执行“移动到点位 / 单击点位 / 双击点位 / 右击点位”四类鼠标命令，先验证点位与动作是否合理。
+  - 这条图像联调链在发送前会重新执行一次本地 `observe` 刷新截图，但固定关闭本地 OCR，只保留截图与结构化候选刷新。
   - `full_screen` 观察时，OCR 在整屏识别无结果后会额外对目标窗口做一次局部放大识别；运行时 OCR 异常会回写到 `ocr.error`，不再静默吞掉。
 - **AgentControlView**：
   - 智能体控制页面主导航入口受 `EnableAgentControlModule` 控制；关闭后左侧入口隐藏，页面不可进入。
@@ -161,13 +163,13 @@
   - 本地库存管理（文件仓储），支持备件 CRUD 与入库/出库/调整、流水查看。
 - **ConfigView**：
   - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
-  - 设置页提供 `URL`、各业务 Key、`MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule` 等配置入口；粗识别图像联调当前依赖 `URL + VisionKey + User`。
+  - 设置页提供 `URL`、各业务 Key、`MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule` 等配置入口；图像点击定位联调当前依赖 `URL + VisionKey + User`。
   - `TitleBarText` 用于主窗体顶部标题栏中间文案，保存后会通过 `ConfigChanged` 动态生效。
   - `MachineCode` 作为 AUTO 分析统一机台编码来源，也作为智能体控制独立链路的默认机台标识来源；`User` 作为 Dify 调用统一用户标识来源。
-  - `VisionKey` 当前用于 `UiRuntimeView` 的粗识别图像 Workflow 联调通道，不再用于旧桌面视觉轮询。
+  - `VisionKey` 当前用于 `UiRuntimeView` 的图像点击定位 Workflow 联调通道，不再用于旧桌面视觉轮询。
   - `ClearMachineAlarmsShadowMode` 用于控制 `McpServer.ClearMachineAlarms` 是否只记录审计、不实际下发命令。
-  - `EnableAgentControlModule=false` 时，设置页会隐藏左侧“智能体控制”入口，并同步停用粗识别图像联调与 McpServer 本地 UI 运行时接口。
-  - 粗识别图像 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）、`inputs.goal`、`inputs.task`、`inputs.extra_hint`、`inputs.screen_json`。
+  - `EnableAgentControlModule=false` 时，设置页会隐藏左侧“智能体控制”入口，并同步停用图像点击定位联调与 McpServer 本地 UI 运行时接口。
+  - 图像点击定位 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）、`inputs.goal` 与 `inputs.command_catalog`；其中 `command_catalog` 固定由源码服务 `UiCommandCatalogService` 生成，并以 JSON 字符串形式传入 Dify，不落地到 `AppConfig.json`；当前 catalog 内已包含鼠标操作选择规则、usageHints 与 examples，用于帮助模型区分“打开资源对象偏双击、按钮/菜单项偏单击”等语义。
 
 ## 性能监控模块
 - 采样频率：
@@ -274,12 +276,13 @@
 - 性能监控无数据/无 AI：
   - 检查 `EnablePerformanceMonitor`、`PerformanceKey`、`DiskUsageThresholdPercent`。
   - 查看 `D:\Data\AiLog\PerformanceAI` 与 `D:\DataAI\performance_ai_history.json`。
-- 粗识别图像 Workflow 失败：
+- 图像点击定位 Workflow 失败：
   - 先检查 `EnableAgentControlModule` 是否被冻结；冻结时手动图像联调会直接拒绝。
   - 检查 `URL`、`VisionKey`、`User` 是否已保存且生效。
-  - 核对 Workflow 开始节点变量名是否为 `picture`（单文件）、`goal`、`task`、`extra_hint`、`screen_json`。
+  - 核对 Workflow 开始节点变量名是否为 `picture`（单文件）、`goal`、`command_catalog`，且 `command_catalog` 输入类型应为文本/paragraph。
   - 检查 `D:\Data\AiLog\UiCoarseVision\` 是否可写，以及最新保存的 `coarse-*.png` 是否符合预期。
   - 查看 UI 信息流关键字 `[UiCoarseVision]` 与调试窗中的原始响应 JSON。
+  - 若 Dify 已返回 `click_point` 但本地命令落点异常，先核对 `/runtime/observe` 返回的 `capture.left/top/width/height` 是否与发送到 Dify 的截图一致，再检查 `/runtime/command` 请求体中的 `relativeX/relativeY/point_2d` 是否仍是数字而非字符串。
 - 预警中心无记录：
   - 核对 `ProductionLogPath`、`AlarmLogPath`、`flatFileLayout`、`UseOkNgSplitTables`。
   - 确认文件名是否符合 `yyyy-MM-dd*.csv` 约定。

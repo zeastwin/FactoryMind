@@ -106,6 +106,34 @@ namespace EW_Assistant.Services
             return PostJsonAsync("/runtime/verify", body, ct);
         }
 
+        public Task<JObject> UiRuntimeCommandAsync(
+            string commandType,
+            string operation,
+            int relativeX,
+            int relativeY,
+            int? captureLeft,
+            int? captureTop,
+            int? captureWidth,
+            int? captureHeight,
+            string lane = "default",
+            CancellationToken ct = default)
+        {
+            var body = new JObject
+            {
+                ["lane"] = lane ?? "default",
+                ["commandType"] = commandType ?? "mouse",
+                ["operation"] = operation ?? string.Empty,
+                ["point_2d"] = new JArray(relativeX, relativeY)
+            };
+
+            if (captureLeft.HasValue) body["captureLeft"] = captureLeft.Value;
+            if (captureTop.HasValue) body["captureTop"] = captureTop.Value;
+            if (captureWidth.HasValue) body["captureWidth"] = captureWidth.Value;
+            if (captureHeight.HasValue) body["captureHeight"] = captureHeight.Value;
+
+            return PostJsonAsync("/runtime/command", body, ct);
+        }
+
         private async Task<JObject> PostJsonAsync(string path, JObject body, CancellationToken ct)
         {
             var baseUrl = BuildBaseUrl(ConfigService.Current);

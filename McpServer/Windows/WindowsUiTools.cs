@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows.Forms;
 
 namespace EW_Assistant.McpTools
 {
@@ -15,6 +16,8 @@ namespace EW_Assistant.McpTools
         private const uint WM_CLOSE = 0x0010;
         private const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
         private const uint MOUSEEVENTF_LEFTUP = 0x0004;
+        private const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
+        private const uint MOUSEEVENTF_RIGHTUP = 0x0010;
         private const string ModuleDisabledMessage = "智能体控制模块已冻结。";
         private static readonly TimeSpan TopWindowCacheTtl = TimeSpan.FromMilliseconds(400);
 
@@ -446,6 +449,111 @@ namespace EW_Assistant.McpTools
             }).ConfigureAwait(false);
         }
 
+        [McpServerTool, Description(
+            "执行本地通用命令。\n" +
+            "commandType 当前支持 mouse；mouse 的 operation 支持 move、move_click、move_double_click、move_right_click。\n" +
+            "后续可扩展 keyboard、shell 等类别而不改变调用协议。")]
+        public static async Task<string> UiCommand(
+            [Description("命令类别。当前支持 mouse。")] string commandType = "mouse",
+            [Description("命令操作名。mouse 当前支持 move、move_click、move_double_click、move_right_click。")] string operation = "move",
+            [Description("屏幕绝对 X 坐标，可空。")] int? x = null,
+            [Description("屏幕绝对 Y 坐标，可空。")] int? y = null,
+            [Description("0-1000 相对 X 坐标，可空。")] int? relativeX = null,
+            [Description("0-1000 相对 Y 坐标，可空。")] int? relativeY = null,
+            [Description("截图范围左边界，可空；为空时默认虚拟屏幕。")] int? captureLeft = null,
+            [Description("截图范围上边界，可空；为空时默认虚拟屏幕。")] int? captureTop = null,
+            [Description("截图范围宽度，可空；为空时默认虚拟屏幕。")] int? captureWidth = null,
+            [Description("截图范围高度，可空；为空时默认虚拟屏幕。")] int? captureHeight = null,
+            [Description("键盘输入文本；供 keyboard 类命令后续扩展使用。")] string text = null,
+            [Description("按键数组；供 keyboard 类命令后续扩展使用。")] string[] keys = null,
+            [Description("修饰键数组；供 keyboard 类命令后续扩展使用。")] string[] modifiers = null,
+            [Description("命令行内容；供 shell 类命令后续扩展使用。")] string commandLine = null,
+            [Description("工作目录；供 shell 类命令后续扩展使用。")] string workingDirectory = null,
+            [Description("目标窗口标题关键字；供 window/shell/keyboard 类命令后续扩展使用。")] string targetWindowTitleContains = null,
+            [Description("会话通道标识，同一 lane 串行执行。")] string lane = "default")
+        {
+            if (!Base.IsAgentControlModuleEnabled())
+                return BuildError(nameof(UiCommand), ModuleDisabledMessage);
+
+            var normalizedCommandType = NormalizeCommandType(commandType);
+            if (string.IsNullOrWhiteSpace(normalizedCommandType))
+            {
+                var err = BuildError("UiCommand", "commandType 当前仅支持 mouse。", new
+                {
+                    commandType
+                });
+                ToolCallLogger.Log(nameof(UiCommand), new
+                {
+                    commandType,
+                    operation,
+                    x,
+                    y,
+                    relativeX,
+                    relativeY,
+                    captureLeft,
+                    captureTop,
+                    captureWidth,
+                    captureHeight,
+                    text,
+                    keys,
+                    modifiers,
+                    commandLine,
+                    workingDirectory,
+                    targetWindowTitleContains,
+                    lane
+                }, err, "invalid commandType");
+                return err;
+            }
+
+            if (!string.Equals(normalizedCommandType, "mouse", StringComparison.Ordinal))
+            {
+                var err = BuildError("UiCommand", $"commandType={normalizedCommandType} 暂未实现。", new
+                {
+                    commandType = normalizedCommandType,
+                    operation,
+                    text,
+                    keys,
+                    modifiers,
+                    commandLine,
+                    workingDirectory,
+                    targetWindowTitleContains
+                });
+                ToolCallLogger.Log(nameof(UiCommand), new
+                {
+                    commandType = normalizedCommandType,
+                    operation,
+                    x,
+                    y,
+                    relativeX,
+                    relativeY,
+                    captureLeft,
+                    captureTop,
+                    captureWidth,
+                    captureHeight,
+                    text,
+                    keys,
+                    modifiers,
+                    commandLine,
+                    workingDirectory,
+                    targetWindowTitleContains,
+                    lane
+                }, err, "not implemented");
+                return err;
+            }
+
+            return await ExecuteMouseCommandAsync(
+                operation: operation,
+                x: x,
+                y: y,
+                relativeX: relativeX,
+                relativeY: relativeY,
+                captureLeft: captureLeft,
+                captureTop: captureTop,
+                captureWidth: captureWidth,
+                captureHeight: captureHeight,
+                lane: lane).ConfigureAwait(false);
+        }
+
         private static string ExecuteActionWithVerify(
             long hwnd,
             string action,
@@ -572,6 +680,249 @@ namespace EW_Assistant.McpTools
 
             message = $"未实现的 action：{normalizedAction}";
             return false;
+        }
+
+        private static string NormalizeCommandType(string commandType)
+        {
+            var normalized = (commandType ?? string.Empty).Trim().ToLowerInvariant();
+            return normalized switch
+            {
+                "" => "mouse",
+                "mouse" => "mouse",
+                "keyboard" => "keyboard",
+                "shell" => "shell",
+                "window" => "window",
+                _ => string.Empty
+            };
+        }
+
+        private static async Task<string> ExecuteMouseCommandAsync(
+            string operation,
+            int? x,
+            int? y,
+            int? relativeX,
+            int? relativeY,
+            int? captureLeft,
+            int? captureTop,
+            int? captureWidth,
+            int? captureHeight,
+            string lane)
+        {
+            return await UiLaneScheduler.RunAsync(lane, () =>
+            {
+                var normalizedOperation = NormalizeMouseOperation(operation);
+                if (string.IsNullOrWhiteSpace(normalizedOperation))
+                {
+                    var err = BuildError("UiCommand", "mouse.operation 仅支持 move、move_click、move_double_click、move_right_click。", new
+                    {
+                        operation
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "mouse",
+                        operation,
+                        x,
+                        y,
+                        relativeX,
+                        relativeY,
+                        captureLeft,
+                        captureTop,
+                        captureWidth,
+                        captureHeight,
+                        lane
+                    }, err, "invalid operation");
+                    return Task.FromResult(err);
+                }
+
+                var screenBounds = SystemInformation.VirtualScreen;
+                var resolvedLeft = captureLeft ?? screenBounds.Left;
+                var resolvedTop = captureTop ?? screenBounds.Top;
+                var resolvedWidth = captureWidth ?? screenBounds.Width;
+                var resolvedHeight = captureHeight ?? screenBounds.Height;
+                if (resolvedWidth <= 0 || resolvedHeight <= 0)
+                {
+                    var err = BuildError("UiCommand", "capture 范围无效。", new
+                    {
+                        captureLeft = resolvedLeft,
+                        captureTop = resolvedTop,
+                        captureWidth = resolvedWidth,
+                        captureHeight = resolvedHeight
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "mouse",
+                        operation = normalizedOperation,
+                        x,
+                        y,
+                        relativeX,
+                        relativeY,
+                        captureLeft = resolvedLeft,
+                        captureTop = resolvedTop,
+                        captureWidth = resolvedWidth,
+                        captureHeight = resolvedHeight,
+                        lane
+                    }, err, "invalid capture");
+                    return Task.FromResult(err);
+                }
+
+                int screenX;
+                int screenY;
+                var pointSource = "absolute";
+                if (x.HasValue && y.HasValue)
+                {
+                    screenX = x.Value;
+                    screenY = y.Value;
+                }
+                else
+                {
+                    if (!relativeX.HasValue || !relativeY.HasValue)
+                    {
+                        var err = BuildError("UiCommand", "缺少 x/y 或 relativeX/relativeY。");
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "mouse",
+                            operation = normalizedOperation,
+                            x,
+                            y,
+                            relativeX,
+                            relativeY,
+                            captureLeft = resolvedLeft,
+                            captureTop = resolvedTop,
+                            captureWidth = resolvedWidth,
+                            captureHeight = resolvedHeight,
+                            lane
+                        }, err, "missing coordinates");
+                        return Task.FromResult(err);
+                    }
+
+                    if (relativeX.Value < 0 || relativeX.Value > 1000 || relativeY.Value < 0 || relativeY.Value > 1000)
+                    {
+                        var err = BuildError("UiCommand", "relativeX/relativeY 必须在 0 到 1000 之间。", new
+                        {
+                            relativeX,
+                            relativeY
+                        });
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "mouse",
+                            operation = normalizedOperation,
+                            x,
+                            y,
+                            relativeX,
+                            relativeY,
+                            captureLeft = resolvedLeft,
+                            captureTop = resolvedTop,
+                            captureWidth = resolvedWidth,
+                            captureHeight = resolvedHeight,
+                            lane
+                        }, err, "relative out of range");
+                        return Task.FromResult(err);
+                    }
+
+                    var maxX = resolvedLeft + Math.Max(resolvedWidth - 1, 0);
+                    var maxY = resolvedTop + Math.Max(resolvedHeight - 1, 0);
+                    screenX = resolvedLeft + (int)Math.Round(relativeX.Value * resolvedWidth / 1000.0, MidpointRounding.AwayFromZero);
+                    screenY = resolvedTop + (int)Math.Round(relativeY.Value * resolvedHeight / 1000.0, MidpointRounding.AwayFromZero);
+                    screenX = Math.Max(resolvedLeft, Math.Min(maxX, screenX));
+                    screenY = Math.Max(resolvedTop, Math.Min(maxY, screenY));
+                    pointSource = "relative";
+                }
+
+                var executed = ExecuteMouseActionAtPoint(screenX, screenY, normalizedOperation, out var message);
+                var result = JsonConvert.SerializeObject(new
+                {
+                    type = "ui.command",
+                    ok = executed,
+                    lane = UiLaneScheduler.NormalizeLane(lane),
+                    commandType = "mouse",
+                    operation = normalizedOperation,
+                    source = pointSource,
+                    x = screenX,
+                    y = screenY,
+                    relativeX,
+                    relativeY,
+                    capture = new
+                    {
+                        left = resolvedLeft,
+                        top = resolvedTop,
+                        width = resolvedWidth,
+                        height = resolvedHeight
+                    },
+                    message
+                });
+                ToolCallLogger.Log(nameof(UiCommand), new
+                {
+                    commandType = "mouse",
+                    operation = normalizedOperation,
+                    x,
+                    y,
+                    relativeX,
+                    relativeY,
+                    captureLeft = resolvedLeft,
+                    captureTop = resolvedTop,
+                    captureWidth = resolvedWidth,
+                    captureHeight = resolvedHeight,
+                    lane
+                }, result, executed ? null : message);
+                return Task.FromResult(result);
+            }).ConfigureAwait(false);
+        }
+
+        private static string NormalizeMouseOperation(string operation)
+        {
+            var normalized = (operation ?? string.Empty).Trim().ToLowerInvariant();
+            return normalized switch
+            {
+                "" => "move",
+                "move" => "move",
+                "move_click" => "move_click",
+                "click" => "move_click",
+                "move_double_click" => "move_double_click",
+                "double_click" => "move_double_click",
+                "move_right_click" => "move_right_click",
+                "right_click" => "move_right_click",
+                _ => string.Empty
+            };
+        }
+
+        private static bool ExecuteMouseActionAtPoint(int screenX, int screenY, string operation, out string message)
+        {
+            if (!SetCursorPos(screenX, screenY))
+            {
+                message = "鼠标移动失败。";
+                return false;
+            }
+
+            switch (operation)
+            {
+                case "move":
+                    message = "鼠标已移动到目标点。";
+                    return true;
+                case "move_click":
+                    Thread.Sleep(30);
+                    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
+                    mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+                    message = "鼠标已移动到目标点并完成单击。";
+                    return true;
+                case "move_double_click":
+                    Thread.Sleep(30);
+                    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
+                    mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+                    Thread.Sleep(80);
+                    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
+                    mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+                    message = "鼠标已移动到目标点并完成双击。";
+                    return true;
+                case "move_right_click":
+                    Thread.Sleep(30);
+                    mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, UIntPtr.Zero);
+                    mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, UIntPtr.Zero);
+                    message = "鼠标已移动到目标点并完成右击。";
+                    return true;
+                default:
+                    message = "未实现的鼠标动作。";
+                    return false;
+            }
         }
 
         private static bool VerifyAction(IntPtr handle, string normalizedAction, string text, int timeoutMs, string verifyTitleContains, out string message)
