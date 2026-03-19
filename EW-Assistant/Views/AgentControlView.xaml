@@ -30,7 +30,7 @@
                                FontWeight="SemiBold"
                                Foreground="#111827"/>
                     <TextBlock Margin="0,10,0,0"
-                               Text="当前页面只保留读取界面、选择目标、执行动作、验收结果四步，用于先验证核心链路。"
+                               Text="当前页面只保留完整整屏截图、Dify 图像命令决策与本地命令预览执行，用于先验证核心链路。"
                                Foreground="#374151"
                                FontSize="14"
                                TextWrapping="Wrap"/>
@@ -76,7 +76,7 @@
                 </Grid.RowDefinitions>
 
                 <TextBlock Margin="8,4,8,12"
-                           Text="验证路径：1. 观察当前界面  2. 选择候选目标  3. 执行动作  4. 验收结果。页面当前只承载最小闭环，不再放旧控制台和其它调试入口。"
+                           Text="验证路径：1. 强制刷新完整整屏截图（含任务栏）  2. 把 picture、goal、command_catalog 发给 Dify  3. 校验并下发 /runtime/command  4. 本地预览执行结果。页面当前不再保留旧的手工观察 / 控制 / 验收入口。"
                            Foreground="#475569"
                            FontSize="13"
                            TextWrapping="Wrap"/>

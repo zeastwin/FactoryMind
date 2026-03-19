@@ -4,6 +4,7 @@ using System;
 using System.ComponentModel;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,7 +13,7 @@ using System.Windows.Threading;
 namespace EW_Assistant.Views
 {
     /// <summary>
-    /// 智能体控制最小闭环验证页：聚焦读取界面、执行动作与验收结果。
+    /// 智能体控制最小闭环验证页：聚焦整屏截图、Dify 图像命令决策与本地命令预览执行。
     /// </summary>
     public partial class AgentControlView : UserControl, INotifyPropertyChanged
     {
@@ -84,14 +85,14 @@ namespace EW_Assistant.Views
             {
                 OnPropertyChanged(nameof(IsModuleEnabled));
                 RefreshModuleStatus();
-                _ = RefreshRuntimeStatusAsync();
+                StartRuntimeStatusRefresh();
             }), DispatcherPriority.Background);
         }
 
         private void RefreshModuleStatus()
         {
             ModuleStatus = IsModuleEnabled
-                ? "当前只保留最小闭环验证入口，先验证本地读取界面与控制界面的核心流程。"
+                ? "当前只保留图像命令联调入口，先验证“完整整屏截图 -> Dify 命令决策 -> 本地命令预览执行”的核心流程。"
                 : "模块已冻结，请先在设置页开启“智能体控制模块”。";
         }
 
@@ -99,7 +100,7 @@ namespace EW_Assistant.Views
         {
             if (!IsModuleEnabled)
             {
-                RuntimeStatus = "智能体控制模块已冻结，本页不执行本地 UI 观察与控制。";
+                RuntimeStatus = "智能体控制模块已冻结，本页不执行整屏抓图、Dify 图像联调或本地命令预览。";
                 return;
             }
 
@@ -115,7 +116,7 @@ namespace EW_Assistant.Views
 
                 var reachable = await ProbeTcpAsync(host, port, 1500);
                 var statusText = reachable ? "在线" : "离线";
-                RuntimeStatus = $"MCP 监听检查：{host}:{port} {statusText}。最小闭环依赖 /runtime/observe、/runtime/execute、/runtime/verify。";
+                RuntimeStatus = $"MCP 监听检查：{host}:{port} {statusText}。当前图像命令联调依赖 /runtime/observe 与 /runtime/command。";
             }
             catch (Exception ex)
             {
@@ -150,22 +151,46 @@ namespace EW_Assistant.Views
 
         private static async Task<bool> ProbeTcpAsync(string host, int port, int timeoutMs)
         {
-            using var client = new TcpClient();
-            var connectTask = client.ConnectAsync(host, port);
-            var timeoutTask = Task.Delay(timeoutMs);
-            var done = await Task.WhenAny(connectTask, timeoutTask).ConfigureAwait(false);
-            if (done != connectTask)
-                return false;
+            return await Task.Run(() =>
+            {
+                try
+                {
+                    using var client = new TcpClient();
+                    var asyncResult = client.BeginConnect(host, port, null, null);
+                    using (asyncResult.AsyncWaitHandle)
+                    {
+                        if (!asyncResult.AsyncWaitHandle.WaitOne(timeoutMs))
+                            return false;
+                    }
 
-            try
-            {
-                await connectTask.ConfigureAwait(false);
-                return client.Connected;
-            }
-            catch
-            {
-                return false;
-            }
+                    try
+                    {
+                        client.EndConnect(asyncResult);
+                        return client.Connected;
+                    }
+                    catch
+                    {
+                        return false;
+                    }
+                }
+                catch
+                {
+                    return false;
+                }
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        private void StartRuntimeStatusRefresh()
+        {
+            var task = RefreshRuntimeStatusAsync();
+            task.ContinueWith(
+                t =>
+                {
+                    var _ = t.Exception;
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
         }
 
         private async void BtnRefreshStatus_Click(object sender, RoutedEventArgs e)

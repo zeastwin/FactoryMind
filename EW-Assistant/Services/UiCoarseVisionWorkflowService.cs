@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 namespace EW_Assistant.Services
 {
     /// <summary>
-    /// 手动触发的 Dify 图像点击定位 Workflow 通道。
+    /// 手动触发的 Dify 图像命令 Workflow 通道。
     /// </summary>
     public sealed class UiCoarseVisionWorkflowService
     {
@@ -38,9 +38,9 @@ namespace EW_Assistant.Services
 
             var cfg = ConfigService.Current ?? throw new InvalidOperationException("配置尚未加载。");
             if (string.IsNullOrWhiteSpace(cfg.URL))
-                throw new InvalidOperationException("URL 未配置，无法调用图像点击定位 Workflow。");
+                throw new InvalidOperationException("URL 未配置，无法调用图像命令 Workflow。");
             if (string.IsNullOrWhiteSpace(cfg.VisionKey))
-                throw new InvalidOperationException("VisionKey 未配置，无法调用图像点击定位 Workflow。");
+                throw new InvalidOperationException("VisionKey 未配置，无法调用图像命令 Workflow。");
 
             var rootDir = Path.Combine(@"D:\", "Data", "AiLog", "UiCoarseVision");
             Directory.CreateDirectory(rootDir);
@@ -50,7 +50,7 @@ namespace EW_Assistant.Services
             File.WriteAllBytes(imagePath, Convert.FromBase64String(request.ImageBase64));
 
             var userId = ResolveUser(cfg);
-            var commandCatalog = UiCommandCatalogService.BuildCatalog();
+            var commandCatalog = UiCommandCatalogService.BuildCompactCatalog();
             var extraInputs = new Dictionary<string, object>
             {
                 ["goal"] = request.Goal.Trim(),

@@ -18,11 +18,12 @@ using System.Windows.Media.Imaging;
 namespace EW_Assistant.Views
 {
     /// <summary>
-    /// 本地 UI 最小闭环页：观察、选目标、执行、验收。
+    /// 图像命令联调页：固定整屏截图，发送给 Dify 后返回通用本地命令。
     /// </summary>
     public partial class UiRuntimeView : UserControl, INotifyPropertyChanged
     {
         private const string ManualLane = "manual";
+        private const string ForcedObserveScope = "full_screen";
         private const int ObserveMaxChildren = 120;
         private const int ObserveMaxCandidates = 80;
         private const string DefaultDifyGoal =
@@ -31,38 +32,15 @@ namespace EW_Assistant.Views
         public ObservableCollection<UiRuntimeCandidateDisplayItem> Candidates { get; } =
             new ObservableCollection<UiRuntimeCandidateDisplayItem>();
 
-        public IReadOnlyList<string> ScopeOptions { get; } =
-            new[] { "foreground_window", "window_title", "full_screen" };
-
-        public IReadOnlyList<string> ActionOptions { get; } =
-            new[] { "click", "activate", "set_text", "close" };
-
-        private string _observeScope = "full_screen";
-        private string _windowTitleContains = string.Empty;
-        private string _observeDelaySecondsText = "0";
-        private bool _includeChildren = true;
-        private bool _includeOcr = true;
-        private bool _showAnnotatedImage = true;
-        private string _actionName = "click";
-        private string _actionText = string.Empty;
-        private bool _actionConfirmed;
-        private string _verifyTitleContains = string.Empty;
-        private string _verifyTextContains = string.Empty;
-        private bool _requireTargetVisible = true;
-        private string _observeStatus = "尚未观察";
-        private string _executeStatus = "尚未执行";
-        private string _verifyStatus = "尚未验收";
         private string _candidateStatus = "暂无候选";
-        private string _sessionSummary = "等待观察结果";
-        private string _selectedCandidateSummary = "先观察界面，再从候选列表中选择目标。";
+        private string _sessionSummary = "等待刷新完整整屏截图（含任务栏）";
         private string _difyGoal = DefaultDifyGoal;
         private string _difyVisionDelaySecondsText = "0";
-        private string _difyVisionStatus = "发送到 Dify 前会先重新抓图；如需切换目标界面，可直接使用下方延时触发，再让模型直接看图定位点击点。";
-        private string _visionPointStatus = "等待 Dify 返回 click_point 点位，可先移动鼠标，再执行单击、双击或右击验证。";
+        private string _difyVisionStatus = "发送到 Dify 前会先强制刷新完整整屏截图（含任务栏），再让模型直接看图输出命令。";
+        private string _visionPointStatus = "等待 Dify 返回包含 point_2d 的 mouse 命令，可先移动鼠标，再执行单击、双击或右击验证。";
         private string _latestResponseJson = string.Empty;
         private bool _keepDebugWindowTopmost;
         private BitmapImage _previewImage;
-        private UiRuntimeCandidateDisplayItem _selectedCandidate;
         private UiRuntimeDebugWindow _debugWindow;
         private UiRuntimeImagePreviewWindow _imagePreviewWindow;
         private bool _observeRunning;
@@ -88,100 +66,6 @@ namespace EW_Assistant.Views
 
         public event PropertyChangedEventHandler PropertyChanged;
 
-        public string ObserveScope
-        {
-            get => _observeScope;
-            set => SetField(ref _observeScope, value);
-        }
-
-        public string WindowTitleContains
-        {
-            get => _windowTitleContains;
-            set => SetField(ref _windowTitleContains, value);
-        }
-
-        public string ObserveDelaySecondsText
-        {
-            get => _observeDelaySecondsText;
-            set => SetField(ref _observeDelaySecondsText, value);
-        }
-
-        public bool IncludeChildren
-        {
-            get => _includeChildren;
-            set => SetField(ref _includeChildren, value);
-        }
-
-        public bool IncludeOcr
-        {
-            get => _includeOcr;
-            set => SetField(ref _includeOcr, value);
-        }
-
-        public bool ShowAnnotatedImage
-        {
-            get => _showAnnotatedImage;
-            set
-            {
-                if (SetField(ref _showAnnotatedImage, value))
-                    RefreshPreviewImage();
-            }
-        }
-
-        public string ActionName
-        {
-            get => _actionName;
-            set => SetField(ref _actionName, value);
-        }
-
-        public string ActionText
-        {
-            get => _actionText;
-            set => SetField(ref _actionText, value);
-        }
-
-        public bool ActionConfirmed
-        {
-            get => _actionConfirmed;
-            set => SetField(ref _actionConfirmed, value);
-        }
-
-        public string VerifyTitleContains
-        {
-            get => _verifyTitleContains;
-            set => SetField(ref _verifyTitleContains, value);
-        }
-
-        public string VerifyTextContains
-        {
-            get => _verifyTextContains;
-            set => SetField(ref _verifyTextContains, value);
-        }
-
-        public bool RequireTargetVisible
-        {
-            get => _requireTargetVisible;
-            set => SetField(ref _requireTargetVisible, value);
-        }
-
-        public string ObserveStatus
-        {
-            get => _observeStatus;
-            set => SetField(ref _observeStatus, value);
-        }
-
-        public string ExecuteStatus
-        {
-            get => _executeStatus;
-            set => SetField(ref _executeStatus, value);
-        }
-
-        public string VerifyStatus
-        {
-            get => _verifyStatus;
-            set => SetField(ref _verifyStatus, value);
-        }
-
         public string CandidateStatus
         {
             get => _candidateStatus;
@@ -192,12 +76,6 @@ namespace EW_Assistant.Views
         {
             get => _sessionSummary;
             set => SetField(ref _sessionSummary, value);
-        }
-
-        public string SelectedCandidateSummary
-        {
-            get => _selectedCandidateSummary;
-            set => SetField(ref _selectedCandidateSummary, value);
         }
 
         public string DifyGoal
@@ -253,37 +131,22 @@ namespace EW_Assistant.Views
             set => SetField(ref _previewImage, value);
         }
 
-        public UiRuntimeCandidateDisplayItem SelectedCandidate
-        {
-            get => _selectedCandidate;
-            set
-            {
-                if (SetField(ref _selectedCandidate, value))
-                    RefreshSelectedCandidateSummary();
-            }
-        }
-
         public void OpenDebugWindow()
         {
             ShowDebugWindow(activate: true);
-        }
-
-        private void BtnOpenDebugWindow_Click(object sender, RoutedEventArgs e)
-        {
-            OpenDebugWindow();
         }
 
         private async void BtnRunDifyCoarseVision_Click(object sender, RoutedEventArgs e)
         {
             if (_difyVisionRunning)
             {
-                MainWindow.PostProgramInfo("[UiCoarseVision] 图像点击定位 workflow 正在执行，请稍候。", "warn");
+                MainWindow.PostProgramInfo("[UiCoarseVision] 图像命令 workflow 正在执行，请稍候。", "warn");
                 return;
             }
 
             if (_observeRunning)
             {
-                MainWindow.PostProgramInfo("[UiCoarseVision] 本地观察正在进行，请稍候再触发图像点击定位 workflow。", "warn");
+                MainWindow.PostProgramInfo("[UiCoarseVision] 本地整屏刷新正在进行，请稍候再触发图像命令 workflow。", "warn");
                 return;
             }
 
@@ -307,25 +170,17 @@ namespace EW_Assistant.Views
                 {
                     for (var remaining = delaySeconds; remaining > 0; remaining--)
                     {
-                        DifyVisionStatus = $"{remaining} 秒后发送截图到 Dify 图像点击定位 workflow，请切到目标界面。";
+                        DifyVisionStatus = $"{remaining} 秒后发送完整整屏截图（含任务栏）到 Dify，请切到目标界面。";
                         await Task.Delay(1000).ConfigureAwait(true);
                     }
                 }
 
-                DifyVisionStatus = "正在刷新本地截图...";
+                DifyVisionStatus = "正在刷新完整整屏截图（含任务栏）...";
                 JObject observeResponse;
                 _observeRunning = true;
                 try
                 {
-                    observeResponse = await AgentMcpBridgeClient.Instance.UiRuntimeObserveAsync(
-                        lane: ManualLane,
-                        scope: ObserveScope,
-                        windowTitleContains: WindowTitleContains,
-                        includeChildren: IncludeChildren,
-                        maxChildren: ObserveMaxChildren,
-                        includeOcr: false,
-                        maxCandidates: ObserveMaxCandidates,
-                        includeImages: true).ConfigureAwait(true);
+                    observeResponse = await RefreshFullScreenObserveAsync().ConfigureAwait(true);
                 }
                 finally
                 {
@@ -337,7 +192,7 @@ namespace EW_Assistant.Views
                 {
                     DifyVisionStatus = observeResponse.Value<string>("message") ?? "本地截图刷新失败。";
                     LatestResponseJson = BuildResponseOutput("观察", observeResponse);
-                    MainWindow.PostProgramInfo("[UiCoarseVision] 联调前本地观察失败。", "warn");
+                    MainWindow.PostProgramInfo("[UiCoarseVision] 联调前整屏刷新失败。", "warn");
                     return;
                 }
 
@@ -348,7 +203,7 @@ namespace EW_Assistant.Views
                     return;
                 }
 
-                DifyVisionStatus = "正在发送截图到 Dify 图像点击定位 workflow...";
+                DifyVisionStatus = "正在发送截图到 Dify 图像命令 workflow...";
                 var result = await UiCoarseVisionWorkflowService.Instance.RunAsync(
                     new UiCoarseVisionWorkflowRequest
                     {
@@ -363,26 +218,39 @@ namespace EW_Assistant.Views
                 {
                     var clickSummary = TryExtractVisionDecisionSummary(result.ResultJson);
                     DifyVisionStatus = string.IsNullOrWhiteSpace(clickSummary)
-                        ? "Dify 图像点击定位 workflow 已返回结果。"
-                        : "Dify 图像点击定位 workflow 已返回：" + clickSummary;
-                    MainWindow.PostProgramInfo("[UiCoarseVision] 图像点击定位 workflow 返回成功。", "ok");
+                        ? "Dify 图像命令 workflow 已返回结果。"
+                        : "Dify 图像命令 workflow 已返回：" + clickSummary;
+                    MainWindow.PostProgramInfo("[UiCoarseVision] 图像命令 workflow 返回成功。", "ok");
                 }
                 else
                 {
-                    DifyVisionStatus = "Dify 图像点击定位 workflow 失败：" + SafeValue(result.ErrorMessage);
-                    MainWindow.PostProgramInfo("[UiCoarseVision] 图像点击定位 workflow 失败：" + SafeValue(result.ErrorMessage), "warn");
+                    DifyVisionStatus = "Dify 图像命令 workflow 失败：" + SafeValue(result.ErrorMessage);
+                    MainWindow.PostProgramInfo("[UiCoarseVision] 图像命令 workflow 失败：" + SafeValue(result.ErrorMessage), "warn");
                 }
             }
             catch (Exception ex)
             {
-                DifyVisionStatus = "Dify 图像点击定位 workflow 异常：" + ex.Message;
-                LatestResponseJson = BuildExceptionOutput("Dify 图像点击定位", ex.Message);
-                MainWindow.PostProgramInfo("[UiCoarseVision] 图像点击定位 workflow 异常：" + ex.Message, "error");
+                DifyVisionStatus = "Dify 图像命令 workflow 异常：" + ex.Message;
+                LatestResponseJson = BuildExceptionOutput("Dify 图像命令", ex.Message);
+                MainWindow.PostProgramInfo("[UiCoarseVision] 图像命令 workflow 异常：" + ex.Message, "error");
             }
             finally
             {
                 _difyVisionRunning = false;
             }
+        }
+
+        private Task<JObject> RefreshFullScreenObserveAsync()
+        {
+            return AgentMcpBridgeClient.Instance.UiRuntimeObserveAsync(
+                lane: ManualLane,
+                scope: ForcedObserveScope,
+                windowTitleContains: string.Empty,
+                includeChildren: true,
+                maxChildren: ObserveMaxChildren,
+                includeOcr: false,
+                maxCandidates: ObserveMaxCandidates,
+                includeImages: true);
         }
 
         private async void BtnMoveCursorToVisionPoint_Click(object sender, RoutedEventArgs e)
@@ -468,144 +336,6 @@ namespace EW_Assistant.Views
             ShowImagePreviewWindow(activate: true);
         }
 
-        private async void BtnObserve_Click(object sender, RoutedEventArgs e)
-        {
-            if (_observeRunning)
-            {
-                MainWindow.PostProgramInfo("[UiRuntime] 观察流程正在进行，请稍候。", "warn");
-                return;
-            }
-
-            _observeRunning = true;
-            try
-            {
-                if (!TryParseObserveDelaySeconds(ObserveDelaySecondsText, out var delaySeconds, out var error))
-                {
-                    ObserveStatus = error;
-                    MainWindow.PostProgramInfo("[UiRuntime] " + error, "warn");
-                    return;
-                }
-
-                if (delaySeconds > 0)
-                {
-                    for (var remaining = delaySeconds; remaining > 0; remaining--)
-                    {
-                        ObserveStatus = $"{remaining} 秒后开始观察，请切到目标界面。";
-                        await Task.Delay(1000).ConfigureAwait(true);
-                    }
-                }
-
-                ObserveStatus = "观察中...";
-                var response = await AgentMcpBridgeClient.Instance.UiRuntimeObserveAsync(
-                    lane: ManualLane,
-                    scope: ObserveScope,
-                    windowTitleContains: WindowTitleContains,
-                    includeChildren: IncludeChildren,
-                    maxChildren: ObserveMaxChildren,
-                    includeOcr: IncludeOcr,
-                    maxCandidates: ObserveMaxCandidates,
-                    includeImages: true).ConfigureAwait(true);
-
-                LatestResponseJson = BuildResponseOutput("观察", response);
-                ApplyObserveResult(response);
-                MainWindow.PostProgramInfo("[UiRuntime] 已完成本地观察。", "info");
-            }
-            catch (Exception ex)
-            {
-                ObserveStatus = "观察失败";
-                LatestResponseJson = BuildExceptionOutput("观察", ex.Message);
-                MainWindow.PostProgramInfo("[UiRuntime] 观察异常：" + ex.Message, "error");
-            }
-            finally
-            {
-                _observeRunning = false;
-            }
-        }
-
-        private async void BtnExecuteSelected_Click(object sender, RoutedEventArgs e)
-        {
-            if (SelectedCandidate == null)
-            {
-                MainWindow.PostProgramInfo("[UiRuntime] 请先选择候选元素。", "warn");
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(_runtimeId))
-            {
-                MainWindow.PostProgramInfo("[UiRuntime] 当前没有可用 runtimeId，请先观察。", "warn");
-                return;
-            }
-
-            if (string.Equals(ActionName, "set_text", StringComparison.OrdinalIgnoreCase) &&
-                string.IsNullOrWhiteSpace(ActionText))
-            {
-                MainWindow.PostProgramInfo("[UiRuntime] set_text 需要输入文本。", "warn");
-                return;
-            }
-
-            try
-            {
-                var response = await AgentMcpBridgeClient.Instance.UiRuntimeExecuteAsync(
-                    runtimeId: _runtimeId,
-                    targetId: SelectedCandidate.TargetId,
-                    action: ActionName,
-                    text: ActionText,
-                    confirmed: ActionConfirmed,
-                    lane: ManualLane,
-                    idempotencyKey: string.Empty,
-                    retries: 1,
-                    verifyTimeoutMs: 900,
-                    verifyTitleContains: VerifyTitleContains).ConfigureAwait(true);
-
-                LatestResponseJson = BuildResponseOutput("执行", response);
-                var ok = response.Value<bool?>("ok") ?? false;
-                var message = response.Value<string>("message") ?? "未知错误";
-                ExecuteStatus = ok
-                    ? $"执行成功：{SelectedCandidate.TargetId} / {ActionName}"
-                    : "执行失败：" + message;
-
-                MainWindow.PostProgramInfo(
-                    ok
-                        ? "[UiRuntime] 已执行候选元素：" + SelectedCandidate.TargetId
-                        : "[UiRuntime] 执行失败：" + message,
-                    ok ? "ok" : "warn");
-            }
-            catch (Exception ex)
-            {
-                ExecuteStatus = "执行异常：" + ex.Message;
-                LatestResponseJson = BuildExceptionOutput("执行", ex.Message);
-                MainWindow.PostProgramInfo("[UiRuntime] 执行异常：" + ex.Message, "error");
-            }
-        }
-
-        private async void BtnVerify_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var response = await AgentMcpBridgeClient.Instance.UiRuntimeVerifyAsync(
-                    lane: ManualLane,
-                    scope: ObserveScope,
-                    windowTitleContains: WindowTitleContains,
-                    expectedTitleContains: VerifyTitleContains,
-                    expectedTextContains: VerifyTextContains,
-                    requireTargetVisible: RequireTargetVisible,
-                    includeChildren: false,
-                    maxChildren: 60,
-                    includeOcr: IncludeOcr).ConfigureAwait(true);
-
-                LatestResponseJson = BuildResponseOutput("验收", response);
-                var ok = response.Value<bool?>("ok") ?? false;
-                VerifyStatus = ok ? "验收通过" : "验收未通过";
-                MainWindow.PostProgramInfo(ok ? "[UiRuntime] 验收通过。" : "[UiRuntime] 验收未通过。", ok ? "ok" : "warn");
-            }
-            catch (Exception ex)
-            {
-                VerifyStatus = "验收异常：" + ex.Message;
-                LatestResponseJson = BuildExceptionOutput("验收", ex.Message);
-                MainWindow.PostProgramInfo("[UiRuntime] 验收异常：" + ex.Message, "error");
-            }
-        }
-
         private void ApplyObserveResult(JObject response)
         {
             var ok = response.Value<bool?>("ok") ?? false;
@@ -616,14 +346,10 @@ namespace EW_Assistant.Views
                 _snapshotId = string.Empty;
                 _rawImageBase64 = string.Empty;
                 _annotatedImageBase64 = string.Empty;
-                ResetVisionPointState("请先发送截图到 Dify 并获得 click_point 点位。");
-                ObserveStatus = response.Value<string>("message") ?? "观察失败";
+                ResetVisionPointState("请先发送截图到 Dify 并获得包含 point_2d 的 mouse 命令。");
                 CandidateStatus = "暂无候选";
-                SessionSummary = "当前没有有效观察会话";
-                SelectedCandidateSummary = "请调整观察范围或标题过滤后重试。";
-                DifyVisionStatus = "请先完成一次有效观察，再发送截图到 Dify。";
-                ExecuteStatus = "尚未执行";
-                VerifyStatus = "尚未验收";
+                SessionSummary = "当前没有有效整屏快照";
+                DifyVisionStatus = "请先发送完整整屏截图（含任务栏）到 Dify。";
                 Candidates.Clear();
                 PreviewImage = null;
                 return;
@@ -633,18 +359,11 @@ namespace EW_Assistant.Views
             _snapshotId = response.Value<string>("snapshotId") ?? string.Empty;
             _rawImageBase64 = response.Value<string>("imageBase64") ?? string.Empty;
             _annotatedImageBase64 = response.Value<string>("annotatedImageBase64") ?? string.Empty;
-            ResetVisionPointState("当前截图已刷新，等待 Dify 返回新的 click_point 点位。");
-            ObserveStatus = string.IsNullOrWhiteSpace(_runtimeId)
-                ? "观察完成"
-                : "runtimeId=" + _runtimeId;
-            SessionSummary = string.IsNullOrWhiteSpace(_snapshotId)
-                ? "观察完成"
-                : $"runtimeId={_runtimeId}，snapshotId={_snapshotId}";
+            ResetVisionPointState("当前截图已刷新，等待 Dify 返回新的 mouse 点位命令。");
+            SessionSummary = BuildSessionSummary(response);
             DifyVisionStatus = HasDifyImageSource()
-                ? "已准备当前截图和目标，可发送到 Dify。"
-                : "当前观察未返回图片，无法发送到 Dify。";
-            ExecuteStatus = "请选择候选目标并执行动作。";
-            VerifyStatus = "执行动作后可做验收。";
+                ? "已刷新完整整屏截图（含任务栏），可发送到 Dify。"
+                : "当前整屏快照未返回图片，无法发送到 Dify。";
 
             RefreshPreviewImage();
 
@@ -655,29 +374,15 @@ namespace EW_Assistant.Views
                     Candidates.Add(new UiRuntimeCandidateDisplayItem(item));
             }
 
-            CandidateStatus = "共 " + Candidates.Count + " 个候选";
-            SelectedCandidate = Candidates.FirstOrDefault();
-            RefreshSelectedCandidateSummary();
+            CandidateStatus = "整屏快照共返回 " + Candidates.Count + " 个候选";
         }
 
         private void RefreshPreviewImage()
         {
-            var base64 = ShowAnnotatedImage && !string.IsNullOrWhiteSpace(_annotatedImageBase64)
-                ? _annotatedImageBase64
-                : _rawImageBase64;
+            var base64 = !string.IsNullOrWhiteSpace(_rawImageBase64)
+                ? _rawImageBase64
+                : _annotatedImageBase64;
             PreviewImage = DecodeBase64Image(base64);
-        }
-
-        private void RefreshSelectedCandidateSummary()
-        {
-            if (SelectedCandidate == null)
-            {
-                SelectedCandidateSummary = "先观察界面，再从候选列表中选择目标。";
-                return;
-            }
-
-            SelectedCandidateSummary =
-                $"当前目标：{SelectedCandidate.TargetId} / {SelectedCandidate.Type} / Ref={SafeValue(SelectedCandidate.RefId)} / 文本={SafeValue(SelectedCandidate.Text)}";
         }
 
         private bool HasDifyImageSource()
@@ -706,7 +411,7 @@ namespace EW_Assistant.Views
                 return true;
             }
 
-            error = "当前观察没有返回可发送的截图。";
+            error = "当前整屏刷新没有返回可发送的截图。";
             return false;
         }
 
@@ -728,10 +433,10 @@ namespace EW_Assistant.Views
                 }
 
                 _lastVisionDecision = jo.Value<string>("decision") ?? string.Empty;
-                _lastVisionAction = jo.Value<string>("action") ?? string.Empty;
+                _lastVisionAction = jo.Value<string>("operation") ?? jo.Value<string>("action") ?? string.Empty;
                 _lastVisionTargetHint = jo.Value<string>("target_hint") ?? string.Empty;
 
-                if (!string.Equals(_lastVisionDecision, "click_point", StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(_lastVisionDecision, "run_command", StringComparison.OrdinalIgnoreCase))
                 {
                     var reason = jo.Value<string>("reason");
                     ResetVisionPointState(
@@ -739,12 +444,20 @@ namespace EW_Assistant.Views
                     return;
                 }
 
-                if (jo["point_2d"] is not JArray pointArray ||
+                var commandType = jo.Value<string>("commandType") ?? jo.Value<string>("command_type") ?? string.Empty;
+                if (!string.Equals(commandType, "mouse", StringComparison.OrdinalIgnoreCase))
+                {
+                    ResetVisionPointState($"Dify 返回 commandType={SafeValue(commandType)}，当前页面只支持鼠标点位命令。");
+                    return;
+                }
+
+                if (jo["args"] is not JObject args ||
+                    args["point_2d"] is not JArray pointArray ||
                     pointArray.Count != 2 ||
                     !TryReadInt(pointArray[0], out var relativeX) ||
                     !TryReadInt(pointArray[1], out var relativeY))
                 {
-                    ResetVisionPointState("Dify 返回了 click_point，但 point_2d 无效。");
+                    ResetVisionPointState("Dify 返回了 mouse 命令，但 args.point_2d 无效。");
                     return;
                 }
 
@@ -785,11 +498,11 @@ namespace EW_Assistant.Views
             screenY = 0;
             error = string.Empty;
 
-            if (!string.Equals(_lastVisionDecision, "click_point", StringComparison.OrdinalIgnoreCase) ||
+            if (!string.Equals(_lastVisionDecision, "run_command", StringComparison.OrdinalIgnoreCase) ||
                 _lastVisionPointX == null ||
                 _lastVisionPointY == null)
             {
-                error = "当前没有可执行的 click_point 点位，请先发送截图到 Dify。";
+                error = "当前没有可执行的 mouse 点位命令，请先发送截图到 Dify。";
                 return false;
             }
 
@@ -830,7 +543,7 @@ namespace EW_Assistant.Views
 
             if (_lastObserveResponse?["capture"] is not JObject capture)
             {
-                error = "当前没有有效截图范围，无法发送移动鼠标请求。";
+                error = "当前没有有效截图范围，无法发送本地命令请求。";
                 return false;
             }
 
@@ -840,11 +553,28 @@ namespace EW_Assistant.Views
             height = capture.Value<int?>("height") ?? 0;
             if (width <= 0 || height <= 0)
             {
-                error = "当前截图范围无效，无法发送移动鼠标请求。";
+                error = "当前截图范围无效，无法发送本地命令请求。";
                 return false;
             }
 
             return true;
+        }
+
+        private string BuildSessionSummary(JObject response)
+        {
+            if (response?["capture"] is not JObject capture)
+            {
+                return string.IsNullOrWhiteSpace(_snapshotId)
+                    ? "已刷新完整整屏截图（含任务栏）"
+                    : $"已刷新完整整屏截图（含任务栏），runtimeId={_runtimeId}，snapshotId={_snapshotId}";
+            }
+
+            var left = capture.Value<int?>("left") ?? 0;
+            var top = capture.Value<int?>("top") ?? 0;
+            var width = capture.Value<int?>("width") ?? 0;
+            var height = capture.Value<int?>("height") ?? 0;
+            return
+                $"固定完整整屏截图（含任务栏）：{width} x {height} @ ({left}, {top})，runtimeId={SafeValue(_runtimeId)}，snapshotId={SafeValue(_snapshotId)}";
         }
 
         private static bool TryReadInt(JToken token, out int value)
@@ -866,7 +596,7 @@ namespace EW_Assistant.Views
         {
             var sb = new StringBuilder();
             sb.AppendLine($"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-            sb.AppendLine("阶段：Dify 图像点击定位");
+            sb.AppendLine("阶段：Dify 图像命令");
             sb.AppendLine("结果：" + (result?.Succeeded == true ? "成功" : "失败"));
             sb.AppendLine();
             sb.AppendLine("摘要");
@@ -877,7 +607,7 @@ namespace EW_Assistant.Views
             AppendKeyValue(sb, "WorkflowRunId", result?.WorkflowRunId);
             AppendKeyValue(sb, "TaskId", result?.TaskId);
             AppendKeyValue(sb, "CommandCatalogVersion", TryExtractCommandCatalogVersion(result?.CommandCatalogJson), showIfEmpty: true);
-            AppendKeyValue(sb, "点击结果", TryExtractVisionDecisionSummary(result?.ResultJson), showIfEmpty: true);
+            AppendKeyValue(sb, "命令结果", TryExtractVisionDecisionSummary(result?.ResultJson), showIfEmpty: true);
             AppendKeyValue(sb, "标准结果", TruncateSingleLine(result?.ResultJson, 180), showIfEmpty: true);
             AppendKeyValue(sb, "错误信息", result?.ErrorMessage);
 
@@ -900,7 +630,7 @@ namespace EW_Assistant.Views
             if (!string.IsNullOrWhiteSpace(result?.CommandCatalogJson))
             {
                 sb.AppendLine();
-                sb.AppendLine("Command Catalog JSON");
+                sb.AppendLine("Sent Command Catalog JSON");
                 sb.AppendLine("----------------------------------------");
                 sb.AppendLine(PrettyPrintPossibleJson(result.CommandCatalogJson));
             }
@@ -928,8 +658,9 @@ namespace EW_Assistant.Views
                     return string.Empty;
 
                 var decision = jo.Value<string>("decision") ?? string.Empty;
-                var action = jo.Value<string>("action") ?? string.Empty;
-                var point = jo["point_2d"] is JArray pointArray
+                var commandType = jo.Value<string>("commandType") ?? jo.Value<string>("command_type") ?? string.Empty;
+                var action = jo.Value<string>("operation") ?? jo.Value<string>("action") ?? string.Empty;
+                var point = jo["args"]?["point_2d"] is JArray pointArray
                     ? "[" + string.Join(", ", pointArray.Select(x => x.ToString())) + "]"
                     : string.Empty;
                 var targetHint = jo.Value<string>("target_hint") ?? string.Empty;
@@ -938,8 +669,10 @@ namespace EW_Assistant.Views
                 var parts = new List<string>();
                 if (!string.IsNullOrWhiteSpace(decision))
                     parts.Add("decision=" + decision);
+                if (!string.IsNullOrWhiteSpace(commandType))
+                    parts.Add("commandType=" + commandType);
                 if (!string.IsNullOrWhiteSpace(action))
-                    parts.Add("action=" + action);
+                    parts.Add("operation=" + action);
                 if (!string.IsNullOrWhiteSpace(point))
                     parts.Add("point_2d=" + point);
                 if (!string.IsNullOrWhiteSpace(targetHint))
@@ -1035,12 +768,6 @@ namespace EW_Assistant.Views
                 case "观察":
                     AppendObserveSummary(sb, response);
                     break;
-                case "执行":
-                    AppendExecuteSummary(sb, response);
-                    break;
-                case "验收":
-                    AppendVerifySummary(sb, response);
-                    break;
                 default:
                     AppendGenericSummary(sb, response);
                     break;
@@ -1124,34 +851,6 @@ namespace EW_Assistant.Views
             AppendCommonMessage(sb, response);
         }
 
-        private static void AppendExecuteSummary(StringBuilder sb, JObject response)
-        {
-            AppendKeyValue(sb, "目标元素", BuildTargetSummary(response));
-            AppendKeyValue(sb, "执行动作", response.Value<string>("action") ?? response["detail"]?["action"]?.ToString());
-            AppendKeyValue(sb, "目标来源", BuildExecuteSourceSummary(response));
-            AppendKeyValue(sb, "动作验收", DescribeBool(response.Value<bool?>("verified")));
-            AppendKeyValue(sb, "尝试次数", BuildAttemptSummary(response));
-            AppendKeyValue(sb, "幂等复用", DescribeBool(response.Value<bool?>("deduplicated")));
-            AppendKeyValue(sb, "执行说明", response.Value<string>("message"));
-            AppendKeyValue(sb, "验收说明", response.Value<string>("verifyMessage"));
-            AppendKeyValue(sb, "错误位置", response.Value<string>("where"));
-            AppendDetailSummary(sb, response["detail"]);
-        }
-
-        private static void AppendVerifySummary(StringBuilder sb, JObject response)
-        {
-            AppendKeyValue(sb, "当前窗口标题", response.Value<string>("currentTitle"));
-            AppendKeyValue(sb, "标题匹配", DescribeBool(response.Value<bool?>("titleMatched")));
-            AppendKeyValue(sb, "文本匹配", DescribeBool(response.Value<bool?>("textMatched")));
-            AppendKeyValue(sb, "目标可见", DescribeBool(response.Value<bool?>("targetVisible")));
-            AppendKeyValue(sb, "候选数量", response.Value<int?>("candidateCount")?.ToString());
-            AppendKeyValue(sb, "期望标题包含", response.Value<string>("expectedTitleContains"));
-            AppendKeyValue(sb, "期望文本包含", response.Value<string>("expectedTextContains"));
-            AppendKeyValue(sb, "OCR 摘录", TruncateSingleLine(response.Value<string>("ocrText"), 140));
-            AppendKeyValue(sb, "OCR 异常", response.Value<string>("ocrError"));
-            AppendCommonMessage(sb, response);
-        }
-
         private static void AppendGenericSummary(StringBuilder sb, JObject response)
         {
             AppendKeyValue(sb, "类型", response.Value<string>("type"));
@@ -1206,50 +905,6 @@ namespace EW_Assistant.Views
             }
 
             return lines;
-        }
-
-        private static string BuildTargetSummary(JObject response)
-        {
-            var targetId = response.Value<string>("targetId");
-            var targetType = response.Value<string>("targetType");
-            var targetText = response.Value<string>("targetText");
-            var parts = new List<string>();
-
-            if (!string.IsNullOrWhiteSpace(targetId))
-                parts.Add(targetId);
-            if (!string.IsNullOrWhiteSpace(targetType))
-                parts.Add(targetType);
-            if (!string.IsNullOrWhiteSpace(targetText))
-                parts.Add("文本=" + TruncateSingleLine(targetText, 40));
-
-            return parts.Count == 0 ? string.Empty : string.Join(" / ", parts);
-        }
-
-        private static string BuildExecuteSourceSummary(JObject response)
-        {
-            var source = response.Value<string>("source");
-            var refId = response.Value<string>("refId");
-            if (!string.IsNullOrWhiteSpace(source) && !string.IsNullOrWhiteSpace(refId))
-                return source + " / Ref=" + refId;
-            if (!string.IsNullOrWhiteSpace(source))
-                return source;
-            if (!string.IsNullOrWhiteSpace(refId))
-                return "Ref=" + refId;
-            return string.Empty;
-        }
-
-        private static string BuildAttemptSummary(JObject response)
-        {
-            var attemptsUsed = response.Value<int?>("attemptsUsed");
-            var retries = response.Value<int?>("retries");
-            if (attemptsUsed == null && retries == null)
-                return string.Empty;
-
-            if (attemptsUsed != null && retries != null)
-                return $"{attemptsUsed} 次，允许重试 {retries} 次";
-            if (attemptsUsed != null)
-                return attemptsUsed + " 次";
-            return "允许重试 " + retries + " 次";
         }
 
         private static void AppendKeyValue(StringBuilder sb, string label, string value, bool showIfEmpty = false)
@@ -1317,11 +972,6 @@ namespace EW_Assistant.Views
         private static string SafeText(string value)
         {
             return string.IsNullOrWhiteSpace(value) ? "-" : value;
-        }
-
-        private static bool TryParseObserveDelaySeconds(string raw, out int seconds, out string error)
-        {
-            return TryParseDelaySeconds(raw, 60, out seconds, out error);
         }
 
         private static bool TryParseDelaySeconds(string raw, int maxSeconds, out int seconds, out string error)

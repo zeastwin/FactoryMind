@@ -19,183 +19,20 @@
                 CornerRadius="16"
                 BorderBrush="#E2E8F0"
                 BorderThickness="1">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.45*"/>
-                    <ColumnDefinition Width="1.2*"/>
-                    <ColumnDefinition Width="1*"/>
-                </Grid.ColumnDefinitions>
-
-                <StackPanel Grid.Column="0">
-                    <TextBlock Text="1. 读取界面"
-                               FontSize="16"
-                               FontWeight="SemiBold"
-                               Foreground="#111827"/>
-                    <TextBlock Margin="0,6,0,12"
-                               Text="先观察当前窗口，生成截图和可执行候选列表。"
-                               Foreground="#64748B"
-                               TextWrapping="Wrap"/>
-
-                    <Grid Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="90"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="观察范围"
-                                   VerticalAlignment="Center"
-                                   Foreground="#374151"/>
-                        <ComboBox Grid.Column="1"
-                                  Height="30"
-                                  ItemsSource="{Binding ScopeOptions}"
-                                  SelectedItem="{Binding ObserveScope, Mode=TwoWay}"/>
-                    </Grid>
-
-                    <Grid Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="90"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="标题过滤"
-                                   VerticalAlignment="Center"
-                                   Foreground="#374151"/>
-                        <TextBox Grid.Column="1"
-                                 Height="30"
-                                 Text="{Binding WindowTitleContains, UpdateSourceTrigger=PropertyChanged}"/>
-                    </Grid>
-
-                    <Grid Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="90"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="延迟触发"
-                                   VerticalAlignment="Center"
-                                   Foreground="#374151"/>
-                        <StackPanel Grid.Column="1"
-                                    Orientation="Horizontal">
-                            <TextBox Width="72"
-                                     Height="30"
-                                     Text="{Binding ObserveDelaySecondsText, UpdateSourceTrigger=PropertyChanged}"/>
-                            <TextBlock Margin="8,0,0,0"
-                                       VerticalAlignment="Center"
-                                       Text="秒，0 表示立即观察"
-                                       Foreground="#64748B"/>
-                        </StackPanel>
-                    </Grid>
-
-                    <WrapPanel Margin="0,2,0,0">
-                        <CheckBox Margin="0,0,16,8"
-                                  Content="采集子控件"
-                                  IsChecked="{Binding IncludeChildren}"/>
-                        <CheckBox Margin="0,0,16,8"
-                                  Content="启用 OCR"
-                                  IsChecked="{Binding IncludeOcr}"/>
-                        <CheckBox Margin="0,0,16,8"
-                                  Content="显示标注图"
-                                  IsChecked="{Binding ShowAnnotatedImage}"/>
-                    </WrapPanel>
-
-                    <Button Width="132"
-                            Height="34"
-                            Margin="0,8,0,0"
-                            HorizontalAlignment="Left"
-                            Content="观察当前界面"
-                            Click="BtnObserve_Click"/>
-                    <TextBlock Margin="0,8,0,0"
-                               Text="{Binding ObserveStatus}"
-                               Foreground="#2563EB"
-                               TextWrapping="Wrap"/>
-                </StackPanel>
-
-                <StackPanel Grid.Column="1" Margin="18,0,18,0">
-                    <TextBlock Text="2. 控制界面"
-                               FontSize="16"
-                               FontWeight="SemiBold"
-                               Foreground="#111827"/>
-                    <TextBlock Margin="0,6,0,12"
-                               Text="{Binding SelectedCandidateSummary}"
-                               Foreground="#64748B"
-                               TextWrapping="Wrap"/>
-
-                    <Grid Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="70"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="动作"
-                                   VerticalAlignment="Center"
-                                   Foreground="#374151"/>
-                        <ComboBox Grid.Column="1"
-                                  Height="30"
-                                  ItemsSource="{Binding ActionOptions}"
-                                  SelectedItem="{Binding ActionName, Mode=TwoWay}"/>
-                    </Grid>
-
-                    <Grid Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="70"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="输入"
-                                   VerticalAlignment="Center"
-                                   Foreground="#374151"/>
-                        <TextBox Grid.Column="1"
-                                 Height="30"
-                                 Text="{Binding ActionText, UpdateSourceTrigger=PropertyChanged}"/>
-                    </Grid>
-
-                    <CheckBox Margin="0,0,0,8"
-                              Content="高风险动作已确认"
-                              IsChecked="{Binding ActionConfirmed}"/>
-
-                    <Button Width="132"
-                            Height="34"
-                            HorizontalAlignment="Left"
-                            Content="执行选中目标"
-                            Click="BtnExecuteSelected_Click"/>
-                    <TextBlock Margin="0,8,0,0"
-                               Text="{Binding ExecuteStatus}"
-                               Foreground="#0F766E"
-                               TextWrapping="Wrap"/>
-                </StackPanel>
-
-                <StackPanel Grid.Column="2">
-                    <TextBlock Text="3. 验收结果"
-                               FontSize="16"
-                               FontWeight="SemiBold"
-                               Foreground="#111827"/>
-                    <TextBlock Margin="0,6,0,12"
-                               Text="通过标题、文字和目标可见性，确认动作是否生效。"
-                               Foreground="#64748B"
-                               TextWrapping="Wrap"/>
-
-                    <TextBlock Text="标题包含"
-                               Margin="0,0,0,4"
-                               Foreground="#374151"/>
-                    <TextBox Height="30"
-                             Margin="0,0,0,8"
-                             Text="{Binding VerifyTitleContains, UpdateSourceTrigger=PropertyChanged}"/>
-                    <TextBlock Text="文本包含"
-                               Margin="0,0,0,4"
-                               Foreground="#374151"/>
-                    <TextBox Height="30"
-                             Margin="0,0,0,8"
-                             Text="{Binding VerifyTextContains, UpdateSourceTrigger=PropertyChanged}"/>
-                    <CheckBox Margin="0,0,0,8"
-                              Content="要求目标仍可见"
-                              IsChecked="{Binding RequireTargetVisible}"/>
-
-                    <Button Width="112"
-                            Height="34"
-                            HorizontalAlignment="Left"
-                            Content="执行验收"
-                            Click="BtnVerify_Click"/>
-                    <TextBlock Margin="0,8,0,0"
-                               Text="{Binding VerifyStatus}"
-                               Foreground="#7C3AED"
-                               TextWrapping="Wrap"/>
-                </StackPanel>
-            </Grid>
+            <StackPanel>
+                <TextBlock Text="图像命令联调"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           Foreground="#111827"/>
+                <TextBlock Margin="0,8,0,0"
+                           Text="页面已固定为完整整屏截图模式（含任务栏），发送到 Dify 前会自动刷新一次本地整屏快照。"
+                           Foreground="#374151"
+                           TextWrapping="Wrap"/>
+                <TextBlock Margin="0,8,0,0"
+                           Text="上方旧的手工读取界面 / 控制界面 / 验收结果模块已移除；当前只保留截图预览、候选摘要和图像命令联调入口。"
+                           Foreground="#64748B"
+                           TextWrapping="Wrap"/>
+            </StackPanel>
         </Border>
 
         <Grid Grid.Row="1" Margin="16,0,16,10">
@@ -227,7 +64,7 @@
                                    Foreground="#2563EB"
                                    TextWrapping="Wrap"/>
                         <TextBlock Margin="0,6,0,0"
-                                   Text="点击下方预览图可放大查看整张图片。"
+                                   Text="当前预览始终对应完整整屏原始截图（含任务栏）。点击下方预览图可放大查看整张图片。"
                                    Foreground="#64748B"
                                    TextWrapping="Wrap"/>
                     </StackPanel>
@@ -256,13 +93,17 @@
                     </Grid.RowDefinitions>
 
                     <StackPanel Margin="0,0,0,10">
-                        <TextBlock Text="候选目标"
+                        <TextBlock Text="候选摘要"
                                    FontSize="16"
                                    FontWeight="SemiBold"
                                    Foreground="#111827"/>
                         <TextBlock Margin="0,6,0,0"
                                    Text="{Binding CandidateStatus}"
                                    Foreground="#10B981"
+                                   TextWrapping="Wrap"/>
+                        <TextBlock Margin="0,6,0,0"
+                                   Text="候选列表来自发送前自动刷新的本地整屏快照，只用于辅助理解现场界面；Dify 直接看整屏图片与命令清单做决策。"
+                                   Foreground="#64748B"
                                    TextWrapping="Wrap"/>
                     </StackPanel>
 
@@ -273,8 +114,7 @@
                               HeadersVisibility="Column"
                               IsReadOnly="True"
                               ItemsSource="{Binding Candidates}"
-                              RowHeaderWidth="0"
-                              SelectedItem="{Binding SelectedCandidate, Mode=TwoWay}">
+                              RowHeaderWidth="0">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="ID" Binding="{Binding TargetId}" Width="72"/>
                             <DataGridTextColumn Header="类型" Binding="{Binding Type}" Width="88"/>
@@ -302,12 +142,12 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel>
-                    <TextBlock Text="Dify 图像点击定位联调"
+                    <TextBlock Text="Dify 图像命令联调"
                                FontSize="15"
                                FontWeight="SemiBold"
                                Foreground="#111827"/>
                     <TextBlock Margin="0,6,0,10"
-                               Text="发送到 Dify 前会先按当前观察参数重新抓一次本地截图，然后把 picture、goal 和源码内置的 command_catalog 一起送到独立 workflow，让模型直接看图输出命令。"
+                               Text="发送前会强制刷新完整整屏截图（含任务栏），然后把 picture、goal 和源码内置的 command_catalog 一起送到独立 workflow，让模型直接看图输出命令。"
                                Foreground="#64748B"
                                TextWrapping="Wrap"/>
 

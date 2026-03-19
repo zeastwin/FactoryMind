@@ -7,7 +7,7 @@ using Newtonsoft.Json.Linq;
 namespace EW_Assistant.Services
 {
     /// <summary>
-    /// 图像点击定位联调所用的命令目录，固定由源码维护，不落地到本地配置文件。
+    /// 图像命令联调所用的命令目录，固定由源码维护，不落地到本地配置文件。
     /// </summary>
     public static class UiCommandCatalogService
     {
@@ -98,6 +98,51 @@ namespace EW_Assistant.Services
             return BuildCatalog().ToString(Formatting.None);
         }
 
+        public static JObject BuildCompactCatalog()
+        {
+            return new JObject
+            {
+                ["version"] = "ui.command.catalog.v2.compact",
+                ["source"] = "code",
+                ["selectionRules"] = new JArray
+                {
+                    "goal 表示打开桌面图标、文件夹、文件资源项或“此电脑”等资源对象时，优先使用 mouse.move_double_click。",
+                    "goal 指向按钮、任务栏按钮、开始菜单项、菜单项或链接时，优先使用 mouse.move_click。",
+                    "goal 指向右键菜单、上下文菜单或更多操作时，优先使用 mouse.move_right_click。",
+                    "当前只是人工预览落点、悬停确认位置时，使用 mouse.move。"
+                },
+                ["commandTypes"] = new JArray
+                {
+                    new JObject
+                    {
+                        ["name"] = "mouse",
+                        ["enabled"] = true,
+                        ["operationSelectionHint"] = "打开资源对象偏双击；按钮、菜单和任务栏入口偏单击；右键菜单偏右击；纯预览偏移动。",
+                        ["operations"] = new JArray
+                        {
+                            BuildCompactMouseOperation(
+                                "move",
+                                "仅用于预览落点，不触发任何动作。"),
+                            BuildCompactMouseOperation(
+                                "move_click",
+                                "适用于按钮、任务栏按钮、开始菜单项、菜单项等单击即可触发的目标。"),
+                            BuildCompactMouseOperation(
+                                "move_double_click",
+                                "适用于桌面图标、文件夹、文件资源项、此电脑等需要打开资源对象的目标。"),
+                            BuildCompactMouseOperation(
+                                "move_right_click",
+                                "适用于需要弹出右键菜单或上下文菜单的目标。")
+                        }
+                    }
+                }
+            };
+        }
+
+        public static string BuildCompactCatalogJson()
+        {
+            return BuildCompactCatalog().ToString(Formatting.None);
+        }
+
         private static JObject BuildMouseOperation(
             string name,
             string description,
@@ -111,6 +156,23 @@ namespace EW_Assistant.Services
                 ["description"] = description,
                 ["usageHints"] = new JArray((usageHints ?? Array.Empty<string>()).Select(x => x)),
                 ["examples"] = new JArray((examples ?? Array.Empty<string>()).Select(x => x)),
+                ["requiredArgs"] = new JArray("point_2d"),
+                ["optionalArgs"] = new JArray(
+                    "lane",
+                    "captureLeft",
+                    "captureTop",
+                    "captureWidth",
+                    "captureHeight")
+            };
+        }
+
+        private static JObject BuildCompactMouseOperation(string name, string usageHint)
+        {
+            return new JObject
+            {
+                ["name"] = name,
+                ["enabled"] = true,
+                ["usageHints"] = new JArray(usageHint),
                 ["requiredArgs"] = new JArray("point_2d"),
                 ["optionalArgs"] = new JArray(
                     "lane",
