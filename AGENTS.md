@@ -74,7 +74,7 @@
   - 返回语义：受理 `200 {ok:true}`；繁忙 `429 {ok:false,busy:true}`；内部异常 `500`
   - 并发约束：单通道闸门，不排队，最多 1 个自动分析任务
 - McpServer 本地 UI 运行时接口（同 `MCPServerIP`，供 Assistant 内部页面调用，不走 MCP tool 语义）：
-  - `POST /runtime/observe`：调用 `UiRuntimeService.ObserveAsync`，执行截图、结构化快照、OCR 融合并返回 `runtimeId/snapshotId/candidates/imageBase64/annotatedImageBase64`。
+  - `POST /runtime/observe`：调用 `UiRuntimeService.ObserveAsync`，执行截图、结构化快照、OCR 融合并返回 `runtimeId/snapshotId/topWindows/candidates/imageBase64/annotatedImageBase64`。
   - `POST /runtime/execute`：调用 `UiRuntimeService.ExecuteAsync`，按 `targetId -> refId/selector/hwnd` 优先级执行动作。
   - `POST /runtime/verify`：调用 `UiRuntimeService.VerifyAsync`，按标题、文本、目标可见性做本地验收。
 
@@ -148,8 +148,9 @@
   - `ClearMachineAlarms` 的实际执行受 `ClearMachineAlarmsShadowMode` 控制；影子模式开启时仅记录调用，不向命令网关下发真实清除报警请求。
 - **UiRuntimeView**：
   - 页面用于手动触发本地 `observe / execute / verify`，聚焦“读取界面 -> 选择目标 -> 执行动作 -> 验收结果”最小闭环。
-  - 页面展示截图预览、候选目标列表、Dify 粗识别 `task/extra_hint/screen_json` 联调入口与最新一次接口返回 JSON；默认固定走 `lane=manual` 做人工验证。
-  - 页面可手动把当前观察得到的原始截图发送到独立 Dify 图像 Workflow；发送时会携带 `picture`、`task`、`extra_hint`、`screen_json`，并支持单独的延时触发。
+  - 页面展示截图预览、候选目标列表、Dify 区域路由 `task/extra_hint/screen_json` 联调入口与最新一次接口返回 JSON；默认固定走 `lane=manual` 做人工验证。
+  - 页面会把 `observe` 返回重组为“区域路由版 `screen_json`”：核心字段为并列的 `targets[]`，其中 `desktop`、`taskbar` 与普通 `window` 目标统一进入同一候选数组，便于多模态模型决定下一步最值得细看的区域。
+  - 页面可手动把当前观察得到的原始截图发送到独立 Dify 图像 Workflow；发送时会携带 `picture`、`goal`、`task`、`extra_hint`、`screen_json`，并支持单独的延时触发。
   - `full_screen` 观察时，OCR 在整屏识别无结果后会额外对目标窗口做一次局部放大识别；运行时 OCR 异常会回写到 `ocr.error`，不再静默吞掉。
 - **AgentControlView**：
   - 智能体控制页面主导航入口受 `EnableAgentControlModule` 控制；关闭后左侧入口隐藏，页面不可进入。
@@ -166,7 +167,7 @@
   - `VisionKey` 当前用于 `UiRuntimeView` 的粗识别图像 Workflow 联调通道，不再用于旧桌面视觉轮询。
   - `ClearMachineAlarmsShadowMode` 用于控制 `McpServer.ClearMachineAlarms` 是否只记录审计、不实际下发命令。
   - `EnableAgentControlModule=false` 时，设置页会隐藏左侧“智能体控制”入口，并同步停用粗识别图像联调与 McpServer 本地 UI 运行时接口。
-  - 粗识别图像 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）、`inputs.task`、`inputs.extra_hint`、`inputs.screen_json`。
+  - 粗识别图像 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）、`inputs.goal`、`inputs.task`、`inputs.extra_hint`、`inputs.screen_json`。
 
 ## 性能监控模块
 - 采样频率：
@@ -276,7 +277,7 @@
 - 粗识别图像 Workflow 失败：
   - 先检查 `EnableAgentControlModule` 是否被冻结；冻结时手动图像联调会直接拒绝。
   - 检查 `URL`、`VisionKey`、`User` 是否已保存且生效。
-  - 核对 Workflow 开始节点变量名是否为 `picture`（单文件）、`task`、`extra_hint`、`screen_json`。
+  - 核对 Workflow 开始节点变量名是否为 `picture`（单文件）、`goal`、`task`、`extra_hint`、`screen_json`。
   - 检查 `D:\Data\AiLog\UiCoarseVision\` 是否可写，以及最新保存的 `coarse-*.png` 是否符合预期。
   - 查看 UI 信息流关键字 `[UiCoarseVision]` 与调试窗中的原始响应 JSON。
 - 预警中心无记录：

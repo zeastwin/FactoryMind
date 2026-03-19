@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 namespace EW_Assistant.Services
 {
     /// <summary>
-    /// 手动触发的 Dify 粗识别图像 Workflow 通道。
+    /// 手动触发的 Dify 区域路由图像 Workflow 通道。
     /// </summary>
     public sealed class UiCoarseVisionWorkflowService
     {
@@ -34,13 +34,13 @@ namespace EW_Assistant.Services
             if (string.IsNullOrWhiteSpace(request.ImageBase64))
                 throw new InvalidOperationException("当前没有可发送的截图。");
             if (string.IsNullOrWhiteSpace(request.Task))
-                throw new InvalidOperationException("请先填写粗识别任务。");
+                throw new InvalidOperationException("请先填写区域路由任务。");
 
             var cfg = ConfigService.Current ?? throw new InvalidOperationException("配置尚未加载。");
             if (string.IsNullOrWhiteSpace(cfg.URL))
-                throw new InvalidOperationException("URL 未配置，无法调用粗识别图像 Workflow。");
+                throw new InvalidOperationException("URL 未配置，无法调用区域路由图像 Workflow。");
             if (string.IsNullOrWhiteSpace(cfg.VisionKey))
-                throw new InvalidOperationException("VisionKey 未配置，无法调用粗识别图像 Workflow。");
+                throw new InvalidOperationException("VisionKey 未配置，无法调用区域路由图像 Workflow。");
 
             var rootDir = Path.Combine(@"D:\", "Data", "AiLog", "UiCoarseVision");
             Directory.CreateDirectory(rootDir);
@@ -56,11 +56,12 @@ namespace EW_Assistant.Services
 
             var extraInputs = new Dictionary<string, object>
             {
+                ["goal"] = request.Task.Trim(),
                 ["task"] = request.Task.Trim(),
                 ["extra_hint"] = request.ExtraHint ?? string.Empty,
                 ["screen_json"] = screenJson,
                 ["channel"] = string.IsNullOrWhiteSpace(request.Channel)
-                    ? "ui_runtime_coarse_recognition"
+                    ? "ui_runtime_region_router"
                     : request.Channel.Trim()
             };
 

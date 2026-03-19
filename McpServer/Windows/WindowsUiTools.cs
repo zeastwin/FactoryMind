@@ -792,10 +792,11 @@ namespace EW_Assistant.McpTools
                     return true;
 
                 var title = GetWindowTitle(hWnd);
-                if (string.IsNullOrWhiteSpace(title))
+                var className = GetWindowClass(hWnd);
+                if (string.IsNullOrWhiteSpace(title) && !IsUsefulUntitledTopWindow(className))
                     return true;
 
-                result.Add(BuildWindowNode(hWnd, title, rect));
+                result.Add(BuildWindowNode(hWnd, title, className, rect));
                 return true;
             }, IntPtr.Zero);
 
@@ -839,6 +840,11 @@ namespace EW_Assistant.McpTools
 
         private static WindowNode BuildWindowNode(IntPtr hWnd, string title, RECT rect)
         {
+            return BuildWindowNode(hWnd, title, string.Empty, rect);
+        }
+
+        private static WindowNode BuildWindowNode(IntPtr hWnd, string title, string className, RECT rect)
+        {
             var processName = string.Empty;
             try
             {
@@ -851,11 +857,21 @@ namespace EW_Assistant.McpTools
                 processName = string.Empty;
             }
 
+            var resolvedClassName = string.IsNullOrWhiteSpace(className)
+                ? GetWindowClass(hWnd)
+                : className;
+            var resolvedTitle = title ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(resolvedTitle) &&
+                string.Equals(resolvedClassName, "Shell_TrayWnd", StringComparison.OrdinalIgnoreCase))
+            {
+                resolvedTitle = "任务栏";
+            }
+
             return new WindowNode
             {
                 Hwnd = ToHwndLong(hWnd),
-                Title = title ?? string.Empty,
-                ClassName = GetWindowClass(hWnd),
+                Title = resolvedTitle,
+                ClassName = resolvedClassName,
                 ProcessName = processName,
                 Left = rect.Left,
                 Top = rect.Top,
@@ -882,11 +898,17 @@ namespace EW_Assistant.McpTools
 
             var className = (window.ClassName ?? string.Empty).Trim();
             if (string.Equals(className, "Progman", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(className, "WorkerW", StringComparison.OrdinalIgnoreCase))
+                string.Equals(className, "WorkerW", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(className, "Shell_TrayWnd", StringComparison.OrdinalIgnoreCase))
                 return true;
 
             var title = (window.Title ?? string.Empty).Trim();
             return string.Equals(title, "Program Manager", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsUsefulUntitledTopWindow(string className)
+        {
+            return string.Equals(className, "Shell_TrayWnd", StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool ContainsIgnoreCase(string value, string keyword)

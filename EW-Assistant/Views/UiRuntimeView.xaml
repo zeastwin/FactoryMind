@@ -302,12 +302,12 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel>
-                    <TextBlock Text="Dify 粗识别图像联调"
+                    <TextBlock Text="Dify 区域路由图像联调"
                                FontSize="15"
                                FontWeight="SemiBold"
                                Foreground="#111827"/>
                     <TextBlock Margin="0,6,0,10"
-                               Text="发送到 Dify 前会先按当前观察参数重新抓一次本地截图，再把原始截图、task、extra_hint 和 screen_json 送到独立 workflow；详细请求和返回可直接看调试窗。"
+                               Text="发送到 Dify 前会先按当前观察参数重新抓一次本地截图，再把原始截图、task、extra_hint 和区域路由版 screen_json 送到独立 workflow；模型先判断 desktop、taskbar 或某个 window 哪个更值得细看。"
                                Foreground="#64748B"
                                TextWrapping="Wrap"/>
 
@@ -354,7 +354,7 @@
                                TextWrapping="Wrap"/>
 
                     <TextBlock Margin="0,0,0,6"
-                               Text="Extra Hint"
+                               Text="区域路由 Hint"
                                Foreground="#374151"/>
                     <TextBox MinHeight="108"
                              Padding="10"

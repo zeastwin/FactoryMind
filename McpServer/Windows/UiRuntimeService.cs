@@ -276,6 +276,7 @@ namespace EW_Assistant.McpTools
                 OcrError = includeOcr ? ocrError : string.Empty,
                 OcrText = string.Join("\n", ocrBlocks.Select(x => x.Text).Where(x => !string.IsNullOrWhiteSpace(x))),
                 WindowTitles = ReadWindowTitles(snapshot),
+                TopWindows = ReadTopWindows(snapshot),
                 Candidates = candidates
             };
 
@@ -708,6 +709,47 @@ namespace EW_Assistant.McpTools
             return output;
         }
 
+        private static List<UiRuntimeTopWindow> ReadTopWindows(JObject snapshot)
+        {
+            var output = new List<UiRuntimeTopWindow>();
+            if (snapshot["windows"] is not JArray windows)
+                return output;
+
+            foreach (var item in windows.OfType<JObject>())
+            {
+                output.Add(new UiRuntimeTopWindow
+                {
+                    WindowId = item.Value<string>("refId") ?? string.Empty,
+                    Hwnd = GetLong(item, "Hwnd"),
+                    Title = GetString(item, "Title"),
+                    ClassName = GetString(item, "ClassName"),
+                    ProcessName = GetString(item, "ProcessName"),
+                    Left = GetInt(item, "Left"),
+                    Top = GetInt(item, "Top"),
+                    Width = GetInt(item, "Width"),
+                    Height = GetInt(item, "Height"),
+                    Visible = GetBool(item, "Visible", true),
+                    Enabled = GetBool(item, "Enabled", true),
+                    IsForeground = GetBool(item, "isForeground", false),
+                    IsShellWindow = IsShellWindow(GetString(item, "Title"), GetString(item, "ClassName"))
+                });
+            }
+
+            return output;
+        }
+
+        private static bool IsShellWindow(string title, string className)
+        {
+            if (string.Equals(className, "Progman", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(className, "WorkerW", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(className, "Shell_TrayWnd", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return string.Equals(title, "Program Manager", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static JObject BuildWindowSelector(JObject target)
         {
             return new JObject
@@ -856,6 +898,7 @@ namespace EW_Assistant.McpTools
         public string OcrText { get; set; } = string.Empty;
         public string Message { get; set; } = string.Empty;
         public List<string> WindowTitles { get; set; } = new();
+        public List<UiRuntimeTopWindow> TopWindows { get; set; } = new();
         public List<UiRuntimeCandidate> Candidates { get; set; } = new();
 
         public string ToJson()
@@ -885,6 +928,7 @@ namespace EW_Assistant.McpTools
                     ["text"] = OcrText
                 },
                 ["windowTitles"] = new JArray(WindowTitles),
+                ["topWindows"] = new JArray(TopWindows.Select(x => x.ToJObject())),
                 ["candidates"] = new JArray(Candidates.Select(x => x.ToJObject()))
             };
 
@@ -942,6 +986,43 @@ namespace EW_Assistant.McpTools
             if (Selector != null)
                 payload["selector"] = Selector.DeepClone();
             return payload;
+        }
+    }
+
+    internal sealed class UiRuntimeTopWindow
+    {
+        public string WindowId { get; set; } = string.Empty;
+        public long Hwnd { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string ClassName { get; set; } = string.Empty;
+        public string ProcessName { get; set; } = string.Empty;
+        public int Left { get; set; }
+        public int Top { get; set; }
+        public int Width { get; set; }
+        public int Height { get; set; }
+        public bool Visible { get; set; } = true;
+        public bool Enabled { get; set; } = true;
+        public bool IsForeground { get; set; }
+        public bool IsShellWindow { get; set; }
+
+        public JObject ToJObject()
+        {
+            return new JObject
+            {
+                ["windowId"] = WindowId,
+                ["hwnd"] = Hwnd,
+                ["title"] = Title,
+                ["className"] = ClassName,
+                ["processName"] = ProcessName,
+                ["left"] = Left,
+                ["top"] = Top,
+                ["width"] = Width,
+                ["height"] = Height,
+                ["visible"] = Visible,
+                ["enabled"] = Enabled,
+                ["isForeground"] = IsForeground,
+                ["isShellWindow"] = IsShellWindow
+            };
         }
     }
 

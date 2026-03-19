@@ -26,7 +26,7 @@ namespace EW_Assistant.Views
         private const int ObserveMaxChildren = 120;
         private const int ObserveMaxCandidates = 80;
         private const string DefaultDifyCoarseTask =
-            "请结合当前截图、extra_hint 与 screen_json，粗筛当前屏幕上最值得进一步精查的窗口，只输出 inspect_one / inspect_top2 / need_human。";
+            "请根据目标、整屏截图、extra_hint 与 screen_json，判断下一步最值得细看的区域或窗口，以推进目标完成。";
 
         public ObservableCollection<UiRuntimeCandidateDisplayItem> Candidates { get; } =
             new ObservableCollection<UiRuntimeCandidateDisplayItem>();
@@ -57,7 +57,7 @@ namespace EW_Assistant.Views
         private string _selectedCandidateSummary = "先观察界面，再从候选列表中选择目标。";
         private string _difyCoarseTask = DefaultDifyCoarseTask;
         private string _difyVisionDelaySecondsText = "0";
-        private string _difyVisionStatus = "发送到 Dify 前会先重新抓图；如需切换目标界面，可直接使用下方延时触发。";
+        private string _difyVisionStatus = "发送到 Dify 前会先重新抓图；如需切换目标界面，可直接使用下方延时触发，再让模型判断下一步更该细看 desktop、taskbar 还是某个 window。";
         private string _difyCoarseExtraHint = string.Empty;
         private string _latestResponseJson = string.Empty;
         private bool _keepDebugWindowTopmost;
@@ -289,7 +289,7 @@ namespace EW_Assistant.Views
                 }
 
                 Clipboard.SetText(text);
-                MainWindow.PostProgramInfo("[UiRuntime] 已复制 Dify 粗识别 extra_hint。", "ok");
+                MainWindow.PostProgramInfo("[UiRuntime] 已复制 Dify 区域路由 extra_hint。", "ok");
             }
             catch (Exception ex)
             {
@@ -333,7 +333,7 @@ namespace EW_Assistant.Views
 
             if (string.IsNullOrWhiteSpace(DifyCoarseTask))
             {
-                MainWindow.PostProgramInfo("[UiCoarseVision] 请先填写粗识别任务。", "warn");
+                MainWindow.PostProgramInfo("[UiCoarseVision] 请先填写区域路由任务。", "warn");
                 return;
             }
 
@@ -414,10 +414,10 @@ namespace EW_Assistant.Views
                 LatestResponseJson = BuildVisionWorkflowOutput(result);
                 if (result.Succeeded)
                 {
-                    var decision = TryExtractDecision(result.ResultJson);
-                    DifyVisionStatus = string.IsNullOrWhiteSpace(decision)
+                    var routingSummary = TryExtractVisionDecisionSummary(result.ResultJson);
+                    DifyVisionStatus = string.IsNullOrWhiteSpace(routingSummary)
                         ? "Dify 图像 workflow 已返回结果。"
-                        : "Dify 图像 workflow 已返回：" + decision;
+                        : "Dify 图像 workflow 已返回：" + routingSummary;
                     MainWindow.PostProgramInfo("[UiCoarseVision] 图像 workflow 返回成功。", "ok");
                 }
                 else
@@ -429,7 +429,7 @@ namespace EW_Assistant.Views
             catch (Exception ex)
             {
                 DifyVisionStatus = "Dify 图像 workflow 异常：" + ex.Message;
-                LatestResponseJson = BuildExceptionOutput("Dify 粗识别", ex.Message);
+                LatestResponseJson = BuildExceptionOutput("Dify 区域路由", ex.Message);
                 MainWindow.PostProgramInfo("[UiCoarseVision] 图像 workflow 异常：" + ex.Message, "error");
             }
             finally
@@ -674,18 +674,40 @@ namespace EW_Assistant.Views
             var capture = _lastObserveResponse["capture"] as JObject;
             var candidates = _lastObserveResponse["candidates"] as JArray;
             var windowTitles = _lastObserveResponse["windowTitles"] as JArray;
+            var topWindows = _lastObserveResponse["topWindows"] as JArray;
             var ocr = _lastObserveResponse["ocr"] as JObject;
+            var scope = _lastObserveResponse.Value<string>("scope") ?? ObserveScope ?? string.Empty;
+            var desktopRegion = BuildDesktopRegion(capture, scope);
+            var taskbarRegion = BuildTaskbarRegion(capture, scope);
+            var windowTargets = BuildRoutingWindows(topWindows, candidates);
+            var targets = BuildRoutingTargets(desktopRegion, taskbarRegion, windowTargets);
 
             var result = new JObject
             {
+                ["goal"] = DifyCoarseTask ?? string.Empty,
+                ["schemaVersion"] = "ui-screen-region-router.v1",
+                ["routingMode"] = "screen_region_router",
                 ["runtimeId"] = _lastObserveResponse.Value<string>("runtimeId") ?? string.Empty,
                 ["snapshotId"] = _lastObserveResponse.Value<string>("snapshotId") ?? string.Empty,
-                ["scope"] = _lastObserveResponse.Value<string>("scope") ?? ObserveScope ?? string.Empty,
+                ["scope"] = scope,
                 ["windowTitleContains"] = WindowTitleContains ?? string.Empty,
                 ["targetTitle"] = _lastObserveResponse.Value<string>("targetTitle") ?? string.Empty,
                 ["targetVisible"] = _lastObserveResponse.Value<bool?>("targetVisible") ?? false,
                 ["candidateCount"] = candidates?.Count ?? 0,
-                ["ocrPreview"] = ocr?.Value<string>("text") ?? string.Empty
+                ["ocrPreview"] = ocr?.Value<string>("text") ?? string.Empty,
+                ["selectionContract"] = new JObject
+                {
+                    ["allowedDecisionTypes"] = new JArray("inspect_target", "need_human"),
+                    ["allowedTargetKinds"] = new JArray("desktop", "taskbar", "window"),
+                    ["preferredTargetsField"] = "targets",
+                    ["outputExample"] = new JObject
+                    {
+                        ["decision"] = "inspect_target",
+                        ["targetKind"] = "desktop",
+                        ["targetId"] = "R_DESKTOP",
+                        ["reason"] = "目标更可能从桌面入口进入。"
+                    }
+                }
             };
 
             if (capture != null)
@@ -708,7 +730,15 @@ namespace EW_Assistant.Views
                         .Take(12));
             }
 
-            if (candidates != null)
+            result["targets"] = targets;
+            result["regions"] = new JObject
+            {
+                ["desktop"] = desktopRegion,
+                ["taskbar"] = taskbarRegion
+            };
+            result["windows"] = windowTargets;
+
+            if (candidates != null && candidates.Count > 0)
             {
                 var normalizedCandidates = new JArray();
                 foreach (var item in candidates.OfType<JObject>().Take(20))
@@ -729,10 +759,263 @@ namespace EW_Assistant.Views
                     });
                 }
 
-                result["candidates"] = normalizedCandidates;
+                result["currentCandidates"] = normalizedCandidates;
             }
 
             return result;
+        }
+
+        private static JObject BuildDesktopRegion(JObject capture, string scope)
+        {
+            var desktopBounds = BuildDesktopBounds(capture, scope);
+            var available = string.Equals(scope, "full_screen", StringComparison.OrdinalIgnoreCase);
+            return new JObject
+            {
+                ["targetKind"] = "desktop",
+                ["targetId"] = "R_DESKTOP",
+                ["displayName"] = "桌面",
+                ["available"] = available,
+                ["visible"] = available,
+                ["enabled"] = available,
+                ["left"] = desktopBounds.Value<int?>("left") ?? 0,
+                ["top"] = desktopBounds.Value<int?>("top") ?? 0,
+                ["width"] = desktopBounds.Value<int?>("width") ?? 0,
+                ["height"] = desktopBounds.Value<int?>("height") ?? 0,
+                ["hint"] = "桌面图标、快捷方式与桌面空白区域。适合查找“此电脑”、回收站、桌面快捷方式等入口。",
+                ["summary"] = "当目标更像桌面图标或桌面入口时，应优先细看 desktop。",
+                ["bounds"] = desktopBounds
+            };
+        }
+
+        private static JObject BuildTaskbarRegion(JObject capture, string scope)
+        {
+            var taskbarBounds = BuildTaskbarBounds(capture, scope);
+            var available = string.Equals(scope, "full_screen", StringComparison.OrdinalIgnoreCase);
+            return new JObject
+            {
+                ["targetKind"] = "taskbar",
+                ["targetId"] = "R_TASKBAR",
+                ["displayName"] = "任务栏",
+                ["available"] = available,
+                ["visible"] = available,
+                ["enabled"] = available,
+                ["left"] = taskbarBounds.Value<int?>("left") ?? 0,
+                ["top"] = taskbarBounds.Value<int?>("top") ?? 0,
+                ["width"] = taskbarBounds.Value<int?>("width") ?? 0,
+                ["height"] = taskbarBounds.Value<int?>("height") ?? 0,
+                ["hint"] = "任务栏、开始按钮、固定应用按钮与托盘区域。适合查找资源管理器、开始菜单或已固定程序入口。",
+                ["summary"] = "当目标更像任务栏入口、开始入口或固定程序入口时，应优先细看 taskbar。",
+                ["bounds"] = taskbarBounds
+            };
+        }
+
+        private static JObject BuildDesktopBounds(JObject capture, string scope)
+        {
+            var fullBounds = BuildBoundsObject(
+                capture?.Value<int?>("left") ?? 0,
+                capture?.Value<int?>("top") ?? 0,
+                capture?.Value<int?>("width") ?? 0,
+                capture?.Value<int?>("height") ?? 0);
+            if (!string.Equals(scope, "full_screen", StringComparison.OrdinalIgnoreCase))
+                return fullBounds;
+
+            var taskbarBounds = BuildTaskbarBounds(capture, scope);
+            var captureLeft = capture?.Value<int?>("left") ?? 0;
+            var captureTop = capture?.Value<int?>("top") ?? 0;
+            var captureWidth = capture?.Value<int?>("width") ?? 0;
+            var captureHeight = capture?.Value<int?>("height") ?? 0;
+            var taskbarLeft = taskbarBounds.Value<int?>("left") ?? captureLeft;
+            var taskbarTop = taskbarBounds.Value<int?>("top") ?? captureTop + captureHeight - 48;
+            var taskbarWidth = taskbarBounds.Value<int?>("width") ?? captureWidth;
+            var taskbarHeight = taskbarBounds.Value<int?>("height") ?? 48;
+
+            if (taskbarHeight > 0 && taskbarWidth >= captureWidth && taskbarTop > captureTop)
+            {
+                return BuildBoundsObject(
+                    captureLeft,
+                    captureTop,
+                    captureWidth,
+                    Math.Max(0, taskbarTop - captureTop));
+            }
+
+            if (taskbarWidth > 0 && taskbarLeft > captureLeft)
+            {
+                return BuildBoundsObject(
+                    captureLeft,
+                    captureTop,
+                    Math.Max(0, taskbarLeft - captureLeft),
+                    captureHeight);
+            }
+
+            return fullBounds;
+        }
+
+        private static JObject BuildTaskbarBounds(JObject capture, string scope)
+        {
+            var captureLeft = capture?.Value<int?>("left") ?? 0;
+            var captureTop = capture?.Value<int?>("top") ?? 0;
+            var captureWidth = capture?.Value<int?>("width") ?? 0;
+            var captureHeight = capture?.Value<int?>("height") ?? 0;
+
+            if (!string.Equals(scope, "full_screen", StringComparison.OrdinalIgnoreCase))
+                return BuildBoundsObject(0, 0, 0, 0);
+
+            try
+            {
+                var workArea = SystemParameters.WorkArea;
+                var heightDelta = Math.Max(0, captureHeight - (int)Math.Round(workArea.Height));
+                var widthDelta = Math.Max(0, captureWidth - (int)Math.Round(workArea.Width));
+
+                if (heightDelta >= 24 && heightDelta <= 160)
+                {
+                    return BuildBoundsObject(
+                        captureLeft,
+                        captureTop + captureHeight - heightDelta,
+                        captureWidth,
+                        heightDelta);
+                }
+
+                if (widthDelta >= 24 && widthDelta <= 220)
+                {
+                    return BuildBoundsObject(
+                        captureLeft + captureWidth - widthDelta,
+                        captureTop,
+                        widthDelta,
+                        captureHeight);
+                }
+            }
+            catch
+            {
+            }
+
+            return BuildBoundsObject(
+                captureLeft,
+                Math.Max(captureTop, captureTop + captureHeight - 48),
+                captureWidth,
+                Math.Min(48, captureHeight));
+        }
+
+        private static JObject BuildBoundsObject(int left, int top, int width, int height)
+        {
+            return new JObject
+            {
+                ["left"] = left,
+                ["top"] = top,
+                ["width"] = Math.Max(0, width),
+                ["height"] = Math.Max(0, height)
+            };
+        }
+
+        private static JArray BuildRoutingWindows(JArray topWindows, JArray candidates)
+        {
+            var output = new JArray();
+            if (topWindows != null)
+            {
+                var index = 0;
+                foreach (var item in topWindows.OfType<JObject>().Take(16))
+                {
+                    if (item.Value<bool?>("isShellWindow") == true)
+                    {
+                        index++;
+                        continue;
+                    }
+
+                    var title = item.Value<string>("title") ?? string.Empty;
+                    var processName = item.Value<string>("processName") ?? string.Empty;
+                    output.Add(new JObject
+                    {
+                        ["targetKind"] = "window",
+                        ["targetId"] = item.Value<string>("windowId") ?? string.Empty,
+                        ["windowId"] = item.Value<string>("windowId") ?? string.Empty,
+                        ["displayName"] = string.IsNullOrWhiteSpace(title) ? "窗口" : title,
+                        ["title"] = title,
+                        ["className"] = item.Value<string>("className") ?? string.Empty,
+                        ["processName"] = processName,
+                        ["left"] = item.Value<int?>("left") ?? 0,
+                        ["top"] = item.Value<int?>("top") ?? 0,
+                        ["width"] = item.Value<int?>("width") ?? 0,
+                        ["height"] = item.Value<int?>("height") ?? 0,
+                        ["bounds"] = BuildBoundsObject(
+                            item.Value<int?>("left") ?? 0,
+                            item.Value<int?>("top") ?? 0,
+                            item.Value<int?>("width") ?? 0,
+                            item.Value<int?>("height") ?? 0),
+                        ["visible"] = item.Value<bool?>("visible") ?? false,
+                        ["enabled"] = item.Value<bool?>("enabled") ?? false,
+                        ["isForeground"] = item.Value<bool?>("isForeground") ?? false,
+                        ["windowOrder"] = index,
+                        ["summary"] = BuildWindowSummary(title, processName, item.Value<bool?>("isForeground") ?? false)
+                    });
+                    index++;
+                }
+            }
+
+            if (output.Count == 0 && candidates != null)
+            {
+                foreach (var item in candidates.OfType<JObject>())
+                {
+                    if (!string.Equals(item.Value<string>("type"), "window", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    output.Add(new JObject
+                    {
+                        ["targetKind"] = "window",
+                        ["targetId"] = item.Value<string>("targetId") ?? string.Empty,
+                        ["windowId"] = item.Value<string>("targetId") ?? string.Empty,
+                        ["displayName"] = item.Value<string>("text") ?? "窗口",
+                        ["title"] = item.Value<string>("text") ?? string.Empty,
+                        ["className"] = item["selector"]?["className"]?.ToString() ?? string.Empty,
+                        ["processName"] = item["selector"]?["processName"]?.ToString() ?? string.Empty,
+                        ["left"] = item.Value<int?>("left") ?? 0,
+                        ["top"] = item.Value<int?>("top") ?? 0,
+                        ["width"] = item.Value<int?>("width") ?? 0,
+                        ["height"] = item.Value<int?>("height") ?? 0,
+                        ["bounds"] = BuildBoundsObject(
+                            item.Value<int?>("left") ?? 0,
+                            item.Value<int?>("top") ?? 0,
+                            item.Value<int?>("width") ?? 0,
+                            item.Value<int?>("height") ?? 0),
+                        ["visible"] = item.Value<bool?>("visible") ?? false,
+                        ["enabled"] = item.Value<bool?>("enabled") ?? false,
+                        ["isForeground"] = false,
+                        ["windowOrder"] = output.Count,
+                        ["summary"] = BuildWindowSummary(
+                            item.Value<string>("text") ?? string.Empty,
+                            item["selector"]?["processName"]?.ToString() ?? string.Empty,
+                            false)
+                    });
+                }
+            }
+
+            return output;
+        }
+
+        private static JArray BuildRoutingTargets(JObject desktopRegion, JObject taskbarRegion, JArray windowTargets)
+        {
+            var targets = new JArray();
+            if (desktopRegion != null)
+                targets.Add(desktopRegion.DeepClone());
+            if (taskbarRegion != null)
+                targets.Add(taskbarRegion.DeepClone());
+            if (windowTargets != null)
+            {
+                foreach (var item in windowTargets)
+                    targets.Add(item.DeepClone());
+            }
+
+            return targets;
+        }
+
+        private static string BuildWindowSummary(string title, string processName, bool isForeground)
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(title))
+                parts.Add("标题=" + title);
+            if (!string.IsNullOrWhiteSpace(processName))
+                parts.Add("进程=" + processName);
+            if (isForeground)
+                parts.Add("当前前台窗口");
+            return string.Join("，", parts);
         }
 
         private bool HasDifyImageSource()
@@ -769,7 +1052,7 @@ namespace EW_Assistant.Views
         {
             var sb = new StringBuilder();
             sb.AppendLine($"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-            sb.AppendLine("阶段：Dify 粗识别");
+            sb.AppendLine("阶段：Dify 区域路由");
             sb.AppendLine("结果：" + (result?.Succeeded == true ? "成功" : "失败"));
             sb.AppendLine();
             sb.AppendLine("摘要");
@@ -779,6 +1062,7 @@ namespace EW_Assistant.Views
             AppendKeyValue(sb, "截图文件", result?.ImageFilePath);
             AppendKeyValue(sb, "WorkflowRunId", result?.WorkflowRunId);
             AppendKeyValue(sb, "TaskId", result?.TaskId);
+            AppendKeyValue(sb, "路由结果", TryExtractVisionDecisionSummary(result?.ResultJson), showIfEmpty: true);
             AppendKeyValue(sb, "标准结果", TruncateSingleLine(result?.ResultJson, 180), showIfEmpty: true);
             AppendKeyValue(sb, "错误信息", result?.ErrorMessage);
             AppendKeyValue(sb, "extra_hint 摘录", TruncateSingleLine(result?.ExtraHint, 180));
@@ -819,7 +1103,7 @@ namespace EW_Assistant.Views
             return sb.ToString().TrimEnd();
         }
 
-        private static string TryExtractDecision(string resultJson)
+        private static string TryExtractVisionDecisionSummary(string resultJson)
         {
             if (string.IsNullOrWhiteSpace(resultJson))
                 return string.Empty;
@@ -827,14 +1111,30 @@ namespace EW_Assistant.Views
             try
             {
                 var token = JToken.Parse(resultJson);
-                if (token is JObject jo)
-                    return jo.Value<string>("decision") ?? string.Empty;
+                if (token is not JObject jo)
+                    return string.Empty;
+
+                var decision = jo.Value<string>("decision") ?? string.Empty;
+                var targetKind = jo.Value<string>("targetKind") ?? string.Empty;
+                var targetId = jo.Value<string>("targetId") ?? string.Empty;
+                var reason = jo.Value<string>("reason") ?? string.Empty;
+
+                var parts = new List<string>();
+                if (!string.IsNullOrWhiteSpace(decision))
+                    parts.Add("decision=" + decision);
+                if (!string.IsNullOrWhiteSpace(targetKind))
+                    parts.Add("targetKind=" + targetKind);
+                if (!string.IsNullOrWhiteSpace(targetId))
+                    parts.Add("targetId=" + targetId);
+                if (!string.IsNullOrWhiteSpace(reason))
+                    parts.Add("reason=" + TruncateSingleLine(reason, 80));
+
+                return string.Join("，", parts);
             }
             catch
             {
+                return string.Empty;
             }
-
-            return string.Empty;
         }
 
         private static string PrettyPrintPossibleJson(string text)
