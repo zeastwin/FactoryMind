@@ -3,7 +3,6 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
@@ -28,11 +27,6 @@ namespace EW_Assistant.Views
         private const int ObserveMaxCandidates = 80;
         private const string DefaultDifyGoal =
             "打开此电脑";
-
-        public ObservableCollection<UiRuntimeCandidateDisplayItem> Candidates { get; } =
-            new ObservableCollection<UiRuntimeCandidateDisplayItem>();
-
-        private string _candidateStatus = "暂无候选";
         private string _sessionSummary = "等待刷新完整整屏截图（含任务栏）";
         private string _difyGoal = DefaultDifyGoal;
         private string _difyVisionDelaySecondsText = "0";
@@ -65,12 +59,6 @@ namespace EW_Assistant.Views
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
-
-        public string CandidateStatus
-        {
-            get => _candidateStatus;
-            set => SetField(ref _candidateStatus, value);
-        }
 
         public string SessionSummary
         {
@@ -347,10 +335,8 @@ namespace EW_Assistant.Views
                 _rawImageBase64 = string.Empty;
                 _annotatedImageBase64 = string.Empty;
                 ResetVisionPointState("请先发送截图到 Dify 并获得包含 point_2d 的 mouse 命令。");
-                CandidateStatus = "暂无候选";
                 SessionSummary = "当前没有有效整屏快照";
                 DifyVisionStatus = "请先发送完整整屏截图（含任务栏）到 Dify。";
-                Candidates.Clear();
                 PreviewImage = null;
                 return;
             }
@@ -366,15 +352,6 @@ namespace EW_Assistant.Views
                 : "当前整屏快照未返回图片，无法发送到 Dify。";
 
             RefreshPreviewImage();
-
-            Candidates.Clear();
-            if (response["candidates"] is JArray candidates)
-            {
-                foreach (var item in candidates.OfType<JObject>())
-                    Candidates.Add(new UiRuntimeCandidateDisplayItem(item));
-            }
-
-            CandidateStatus = "整屏快照共返回 " + Candidates.Count + " 个候选";
         }
 
         private void RefreshPreviewImage()
@@ -728,6 +705,21 @@ namespace EW_Assistant.Views
             try
             {
                 var bytes = Convert.FromBase64String(base64);
+                return DecodeBytesImage(bytes);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static BitmapImage DecodeBytesImage(byte[] bytes)
+        {
+            if (bytes == null || bytes.Length == 0)
+                return null;
+
+            try
+            {
                 using (var ms = new MemoryStream(bytes))
                 {
                     var image = new BitmapImage();
@@ -1093,30 +1085,5 @@ namespace EW_Assistant.Views
             return true;
         }
 
-    }
-
-    public sealed class UiRuntimeCandidateDisplayItem
-    {
-        public UiRuntimeCandidateDisplayItem(JObject raw)
-        {
-            TargetId = raw.Value<string>("targetId") ?? string.Empty;
-            RefId = raw.Value<string>("refId") ?? string.Empty;
-            Type = raw.Value<string>("type") ?? string.Empty;
-            Text = raw.Value<string>("text") ?? string.Empty;
-            Source = raw.Value<string>("source") ?? string.Empty;
-
-            var left = raw.Value<int?>("left") ?? 0;
-            var top = raw.Value<int?>("top") ?? 0;
-            var width = raw.Value<int?>("width") ?? 0;
-            var height = raw.Value<int?>("height") ?? 0;
-            BoundsText = string.Format("{0},{1},{2},{3}", left, top, width, height);
-        }
-
-        public string TargetId { get; }
-        public string RefId { get; }
-        public string Type { get; }
-        public string Text { get; }
-        public string Source { get; }
-        public string BoundsText { get; }
     }
 }

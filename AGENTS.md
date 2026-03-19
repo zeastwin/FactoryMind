@@ -75,6 +75,7 @@
   - 并发约束：单通道闸门，不排队，最多 1 个自动分析任务
 - McpServer 本地 UI 运行时接口（同 `MCPServerIP`，供 Assistant 内部页面调用，不走 MCP tool 语义）：
   - `POST /runtime/observe`：调用 `UiRuntimeService.ObserveAsync`，执行截图、结构化快照、OCR 融合并返回 `runtimeId/snapshotId/topWindows/candidates/imageBase64/annotatedImageBase64`。
+  - `POST /runtime/capture`：调用 `UiRuntimeService.CaptureAsync`，按 `scope/windowTitleContains` 直接返回 `image/png` 截图；支持 `delayMs`，适合执行动作后延时截图做 Dify 视觉验收。
   - `POST /runtime/execute`：调用 `UiRuntimeService.ExecuteAsync`，按 `targetId -> refId/selector/hwnd` 优先级执行动作。
   - `POST /runtime/verify`：调用 `UiRuntimeService.VerifyAsync`，按标题、文本、目标可见性做本地验收。
   - `POST /runtime/command`：调用 `UiRuntimeService.CommandAsync`，以 `commandType + operation` 执行通用本地命令。当前 `commandType=mouse`，`operation` 支持 `move`、`move_click`、`move_double_click`、`move_right_click`；请求体保留 `text/keys/modifiers/commandLine/workingDirectory/targetWindowTitleContains` 等字段，供后续扩展 keyboard、shell、window 类命令。
@@ -148,7 +149,7 @@
   - 调用 `http://127.0.0.1:8081` 统一命令接口，所有操作先确认再执行。
   - `ClearMachineAlarms` 的实际执行受 `ClearMachineAlarmsShadowMode` 控制；影子模式开启时仅记录调用，不向命令网关下发真实清除报警请求。
 - **UiRuntimeView**：
-  - 页面不再暴露手工 `observe / execute / verify` 控件；当前只保留截图预览、候选摘要、Dify 图像命令联调入口与最新一次接口返回 JSON。
+  - 页面不再暴露手工 `observe / execute / verify` 控件；当前只保留截图预览、Dify 图像命令联调入口与最新一次接口返回 JSON。
   - 页面展示的截图固定为完整整屏原始截图（含任务栏）；发送到 Dify 前会强制执行一次 `scope=full_screen` 的本地刷新，不再读取页面级观察参数。
   - 页面发送到独立 Dify 图像 Workflow 时固定携带 `picture`、`goal` 与源码内置 `command_catalog`，并支持单独的延时触发；发送给 Dify 的是从源码 full catalog 裁剪出来的 compact 版，优先保留命令选择所需的最小语义。
   - 页面可把 Dify 返回的 `run_command + args.point_2d` 换算成当前截图对应的屏幕坐标，并通过 `/runtime/command` 执行“移动到点位 / 单击点位 / 双击点位 / 右击点位”四类鼠标命令，先验证点位与动作是否合理。
@@ -283,6 +284,7 @@
   - 检查 `D:\Data\AiLog\UiCoarseVision\` 是否可写，以及最新保存的 `coarse-*.png` 是否符合预期。
   - 查看 UI 信息流关键字 `[UiCoarseVision]` 与调试窗中的原始响应 JSON。
   - 若 Dify 已返回 `run_command` 且 `args.point_2d` 存在，但本地命令落点异常，先核对 `/runtime/observe` 返回的 `capture.left/top/width/height` 是否与发送到 Dify 的完整整屏截图一致，再检查 `/runtime/command` 请求体中的 `relativeX/relativeY/point_2d` 是否仍是数字而非字符串。
+  - 若要在 Dify 里做“执行后视觉验证”，优先走 `POST /runtime/capture` 直接取 `image/png`，不要继续从 `/runtime/observe.body.imageBase64` 中转大段 base64。
 - 预警中心无记录：
   - 核对 `ProductionLogPath`、`AlarmLogPath`、`flatFileLayout`、`UseOkNgSplitTables`。
   - 确认文件名是否符合 `yyyy-MM-dd*.csv` 约定。

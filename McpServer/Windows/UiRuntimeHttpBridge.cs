@@ -19,6 +19,22 @@ namespace EW_Assistant.McpTools
                 return AsJsonContent(json);
             });
 
+            app.MapPost("/runtime/capture", async (HttpContext http, UiRuntimeCaptureRequest req) =>
+            {
+                var result = await UiRuntimeService.CaptureAsync(req).ConfigureAwait(false);
+                if (!result.Ok)
+                    return AsJsonContent(result.ErrorJson);
+
+                http.Response.Headers["X-Ui-Runtime-Lane"] = result.Lane;
+                http.Response.Headers["X-Ui-Runtime-Scope"] = result.Scope;
+                http.Response.Headers["X-Ui-Runtime-Target-Title"] = Uri.EscapeDataString(result.TargetTitle ?? string.Empty);
+                http.Response.Headers["X-Ui-Runtime-Capture-Left"] = result.CaptureLeft.ToString();
+                http.Response.Headers["X-Ui-Runtime-Capture-Top"] = result.CaptureTop.ToString();
+                http.Response.Headers["X-Ui-Runtime-Capture-Width"] = result.CaptureWidth.ToString();
+                http.Response.Headers["X-Ui-Runtime-Capture-Height"] = result.CaptureHeight.ToString();
+                return Results.File(result.ImageBytes, "image/png", fileDownloadName: result.FileName);
+            });
+
             app.MapPost("/runtime/execute", async (UiRuntimeExecuteRequest req) =>
             {
                 var json = await UiRuntimeService.ExecuteAsync(req).ConfigureAwait(false);
@@ -63,6 +79,14 @@ namespace EW_Assistant.McpTools
             public bool IncludeOcr { get; set; } = true;
             public int MaxCandidates { get; set; } = 80;
             public bool IncludeImages { get; set; } = true;
+        }
+
+        internal sealed class UiRuntimeCaptureRequest
+        {
+            public string Lane { get; set; } = "default";
+            public string Scope { get; set; } = "foreground_window";
+            public string WindowTitleContains { get; set; } = string.Empty;
+            public int DelayMs { get; set; }
         }
 
         internal sealed class UiRuntimeExecuteRequest

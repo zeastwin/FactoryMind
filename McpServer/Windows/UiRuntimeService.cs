@@ -41,6 +41,66 @@ namespace EW_Assistant.McpTools
             return observe.ToJson();
         }
 
+        public static async Task<UiRuntimeCaptureResult> CaptureAsync(UiRuntimeHttpBridge.UiRuntimeCaptureRequest? req)
+        {
+            if (!Base.IsAgentControlModuleEnabled())
+            {
+                return new UiRuntimeCaptureResult
+                {
+                    Ok = false,
+                    ErrorJson = BuildError("UiRuntimeCapture", ModuleDisabledMessage)
+                };
+            }
+
+            var laneKey = UiLaneScheduler.NormalizeLane(req?.Lane ?? "default");
+            var scopeKey = NormalizeScope(req?.Scope);
+            var titleFilter = string.Equals(scopeKey, "foreground_window", StringComparison.Ordinal)
+                ? null
+                : req?.WindowTitleContains;
+            var delayMs = Math.Max(0, Math.Min(req?.DelayMs ?? 0, 5000));
+
+            if (delayMs > 0)
+                await Task.Delay(delayMs).ConfigureAwait(false);
+
+            var snapshotJson = await WindowsUiTools.UiSnapshot(
+                lane: laneKey,
+                windowTitleContains: titleFilter,
+                includeChildren: false,
+                maxChildren: 0).ConfigureAwait(false);
+
+            var snapshot = ParseJsonOrFallback(snapshotJson, "UiRuntimeCapture");
+            var ok = snapshot.Value<bool?>("ok") ?? false;
+            if (!ok)
+            {
+                return new UiRuntimeCaptureResult
+                {
+                    Ok = false,
+                    ErrorJson = BuildError(
+                        "UiRuntimeCapture",
+                        snapshot.Value<string>("message") ?? "UiSnapshot 失败。")
+                };
+            }
+
+            var target = snapshot["target"] as JObject;
+            var captureBounds = ResolveCaptureBounds(scopeKey, target);
+            using var bitmap = CaptureBounds(captureBounds);
+            var bytes = BitmapToBytes(bitmap);
+
+            return new UiRuntimeCaptureResult
+            {
+                Ok = true,
+                Lane = laneKey,
+                Scope = scopeKey,
+                TargetTitle = GetString(target, "Title"),
+                CaptureLeft = captureBounds.Left,
+                CaptureTop = captureBounds.Top,
+                CaptureWidth = captureBounds.Width,
+                CaptureHeight = captureBounds.Height,
+                ImageBytes = bytes,
+                FileName = $"capture-{DateTime.Now:yyyyMMdd-HHmmssfff}.png"
+            };
+        }
+
         public static async Task<string> ExecuteAsync(UiRuntimeHttpBridge.UiRuntimeExecuteRequest? req)
         {
             if (!Base.IsAgentControlModuleEnabled())
@@ -980,6 +1040,21 @@ namespace EW_Assistant.McpTools
 
             return payload.ToString(Formatting.None);
         }
+    }
+
+    internal sealed class UiRuntimeCaptureResult
+    {
+        public bool Ok { get; set; }
+        public string ErrorJson { get; set; } = string.Empty;
+        public string Lane { get; set; } = "default";
+        public string Scope { get; set; } = "foreground_window";
+        public string TargetTitle { get; set; } = string.Empty;
+        public int CaptureLeft { get; set; }
+        public int CaptureTop { get; set; }
+        public int CaptureWidth { get; set; }
+        public int CaptureHeight { get; set; }
+        public byte[] ImageBytes { get; set; } = Array.Empty<byte>();
+        public string FileName { get; set; } = "capture.png";
     }
 
     internal sealed class UiRuntimeCandidate

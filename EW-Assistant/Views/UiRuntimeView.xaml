@@ -29,20 +29,14 @@
                            Foreground="#374151"
                            TextWrapping="Wrap"/>
                 <TextBlock Margin="0,8,0,0"
-                           Text="上方旧的手工读取界面 / 控制界面 / 验收结果模块已移除；当前只保留截图预览、候选摘要和图像命令联调入口。"
+                           Text="上方旧的手工读取界面 / 控制界面 / 验收结果模块已移除；当前只保留截图预览和图像命令联调入口。"
                            Foreground="#64748B"
                            TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
 
         <Grid Grid.Row="1" Margin="16,0,16,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.1*"/>
-                <ColumnDefinition Width="1*"/>
-            </Grid.ColumnDefinitions>
-
-            <Border Grid.Column="0"
-                    Margin="0,0,10,0"
+            <Border
                     Padding="14"
                     Background="White"
                     CornerRadius="18"
@@ -77,53 +71,6 @@
                         <Image Source="{Binding PreviewImage}"
                                Stretch="Uniform"/>
                     </ScrollViewer>
-                </Grid>
-            </Border>
-
-            <Border Grid.Column="1"
-                    Padding="14"
-                    Background="White"
-                    CornerRadius="18"
-                    BorderBrush="#E5E7EB"
-                    BorderThickness="1">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-
-                    <StackPanel Margin="0,0,0,10">
-                        <TextBlock Text="候选摘要"
-                                   FontSize="16"
-                                   FontWeight="SemiBold"
-                                   Foreground="#111827"/>
-                        <TextBlock Margin="0,6,0,0"
-                                   Text="{Binding CandidateStatus}"
-                                   Foreground="#10B981"
-                                   TextWrapping="Wrap"/>
-                        <TextBlock Margin="0,6,0,0"
-                                   Text="候选列表来自发送前自动刷新的本地整屏快照，只用于辅助理解现场界面；Dify 直接看整屏图片与命令清单做决策。"
-                                   Foreground="#64748B"
-                                   TextWrapping="Wrap"/>
-                    </StackPanel>
-
-                    <DataGrid Grid.Row="1"
-                              AutoGenerateColumns="False"
-                              CanUserAddRows="False"
-                              GridLinesVisibility="Horizontal"
-                              HeadersVisibility="Column"
-                              IsReadOnly="True"
-                              ItemsSource="{Binding Candidates}"
-                              RowHeaderWidth="0">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="ID" Binding="{Binding TargetId}" Width="72"/>
-                            <DataGridTextColumn Header="类型" Binding="{Binding Type}" Width="88"/>
-                            <DataGridTextColumn Header="文本" Binding="{Binding Text}" Width="2*"/>
-                            <DataGridTextColumn Header="来源" Binding="{Binding Source}" Width="90"/>
-                            <DataGridTextColumn Header="Ref" Binding="{Binding RefId}" Width="82"/>
-                            <DataGridTextColumn Header="位置" Binding="{Binding BoundsText}" Width="150"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
                 </Grid>
             </Border>
         </Grid>
