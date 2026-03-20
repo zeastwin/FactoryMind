@@ -60,6 +60,8 @@ namespace EW_Assistant.McpTools
             {
                 "activate" or "focus" or "激活" or "聚焦" => "activate",
                 "click" or "单击" or "点击" => "click",
+                "double_click" or "doubleclick" or "双击" => "double_click",
+                "right_click" or "rightclick" or "右击" or "右键" => "right_click",
                 "set_text" or "type" or "输入" or "写入" => "set_text",
                 "close" or "关闭" => "close",
                 _ => raw
@@ -79,7 +81,7 @@ namespace EW_Assistant.McpTools
             if (normalized is "activate")
                 return (true, UiRiskLevel.Low, "ok", normalized);
 
-            if (normalized is "click" or "set_text")
+            if (normalized is "click" or "double_click" or "right_click" or "set_text")
                 return (true, UiRiskLevel.Low, "ok", normalized);
 
             if (normalized is "close")

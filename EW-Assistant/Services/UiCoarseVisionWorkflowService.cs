@@ -431,6 +431,16 @@ namespace EW_Assistant.Services
                 var message = jo.Value<string>("message") ?? string.Empty;
                 var argsSummary = BuildRuntimeCommandArgSummary(jo);
 
+                if (string.IsNullOrWhiteSpace(commandType))
+                {
+                    var innerType = jo.Value<string>("type") ?? jo.Value<string>("innerType") ?? string.Empty;
+                    if (innerType.IndexOf("execute", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        jo["targetId"] != null)
+                    {
+                        commandType = "execute";
+                    }
+                }
+
                 var parts = new List<string>();
                 if (ok.HasValue)
                     parts.Add("ok=" + ok.Value.ToString().ToLowerInvariant());
@@ -488,7 +498,8 @@ namespace EW_Assistant.Services
                     continue;
                 }
 
-                if (string.Equals(nodeTitle, "HTTP 请求 4", StringComparison.OrdinalIgnoreCase))
+                var executeSummary = TryExtractRuntimeCommandSummaryFromEvent(evt);
+                if (!string.IsNullOrWhiteSpace(executeSummary))
                 {
                     var roundIndex = ResolveRoundIndex(evt, currentRound);
                     if (roundIndex <= 0)
@@ -496,7 +507,7 @@ namespace EW_Assistant.Services
 
                     var round = GetOrCreateRound(rounds, roundIndex);
                     round.ExecuteTime = FormatEventTime(evt);
-                    round.ExecuteSummary = TryExtractRuntimeCommandSummaryFromEvent(evt);
+                    round.ExecuteSummary = executeSummary;
                 }
             }
 
@@ -546,7 +557,11 @@ namespace EW_Assistant.Services
             var body = outputs?["body"]?.Type == JTokenType.String
                 ? outputs.Value<string>("body")
                 : outputs?["body"]?.ToString(Formatting.None);
-            return TryExtractRuntimeCommandSummary(body);
+            var summary = TryExtractRuntimeCommandSummary(body);
+            if (!string.IsNullOrWhiteSpace(summary))
+                return summary;
+
+            return TryExtractRuntimeCommandSummary(outputs?.ToString(Formatting.None));
         }
 
         private static string TryGetOutputValue(JObject outputs, params string[] keys)
@@ -594,9 +609,12 @@ namespace EW_Assistant.Services
 
             var preferredKeys = new[]
             {
+                "targetId",
+                "runtimeId",
                 "commandLine",
                 "text",
                 "targetWindowTitleContains",
+                "verifyTitleContains",
                 "keys",
                 "modifiers",
                 "point_2d",
@@ -624,6 +642,11 @@ namespace EW_Assistant.Services
         private static string BuildRuntimeCommandArgSummary(JObject jo)
         {
             var parts = new List<string>();
+            AppendTokenSummary(parts, jo, "runtimeId", 28);
+            AppendTokenSummary(parts, jo, "targetId", 20);
+            AppendTokenSummary(parts, jo, "targetType", 20);
+            AppendTokenSummary(parts, jo, "targetText", 32);
+            AppendTokenSummary(parts, jo, "refId", 20);
             AppendTokenSummary(parts, jo, "commandLine", 50);
             AppendTokenSummary(parts, jo, "targetWindowTitleContains", 40);
             AppendTokenSummary(parts, jo, "targetWindowTitle", 40);
@@ -743,8 +766,10 @@ namespace EW_Assistant.Services
                 "" => DefaultCommandCatalogMode,
                 "mouse_only_compact" or "mouse_compact" or "mouse" => "mouse_only_compact",
                 "general_compact" or "compact" or "general" => "general_compact",
+                "grounded_compact" or "execute_compact" or "grounded" => "grounded_compact",
                 "mouse_only_full" or "mouse_full" => "mouse_only_full",
                 "general_full" or "full" => "general_full",
+                "grounded_full" or "execute_full" => "grounded_full",
                 _ => DefaultCommandCatalogMode
             };
         }
@@ -754,8 +779,10 @@ namespace EW_Assistant.Services
             return mode switch
             {
                 "general_compact" => UiCommandCatalogService.BuildCompactCatalog(),
+                "grounded_compact" => UiCommandCatalogService.BuildGroundedCompactCatalog(),
                 "mouse_only_full" => UiCommandCatalogService.BuildMouseOnlyCatalog(),
                 "general_full" => UiCommandCatalogService.BuildCatalog(),
+                "grounded_full" => UiCommandCatalogService.BuildGroundedCatalog(),
                 _ => UiCommandCatalogService.BuildMouseOnlyCompactCatalog()
             };
         }

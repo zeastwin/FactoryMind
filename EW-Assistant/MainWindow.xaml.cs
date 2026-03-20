@@ -424,7 +424,21 @@ namespace EW_Assistant
 
         private void CloseButton_Click(object sender, RoutedEventArgs e)
         {
-            Close();
+            Application.Current?.Shutdown();
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            base.OnClosed(e);
+
+            try
+            {
+                Application.Current?.Shutdown();
+            }
+            catch
+            {
+                // 主窗体关闭时，无论是否存在隐藏附属窗体，都强制结束整个 WPF 应用。
+            }
         }
 
         private void NavItem_Checked(object sender, RoutedEventArgs e)

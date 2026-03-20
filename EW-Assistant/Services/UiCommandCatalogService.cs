@@ -518,6 +518,454 @@ namespace EW_Assistant.Services
             return BuildCompactCatalog().ToString(Formatting.None);
         }
 
+        public static JObject BuildGroundedCatalog()
+        {
+            return new JObject
+            {
+                ["version"] = "ui.command.catalog.v5.grounded",
+                ["source"] = "code",
+                ["selectionRules"] = new JArray
+                {
+                    "每轮先读取 /runtime/observe 返回的 runtimeId、candidates、candidateBriefs 与 topWindowBriefs，再结合当前截图做决策。",
+                    "当前界面已经存在可稳定命中的目标时，优先使用 execute，不要退回到模糊标题匹配或纯坐标猜测。",
+                    "execute.args.targetId 必须来自 observe 返回的 candidates[].targetId，禁止编造。",
+                    "优先选择 stableTarget=true、visible=true、enabled=true，且 availableActions 明确包含当前 operation 的候选目标。",
+                    "execute.set_text 仅用于 supportsSetText=true 的输入型目标，并且必须同时提供 text。",
+                    "当任务是向已知程序或已知窗口输入文本，但当前 observe 暂时没有给出 supportsSetText=true 的输入控件时，可以退回到 window.wait_appear/window.activate + keyboard.focus_type_text。",
+                    "启动程序后如果下一步就是输入文本，优先 shell.launch_app 后接 window.wait_appear，再用 keyboard.focus_type_text，并显式传 targetWindowTitleContains。",
+                    "已知路径、程序或网址且无需视觉定位时，才使用 shell.open_path、shell.launch_app、shell.open_url。",
+                    "shell 适合启动或打开确定对象；进入界面后，后续交互优先回到 execute，不要继续让模型输出标题猜测。",
+                    "close 属于高风险动作，只有目标明确且后果可接受时才允许，并且必须传 confirmed=true。"
+                },
+                ["commandTypes"] = new JArray
+                {
+                    new JObject
+                    {
+                        ["name"] = "execute",
+                        ["enabled"] = true,
+                        ["description"] = "基于 /runtime/observe 候选目标的稳定执行命令。由 workflow 注入 runtimeId，并按 targetId 落到 refId/selector/hwnd。",
+                        ["operationSelectionHint"] = "窗口激活用 activate；按钮和常规控件用 click；资源对象进入用 double_click；上下文菜单用 right_click；输入框写入用 set_text；关闭窗口用 close。",
+                        ["operations"] = new JArray
+                        {
+                            BuildOperation(
+                                "activate",
+                                "激活 observe 返回的目标窗口或可聚焦目标。",
+                                new[]
+                                {
+                                    "targetId 必须来自当前 observe 结果。",
+                                    "优先用于把目标窗口切到前台，或明确需要把某个 grounded 目标置为焦点。"
+                                },
+                                new[]
+                                {
+                                    "激活 E001 对应的资源管理器窗口"
+                                },
+                                new[] { "targetId" },
+                                new[] { "runtimeId", "lane", "idempotencyKey", "retries", "verifyTimeoutMs", "verifyTitleContains" }),
+                            BuildOperation(
+                                "click",
+                                "对 grounded 目标执行单击。",
+                                new[]
+                                {
+                                    "适用于按钮、菜单项、标签页、列表项、树节点等单击即可触发的候选目标。",
+                                    "仅在 availableActions 包含 click 时选择。"
+                                },
+                                new[]
+                                {
+                                    "单击 E005 对应的开始菜单项"
+                                },
+                                new[] { "targetId" },
+                                new[] { "runtimeId", "lane", "idempotencyKey", "retries", "verifyTimeoutMs", "verifyTitleContains" }),
+                            BuildOperation(
+                                "double_click",
+                                "对 grounded 目标执行双击。",
+                                new[]
+                                {
+                                    "适用于文件、文件夹、磁盘、资源管理器项等需要进入或打开的资源对象。",
+                                    "仅在 availableActions 包含 double_click 时选择。"
+                                },
+                                new[]
+                                {
+                                    "双击 E008 对应的 本地磁盘 (D:) 项"
+                                },
+                                new[] { "targetId" },
+                                new[] { "runtimeId", "lane", "idempotencyKey", "retries", "verifyTimeoutMs", "verifyTitleContains" }),
+                            BuildOperation(
+                                "right_click",
+                                "对 grounded 目标执行右击。",
+                                new[]
+                                {
+                                    "适用于需要弹出右键菜单或上下文菜单的目标。",
+                                    "仅在 availableActions 包含 right_click 时选择。"
+                                },
+                                new[]
+                                {
+                                    "右击 E011 对应的文件项"
+                                },
+                                new[] { "targetId" },
+                                new[] { "runtimeId", "lane", "idempotencyKey", "retries", "verifyTimeoutMs", "verifyTitleContains" }),
+                            BuildOperation(
+                                "set_text",
+                                "向 grounded 输入型目标直接写入文本。",
+                                new[]
+                                {
+                                    "仅当目标 supportsSetText=true 时使用。",
+                                    "优先用于地址栏、搜索框、输入框、编辑区等稳定输入控件。"
+                                },
+                                new[]
+                                {
+                                    "向 E003 对应的记事本编辑区写入 123456",
+                                    "向 E006 对应的资源管理器地址栏写入 D:\\"
+                                },
+                                new[] { "targetId", "text" },
+                                new[] { "runtimeId", "lane", "idempotencyKey", "retries", "verifyTimeoutMs", "verifyTitleContains" }),
+                            BuildOperation(
+                                "close",
+                                "关闭 grounded 目标窗口。",
+                                new[]
+                                {
+                                    "属于高风险动作，必须显式传 confirmed=true。",
+                                    "仅在当前目标明确是可关闭窗口时使用。"
+                                },
+                                new[]
+                                {
+                                    "关闭 E001 对应的窗口"
+                                },
+                                new[] { "targetId", "confirmed" },
+                                new[] { "runtimeId", "lane", "idempotencyKey", "retries", "verifyTimeoutMs", "verifyTitleContains" })
+                        }
+                    },
+                    new JObject
+                    {
+                        ["name"] = "window",
+                        ["enabled"] = true,
+                        ["description"] = "窗口级兜底控制。当 grounded 目标暂未出现，但已知程序标题时，用于等待、激活或关闭目标窗口。",
+                        ["operationSelectionHint"] = "启动程序后先 wait_appear；切前台用 activate；等待关闭用 wait_disappear；关闭窗口用 close。",
+                        ["operations"] = new JArray
+                        {
+                            BuildOperation(
+                                "activate",
+                                "按标题关键字激活目标窗口。",
+                                new[]
+                                {
+                                    "当 grounded 候选里还没出现可输入控件，但已知程序窗口标题时使用。"
+                                },
+                                new[]
+                                {
+                                    "激活标题包含 记事本 的窗口"
+                                },
+                                new[] { "targetWindowTitleContains" },
+                                new[] { "timeoutMs", "pollMs", "lane" }),
+                            BuildOperation(
+                                "wait_appear",
+                                "等待指定标题关键字的窗口出现。",
+                                new[]
+                                {
+                                    "适用于 shell.launch_app 之后等待程序主窗口真正出现。"
+                                },
+                                new[]
+                                {
+                                    "等待标题包含 记事本 的窗口出现"
+                                },
+                                new[] { "targetWindowTitleContains" },
+                                new[] { "timeoutMs", "pollMs", "lane" }),
+                            BuildOperation(
+                                "wait_disappear",
+                                "等待指定标题关键字的窗口消失。",
+                                new[]
+                                {
+                                    "适用于关闭动作后做窗口级验收。"
+                                },
+                                new[]
+                                {
+                                    "等待标题包含 记事本 的窗口关闭"
+                                },
+                                new[] { "targetWindowTitleContains" },
+                                new[] { "timeoutMs", "pollMs", "lane" }),
+                            BuildOperation(
+                                "close",
+                                "关闭目标窗口。",
+                                new[]
+                                {
+                                    "属于高风险动作，必须显式传 confirmed=true。"
+                                },
+                                new[]
+                                {
+                                    "关闭标题包含 记事本 的窗口"
+                                },
+                                new[] { "targetWindowTitleContains", "confirmed" },
+                                new[] { "timeoutMs", "pollMs", "lane" })
+                        }
+                    },
+                    new JObject
+                    {
+                        ["name"] = "keyboard",
+                        ["enabled"] = true,
+                        ["description"] = "窗口级键盘兜底命令。适用于已知窗口标题、但 grounded 输入控件暂未识别出来的场景。",
+                        ["operationSelectionHint"] = "已知目标窗口且要尽量减少焦点干扰时，优先 focus_type_text；普通文本输入可用 type_text；单键 key_press；组合键 hotkey。",
+                        ["operations"] = new JArray
+                        {
+                            BuildOperation(
+                                "focus_type_text",
+                                "先激活目标窗口并尽量聚焦输入区域，再输入文本。",
+                                new[]
+                                {
+                                    "适用于启动记事本、启动资源管理器后立即输入文本等容易被焦点干扰的场景。",
+                                    "必须同时提供 text 与 targetWindowTitleContains。",
+                                    "当 observe 暂时没识别出编辑区，但已知窗口标题时，优先使用它。"
+                                },
+                                new[]
+                                {
+                                    "向标题包含 记事本 的窗口聚焦后输入 123456"
+                                },
+                                new[] { "text", "targetWindowTitleContains" },
+                                new[] { "timeoutMs", "pollMs", "lane" }),
+                            BuildOperation(
+                                "type_text",
+                                "激活目标窗口后输入文本。",
+                                new[]
+                                {
+                                    "适用于已知窗口标题，且不需要额外点击输入区即可接收文本的场景。",
+                                    "若担心程序启动后焦点不稳定，优先改用 focus_type_text。"
+                                },
+                                new[]
+                                {
+                                    "向标题包含 记事本 的窗口输入 123456"
+                                },
+                                new[] { "text" },
+                                new[] { "targetWindowTitleContains", "timeoutMs", "pollMs", "lane" }),
+                            BuildOperation(
+                                "key_press",
+                                "向目标窗口发送一个或多个按键。",
+                                new[]
+                                {
+                                    "适用于 Enter、Esc、Tab、方向键等。"
+                                },
+                                new[]
+                                {
+                                    "向标题包含 记事本 的窗口按 Enter"
+                                },
+                                new[] { "keys" },
+                                new[] { "modifiers", "targetWindowTitleContains", "timeoutMs", "pollMs", "lane" }),
+                            BuildOperation(
+                                "hotkey",
+                                "向目标窗口发送组合快捷键。",
+                                new[]
+                                {
+                                    "适用于 Ctrl+L、Ctrl+S、Alt+F4 等快捷键。"
+                                },
+                                new[]
+                                {
+                                    "向标题包含 资源管理器 的窗口发送 Ctrl+L"
+                                },
+                                new[] { "keys" },
+                                new[] { "modifiers", "targetWindowTitleContains", "timeoutMs", "pollMs", "lane" })
+                        }
+                    },
+                    new JObject
+                    {
+                        ["name"] = "shell",
+                        ["enabled"] = true,
+                        ["description"] = "低风险 Shell 打开类命令。用于打开已知路径、程序或网址，不依赖当前视觉目标。",
+                        ["operationSelectionHint"] = "路径本体 open_path；程序本体 launch_app；网址本体 open_url。进入界面后，后续优先回到 execute。",
+                        ["operations"] = new JArray
+                        {
+                            BuildOperation(
+                                "open_path",
+                                "打开已知文件、目录或 shell: 路径；不是命令行执行器。",
+                                new[]
+                                {
+                                    "commandLine 必须直接填写路径本体，例如 D:\\、D:\\DataAI、shell:Downloads。",
+                                    "不要填写 explorer D:\\、start D:\\、cmd /c start D:\\。"
+                                },
+                                new[]
+                                {
+                                    "打开 D:\\",
+                                    "打开 shell:Downloads"
+                                },
+                                new[] { "commandLine" },
+                                new[] { "workingDirectory", "lane" }),
+                            BuildOperation(
+                                "launch_app",
+                                "启动已知程序或可执行文件。",
+                                new[]
+                                {
+                                    "commandLine 只填写程序名、exe 路径或可直接启动的应用标识。",
+                                    "不要填写 explorer D:\\、notepad.exe a.txt 这类带参数命令行。"
+                                },
+                                new[]
+                                {
+                                    "启动 notepad.exe",
+                                    "启动 explorer.exe"
+                                },
+                                new[] { "commandLine" },
+                                new[] { "workingDirectory", "lane" }),
+                            BuildOperation(
+                                "open_url",
+                                "打开已知 http/https 网址。",
+                                new[]
+                                {
+                                    "commandLine 只填写完整网址本体，例如 https://www.openai.com。",
+                                    "不要在前面拼接浏览器命令。"
+                                },
+                                new[]
+                                {
+                                    "打开 https://www.openai.com"
+                                },
+                                new[] { "commandLine" },
+                                new[] { "lane" })
+                        }
+                    }
+                }
+            };
+        }
+
+        public static string BuildGroundedCatalogJson()
+        {
+            return BuildGroundedCatalog().ToString(Formatting.None);
+        }
+
+        public static JObject BuildGroundedCompactCatalog()
+        {
+            return new JObject
+            {
+                ["version"] = "ui.command.catalog.v5.grounded.compact",
+                ["source"] = "code",
+                ["selectionRules"] = new JArray
+                {
+                    "每轮先读 observe 的 runtimeId、candidateBriefs 和 candidates，再结合截图判断。",
+                    "当前屏幕上已有稳定候选目标时优先 execute；已知路径或程序且无需视觉定位时才用 shell。",
+                    "execute.args.targetId 必须来自 observe.candidates[].targetId，优先选 stableTarget=true 且 availableActions 包含当前 operation 的目标。",
+                    "set_text 仅用于 supportsSetText=true 的目标；close 必须 confirmed=true。",
+                    "当已知窗口标题但 observe 暂时没识别出输入控件时，可以退回 window.wait_appear/window.activate + keyboard.focus_type_text。"
+                },
+                ["commandTypes"] = new JArray
+                {
+                    new JObject
+                    {
+                        ["name"] = "execute",
+                        ["operationSelectionHint"] = "窗口激活 activate；按钮控件单击 click；资源对象进入 double_click；上下文菜单 right_click；输入框写入 set_text；关闭窗口 close。",
+                        ["operations"] = new JArray
+                        {
+                            BuildCompactOperation(
+                                "activate",
+                                "targetId 取自 observe；用于把 grounded 目标切到前台。",
+                                new[] { "targetId" },
+                                new[] { "runtimeId", "lane", "idempotencyKey", "retries", "verifyTimeoutMs", "verifyTitleContains" }),
+                            BuildCompactOperation(
+                                "click",
+                                "targetId 取自 observe；仅在 availableActions 包含 click 时使用。",
+                                new[] { "targetId" },
+                                new[] { "runtimeId", "lane", "idempotencyKey", "retries", "verifyTimeoutMs", "verifyTitleContains" }),
+                            BuildCompactOperation(
+                                "double_click",
+                                "targetId 取自 observe；用于磁盘、文件夹、资源项等进入动作。",
+                                new[] { "targetId" },
+                                new[] { "runtimeId", "lane", "idempotencyKey", "retries", "verifyTimeoutMs", "verifyTitleContains" }),
+                            BuildCompactOperation(
+                                "right_click",
+                                "targetId 取自 observe；用于右键菜单。",
+                                new[] { "targetId" },
+                                new[] { "runtimeId", "lane", "idempotencyKey", "retries", "verifyTimeoutMs", "verifyTitleContains" }),
+                            BuildCompactOperation(
+                                "set_text",
+                                "targetId 取自 observe，且目标必须 supportsSetText=true；同时提供 text。",
+                                new[] { "targetId", "text" },
+                                new[] { "runtimeId", "lane", "idempotencyKey", "retries", "verifyTimeoutMs", "verifyTitleContains" }),
+                            BuildCompactOperation(
+                                "close",
+                                "targetId 取自 observe；高风险，必须 confirmed=true。",
+                                new[] { "targetId", "confirmed" },
+                                new[] { "runtimeId", "lane", "idempotencyKey", "retries", "verifyTimeoutMs", "verifyTitleContains" })
+                        }
+                    },
+                    new JObject
+                    {
+                        ["name"] = "window",
+                        ["operationSelectionHint"] = "启动程序后先 wait_appear；切前台用 activate；等待关闭用 wait_disappear；关闭窗口用 close。",
+                        ["operations"] = new JArray
+                        {
+                            BuildCompactOperation(
+                                "activate",
+                                "targetWindowTitleContains 填已知窗口标题关键字，用于把目标窗口切到前台。",
+                                new[] { "targetWindowTitleContains" },
+                                new[] { "timeoutMs", "pollMs", "lane" }),
+                            BuildCompactOperation(
+                                "wait_appear",
+                                "shell.launch_app 后常用；等待已知窗口标题出现。",
+                                new[] { "targetWindowTitleContains" },
+                                new[] { "timeoutMs", "pollMs", "lane" }),
+                            BuildCompactOperation(
+                                "wait_disappear",
+                                "等待已知窗口标题消失。",
+                                new[] { "targetWindowTitleContains" },
+                                new[] { "timeoutMs", "pollMs", "lane" }),
+                            BuildCompactOperation(
+                                "close",
+                                "高风险；targetWindowTitleContains 指目标窗口，且必须 confirmed=true。",
+                                new[] { "targetWindowTitleContains", "confirmed" },
+                                new[] { "timeoutMs", "pollMs", "lane" })
+                        }
+                    },
+                    new JObject
+                    {
+                        ["name"] = "keyboard",
+                        ["operationSelectionHint"] = "焦点容易被抢时优先 focus_type_text；普通文本输入用 type_text；单键 key_press；快捷键 hotkey。",
+                        ["operations"] = new JArray
+                        {
+                            BuildCompactOperation(
+                                "focus_type_text",
+                                "先激活目标窗口并尽量聚焦输入区域，再输入文本；适合“打开记事本后立即输入 123456”。",
+                                new[] { "text", "targetWindowTitleContains" },
+                                new[] { "timeoutMs", "pollMs", "lane" }),
+                            BuildCompactOperation(
+                                "type_text",
+                                "text 填输入内容；已知目标窗口时优先带 targetWindowTitleContains。",
+                                new[] { "text" },
+                                new[] { "targetWindowTitleContains", "timeoutMs", "pollMs", "lane" }),
+                            BuildCompactOperation(
+                                "key_press",
+                                "keys 填按键；若要发给特定窗口，优先同时传 targetWindowTitleContains。",
+                                new[] { "keys" },
+                                new[] { "modifiers", "targetWindowTitleContains", "timeoutMs", "pollMs", "lane" }),
+                            BuildCompactOperation(
+                                "hotkey",
+                                "keys+modifiers 组成快捷键；若依赖特定窗口为前台，优先同时传 targetWindowTitleContains。",
+                                new[] { "keys", "modifiers" },
+                                new[] { "targetWindowTitleContains", "timeoutMs", "pollMs", "lane" })
+                        }
+                    },
+                    new JObject
+                    {
+                        ["name"] = "shell",
+                        ["operationSelectionHint"] = "路径本体 open_path；程序本体 launch_app；网址本体 open_url。",
+                        ["operations"] = new JArray
+                        {
+                            BuildCompactOperation(
+                                "open_path",
+                                "commandLine 直接填路径本体或 shell: 路径，不要写 explorer D:。",
+                                new[] { "commandLine" },
+                                new[] { "workingDirectory", "lane" }),
+                            BuildCompactOperation(
+                                "launch_app",
+                                "commandLine 直接填程序名或 exe 路径，例如 notepad.exe；不要混入参数。",
+                                new[] { "commandLine" },
+                                new[] { "workingDirectory", "lane" }),
+                            BuildCompactOperation(
+                                "open_url",
+                                "commandLine 直接填 http/https 绝对网址，不要拼浏览器命令。",
+                                new[] { "commandLine" },
+                                new[] { "lane" })
+                        }
+                    }
+                }
+            };
+        }
+
+        public static string BuildGroundedCompactCatalogJson()
+        {
+            return BuildGroundedCompactCatalog().ToString(Formatting.None);
+        }
+
         private static JObject BuildMouseOperation(
             string name,
             string description,

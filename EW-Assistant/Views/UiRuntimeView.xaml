@@ -29,7 +29,7 @@
                            Foreground="#374151"
                            TextWrapping="Wrap"/>
                 <TextBlock Margin="0,8,0,0"
-                           Text="当前入口不再上传 picture；workflow 内部自行做循环决策、调用 /runtime/capture 或 /runtime/observe、执行 /runtime/command，并完成截图验收与退出判定。"
+                           Text="当前入口不再上传 picture；workflow 内部自行做循环观察，优先调用 /runtime/observe 做 grounded 目标选取，再执行 /runtime/command（execute/shell）并完成退出判定。"
                            Foreground="#64748B"
                            TextWrapping="Wrap"/>
             </StackPanel>
@@ -131,7 +131,7 @@
                                FontWeight="SemiBold"
                                Foreground="#111827"/>
                     <TextBlock Margin="0,6,0,10"
-                               Text="点击后仅发送 goal、general_compact command_catalog 和可选 workflowId；图片由 workflow 内部自行获取。"
+                               Text="点击后仅发送 goal、grounded_compact command_catalog 和可选 workflowId；图片与 grounded 观察都由 workflow 内部自行获取。"
                                Foreground="#64748B"
                                TextWrapping="Wrap"/>
 

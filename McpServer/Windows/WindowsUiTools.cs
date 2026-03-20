@@ -170,12 +170,12 @@ namespace EW_Assistant.McpTools
         }
 
         [McpServerTool, Description(
-            "按 snapshot ref 执行 UI 动作。支持 action：activate/click/set_text/close。\n" +
+            "按 snapshot ref 执行 UI 动作。支持 action：activate/click/double_click/right_click/set_text/close。\n" +
             "支持 retries 与 verifyTimeoutMs，用于动作后验收与自动重试。")]
         public static async Task<string> UiActByRef(
             [Description("快照 ID，来自 UiSnapshot 返回。")] string snapshotId = null,
             [Description("元素引用 ID，例如 TARGET、W1、C3。")] string refId = null,
-            [Description("动作名：activate/click/set_text/close。")] string action = null,
+            [Description("动作名：activate/click/double_click/right_click/set_text/close。")] string action = null,
             [Description("set_text 时写入文本。")] string text = null,
             [Description("close 等高风险动作需显式确认。")] bool confirmed = false,
             [Description("会话通道标识，同一 lane 串行执行。")] string lane = "default",
@@ -223,11 +223,11 @@ namespace EW_Assistant.McpTools
         }
 
         [McpServerTool, Description(
-            "按窗口句柄执行 UI 动作。支持 action：activate/click/set_text/close。\n" +
+            "按窗口句柄执行 UI 动作。支持 action：activate/click/double_click/right_click/set_text/close。\n" +
             "支持 retries 与 verifyTimeoutMs，用于动作后验收与自动重试。")]
         public static async Task<string> UiActByHwnd(
             [Description("窗口句柄（十进制），例如 131072。")] long hwnd = 0,
-            [Description("动作名：activate/click/set_text/close。")] string action = null,
+            [Description("动作名：activate/click/double_click/right_click/set_text/close。")] string action = null,
             [Description("set_text 时写入文本。")] string text = null,
             [Description("close 等高风险动作需显式确认。")] bool confirmed = false,
             [Description("会话通道标识，同一 lane 串行执行。")] string lane = "default",
@@ -285,7 +285,7 @@ namespace EW_Assistant.McpTools
             [Description("子控件标题关键字，可空。")] string childTitleContains = null,
             [Description("子控件类名，可空。")] string childClassName = null,
             [Description("命中多个窗口时取第几个（0-based）。")] int windowIndex = 0,
-            [Description("动作名：activate/click/set_text/close。")] string action = null,
+            [Description("动作名：activate/click/double_click/right_click/set_text/close。")] string action = null,
             [Description("set_text 时写入文本。")] string text = null,
             [Description("close 等高风险动作需显式确认。")] bool confirmed = false,
             [Description("会话通道标识，同一 lane 串行执行。")] string lane = "default",
@@ -458,7 +458,7 @@ namespace EW_Assistant.McpTools
             "执行本地通用命令。\n" +
             "commandType 当前支持 mouse、keyboard、window、shell。\n" +
             "mouse 支持 move、move_click、move_double_click、move_right_click；" +
-            "keyboard 支持 type_text、key_press、hotkey；" +
+            "keyboard 支持 type_text、focus_type_text、key_press、hotkey；" +
             "window 支持 activate、wait_appear、wait_disappear、close；" +
             "shell 支持 open_path、launch_app、open_url。")]
         public static async Task<string> UiCommand(
@@ -562,6 +562,8 @@ namespace EW_Assistant.McpTools
                 operation: operation,
                 commandLine: commandLine,
                 workingDirectory: workingDirectory,
+                timeoutMs: timeoutMs,
+                pollMs: pollMs,
                 lane: lane).ConfigureAwait(false);
         }
 
@@ -571,6 +573,7 @@ namespace EW_Assistant.McpTools
             return normalized switch
             {
                 "type_text" or "input_text" or "text" or "输入文本" => "type_text",
+                "focus_type_text" or "activate_type_text" or "focus_and_type_text" or "聚焦输入" or "聚焦后输入" => "focus_type_text",
                 "key_press" or "press_key" or "按键" => "key_press",
                 "hotkey" or "shortcut" or "快捷键" => "hotkey",
                 _ => string.Empty
@@ -617,7 +620,7 @@ namespace EW_Assistant.McpTools
                 var normalizedOperation = NormalizeKeyboardOperation(operation);
                 if (string.IsNullOrWhiteSpace(normalizedOperation))
                 {
-                    var err = BuildError("UiCommand", "keyboard.operation 仅支持 type_text、key_press、hotkey。", new { operation });
+                    var err = BuildError("UiCommand", "keyboard.operation 仅支持 type_text、focus_type_text、key_press、hotkey。", new { operation });
                     ToolCallLogger.Log(nameof(UiCommand), new
                     {
                         commandType = "keyboard",
@@ -636,6 +639,8 @@ namespace EW_Assistant.McpTools
                 var timeout = Math.Clamp(timeoutMs, 200, 120000);
                 var poll = Math.Clamp(pollMs, 50, 2000);
                 WindowNode targetWindow = null;
+                WindowNode focusTarget = null;
+                var focusStrategy = string.Empty;
                 if (!string.IsNullOrWhiteSpace(targetWindowTitleContains))
                 {
                     if (!TryFindWindowByTitle(targetWindowTitleContains, out targetWindow))
@@ -655,26 +660,6 @@ namespace EW_Assistant.McpTools
                         }, err, "target window not found");
                         return Task.FromResult(err);
                     }
-
-                    if (!ActivateWindow(targetWindow, timeout, poll, out var activateMessage))
-                    {
-                        var err = BuildError("UiCommand", activateMessage, new { targetWindowTitleContains, hwnd = targetWindow.Hwnd });
-                        ToolCallLogger.Log(nameof(UiCommand), new
-                        {
-                            commandType = "keyboard",
-                            operation = normalizedOperation,
-                            text,
-                            keys,
-                            modifiers,
-                            targetWindowTitleContains,
-                            timeoutMs = timeout,
-                            pollMs = poll,
-                            lane
-                        }, err, "target window activate failed");
-                        return Task.FromResult(err);
-                    }
-
-                    Thread.Sleep(60);
                 }
 
                 bool executed;
@@ -682,6 +667,7 @@ namespace EW_Assistant.McpTools
                 switch (normalizedOperation)
                 {
                     case "type_text":
+                    case "focus_type_text":
                         if (string.IsNullOrWhiteSpace(text))
                         {
                             var err = BuildError("UiCommand", "keyboard.type_text 需要 text。");
@@ -696,10 +682,81 @@ namespace EW_Assistant.McpTools
                             return Task.FromResult(err);
                         }
 
+                        if (string.Equals(normalizedOperation, "focus_type_text", StringComparison.Ordinal) &&
+                            string.IsNullOrWhiteSpace(targetWindowTitleContains))
+                        {
+                            var err = BuildError("UiCommand", "keyboard.focus_type_text 需要 targetWindowTitleContains。");
+                            ToolCallLogger.Log(nameof(UiCommand), new
+                            {
+                                commandType = "keyboard",
+                                operation = normalizedOperation,
+                                text,
+                                targetWindowTitleContains,
+                                lane
+                            }, err, "missing targetWindowTitleContains");
+                            return Task.FromResult(err);
+                        }
+
+                        if (targetWindow != null)
+                        {
+                            var requireInputFocus = string.Equals(normalizedOperation, "focus_type_text", StringComparison.Ordinal);
+                            if (!PrepareWindowForKeyboardInput(
+                                    targetWindow,
+                                    timeout,
+                                    poll,
+                                    requireInputFocus,
+                                    out focusTarget,
+                                    out focusStrategy,
+                                    out var prepareMessage))
+                            {
+                                var err = BuildError("UiCommand", prepareMessage, new
+                                {
+                                    targetWindowTitleContains,
+                                    hwnd = targetWindow.Hwnd,
+                                    focusStrategy
+                                });
+                                ToolCallLogger.Log(nameof(UiCommand), new
+                                {
+                                    commandType = "keyboard",
+                                    operation = normalizedOperation,
+                                    text,
+                                    targetWindowTitleContains,
+                                    timeoutMs = timeout,
+                                    pollMs = poll,
+                                    lane
+                                }, err, "prepare input focus failed");
+                                return Task.FromResult(err);
+                            }
+
+                            Thread.Sleep(requireInputFocus ? 120 : 60);
+                        }
+
                         executed = SendUnicodeText(text, out message);
                         break;
                     case "key_press":
                     {
+                        if (targetWindow != null)
+                        {
+                            if (!ActivateWindow(targetWindow, timeout, poll, out var activateMessage))
+                            {
+                                var err = BuildError("UiCommand", activateMessage, new { targetWindowTitleContains, hwnd = targetWindow.Hwnd });
+                                ToolCallLogger.Log(nameof(UiCommand), new
+                                {
+                                    commandType = "keyboard",
+                                    operation = normalizedOperation,
+                                    keys,
+                                    modifiers,
+                                    targetWindowTitleContains,
+                                    timeoutMs = timeout,
+                                    pollMs = poll,
+                                    lane
+                                }, err, "target window activate failed");
+                                return Task.FromResult(err);
+                            }
+
+                            Thread.Sleep(60);
+                        }
+
                         if (!TryResolveVirtualKeys(keys, out var keyVks, out var keyError))
                         {
                             var err = BuildError("UiCommand", keyError);
@@ -735,6 +792,28 @@ namespace EW_Assistant.McpTools
                     }
                     case "hotkey":
                     {
+                        if (targetWindow != null)
+                        {
+                            if (!ActivateWindow(targetWindow, timeout, poll, out var activateMessage))
+                            {
+                                var err = BuildError("UiCommand", activateMessage, new { targetWindowTitleContains, hwnd = targetWindow.Hwnd });
+                                ToolCallLogger.Log(nameof(UiCommand), new
+                                {
+                                    commandType = "keyboard",
+                                    operation = normalizedOperation,
+                                    keys,
+                                    modifiers,
+                                    targetWindowTitleContains,
+                                    timeoutMs = timeout,
+                                    pollMs = poll,
+                                    lane
+                                }, err, "target window activate failed");
+                                return Task.FromResult(err);
+                            }
+
+                            Thread.Sleep(60);
+                        }
+
                         if (!TryResolveVirtualKeys(keys, out var keyVks, out var keyError))
                         {
                             var err = BuildError("UiCommand", keyError);
@@ -784,6 +863,9 @@ namespace EW_Assistant.McpTools
                     targetWindowTitleContains = targetWindowTitleContains ?? string.Empty,
                     targetWindowTitle = targetWindow?.Title ?? string.Empty,
                     targetHwnd = targetWindow?.Hwnd ?? 0,
+                    focusTargetHwnd = focusTarget?.Hwnd ?? targetWindow?.Hwnd ?? 0,
+                    focusTargetClassName = focusTarget?.ClassName ?? string.Empty,
+                    focusStrategy = focusStrategy ?? string.Empty,
                     textLength = text?.Length ?? 0,
                     keys = keys ?? Array.Empty<string>(),
                     modifiers = modifiers ?? Array.Empty<string>(),
@@ -982,6 +1064,8 @@ namespace EW_Assistant.McpTools
             string operation,
             string commandLine,
             string workingDirectory,
+            int timeoutMs,
+            int pollMs,
             string lane)
         {
             return await UiLaneScheduler.RunAsync(lane, () =>
@@ -1019,6 +1103,8 @@ namespace EW_Assistant.McpTools
                 try
                 {
                     Process process;
+                    var timeout = Math.Clamp(timeoutMs, 200, 120000);
+                    var poll = Math.Clamp(pollMs, 50, 2000);
                     switch (normalizedOperation)
                     {
                         case "open_path":
@@ -1077,6 +1163,21 @@ namespace EW_Assistant.McpTools
                     }
 
                     var processReturned = process != null;
+                    var activatedWindow = false;
+                    var activatedHwnd = 0L;
+                    var activatedTitle = string.Empty;
+                    var activateMessage = string.Empty;
+                    if (normalizedOperation == "launch_app" && processReturned)
+                    {
+                        activatedWindow = TryActivateLaunchedProcessWindow(
+                            process,
+                            timeout,
+                            poll,
+                            out activatedHwnd,
+                            out activatedTitle,
+                            out activateMessage);
+                    }
+
                     var ok = true;
                     var result = JsonConvert.SerializeObject(new
                     {
@@ -1089,7 +1190,13 @@ namespace EW_Assistant.McpTools
                         workingDirectory = NormalizeWorkingDirectory(workingDirectory),
                         processReturned,
                         processId = process?.Id ?? 0,
-                        message = processReturned ? "命令已启动。" : "系统已受理打开请求，未返回进程句柄。"
+                        activatedWindow,
+                        activatedHwnd,
+                        activatedTitle,
+                        activateMessage,
+                        message = processReturned
+                            ? (activatedWindow ? "命令已启动，并已尝试激活新窗口。" : "命令已启动。")
+                            : "系统已受理打开请求，未返回进程句柄。"
                     });
                     ToolCallLogger.Log(nameof(UiCommand), new
                     {
@@ -1097,6 +1204,8 @@ namespace EW_Assistant.McpTools
                         operation = normalizedOperation,
                         commandLine = trimmedCommand,
                         workingDirectory,
+                        timeoutMs = timeout,
+                        pollMs = poll,
                         lane
                     }, result);
                     return Task.FromResult(result);
@@ -1199,8 +1308,8 @@ namespace EW_Assistant.McpTools
 
             if (normalizedAction == "activate")
             {
-                var ok = SetForegroundWindow(handle);
-                message = ok ? "窗口激活请求已发送。" : "窗口激活请求发送失败。";
+                TryRequestForeground(handle);
+                message = "窗口激活请求已发送。";
                 return true;
             }
 
@@ -1215,7 +1324,7 @@ namespace EW_Assistant.McpTools
                 var px = x ?? (rect.Left + Math.Max(1, rect.Right - rect.Left) / 2);
                 var py = y ?? (rect.Top + Math.Max(1, rect.Bottom - rect.Top) / 2);
 
-                SetForegroundWindow(handle);
+                TryRequestForeground(handle);
                 Thread.Sleep(40);
                 SetCursorPos(px, py);
                 mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
@@ -1227,6 +1336,55 @@ namespace EW_Assistant.McpTools
                 return true;
             }
 
+            if (normalizedAction == "double_click")
+            {
+                if (!GetWindowRect(handle, out var rect))
+                {
+                    message = "读取窗口区域失败。";
+                    return false;
+                }
+
+                var px = x ?? (rect.Left + Math.Max(1, rect.Right - rect.Left) / 2);
+                var py = y ?? (rect.Top + Math.Max(1, rect.Bottom - rect.Top) / 2);
+
+                TryRequestForeground(handle);
+                Thread.Sleep(40);
+                SetCursorPos(px, py);
+                mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
+                mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+                Thread.Sleep(60);
+                mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
+                mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+
+                pointX = px;
+                pointY = py;
+                message = "双击已发送。";
+                return true;
+            }
+
+            if (normalizedAction == "right_click")
+            {
+                if (!GetWindowRect(handle, out var rect))
+                {
+                    message = "读取窗口区域失败。";
+                    return false;
+                }
+
+                var px = x ?? (rect.Left + Math.Max(1, rect.Right - rect.Left) / 2);
+                var py = y ?? (rect.Top + Math.Max(1, rect.Bottom - rect.Top) / 2);
+
+                TryRequestForeground(handle);
+                Thread.Sleep(40);
+                SetCursorPos(px, py);
+                mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, UIntPtr.Zero);
+                mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, UIntPtr.Zero);
+
+                pointX = px;
+                pointY = py;
+                message = "右击已发送。";
+                return true;
+            }
+
             if (normalizedAction == "set_text")
             {
                 if (string.IsNullOrWhiteSpace(text))
@@ -1235,6 +1393,7 @@ namespace EW_Assistant.McpTools
                     return false;
                 }
 
+                TryRequestForeground(handle);
                 SendMessage(handle, WM_SETTEXT, IntPtr.Zero, text);
                 message = "文本写入请求已发送。";
                 return true;
@@ -1524,21 +1683,303 @@ namespace EW_Assistant.McpTools
                 return false;
             }
 
-            _ = ShowWindow(handle, SW_RESTORE);
-            var requested = SetForegroundWindow(handle);
+            var ok = ActivateWindowHandle(handle, targetWindow.Title, timeoutMs, pollMs, out var activateMessage);
+            if (!ok)
+            {
+                Thread.Sleep(Math.Min(120, pollMs));
+                ok = ActivateWindowHandle(handle, targetWindow.Title, timeoutMs, pollMs, out activateMessage);
+            }
+
+            message = ok ? "目标窗口已激活。" : activateMessage;
+            return ok;
+        }
+
+        private static bool ActivateWindowHandle(IntPtr handle, string verifyTitleContains, int timeoutMs, int pollMs, out string message)
+        {
+            message = string.Empty;
+            if (handle == IntPtr.Zero || !IsWindow(handle))
+            {
+                message = "目标窗口句柄无效。";
+                return false;
+            }
+
+            TryRequestForeground(handle);
             var ok = WaitUntil(() =>
             {
                 var fg = GetForegroundWindow();
                 if (fg == handle)
                     return true;
+                if (string.IsNullOrWhiteSpace(verifyTitleContains))
+                    return false;
                 var currentTitle = GetWindowTitle(fg);
-                return ContainsIgnoreCase(currentTitle, targetWindow.Title);
+                return ContainsIgnoreCase(currentTitle, verifyTitleContains);
             }, timeoutMs, pollMs);
 
-            message = ok
-                ? "目标窗口已激活。"
-                : (requested ? "已发送窗口激活请求，但未通过验收。" : "窗口激活请求发送失败。");
+            message = ok ? "目标窗口已激活。" : "已发送窗口激活请求，但未通过验收。";
             return ok;
+        }
+
+        private static void TryRequestForeground(IntPtr handle)
+        {
+            if (handle == IntPtr.Zero || !IsWindow(handle))
+                return;
+
+            var currentThreadId = GetCurrentThreadId();
+            var attachedThreadIds = new List<uint>();
+            try
+            {
+                var foreground = GetForegroundWindow();
+                var foregroundThreadId = foreground == IntPtr.Zero
+                    ? 0
+                    : GetWindowThreadProcessId(foreground, out _);
+                var targetThreadId = GetWindowThreadProcessId(handle, out _);
+
+                if (foregroundThreadId != 0 &&
+                    foregroundThreadId != currentThreadId &&
+                    AttachThreadInput(currentThreadId, foregroundThreadId, true))
+                {
+                    attachedThreadIds.Add(foregroundThreadId);
+                }
+
+                if (targetThreadId != 0 &&
+                    targetThreadId != currentThreadId &&
+                    !attachedThreadIds.Contains(targetThreadId) &&
+                    AttachThreadInput(currentThreadId, targetThreadId, true))
+                {
+                    attachedThreadIds.Add(targetThreadId);
+                }
+
+                _ = ShowWindow(handle, SW_RESTORE);
+                _ = BringWindowToTop(handle);
+                _ = SetActiveWindow(handle);
+                _ = SetForegroundWindow(handle);
+                _ = SetFocus(handle);
+            }
+            catch
+            {
+            }
+            finally
+            {
+                for (var i = attachedThreadIds.Count - 1; i >= 0; i--)
+                {
+                    try
+                    {
+                        _ = AttachThreadInput(currentThreadId, attachedThreadIds[i], false);
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+        }
+
+        private static bool PrepareWindowForKeyboardInput(
+            WindowNode targetWindow,
+            int timeoutMs,
+            int pollMs,
+            bool requireInputFocus,
+            out WindowNode focusTarget,
+            out string focusStrategy,
+            out string message)
+        {
+            focusTarget = null;
+            focusStrategy = "activate_window";
+            message = string.Empty;
+
+            if (!ActivateWindow(targetWindow, timeoutMs, pollMs, out var activateMessage))
+            {
+                message = activateMessage;
+                return false;
+            }
+
+            if (!requireInputFocus)
+            {
+                message = activateMessage;
+                return true;
+            }
+
+            var preferredTextEntry = FindPreferredTextEntryChild(targetWindow);
+            if (preferredTextEntry == null)
+            {
+                focusStrategy = "activate_window_only";
+                message = "已激活目标窗口，未识别到明显输入控件，改为直接向窗口发送键盘输入。";
+                return true;
+            }
+
+            if (!TryClickChildForTextInput(targetWindow, preferredTextEntry, timeoutMs, pollMs, out var focusMessage))
+            {
+                message = focusMessage;
+                return false;
+            }
+
+            focusTarget = preferredTextEntry;
+            focusStrategy = "activate_window_click_input";
+            message = focusMessage;
+            return true;
+        }
+
+        private static WindowNode FindPreferredTextEntryChild(WindowNode targetWindow)
+        {
+            if (targetWindow == null || targetWindow.Hwnd == 0)
+                return null;
+
+            return EnumerateChildWindows(new IntPtr(targetWindow.Hwnd), 180)
+                .Where(IsLikelyTextEntryChild)
+                .OrderByDescending(ScoreTextEntryChild)
+                .FirstOrDefault();
+        }
+
+        private static bool IsLikelyTextEntryChild(WindowNode child)
+        {
+            if (child == null || child.Hwnd == 0 || !child.Visible || !child.Enabled)
+                return false;
+
+            var className = (child.ClassName ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(className))
+                return false;
+
+            return className.Contains("edit") ||
+                   className.Contains("textbox") ||
+                   className.Contains("richedit") ||
+                   className.Contains("scintilla");
+        }
+
+        private static int ScoreTextEntryChild(WindowNode child)
+        {
+            if (child == null)
+                return 0;
+
+            var className = (child.ClassName ?? string.Empty).Trim().ToLowerInvariant();
+            var score = 0;
+            if (className.Contains("richedit"))
+                score += 1500;
+            if (className.Contains("edit"))
+                score += 1200;
+            if (className.Contains("textbox"))
+                score += 1000;
+            if (className.Contains("scintilla"))
+                score += 1000;
+            if (child.Visible)
+                score += 300;
+            if (child.Enabled)
+                score += 300;
+
+            var area = Math.Max(1, child.Width) * Math.Max(1, child.Height);
+            score += Math.Min(area / 400, 800);
+            return score;
+        }
+
+        private static bool TryClickChildForTextInput(WindowNode targetWindow, WindowNode child, int timeoutMs, int pollMs, out string message)
+        {
+            message = string.Empty;
+            if (targetWindow == null || child == null)
+            {
+                message = "缺少输入焦点目标。";
+                return false;
+            }
+
+            var targetHandle = new IntPtr(targetWindow.Hwnd);
+            var childHandle = new IntPtr(child.Hwnd);
+            if (!IsWindow(targetHandle) || !IsWindow(childHandle))
+            {
+                message = "输入焦点目标已失效。";
+                return false;
+            }
+
+            TryRequestForeground(targetHandle);
+            if (!GetWindowRect(childHandle, out var rect))
+            {
+                message = "读取输入控件区域失败。";
+                return false;
+            }
+
+            var width = Math.Max(1, rect.Right - rect.Left);
+            var height = Math.Max(1, rect.Bottom - rect.Top);
+            var clickX = Math.Clamp(rect.Left + Math.Max(12, Math.Min(32, width / 8)), rect.Left, rect.Right - 1);
+            var clickY = Math.Clamp(rect.Top + Math.Max(8, Math.Min(24, height / 2)), rect.Top, rect.Bottom - 1);
+            if (!SetCursorPos(clickX, clickY))
+            {
+                message = "移动到输入控件失败。";
+                return false;
+            }
+
+            Thread.Sleep(40);
+            mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
+            mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+
+            var ok = WaitUntil(() =>
+            {
+                var foreground = GetForegroundWindow();
+                if (foreground == targetHandle)
+                    return true;
+
+                var title = GetWindowTitle(foreground);
+                return ContainsIgnoreCase(title, targetWindow.Title);
+            }, Math.Min(timeoutMs, 1500), pollMs);
+
+            message = ok
+                ? "目标窗口已激活，并已点击输入区域获取焦点。"
+                : "已点击输入区域，但前台窗口验收未通过。";
+            return ok;
+        }
+
+        private static bool TryActivateLaunchedProcessWindow(
+            Process process,
+            int timeoutMs,
+            int pollMs,
+            out long activatedHwnd,
+            out string activatedTitle,
+            out string message)
+        {
+            activatedHwnd = 0;
+            activatedTitle = string.Empty;
+            message = string.Empty;
+            if (process == null)
+            {
+                message = "未返回进程对象。";
+                return false;
+            }
+
+            try
+            {
+                if (!process.HasExited)
+                    process.WaitForInputIdle(Math.Min(timeoutMs, 3000));
+            }
+            catch
+            {
+            }
+
+            IntPtr handle = IntPtr.Zero;
+            var found = WaitUntil(() =>
+            {
+                try
+                {
+                    process.Refresh();
+                }
+                catch
+                {
+                }
+
+                handle = process.MainWindowHandle;
+                if (handle == IntPtr.Zero || !IsWindow(handle))
+                    return false;
+
+                activatedHwnd = ToHwndLong(handle);
+                activatedTitle = GetWindowTitle(handle);
+                return true;
+            }, Math.Min(timeoutMs, 5000), pollMs);
+
+            if (!found)
+            {
+                message = "进程已启动，但暂未检测到主窗口。";
+                return false;
+            }
+
+            var activated = ActivateWindowHandle(handle, activatedTitle, Math.Min(timeoutMs, 5000), pollMs, out var activateMessage);
+            activatedHwnd = ToHwndLong(handle);
+            activatedTitle = GetWindowTitle(handle);
+            message = activateMessage;
+            return activated;
         }
 
         private static bool TryResolveVirtualKeys(string[] rawKeys, out List<ushort> virtualKeys, out string error)
@@ -1896,6 +2337,20 @@ namespace EW_Assistant.McpTools
             {
                 var ok = WaitUntil(() => IsWindow(handle) && IsWindowVisible(handle), Math.Min(timeoutMs, 1200), 80);
                 message = ok ? "单击验收通过（窗口仍可见）。" : "单击验收失败（窗口不可见或句柄失效）。";
+                return ok;
+            }
+
+            if (normalizedAction == "double_click")
+            {
+                var ok = WaitUntil(() => IsWindow(handle) && IsWindowVisible(handle), Math.Min(timeoutMs, 1200), 80);
+                message = ok ? "双击验收通过（窗口仍可见）。" : "双击验收失败（窗口不可见或句柄失效）。";
+                return ok;
+            }
+
+            if (normalizedAction == "right_click")
+            {
+                var ok = WaitUntil(() => IsWindow(handle) && IsWindowVisible(handle), Math.Min(timeoutMs, 1200), 80);
+                message = ok ? "右击验收通过（窗口仍可见）。" : "右击验收失败（窗口不可见或句柄失效）。";
                 return ok;
             }
 
@@ -2389,7 +2844,19 @@ namespace EW_Assistant.McpTools
         private static extern bool SetForegroundWindow(IntPtr hWnd);
 
         [DllImport("user32.dll")]
+        private static extern bool BringWindowToTop(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SetActiveWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SetFocus(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
         private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
 
         [DllImport("user32.dll")]
         private static extern bool SetCursorPos(int x, int y);
@@ -2408,5 +2875,8 @@ namespace EW_Assistant.McpTools
 
         [DllImport("user32.dll")]
         private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
     }
 }

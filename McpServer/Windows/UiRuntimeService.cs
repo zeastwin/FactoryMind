@@ -250,6 +250,32 @@ namespace EW_Assistant.McpTools
             if (req == null)
                 return BuildError("UiRuntimeCommand", "请求体为空。");
 
+            if (string.Equals(req.CommandType?.Trim(), "execute", StringComparison.OrdinalIgnoreCase))
+            {
+                var executeJson = await ExecuteAsync(new UiRuntimeHttpBridge.UiRuntimeExecuteRequest
+                {
+                    RuntimeId = req.RuntimeId ?? string.Empty,
+                    TargetId = req.TargetId ?? string.Empty,
+                    Action = req.Operation ?? string.Empty,
+                    Text = req.Text ?? string.Empty,
+                    Confirmed = req.Confirmed,
+                    Lane = req.Lane ?? "default",
+                    IdempotencyKey = req.IdempotencyKey ?? string.Empty,
+                    Retries = req.Retries,
+                    VerifyTimeoutMs = req.VerifyTimeoutMs ?? 900,
+                    VerifyTitleContains = req.VerifyTitleContains ?? string.Empty
+                }).ConfigureAwait(false);
+
+                var executeWrapper = ParseJsonOrFallback(executeJson, "UiRuntimeCommand");
+                var originalType = executeWrapper.Value<string>("type") ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(originalType))
+                    executeWrapper["innerType"] = originalType;
+                executeWrapper["type"] = "ui.runtime.command";
+                executeWrapper["commandType"] = "execute";
+                executeWrapper["operation"] = UiActionPolicy.NormalizeAction(req.Operation);
+                return executeWrapper.ToString(Formatting.None);
+            }
+
             var pointArray = req.Point_2d is { Length: >= 2 }
                 ? req.Point_2d
                 : (req.Point2d is { Length: >= 2 } ? req.Point2d : null);
@@ -382,6 +408,10 @@ namespace EW_Assistant.McpTools
                 Candidates = candidates
             };
 
+            result.ForegroundWindow = result.TopWindows.FirstOrDefault(x => x.IsForeground);
+            result.TopWindowBriefs = BuildTopWindowBriefs(result.TopWindows);
+            result.CandidateBriefs = BuildCandidateBriefs(result.Candidates);
+
             if (persistSession)
             {
                 result.RuntimeId = UiRuntimeSessionStore.Create(new UiRuntimeSession
@@ -421,12 +451,15 @@ namespace EW_Assistant.McpTools
             var candidates = new List<UiRuntimeCandidate>();
             if (target != null)
             {
-                candidates.Add(new UiRuntimeCandidate
+                var windowCandidate = new UiRuntimeCandidate
                 {
                     RefId = target.Value<string>("refId") ?? "TARGET",
                     Hwnd = GetLong(target, "Hwnd"),
                     Text = GetString(target, "Title"),
                     Type = "window",
+                    ClassName = GetString(target, "ClassName"),
+                    ProcessName = GetString(target, "ProcessName"),
+                    WindowTitle = GetString(target, "Title"),
                     Left = GetInt(target, "Left"),
                     Top = GetInt(target, "Top"),
                     Width = GetInt(target, "Width"),
@@ -436,7 +469,10 @@ namespace EW_Assistant.McpTools
                     Source = "uia",
                     Confidence = 0.92,
                     Selector = BuildWindowSelector(target)
-                });
+                };
+                windowCandidate.AvailableActions = BuildAvailableActions(windowCandidate);
+                windowCandidate.SelectorSummary = BuildSelectorSummary(windowCandidate);
+                candidates.Add(windowCandidate);
             }
 
             if (snapshot["children"] is not JArray children)
@@ -449,12 +485,15 @@ namespace EW_Assistant.McpTools
                 if (width <= 0 || height <= 0)
                     continue;
 
-                candidates.Add(new UiRuntimeCandidate
+                var candidate = new UiRuntimeCandidate
                 {
                     RefId = token.Value<string>("refId") ?? string.Empty,
                     Hwnd = GetLong(token, "Hwnd"),
                     Text = GetString(token, "Title"),
                     Type = InferElementType(GetString(token, "ClassName"), GetString(token, "Title")),
+                    ClassName = GetString(token, "ClassName"),
+                    ProcessName = GetString(token, "ProcessName"),
+                    WindowTitle = GetString(target, "Title"),
                     Left = GetInt(token, "Left"),
                     Top = GetInt(token, "Top"),
                     Width = width,
@@ -464,7 +503,10 @@ namespace EW_Assistant.McpTools
                     Source = "uia",
                     Confidence = 0.85,
                     Selector = token["selector"] is JObject selector ? (JObject)selector.DeepClone() : null
-                });
+                };
+                candidate.AvailableActions = BuildAvailableActions(candidate);
+                candidate.SelectorSummary = BuildSelectorSummary(candidate);
+                candidates.Add(candidate);
             }
 
             return candidates;
@@ -569,15 +611,15 @@ namespace EW_Assistant.McpTools
                 UiRuntimeCandidate? best = null;
                 double bestIou = 0;
 
-                foreach (var candidate in candidates)
+                foreach (var existingCandidate in candidates)
                 {
                     var iou = ComputeIou(
                         block.Left, block.Top, block.Width, block.Height,
-                        candidate.Left, candidate.Top, candidate.Width, candidate.Height);
+                        existingCandidate.Left, existingCandidate.Top, existingCandidate.Width, existingCandidate.Height);
                     if (iou > bestIou)
                     {
                         bestIou = iou;
-                        best = candidate;
+                        best = existingCandidate;
                     }
                 }
 
@@ -591,11 +633,14 @@ namespace EW_Assistant.McpTools
                     continue;
                 }
 
-                candidates.Add(new UiRuntimeCandidate
+                var ocrCandidate = new UiRuntimeCandidate
                 {
                     Hwnd = GetLong(target, "Hwnd"),
                     Text = block.Text,
                     Type = "text",
+                    ClassName = string.Empty,
+                    ProcessName = GetString(target, "ProcessName"),
+                    WindowTitle = GetString(target, "Title"),
                     Left = block.Left,
                     Top = block.Top,
                     Width = block.Width,
@@ -604,7 +649,10 @@ namespace EW_Assistant.McpTools
                     Enabled = true,
                     Source = "ocr",
                     Confidence = Math.Min(0.95, 0.55 + block.Score * 0.35)
-                });
+                };
+                ocrCandidate.AvailableActions = BuildAvailableActions(ocrCandidate);
+                ocrCandidate.SelectorSummary = BuildSelectorSummary(ocrCandidate);
+                candidates.Add(ocrCandidate);
             }
         }
 
@@ -852,6 +900,129 @@ namespace EW_Assistant.McpTools
             return string.Equals(title, "Program Manager", StringComparison.OrdinalIgnoreCase);
         }
 
+        private static List<string> BuildTopWindowBriefs(IEnumerable<UiRuntimeTopWindow> windows)
+        {
+            var output = new List<string>();
+            if (windows == null)
+                return output;
+
+            foreach (var window in windows.Where(x => x != null).Take(12))
+            {
+                var parts = new List<string> { SafeToken(window.WindowId) };
+                if (window.IsForeground)
+                    parts.Add("fg");
+                if (!string.IsNullOrWhiteSpace(window.ProcessName))
+                    parts.Add("proc=" + SafeToken(window.ProcessName));
+                if (!string.IsNullOrWhiteSpace(window.ClassName))
+                    parts.Add("class=" + SafeToken(window.ClassName));
+                if (!string.IsNullOrWhiteSpace(window.Title))
+                    parts.Add("title=" + SafeToken(window.Title));
+
+                output.Add(string.Join(" | ", parts));
+            }
+
+            return output;
+        }
+
+        private static List<string> BuildCandidateBriefs(IEnumerable<UiRuntimeCandidate> candidates)
+        {
+            var output = new List<string>();
+            if (candidates == null)
+                return output;
+
+            foreach (var candidate in candidates.Where(x => x != null).Take(30))
+            {
+                output.Add(BuildCandidateBrief(candidate));
+            }
+
+            return output;
+        }
+
+        private static string BuildCandidateBrief(UiRuntimeCandidate candidate)
+        {
+            if (candidate == null)
+                return string.Empty;
+
+            var parts = new List<string> { SafeToken(candidate.TargetId) };
+            if (!string.IsNullOrWhiteSpace(candidate.Type))
+                parts.Add("type=" + SafeToken(candidate.Type));
+            if (!string.IsNullOrWhiteSpace(candidate.Text))
+                parts.Add("text=" + SafeToken(candidate.Text));
+            if (!string.IsNullOrWhiteSpace(candidate.ProcessName))
+                parts.Add("proc=" + SafeToken(candidate.ProcessName));
+            if (!string.IsNullOrWhiteSpace(candidate.ClassName))
+                parts.Add("class=" + SafeToken(candidate.ClassName));
+            if (!string.IsNullOrWhiteSpace(candidate.RefId))
+                parts.Add("ref=" + SafeToken(candidate.RefId));
+            if (candidate.StableTarget)
+                parts.Add("stable=true");
+            if (candidate.AvailableActions.Count > 0)
+                parts.Add("actions=" + string.Join("/", candidate.AvailableActions));
+            if (!string.IsNullOrWhiteSpace(candidate.WindowTitle))
+                parts.Add("window=" + SafeToken(candidate.WindowTitle));
+            parts.Add("score=" + Math.Round(candidate.Confidence, 2).ToString("0.##"));
+            return string.Join(" | ", parts);
+        }
+
+        private static List<string> BuildAvailableActions(UiRuntimeCandidate candidate)
+        {
+            var actions = new List<string>();
+            if (candidate == null || !candidate.StableTarget || !candidate.Visible || !candidate.Enabled)
+                return actions;
+
+            var type = (candidate.Type ?? string.Empty).Trim().ToLowerInvariant();
+            switch (type)
+            {
+                case "window":
+                    actions.Add("activate");
+                    actions.Add("click");
+                    actions.Add("double_click");
+                    actions.Add("right_click");
+                    actions.Add("close");
+                    break;
+                case "input":
+                case "combobox":
+                    actions.Add("click");
+                    if (candidate.SupportsSetText)
+                        actions.Add("set_text");
+                    actions.Add("right_click");
+                    break;
+                case "button":
+                case "checkbox":
+                case "radio":
+                case "menu":
+                    actions.Add("click");
+                    actions.Add("right_click");
+                    break;
+                default:
+                    actions.Add("click");
+                    actions.Add("double_click");
+                    actions.Add("right_click");
+                    if (candidate.SupportsSetText)
+                        actions.Add("set_text");
+                    break;
+            }
+
+            return actions.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        private static string BuildSelectorSummary(UiRuntimeCandidate candidate)
+        {
+            if (candidate == null)
+                return string.Empty;
+
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(candidate.WindowTitle))
+                parts.Add("window=" + SafeToken(candidate.WindowTitle));
+            if (!string.IsNullOrWhiteSpace(candidate.ProcessName))
+                parts.Add("proc=" + SafeToken(candidate.ProcessName));
+            if (!string.IsNullOrWhiteSpace(candidate.ClassName))
+                parts.Add("class=" + SafeToken(candidate.ClassName));
+            if (!string.IsNullOrWhiteSpace(candidate.RefId))
+                parts.Add("ref=" + SafeToken(candidate.RefId));
+            return string.Join(" | ", parts);
+        }
+
         private static JObject BuildWindowSelector(JObject target)
         {
             return new JObject
@@ -861,6 +1032,21 @@ namespace EW_Assistant.McpTools
                 ["processName"] = GetString(target, "ProcessName"),
                 ["windowIndex"] = 0
             };
+        }
+
+        private static string SafeToken(string? value, int maxLength = 40)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return string.Empty;
+
+            var normalized = value
+                .Replace("\r", " ")
+                .Replace("\n", " ")
+                .Trim();
+
+            return normalized.Length <= maxLength
+                ? normalized
+                : normalized[..Math.Max(0, maxLength - 3)] + "...";
         }
 
         private static JObject ParseJsonOrFallback(string text, string where)
@@ -1001,7 +1187,10 @@ namespace EW_Assistant.McpTools
         public string Message { get; set; } = string.Empty;
         public List<string> WindowTitles { get; set; } = new();
         public List<UiRuntimeTopWindow> TopWindows { get; set; } = new();
+        public UiRuntimeTopWindow? ForegroundWindow { get; set; }
+        public List<string> TopWindowBriefs { get; set; } = new();
         public List<UiRuntimeCandidate> Candidates { get; set; } = new();
+        public List<string> CandidateBriefs { get; set; } = new();
 
         public string ToJson()
         {
@@ -1029,10 +1218,17 @@ namespace EW_Assistant.McpTools
                     ["error"] = OcrError,
                     ["text"] = OcrText
                 },
+                ["candidateCount"] = Candidates.Count,
                 ["windowTitles"] = new JArray(WindowTitles),
                 ["topWindows"] = new JArray(TopWindows.Select(x => x.ToJObject())),
+                ["topWindowBriefs"] = new JArray(TopWindowBriefs),
                 ["candidates"] = new JArray(Candidates.Select(x => x.ToJObject()))
             };
+
+            if (ForegroundWindow != null)
+                payload["foregroundWindow"] = ForegroundWindow.ToJObject();
+            if (CandidateBriefs.Count > 0)
+                payload["candidateBriefs"] = new JArray(CandidateBriefs);
 
             if (!string.IsNullOrWhiteSpace(ImageBase64))
                 payload["imageBase64"] = ImageBase64;
@@ -1067,6 +1263,9 @@ namespace EW_Assistant.McpTools
         public long Hwnd { get; set; }
         public string Type { get; set; } = "control";
         public string Text { get; set; } = string.Empty;
+        public string ClassName { get; set; } = string.Empty;
+        public string ProcessName { get; set; } = string.Empty;
+        public string WindowTitle { get; set; } = string.Empty;
         public int Left { get; set; }
         public int Top { get; set; }
         public int Width { get; set; }
@@ -1076,8 +1275,12 @@ namespace EW_Assistant.McpTools
         public string Source { get; set; } = "uia";
         public double Confidence { get; set; } = 0.5;
         public JObject? Selector { get; set; }
+        public string SelectorSummary { get; set; } = string.Empty;
+        public List<string> AvailableActions { get; set; } = new();
         public int CenterX => Left + Math.Max(1, Width) / 2;
         public int CenterY => Top + Math.Max(1, Height) / 2;
+        public bool StableTarget => !string.IsNullOrWhiteSpace(RefId) || Selector != null || Hwnd != 0;
+        public bool SupportsSetText => !string.IsNullOrWhiteSpace(RefId) || Selector != null;
 
         public JObject ToJObject()
         {
@@ -1088,6 +1291,9 @@ namespace EW_Assistant.McpTools
                 ["hwnd"] = Hwnd,
                 ["type"] = Type,
                 ["text"] = Text ?? string.Empty,
+                ["className"] = ClassName ?? string.Empty,
+                ["processName"] = ProcessName ?? string.Empty,
+                ["windowTitle"] = WindowTitle ?? string.Empty,
                 ["bbox"] = new JArray(Left, Top, Left + Width, Top + Height),
                 ["left"] = Left,
                 ["top"] = Top,
@@ -1098,11 +1304,56 @@ namespace EW_Assistant.McpTools
                 ["enabled"] = Enabled,
                 ["visible"] = Visible,
                 ["source"] = Source,
-                ["confidence"] = Math.Round(Confidence, 4)
+                ["confidence"] = Math.Round(Confidence, 4),
+                ["stableTarget"] = StableTarget,
+                ["supportsSetText"] = SupportsSetText,
+                ["availableActions"] = new JArray(AvailableActions),
+                ["selectorSummary"] = SelectorSummary ?? string.Empty
             };
             if (Selector != null)
                 payload["selector"] = Selector.DeepClone();
+            payload["summary"] = BuildSummary();
             return payload;
+        }
+
+        private string BuildSummary()
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(TargetId))
+                parts.Add(TrimToken(TargetId, 12));
+            if (!string.IsNullOrWhiteSpace(Type))
+                parts.Add("type=" + TrimToken(Type, 20));
+            if (!string.IsNullOrWhiteSpace(Text))
+                parts.Add("text=" + TrimToken(Text, 40));
+            if (!string.IsNullOrWhiteSpace(ProcessName))
+                parts.Add("proc=" + TrimToken(ProcessName, 24));
+            if (!string.IsNullOrWhiteSpace(ClassName))
+                parts.Add("class=" + TrimToken(ClassName, 24));
+            if (!string.IsNullOrWhiteSpace(RefId))
+                parts.Add("ref=" + TrimToken(RefId, 20));
+            if (StableTarget)
+                parts.Add("stable=true");
+            if (AvailableActions.Count > 0)
+                parts.Add("actions=" + string.Join("/", AvailableActions));
+            if (!string.IsNullOrWhiteSpace(WindowTitle))
+                parts.Add("window=" + TrimToken(WindowTitle, 40));
+            parts.Add("score=" + Math.Round(Confidence, 2).ToString("0.##"));
+            return string.Join(" | ", parts);
+        }
+
+        private static string TrimToken(string? value, int maxLength)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return string.Empty;
+
+            var normalized = value
+                .Replace("\r", " ")
+                .Replace("\n", " ")
+                .Trim();
+
+            return normalized.Length <= maxLength
+                ? normalized
+                : normalized[..Math.Max(0, maxLength - 3)] + "...";
         }
     }
 

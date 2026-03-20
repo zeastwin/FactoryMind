@@ -121,6 +121,8 @@ namespace EW_Assistant.McpTools
             public string Lane { get; set; } = "default";
             public string CommandType { get; set; } = "mouse";
             public string Operation { get; set; } = "move";
+            public string RuntimeId { get; set; } = string.Empty;
+            public string TargetId { get; set; } = string.Empty;
             public int? X { get; set; }
             public int? Y { get; set; }
             public int? RelativeX { get; set; }
@@ -138,6 +140,10 @@ namespace EW_Assistant.McpTools
             public string WorkingDirectory { get; set; } = string.Empty;
             public string TargetWindowTitleContains { get; set; } = string.Empty;
             public bool Confirmed { get; set; }
+            public string IdempotencyKey { get; set; } = string.Empty;
+            public int Retries { get; set; } = 1;
+            public int? VerifyTimeoutMs { get; set; }
+            public string VerifyTitleContains { get; set; } = string.Empty;
             public int? TimeoutMs { get; set; }
             public int? PollMs { get; set; }
         }

@@ -139,7 +139,7 @@ namespace EW_Assistant.Views
                     {
                         Goal = DifyGoal,
                         WorkflowId = string.IsNullOrWhiteSpace(DifyWorkflowId) ? null : DifyWorkflowId.Trim(),
-                        CommandCatalogMode = "general_compact"
+                        CommandCatalogMode = "grounded_compact"
                     },
                     HandleWorkflowStreamEventAsync).ConfigureAwait(true);
 
@@ -306,13 +306,11 @@ namespace EW_Assistant.Views
                         : $"[{time}] 第{round}轮判定 | {summary}";
                 }
 
-                if (string.Equals(nodeTitle, "HTTP 请求 4", StringComparison.OrdinalIgnoreCase))
+                var executeSummary = TryExtractRuntimeCommandSummaryFromEvent(evt);
+                if (!string.IsNullOrWhiteSpace(executeSummary))
                 {
                     var round = ResolveRoundIndex(evt, 1);
-                    var summary = TryExtractRuntimeCommandSummaryFromEvent(evt);
-                    return string.IsNullOrWhiteSpace(summary)
-                        ? $"[{time}] 第{round}轮执行已返回。"
-                        : $"[{time}] 第{round}轮执行 | {summary}";
+                    return $"[{time}] 第{round}轮执行 | {executeSummary}";
                 }
             }
 
@@ -435,6 +433,16 @@ namespace EW_Assistant.Views
                 var action = jo.Value<string>("operation") ?? jo.Value<string>("action") ?? string.Empty;
                 var argsSummary = BuildRuntimeCommandArgSummary(jo);
                 var message = jo.Value<string>("message") ?? string.Empty;
+
+                if (string.IsNullOrWhiteSpace(commandType))
+                {
+                    var innerType = jo.Value<string>("type") ?? jo.Value<string>("innerType") ?? string.Empty;
+                    if (innerType.IndexOf("execute", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        jo["targetId"] != null)
+                    {
+                        commandType = "execute";
+                    }
+                }
 
                 var parts = new List<string>();
                 if (ok.HasValue)
@@ -769,7 +777,8 @@ namespace EW_Assistant.Views
                     continue;
                 }
 
-                if (string.Equals(nodeTitle, "HTTP 请求 4", StringComparison.OrdinalIgnoreCase))
+                var executeSummary = TryExtractRuntimeCommandSummaryFromEvent(evt);
+                if (!string.IsNullOrWhiteSpace(executeSummary))
                 {
                     var roundIndex = ResolveRoundIndex(evt, currentRound);
                     if (roundIndex <= 0)
@@ -777,7 +786,7 @@ namespace EW_Assistant.Views
 
                     var round = GetOrCreateRound(rounds, roundIndex);
                     round.ExecuteTime = FormatEventTime(evt);
-                    round.ExecuteSummary = TryExtractRuntimeCommandSummaryFromEvent(evt);
+                    round.ExecuteSummary = executeSummary;
                 }
             }
 
@@ -831,7 +840,11 @@ namespace EW_Assistant.Views
             var body = outputs?["body"]?.Type == JTokenType.String
                 ? outputs.Value<string>("body")
                 : outputs?["body"]?.ToString(Formatting.None);
-            return TryExtractRuntimeCommandSummary(body);
+            var summary = TryExtractRuntimeCommandSummary(body);
+            if (!string.IsNullOrWhiteSpace(summary))
+                return summary;
+
+            return TryExtractRuntimeCommandSummary(outputs?.ToString(Formatting.None));
         }
 
         private static string BuildArgsSummary(JToken argsToken)
@@ -841,9 +854,12 @@ namespace EW_Assistant.Views
 
             var preferredKeys = new[]
             {
+                "targetId",
+                "runtimeId",
                 "commandLine",
                 "text",
                 "targetWindowTitleContains",
+                "verifyTitleContains",
                 "keys",
                 "modifiers",
                 "point_2d",
@@ -871,6 +887,11 @@ namespace EW_Assistant.Views
         private static string BuildRuntimeCommandArgSummary(JObject jo)
         {
             var parts = new List<string>();
+            AppendTokenSummary(parts, jo, "runtimeId", 28);
+            AppendTokenSummary(parts, jo, "targetId", 20);
+            AppendTokenSummary(parts, jo, "targetType", 20);
+            AppendTokenSummary(parts, jo, "targetText", 32);
+            AppendTokenSummary(parts, jo, "refId", 20);
             AppendTokenSummary(parts, jo, "commandLine", 50);
             AppendTokenSummary(parts, jo, "targetWindowTitleContains", 40);
             AppendTokenSummary(parts, jo, "targetWindowTitle", 40);
