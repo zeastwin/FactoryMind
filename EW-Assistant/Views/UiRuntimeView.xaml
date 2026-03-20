@@ -25,11 +25,11 @@
                            FontWeight="SemiBold"
                            Foreground="#111827"/>
                 <TextBlock Margin="0,8,0,0"
-                           Text="页面已固定为完整整屏截图模式（含任务栏），发送到 Dify 前会自动刷新一次本地整屏快照。"
+                           Text="本地入口当前只负责触发 Dify workflow；首帧截图、执行后截图和验收截图都收敛到 Dify 内部获取。"
                            Foreground="#374151"
                            TextWrapping="Wrap"/>
                 <TextBlock Margin="0,8,0,0"
-                           Text="当前入口用于触发 Dify 多轮任务流 workflow；workflow 内部自行做循环决策、调用 /runtime/command、截图验收与退出判定，页面不再保留手工鼠标点位执行。"
+                           Text="当前入口不再上传 picture；workflow 内部自行做循环决策、调用 /runtime/capture 或 /runtime/observe、执行 /runtime/command，并完成截图验收与退出判定。"
                            Foreground="#64748B"
                            TextWrapping="Wrap"/>
             </StackPanel>
@@ -55,7 +55,7 @@
                     </Grid.RowDefinitions>
 
                     <StackPanel Margin="0,0,0,10">
-                        <TextBlock Text="截图预览"
+                        <TextBlock Text="触发模式"
                                    FontSize="16"
                                    FontWeight="SemiBold"
                                    Foreground="#111827"/>
@@ -64,19 +64,14 @@
                                    Foreground="#2563EB"
                                    TextWrapping="Wrap"/>
                         <TextBlock Margin="0,6,0,0"
-                                   Text="当前预览始终对应完整整屏原始截图（含任务栏）。点击下方预览图可放大查看整张图片。"
+                                   Text="这页当前不再在发送前做本地截图，也不再把首帧图片上传到 Dify。"
+                                   Foreground="#64748B"
+                                   TextWrapping="Wrap"/>
+                        <TextBlock Margin="0,6,0,0"
+                                   Text="如果 workflow 需要首轮观察，请在 Dify 内部用 HTTP 节点直接调用本机 `/runtime/capture` 或 `/runtime/observe`。"
                                    Foreground="#64748B"
                                    TextWrapping="Wrap"/>
                     </StackPanel>
-
-                    <ScrollViewer Grid.Row="1"
-                                  Cursor="Hand"
-                                  HorizontalScrollBarVisibility="Auto"
-                                  VerticalScrollBarVisibility="Auto"
-                                  MouseLeftButtonUp="PreviewImage_MouseLeftButtonUp">
-                        <Image Source="{Binding PreviewImage}"
-                               Stretch="Uniform"/>
-                    </ScrollViewer>
                 </Grid>
             </Border>
 
@@ -136,7 +131,7 @@
                                FontWeight="SemiBold"
                                Foreground="#111827"/>
                     <TextBlock Margin="0,6,0,10"
-                               Text="发送前会强制刷新完整整屏截图（含任务栏），然后把 picture、goal 和 general_compact command_catalog 一起送到独立 workflow，让 workflow 在内部完成多轮决策、执行和验收。"
+                               Text="点击后仅发送 goal、general_compact command_catalog 和可选 workflowId；图片由 workflow 内部自行获取。"
                                Foreground="#64748B"
                                TextWrapping="Wrap"/>
 

@@ -4,49 +4,34 @@ using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media.Imaging;
 
 namespace EW_Assistant.Views
 {
     /// <summary>
-    /// 多轮任务流入口页：固定整屏截图，发送给 Dify workflow 后查看多轮执行结果。
+    /// 多轮任务流入口页：本地只负责触发 workflow，由 Dify 内部获取图片并执行多轮流程。
     /// </summary>
     public partial class UiRuntimeView : UserControl, INotifyPropertyChanged
     {
-        private const string ManualLane = "manual";
-        private const string ForcedObserveScope = "full_screen";
-        private const int ObserveMaxChildren = 120;
-        private const int ObserveMaxCandidates = 80;
         private const string DefaultDifyGoal =
             "进入D盘";
-        private string _sessionSummary = "等待刷新完整整屏截图（含任务栏）";
+        private string _sessionSummary = "当前入口只负责触发 workflow；首帧截图、执行后截图与验收截图都由 Dify 内部 HTTP 节点获取。";
         private string _difyGoal = DefaultDifyGoal;
         private string _difyWorkflowId = string.Empty;
         private string _difyVisionDelaySecondsText = "2";
-        private string _difyVisionStatus = "发送到 Dify 前会先强制刷新完整整屏截图（含任务栏），再启动多轮任务流 workflow。";
+        private string _difyVisionStatus = "本地不再上传图片；启动后由 Dify workflow 自行截图、决策、执行和验收。";
         private string _visionPointStatus = "等待 workflow 返回最终状态、步数和原因摘要。";
         private string _latestResponseJson =
-            "尚未启动多轮任务流。\r\n\r\n点击“启动多轮任务流”后，这里会实时显示 workflow 事件、loop/iteration 进度和最终返回结果。";
+            "尚未启动多轮任务流。\r\n\r\n点击“启动多轮任务流”后，这里会实时显示基础进度和每一轮 LLM 判定结果。";
         private bool _keepDebugWindowTopmost;
-        private BitmapImage _previewImage;
         private UiRuntimeDebugWindow _debugWindow;
-        private UiRuntimeImagePreviewWindow _imagePreviewWindow;
-        private bool _observeRunning;
         private bool _difyVisionRunning;
-        private readonly List<string> _workflowEventLines = new List<string>();
-
-        private string _runtimeId = string.Empty;
-        private string _snapshotId = string.Empty;
-        private string _rawImageBase64 = string.Empty;
-        private string _annotatedImageBase64 = string.Empty;
+        private readonly List<UiCoarseVisionWorkflowStreamEvent> _workflowEvents = new List<UiCoarseVisionWorkflowStreamEvent>();
 
         public UiRuntimeView()
         {
@@ -96,14 +81,7 @@ namespace EW_Assistant.Views
         public string LatestResponseJson
         {
             get => _latestResponseJson;
-            set
-            {
-                if (SetField(ref _latestResponseJson, value) &&
-                    !string.IsNullOrWhiteSpace(value))
-                {
-                    ShowDebugWindow(activate: false);
-                }
-            }
+            set => SetField(ref _latestResponseJson, value);
         }
 
         public bool KeepDebugWindowTopmost
@@ -116,12 +94,6 @@ namespace EW_Assistant.Views
             }
         }
 
-        public BitmapImage PreviewImage
-        {
-            get => _previewImage;
-            set => SetField(ref _previewImage, value);
-        }
-
         public void OpenDebugWindow()
         {
             ShowDebugWindow(activate: true);
@@ -132,12 +104,6 @@ namespace EW_Assistant.Views
             if (_difyVisionRunning)
             {
                 MainWindow.PostProgramInfo("[UiTaskFlow] 多轮任务流 workflow 正在执行，请稍候。", "warn");
-                return;
-            }
-
-            if (_observeRunning)
-            {
-                MainWindow.PostProgramInfo("[UiTaskFlow] 本地整屏刷新正在进行，请稍候再触发多轮任务流 workflow。", "warn");
                 return;
             }
 
@@ -166,48 +132,18 @@ namespace EW_Assistant.Views
                     }
                 }
 
-                DifyVisionStatus = "正在刷新完整整屏截图（含任务栏）...";
-                JObject observeResponse;
-                _observeRunning = true;
-                try
-                {
-                    observeResponse = await RefreshFullScreenObserveAsync().ConfigureAwait(true);
-                }
-                finally
-                {
-                    _observeRunning = false;
-                }
-
-                ApplyObserveResult(observeResponse);
-                if (!(observeResponse.Value<bool?>("ok") ?? false))
-                {
-                    DifyVisionStatus = observeResponse.Value<string>("message") ?? "本地截图刷新失败。";
-                    LatestResponseJson = BuildResponseOutput("观察", observeResponse);
-                    MainWindow.PostProgramInfo("[UiTaskFlow] 启动前整屏刷新失败。", "warn");
-                    return;
-                }
-
-                if (!TryGetDifyImageBase64(out var imageBase64, out var imageKind, out var imageError))
-                {
-                    DifyVisionStatus = imageError;
-                    MainWindow.PostProgramInfo("[UiTaskFlow] " + imageError, "warn");
-                    return;
-                }
-
-                DifyVisionStatus = "正在启动 Dify 多轮任务流 workflow...";
+                DifyVisionStatus = "正在启动 Dify 多轮任务流 workflow（图片由 workflow 内部获取）...";
                 ResetWorkflowEventLog();
                 var result = await UiCoarseVisionWorkflowService.Instance.RunStreamingAsync(
                     new UiCoarseVisionWorkflowRequest
                     {
-                        ImageBase64 = imageBase64,
-                        ImageKind = imageKind,
                         Goal = DifyGoal,
                         WorkflowId = string.IsNullOrWhiteSpace(DifyWorkflowId) ? null : DifyWorkflowId.Trim(),
                         CommandCatalogMode = "general_compact"
                     },
                     HandleWorkflowStreamEventAsync).ConfigureAwait(true);
 
-                LatestResponseJson = BuildVisionWorkflowOutput(result, _workflowEventLines);
+                LatestResponseJson = BuildVisionWorkflowOutput(result, _workflowEvents);
                 ApplyWorkflowResult(result);
                 if (result.Succeeded)
                 {
@@ -235,97 +171,6 @@ namespace EW_Assistant.Views
             }
         }
 
-        private Task<JObject> RefreshFullScreenObserveAsync()
-        {
-            return AgentMcpBridgeClient.Instance.UiRuntimeObserveAsync(
-                lane: ManualLane,
-                scope: ForcedObserveScope,
-                windowTitleContains: string.Empty,
-                includeChildren: true,
-                maxChildren: ObserveMaxChildren,
-                includeOcr: false,
-                maxCandidates: ObserveMaxCandidates,
-                includeImages: true);
-        }
-
-        private void PreviewImage_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-        {
-            if (PreviewImage == null)
-            {
-                MainWindow.PostProgramInfo("[UiRuntime] 当前没有可放大的截图。", "warn");
-                return;
-            }
-
-            ShowImagePreviewWindow(activate: true);
-        }
-
-        private void ApplyObserveResult(JObject response)
-        {
-            var ok = response.Value<bool?>("ok") ?? false;
-            if (!ok)
-            {
-                _runtimeId = string.Empty;
-                _snapshotId = string.Empty;
-                _rawImageBase64 = string.Empty;
-                _annotatedImageBase64 = string.Empty;
-                VisionPointStatus = "请先刷新完整整屏截图并启动多轮任务流。";
-                SessionSummary = "当前没有有效整屏快照";
-                DifyVisionStatus = "请先刷新完整整屏截图（含任务栏）后再启动多轮任务流。";
-                PreviewImage = null;
-                return;
-            }
-
-            _runtimeId = response.Value<string>("runtimeId") ?? string.Empty;
-            _snapshotId = response.Value<string>("snapshotId") ?? string.Empty;
-            _rawImageBase64 = response.Value<string>("imageBase64") ?? string.Empty;
-            _annotatedImageBase64 = response.Value<string>("annotatedImageBase64") ?? string.Empty;
-            VisionPointStatus = "当前截图已刷新，等待启动新的多轮任务流。";
-            SessionSummary = BuildSessionSummary(response);
-            DifyVisionStatus = HasDifyImageSource()
-                ? "已刷新完整整屏截图（含任务栏），可启动多轮任务流。"
-                : "当前整屏快照未返回图片，无法发送到 Dify。";
-
-            RefreshPreviewImage();
-        }
-
-        private void RefreshPreviewImage()
-        {
-            var base64 = !string.IsNullOrWhiteSpace(_rawImageBase64)
-                ? _rawImageBase64
-                : _annotatedImageBase64;
-            PreviewImage = DecodeBase64Image(base64);
-        }
-
-        private bool HasDifyImageSource()
-        {
-            return !string.IsNullOrWhiteSpace(_rawImageBase64)
-                || !string.IsNullOrWhiteSpace(_annotatedImageBase64);
-        }
-
-        private bool TryGetDifyImageBase64(out string imageBase64, out string imageKind, out string error)
-        {
-            imageBase64 = string.Empty;
-            imageKind = string.Empty;
-            error = string.Empty;
-
-            if (!string.IsNullOrWhiteSpace(_rawImageBase64))
-            {
-                imageBase64 = _rawImageBase64;
-                imageKind = "raw";
-                return true;
-            }
-
-            if (!string.IsNullOrWhiteSpace(_annotatedImageBase64))
-            {
-                imageBase64 = _annotatedImageBase64;
-                imageKind = "annotated";
-                return true;
-            }
-
-            error = "当前整屏刷新没有返回可发送的截图。";
-            return false;
-        }
-
         private void ApplyWorkflowResult(UiCoarseVisionWorkflowResult result)
         {
             var summary = TryExtractWorkflowSummary(result);
@@ -338,44 +183,33 @@ namespace EW_Assistant.Views
 
         private void ResetWorkflowEventLog()
         {
-            _workflowEventLines.Clear();
-            LatestResponseJson = BuildWorkflowLiveTraceOutput(_workflowEventLines);
-            VisionPointStatus = "多轮任务流已启动，等待 workflow 事件。";
+            _workflowEvents.Clear();
+            LatestResponseJson = BuildWorkflowLiveTraceOutput(_workflowEvents);
+            VisionPointStatus = "多轮任务流已启动，等待第一轮判定结果。";
         }
 
         private async Task HandleWorkflowStreamEventAsync(UiCoarseVisionWorkflowStreamEvent evt)
         {
             await RunOnUiAsync(() =>
             {
-                var line = BuildWorkflowEventLine(evt);
-                if (!string.IsNullOrWhiteSpace(line))
+                var snapshot = CloneWorkflowEvent(evt);
+                if (snapshot != null)
                 {
-                    _workflowEventLines.Add(line);
-                    LatestResponseJson = BuildWorkflowLiveTraceOutput(_workflowEventLines);
-                    VisionPointStatus = line;
+                    _workflowEvents.Add(snapshot);
+                    LatestResponseJson = BuildWorkflowLiveTraceOutput(_workflowEvents);
+                    var statusLine = BuildWorkflowStatusLine(snapshot);
+                    if (!string.IsNullOrWhiteSpace(statusLine))
+                        VisionPointStatus = statusLine;
                 }
             }).ConfigureAwait(false);
         }
 
-        private string BuildSessionSummary(JObject response)
+        private static string BuildVisionWorkflowOutput(UiCoarseVisionWorkflowResult result, IEnumerable<UiCoarseVisionWorkflowStreamEvent> events)
         {
-            if (response?["capture"] is not JObject capture)
-            {
-                return string.IsNullOrWhiteSpace(_snapshotId)
-                    ? "已刷新完整整屏截图（含任务栏）"
-                    : $"已刷新完整整屏截图（含任务栏），runtimeId={_runtimeId}，snapshotId={_snapshotId}";
-            }
-
-            var left = capture.Value<int?>("left") ?? 0;
-            var top = capture.Value<int?>("top") ?? 0;
-            var width = capture.Value<int?>("width") ?? 0;
-            var height = capture.Value<int?>("height") ?? 0;
-            return
-                $"固定完整整屏截图（含任务栏）：{width} x {height} @ ({left}, {top})，runtimeId={SafeValue(_runtimeId)}，snapshotId={SafeValue(_snapshotId)}";
-        }
-
-        private static string BuildVisionWorkflowOutput(UiCoarseVisionWorkflowResult result, IEnumerable<string> eventLines)
-        {
+            var eventList = events == null
+                ? new List<UiCoarseVisionWorkflowStreamEvent>()
+                : events.Where(x => x != null).ToList();
+            var roundLines = BuildWorkflowRoundLines(eventList).ToList();
             var sb = new StringBuilder();
             sb.AppendLine($"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
             sb.AppendLine("阶段：Dify 多轮任务流");
@@ -391,112 +225,101 @@ namespace EW_Assistant.Views
             AppendKeyValue(sb, "CommandCatalogMode", result?.CommandCatalogMode, showIfEmpty: true);
             AppendKeyValue(sb, "CommandCatalogVersion", TryExtractCommandCatalogVersion(result?.CommandCatalogJson), showIfEmpty: true);
             AppendKeyValue(sb, "任务结果", TryExtractWorkflowSummary(result), showIfEmpty: true);
-            AppendKeyValue(sb, "最后一步结果", TryExtractCommandResultSummary(result?.ResultJson), showIfEmpty: true);
-            AppendKeyValue(sb, "标准结果", TruncateSingleLine(result?.ResultJson, 180), showIfEmpty: true);
+            AppendKeyValue(sb, "最后一步结果", TryExtractLastResultSummary(result), showIfEmpty: true);
             AppendKeyValue(sb, "错误信息", result?.ErrorMessage);
 
-            if (eventLines != null && eventLines.Any())
+            if (roundLines.Count > 0)
             {
                 sb.AppendLine();
-                sb.AppendLine("实时事件");
+                sb.AppendLine("每轮判定");
                 sb.AppendLine("----------------------------------------");
-                foreach (var line in eventLines)
+                foreach (var line in roundLines)
                     sb.AppendLine(line);
-            }
-
-            if (!string.IsNullOrWhiteSpace(result?.ResultJson))
-            {
-                sb.AppendLine();
-                sb.AppendLine("标准结果 JSON");
-                sb.AppendLine("----------------------------------------");
-                sb.AppendLine(PrettyPrintPossibleJson(result.ResultJson));
-            }
-
-            if (result?.Outputs != null)
-            {
-                sb.AppendLine();
-                sb.AppendLine("Workflow Outputs");
-                sb.AppendLine("----------------------------------------");
-                sb.AppendLine(result.Outputs.ToString(Formatting.Indented));
-            }
-
-            if (!string.IsNullOrWhiteSpace(result?.CommandCatalogJson))
-            {
-                sb.AppendLine();
-                sb.AppendLine("Sent Command Catalog JSON");
-                sb.AppendLine("----------------------------------------");
-                sb.AppendLine(PrettyPrintPossibleJson(result.CommandCatalogJson));
-            }
-
-            if (!string.IsNullOrWhiteSpace(result?.RawResponse))
-            {
-                sb.AppendLine();
-                sb.AppendLine("原始响应 JSON");
-                sb.AppendLine("----------------------------------------");
-                sb.AppendLine(PrettyPrintPossibleJson(result.RawResponse));
             }
 
             return sb.ToString().TrimEnd();
         }
 
-        private static string BuildWorkflowLiveTraceOutput(IEnumerable<string> eventLines)
+        private static string BuildWorkflowLiveTraceOutput(IEnumerable<UiCoarseVisionWorkflowStreamEvent> events)
         {
+            var eventList = events == null
+                ? new List<UiCoarseVisionWorkflowStreamEvent>()
+                : events.Where(x => x != null).ToList();
+            var roundLines = BuildWorkflowRoundLines(eventList).ToList();
             var sb = new StringBuilder();
             sb.AppendLine($"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
             sb.AppendLine("阶段：Dify 多轮任务流（实时）");
             sb.AppendLine("结果：执行中");
             sb.AppendLine();
-            sb.AppendLine("实时事件");
+            sb.AppendLine("每轮判定");
             sb.AppendLine("----------------------------------------");
 
-            var hasLine = false;
-            if (eventLines != null)
+            if (roundLines.Count > 0)
             {
-                foreach (var line in eventLines)
-                {
-                    hasLine = true;
+                foreach (var line in roundLines)
                     sb.AppendLine(line);
-                }
             }
-
-            if (!hasLine)
-                sb.AppendLine("等待 workflow_started / node_started / node_finished 事件...");
+            else
+            {
+                sb.AppendLine("等待第一轮 LLM 判定...");
+            }
 
             return sb.ToString().TrimEnd();
         }
 
-        private static string BuildWorkflowEventLine(UiCoarseVisionWorkflowStreamEvent evt)
+        private static UiCoarseVisionWorkflowStreamEvent CloneWorkflowEvent(UiCoarseVisionWorkflowStreamEvent evt)
+        {
+            if (evt == null)
+                return null;
+
+            return new UiCoarseVisionWorkflowStreamEvent
+            {
+                EventName = evt.EventName ?? string.Empty,
+                WorkflowRunId = evt.WorkflowRunId ?? string.Empty,
+                TaskId = evt.TaskId ?? string.Empty,
+                NodeTitle = evt.NodeTitle ?? string.Empty,
+                NodeType = evt.NodeType ?? string.Empty,
+                Status = evt.Status ?? string.Empty,
+                Data = evt.Data == null ? null : (evt.Data.DeepClone() as JObject),
+                RawJson = evt.RawJson ?? string.Empty,
+                LocalTimestamp = evt.LocalTimestamp
+            };
+        }
+
+        private static string BuildWorkflowStatusLine(UiCoarseVisionWorkflowStreamEvent evt)
         {
             if (evt == null)
                 return string.Empty;
 
-            var time = DateTime.Now.ToString("HH:mm:ss");
             var eventName = NormalizeSingleLine(evt.EventName);
             var nodeTitle = NormalizeSingleLine(evt.NodeTitle);
-            var nodeType = NormalizeSingleLine(evt.NodeType);
-            var status = NormalizeSingleLine(evt.Status);
-            var loopIndex = TryGetEventValue(evt.Data,
-                "index",
-                "iteration",
-                "iteration_index",
-                "current_iteration",
-                "loop_count",
-                "current_loop_count");
-            var reason = TryGetEventValue(evt.Data, "reason", "message", "error");
+            var time = FormatEventTime(evt);
 
-            return eventName switch
+            if (string.Equals(eventName, "node_finished", StringComparison.OrdinalIgnoreCase))
             {
-                "workflow_started" => $"[{time}] workflow_started | run={SafeText(evt.WorkflowRunId)} | task={SafeText(evt.TaskId)}",
-                "node_started" => $"[{time}] node_started | {SafeText(nodeTitle)} | type={SafeText(nodeType)}",
-                "node_finished" => $"[{time}] node_finished | {SafeText(nodeTitle)} | type={SafeText(nodeType)} | status={SafeText(status)}",
-                "workflow_finished" => $"[{time}] workflow_finished | status={SafeText(status)} | run={SafeText(evt.WorkflowRunId)}",
-                "loop_started" => $"[{time}] loop_started | {SafeText(nodeTitle)} | iteration={SafeText(loopIndex)}",
-                "loop_finished" => $"[{time}] loop_finished | {SafeText(nodeTitle)} | status={SafeText(status)}",
-                "iteration_started" => $"[{time}] iteration_started | {SafeText(nodeTitle)} | iteration={SafeText(loopIndex)}",
-                "iteration_finished" => $"[{time}] iteration_finished | {SafeText(nodeTitle)} | iteration={SafeText(loopIndex)} | status={SafeText(status)}",
-                "error" => $"[{time}] error | {SafeText(CompactToken(evt.Data))}",
-                _ => $"[{time}] {SafeText(eventName)} | {SafeText(nodeTitle)} | status={SafeText(status)} | iteration={SafeText(loopIndex)} | detail={SafeText(TruncateSingleLine(reason, 60))}"
-            };
+                if (string.Equals(nodeTitle, "validate_output", StringComparison.OrdinalIgnoreCase))
+                {
+                    var round = ResolveRoundIndex(evt, 1);
+                    var summary = TryExtractDecisionSummaryFromEvent(evt);
+                    return string.IsNullOrWhiteSpace(summary)
+                        ? $"[{time}] 第{round}轮判定已返回。"
+                        : $"[{time}] 第{round}轮判定 | {summary}";
+                }
+
+                if (string.Equals(nodeTitle, "HTTP 请求 4", StringComparison.OrdinalIgnoreCase))
+                {
+                    var round = ResolveRoundIndex(evt, 1);
+                    var summary = TryExtractRuntimeCommandSummaryFromEvent(evt);
+                    return string.IsNullOrWhiteSpace(summary)
+                        ? $"[{time}] 第{round}轮执行已返回。"
+                        : $"[{time}] 第{round}轮执行 | {summary}";
+                }
+            }
+
+            if (string.Equals(eventName, "workflow_finished", StringComparison.OrdinalIgnoreCase))
+                return $"[{time}] workflow_finished | status={SafeText(NormalizeSingleLine(evt.Status))}";
+
+            return string.Empty;
         }
 
         private static string TryExtractWorkflowSummary(UiCoarseVisionWorkflowResult result)
@@ -523,14 +346,39 @@ namespace EW_Assistant.Views
             if (parts.Count > 0)
                 return string.Join("，", parts);
 
-            var commandSummary = TryExtractCommandResultSummary(result.ResultJson);
+            var commandSummary = TryExtractLastResultSummary(result);
             if (!string.IsNullOrWhiteSpace(commandSummary))
                 return commandSummary;
 
             return result.Succeeded ? string.Empty : NormalizeSingleLine(result.ErrorMessage);
         }
 
-        private static string TryExtractCommandResultSummary(string resultJson)
+        private static string TryExtractLastResultSummary(UiCoarseVisionWorkflowResult result)
+        {
+            var lastResultJson = TryGetOutputValue(result?.Outputs, "last_result_json");
+            if (!string.IsNullOrWhiteSpace(lastResultJson))
+            {
+                var summary = TryExtractDecisionSummary(lastResultJson);
+                if (!string.IsNullOrWhiteSpace(summary))
+                    return summary;
+
+                summary = TryExtractRuntimeCommandSummary(lastResultJson);
+                if (!string.IsNullOrWhiteSpace(summary))
+                    return summary;
+            }
+
+            var fallbackJson = result?.ResultJson;
+            if (string.IsNullOrWhiteSpace(fallbackJson))
+                return string.Empty;
+
+            var fallback = TryExtractDecisionSummary(fallbackJson);
+            if (!string.IsNullOrWhiteSpace(fallback))
+                return fallback;
+
+            return TryExtractRuntimeCommandSummary(fallbackJson);
+        }
+
+        private static string TryExtractDecisionSummary(string resultJson)
         {
             if (string.IsNullOrWhiteSpace(resultJson))
                 return string.Empty;
@@ -544,25 +392,59 @@ namespace EW_Assistant.Views
                 var decision = jo.Value<string>("decision") ?? string.Empty;
                 var commandType = jo.Value<string>("commandType") ?? jo.Value<string>("command_type") ?? string.Empty;
                 var action = jo.Value<string>("operation") ?? jo.Value<string>("action") ?? string.Empty;
-                var point = jo["args"]?["point_2d"] is JArray pointArray
-                    ? "[" + string.Join(", ", pointArray.Select(x => x.ToString())) + "]"
-                    : string.Empty;
+                var argsSummary = BuildArgsSummary(jo["args"]);
                 var targetHint = jo.Value<string>("target_hint") ?? string.Empty;
                 var reason = jo.Value<string>("reason") ?? string.Empty;
 
                 var parts = new List<string>();
                 if (!string.IsNullOrWhiteSpace(decision))
                     parts.Add("decision=" + decision);
-                if (!string.IsNullOrWhiteSpace(commandType))
-                    parts.Add("commandType=" + commandType);
-                if (!string.IsNullOrWhiteSpace(action))
-                    parts.Add("operation=" + action);
-                if (!string.IsNullOrWhiteSpace(point))
-                    parts.Add("point_2d=" + point);
+                if (string.IsNullOrWhiteSpace(decision))
+                    return string.Empty;
+
+                if (!string.IsNullOrWhiteSpace(commandType) || !string.IsNullOrWhiteSpace(action))
+                    parts.Add("command=" + SafeText(commandType) + "." + SafeText(action));
+                if (!string.IsNullOrWhiteSpace(argsSummary))
+                    parts.Add("args=" + argsSummary);
                 if (!string.IsNullOrWhiteSpace(targetHint))
                     parts.Add("target_hint=" + TruncateSingleLine(targetHint, 50));
                 if (!string.IsNullOrWhiteSpace(reason))
                     parts.Add("reason=" + TruncateSingleLine(reason, 80));
+
+                return string.Join("，", parts);
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        private static string TryExtractRuntimeCommandSummary(string resultJson)
+        {
+            if (string.IsNullOrWhiteSpace(resultJson))
+                return string.Empty;
+
+            try
+            {
+                var token = JToken.Parse(resultJson);
+                if (token is not JObject jo)
+                    return string.Empty;
+
+                var ok = jo.Value<bool?>("ok");
+                var commandType = jo.Value<string>("commandType") ?? string.Empty;
+                var action = jo.Value<string>("operation") ?? jo.Value<string>("action") ?? string.Empty;
+                var argsSummary = BuildRuntimeCommandArgSummary(jo);
+                var message = jo.Value<string>("message") ?? string.Empty;
+
+                var parts = new List<string>();
+                if (ok.HasValue)
+                    parts.Add("ok=" + ok.Value.ToString().ToLowerInvariant());
+                if (!string.IsNullOrWhiteSpace(commandType) || !string.IsNullOrWhiteSpace(action))
+                    parts.Add("command=" + SafeText(commandType) + "." + SafeText(action));
+                if (!string.IsNullOrWhiteSpace(argsSummary))
+                    parts.Add("args=" + argsSummary);
+                if (!string.IsNullOrWhiteSpace(message))
+                    parts.Add("message=" + TruncateSingleLine(message, 80));
 
                 return string.Join("，", parts);
             }
@@ -645,46 +527,6 @@ namespace EW_Assistant.Views
             catch
             {
                 return text.Trim();
-            }
-        }
-
-        private static BitmapImage DecodeBase64Image(string base64)
-        {
-            if (string.IsNullOrWhiteSpace(base64))
-                return null;
-
-            try
-            {
-                var bytes = Convert.FromBase64String(base64);
-                return DecodeBytesImage(bytes);
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        private static BitmapImage DecodeBytesImage(byte[] bytes)
-        {
-            if (bytes == null || bytes.Length == 0)
-                return null;
-
-            try
-            {
-                using (var ms = new MemoryStream(bytes))
-                {
-                    var image = new BitmapImage();
-                    image.BeginInit();
-                    image.CacheOption = BitmapCacheOption.OnLoad;
-                    image.StreamSource = ms;
-                    image.EndInit();
-                    image.Freeze();
-                    return image;
-                }
-            }
-            catch
-            {
-                return null;
             }
         }
 
@@ -888,6 +730,206 @@ namespace EW_Assistant.Views
             return string.Empty;
         }
 
+        private static IEnumerable<string> BuildWorkflowRoundLines(IEnumerable<UiCoarseVisionWorkflowStreamEvent> events)
+        {
+            var rounds = BuildWorkflowRounds(events);
+            foreach (var round in rounds.OrderBy(x => x.RoundIndex))
+            {
+                if (!string.IsNullOrWhiteSpace(round.DecisionSummary))
+                    yield return $"[{SafeText(round.DecisionTime)}] 第{round.RoundIndex}轮判定 | {round.DecisionSummary}";
+
+                if (!string.IsNullOrWhiteSpace(round.ExecuteSummary))
+                    yield return $"[{SafeText(round.ExecuteTime)}] 第{round.RoundIndex}轮执行 | {round.ExecuteSummary}";
+            }
+        }
+
+        private static List<WorkflowRoundTrace> BuildWorkflowRounds(IEnumerable<UiCoarseVisionWorkflowStreamEvent> events)
+        {
+            var rounds = new List<WorkflowRoundTrace>();
+            var currentRound = 0;
+
+            if (events == null)
+                return rounds;
+
+            foreach (var evt in events)
+            {
+                if (evt == null || !string.Equals(evt.EventName, "node_finished", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var nodeTitle = NormalizeSingleLine(evt.NodeTitle);
+                if (string.IsNullOrWhiteSpace(nodeTitle))
+                    continue;
+
+                if (string.Equals(nodeTitle, "validate_output", StringComparison.OrdinalIgnoreCase))
+                {
+                    currentRound = ResolveRoundIndex(evt, currentRound + 1);
+                    var round = GetOrCreateRound(rounds, currentRound);
+                    round.DecisionTime = FormatEventTime(evt);
+                    round.DecisionSummary = TryExtractDecisionSummaryFromEvent(evt);
+                    continue;
+                }
+
+                if (string.Equals(nodeTitle, "HTTP 请求 4", StringComparison.OrdinalIgnoreCase))
+                {
+                    var roundIndex = ResolveRoundIndex(evt, currentRound);
+                    if (roundIndex <= 0)
+                        continue;
+
+                    var round = GetOrCreateRound(rounds, roundIndex);
+                    round.ExecuteTime = FormatEventTime(evt);
+                    round.ExecuteSummary = TryExtractRuntimeCommandSummaryFromEvent(evt);
+                }
+            }
+
+            return rounds;
+        }
+
+        private static WorkflowRoundTrace GetOrCreateRound(ICollection<WorkflowRoundTrace> rounds, int roundIndex)
+        {
+            foreach (var item in rounds)
+            {
+                if (item.RoundIndex == roundIndex)
+                    return item;
+            }
+
+            var created = new WorkflowRoundTrace { RoundIndex = Math.Max(1, roundIndex) };
+            rounds.Add(created);
+            return created;
+        }
+
+        private static int ResolveRoundIndex(UiCoarseVisionWorkflowStreamEvent evt, int fallback)
+        {
+            var raw = TryGetNestedValue(evt?.Data, "execution_metadata", "loop_index");
+            if (int.TryParse(raw, out var parsed) && parsed >= 0)
+                return parsed + 1;
+
+            raw = TryGetEventValue(evt?.Data, "iteration", "iteration_index", "current_iteration", "index");
+            if (int.TryParse(raw, out parsed) && parsed > 0)
+                return parsed;
+
+            return Math.Max(1, fallback);
+        }
+
+        private static string TryExtractDecisionSummaryFromEvent(UiCoarseVisionWorkflowStreamEvent evt)
+        {
+            var outputs = evt?.Data?["outputs"] as JObject;
+            var resultJson = outputs?["result_json"]?.Type == JTokenType.String
+                ? outputs.Value<string>("result_json")
+                : outputs?["result_json"]?.ToString(Formatting.None);
+
+            if (string.IsNullOrWhiteSpace(resultJson))
+                resultJson = outputs?["text"]?.Type == JTokenType.String
+                    ? outputs.Value<string>("text")
+                    : outputs?["text"]?.ToString(Formatting.None);
+
+            return TryExtractDecisionSummary(resultJson);
+        }
+
+        private static string TryExtractRuntimeCommandSummaryFromEvent(UiCoarseVisionWorkflowStreamEvent evt)
+        {
+            var outputs = evt?.Data?["outputs"] as JObject;
+            var body = outputs?["body"]?.Type == JTokenType.String
+                ? outputs.Value<string>("body")
+                : outputs?["body"]?.ToString(Formatting.None);
+            return TryExtractRuntimeCommandSummary(body);
+        }
+
+        private static string BuildArgsSummary(JToken argsToken)
+        {
+            if (argsToken is not JObject jo)
+                return string.Empty;
+
+            var preferredKeys = new[]
+            {
+                "commandLine",
+                "text",
+                "targetWindowTitleContains",
+                "keys",
+                "modifiers",
+                "point_2d",
+                "workingDirectory",
+                "confirmed"
+            };
+
+            var parts = new List<string>();
+            foreach (var key in preferredKeys)
+            {
+                var token = jo[key];
+                if (token == null || token.Type == JTokenType.Null)
+                    continue;
+
+                var value = CompactToken(token);
+                if (string.IsNullOrWhiteSpace(value))
+                    continue;
+
+                parts.Add(key + "=" + TruncateSingleLine(value, 40));
+            }
+
+            return string.Join(", ", parts);
+        }
+
+        private static string BuildRuntimeCommandArgSummary(JObject jo)
+        {
+            var parts = new List<string>();
+            AppendTokenSummary(parts, jo, "commandLine", 50);
+            AppendTokenSummary(parts, jo, "targetWindowTitleContains", 40);
+            AppendTokenSummary(parts, jo, "targetWindowTitle", 40);
+
+            var textLength = jo.Value<int?>("textLength");
+            if (textLength.HasValue && textLength.Value > 0)
+                parts.Add("textLength=" + textLength.Value);
+
+            var processId = jo.Value<int?>("processId");
+            if (processId.HasValue && processId.Value > 0)
+                parts.Add("processId=" + processId.Value);
+
+            return string.Join(", ", parts);
+        }
+
+        private static void AppendTokenSummary(ICollection<string> parts, JObject source, string key, int maxLength)
+        {
+            if (parts == null || source == null || string.IsNullOrWhiteSpace(key))
+                return;
+
+            var token = source[key];
+            if (token == null || token.Type == JTokenType.Null)
+                return;
+
+            var value = CompactToken(token);
+            if (string.IsNullOrWhiteSpace(value))
+                return;
+
+            parts.Add(key + "=" + TruncateSingleLine(value, maxLength));
+        }
+
+        private static string TryGetNestedValue(JObject data, params string[] path)
+        {
+            if (data == null || path == null || path.Length == 0)
+                return string.Empty;
+
+            JToken current = data;
+            foreach (var key in path)
+            {
+                if (current is not JObject jo || string.IsNullOrWhiteSpace(key))
+                    return string.Empty;
+
+                current = jo[key];
+                if (current == null || current.Type == JTokenType.Null)
+                    return string.Empty;
+            }
+
+            return NormalizeSingleLine(current.Type == JTokenType.String ? current.Value<string>() : current.ToString(Formatting.None));
+        }
+
+        private static string FormatEventTime(UiCoarseVisionWorkflowStreamEvent evt)
+        {
+            var timestamp = evt?.LocalTimestamp;
+            if (timestamp.HasValue && timestamp.Value != default)
+                return timestamp.Value.ToString("HH:mm:ss");
+
+            return DateTime.Now.ToString("HH:mm:ss");
+        }
+
         private static string CompactToken(JToken token)
         {
             if (token == null || token.Type == JTokenType.Null)
@@ -961,6 +1003,15 @@ namespace EW_Assistant.Views
             return string.IsNullOrWhiteSpace(value) ? "-" : value;
         }
 
+        private sealed class WorkflowRoundTrace
+        {
+            public int RoundIndex { get; set; }
+            public string DecisionTime { get; set; }
+            public string DecisionSummary { get; set; }
+            public string ExecuteTime { get; set; }
+            public string ExecuteSummary { get; set; }
+        }
+
         private void ShowDebugWindow(bool activate)
         {
             if (_debugWindow == null)
@@ -980,24 +1031,6 @@ namespace EW_Assistant.Views
             }
         }
 
-        private void ShowImagePreviewWindow(bool activate)
-        {
-            if (_imagePreviewWindow == null)
-            {
-                _imagePreviewWindow = new UiRuntimeImagePreviewWindow(Window.GetWindow(this), this);
-                _imagePreviewWindow.Closed += ImagePreviewWindow_Closed;
-                _imagePreviewWindow.Show();
-            }
-
-            if (activate)
-            {
-                if (_imagePreviewWindow.WindowState == WindowState.Minimized)
-                    _imagePreviewWindow.WindowState = WindowState.Normal;
-
-                _imagePreviewWindow.Activate();
-            }
-        }
-
         private void DebugWindow_Closed(object sender, EventArgs e)
         {
             if (_debugWindow == null)
@@ -1007,38 +1040,14 @@ namespace EW_Assistant.Views
             _debugWindow = null;
         }
 
-        private void ImagePreviewWindow_Closed(object sender, EventArgs e)
-        {
-            if (_imagePreviewWindow == null)
-                return;
-
-            _imagePreviewWindow.Closed -= ImagePreviewWindow_Closed;
-            _imagePreviewWindow = null;
-        }
-
         private void UiRuntimeView_Unloaded(object sender, RoutedEventArgs e)
         {
             if (_debugWindow == null)
-            {
-                if (_imagePreviewWindow != null)
-                {
-                    _imagePreviewWindow.Closed -= ImagePreviewWindow_Closed;
-                    _imagePreviewWindow.Close();
-                    _imagePreviewWindow = null;
-                }
                 return;
-            }
 
             _debugWindow.Closed -= DebugWindow_Closed;
             _debugWindow.Close();
             _debugWindow = null;
-
-            if (_imagePreviewWindow != null)
-            {
-                _imagePreviewWindow.Closed -= ImagePreviewWindow_Closed;
-                _imagePreviewWindow.Close();
-                _imagePreviewWindow = null;
-            }
         }
 
         private bool SetField<T>(ref T field, T value, [CallerMemberName] string propertyName = null)

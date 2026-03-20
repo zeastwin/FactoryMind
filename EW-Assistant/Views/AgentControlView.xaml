@@ -76,7 +76,7 @@
                 </Grid.RowDefinitions>
 
                 <TextBlock Margin="8,4,8,12"
-                           Text="验证路径：1. 强制刷新完整整屏截图（含任务栏）  2. 把 picture、goal、command_catalog 发给 Dify  3. 由 workflow 内部循环调用 /runtime/command 与截图验收  4. 页面实时显示 loop 事件与最终结果。"
+                           Text="验证路径：1. 本地仅触发 workflow  2. 把 goal、command_catalog 和可选 workflowId 发给 Dify  3. 由 workflow 内部循环调用 /runtime/capture、/runtime/observe、/runtime/command 与截图验收  4. 页面实时显示 loop 事件与最终结果。"
                            Foreground="#475569"
                            FontSize="13"
                            TextWrapping="Wrap"/>

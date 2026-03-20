@@ -1076,7 +1076,8 @@ namespace EW_Assistant.McpTools
                             break;
                     }
 
-                    var ok = process != null;
+                    var processReturned = process != null;
+                    var ok = true;
                     var result = JsonConvert.SerializeObject(new
                     {
                         type = "ui.command",
@@ -1086,8 +1087,9 @@ namespace EW_Assistant.McpTools
                         operation = normalizedOperation,
                         commandLine = trimmedCommand,
                         workingDirectory = NormalizeWorkingDirectory(workingDirectory),
+                        processReturned,
                         processId = process?.Id ?? 0,
-                        message = ok ? "命令已启动。" : "命令未返回进程句柄，但已尝试调用系统打开。"
+                        message = processReturned ? "命令已启动。" : "系统已受理打开请求，未返回进程句柄。"
                     });
                     ToolCallLogger.Log(nameof(UiCommand), new
                     {
@@ -1502,7 +1504,7 @@ namespace EW_Assistant.McpTools
         {
             window = null;
             var windows = GetTopWindows(forceRefresh: true);
-            window = windows.FirstOrDefault(w => ContainsIgnoreCase(w.Title, titleContains));
+            window = windows.FirstOrDefault(w => MatchesWindowQuery(w, titleContains));
             return window != null;
         }
 
@@ -2215,6 +2217,56 @@ namespace EW_Assistant.McpTools
             if (string.IsNullOrWhiteSpace(value))
                 return false;
             return value.IndexOf(keyword.Trim(), StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool MatchesWindowQuery(WindowNode window, string query)
+        {
+            if (window == null)
+                return false;
+
+            foreach (var keyword in ExpandWindowQueryKeywords(query))
+            {
+                if (ContainsIgnoreCase(window.Title, keyword) ||
+                    ContainsIgnoreCase(window.ProcessName, keyword) ||
+                    ContainsIgnoreCase(window.ClassName, keyword))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static IEnumerable<string> ExpandWindowQueryKeywords(string query)
+        {
+            var normalized = (query ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(normalized))
+                return Array.Empty<string>();
+
+            var values = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                normalized
+            };
+
+            if (ContainsIgnoreCase(normalized, "记事本") || ContainsIgnoreCase(normalized, "notepad"))
+            {
+                values.Add("记事本");
+                values.Add("notepad");
+            }
+
+            if (ContainsIgnoreCase(normalized, "资源管理器") ||
+                ContainsIgnoreCase(normalized, "文件资源管理器") ||
+                ContainsIgnoreCase(normalized, "explorer"))
+            {
+                values.Add("资源管理器");
+                values.Add("文件资源管理器");
+                values.Add("explorer");
+            }
+
+            if (normalized.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                values.Add(normalized.Substring(0, normalized.Length - 4));
+
+            return values;
         }
 
         private static string GetWindowTitle(IntPtr hWnd)

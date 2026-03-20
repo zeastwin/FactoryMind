@@ -25,7 +25,7 @@
 ## 不需要编译验证
 
 ## 仓库总览
-- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口当前显示 12 个导航入口：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、性能监控、报表中心、预警中心、机台控制、智能体控制、库存管理、设置；“智能体控制”页面当前聚焦“完整整屏截图 -> Dify 图像命令决策 -> 本地命令预览执行”的联调验证，不再拆分“控制台/界面感知”子页签。
+- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口当前显示 12 个导航入口：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、性能监控、报表中心、预警中心、机台控制、智能体控制、库存管理、设置；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
 - `McpServer`：.NET 8 `net8.0-windows` 可执行 + 托盘程序，使用 MCP HTTP Transport 暴露工具（产能、报警、融合分析、IO、机台命令）。
 - 核心后台流程：
   - WPF 启动时会初始化库存模块、按配置启动性能监控与性能自动分析。
@@ -95,7 +95,7 @@
   - 文档 AI：`D:\Data\AiLog\DocumentAI\yyyy-MM-dd.txt`
   - 预警 AI：`D:\Data\AiLog\WarningAI\yyyy-MM-dd.log`
   - 性能 AI：`D:\Data\AiLog\PerformanceAI\yyyy-MM-dd.log`
-  - 图像命令联调：`D:\Data\AiLog\UiCoarseVision\yyyy-MM-dd.log`（同目录保存手动发送的截图 `coarse-yyyyMMdd-HHmmssfff.png`）
+  - 图像命令联调：`D:\Data\AiLog\UiCoarseVision\yyyy-MM-dd.log`（当前仅记录 workflow 请求与响应；仅在显式传入本地图片的兼容路径下才会额外落地 `coarse-yyyyMMdd-HHmmssfff.png`）
   - 报表生成日志：`D:\Data\AiLog\Reports\yyyy-MM-dd.log`
 - MCP 日志目录：
   - 工具调用总日志：`D:\Data\AiLog\McpTools\yyyy-MM-dd.txt`
@@ -154,11 +154,11 @@
   - 调用 `http://127.0.0.1:8081` 统一命令接口，所有操作先确认再执行。
   - `ClearMachineAlarms` 的实际执行受 `ClearMachineAlarmsShadowMode` 控制；影子模式开启时仅记录调用，不向命令网关下发真实清除报警请求。
 - **UiRuntimeView**：
-  - 页面不再暴露手工 `observe / execute / verify` 控件；当前固定作为“多轮任务流入口”，保留整屏截图预览、goal/workflowId 输入、实时执行信息面板与调试窗。
-  - 页面展示的截图固定为完整整屏原始截图（含任务栏）；发送到 Dify 前会强制执行一次 `scope=full_screen` 的本地刷新，不再读取页面级观察参数。
-  - 页面发送到独立 Dify Workflow 时固定携带 `picture`、`goal` 与源码内置 `command_catalog`，并支持单独的延时触发；当前页默认使用通用 `general_compact` catalog，覆盖 `mouse/keyboard/window/shell`。
+  - 页面不再暴露手工 `observe / execute / verify` 控件；当前固定作为“多轮任务流入口”，保留 goal/workflowId 输入、触发说明、实时执行信息面板与调试窗。
+  - 页面点击发送后不再执行本地首帧截图，也不再上传 `picture`；本地仅触发 workflow，并支持单独的延时触发。
+  - 页面发送到独立 Dify Workflow 时固定携带 `goal` 与源码内置 `command_catalog`；当前页默认使用通用 `general_compact` catalog，覆盖 `mouse/keyboard/window/shell`。
   - 页面通过 Dify SSE streaming 实时接收 `workflow_started/node_started/node_finished/workflow_finished` 与 loop/iteration 事件，并在页面右侧与独立调试窗同步显示。
-  - 这条多轮任务流链在发送前会重新执行一次本地 `observe` 刷新截图，但固定关闭本地 OCR，只保留整屏截图与结构化候选刷新。
+  - 首轮观察、执行后截图与视觉验收统一下沉到 Dify workflow 内部，通过 HTTP 节点调用本机 `/runtime/capture`、`/runtime/observe`、`/runtime/command` 完成。
   - `full_screen` 观察时，OCR 在整屏识别无结果后会额外对目标窗口做一次局部放大识别；运行时 OCR 异常会回写到 `ocr.error`，不再静默吞掉。
 - **AgentControlView**：
   - 智能体控制页面主导航入口受 `EnableAgentControlModule` 控制；关闭后左侧入口隐藏，页面不可进入。
@@ -175,7 +175,7 @@
   - `VisionKey` 当前用于 `UiRuntimeView` 的多轮任务流 Workflow 通道，不再用于旧桌面视觉轮询。
   - `ClearMachineAlarmsShadowMode` 用于控制 `McpServer.ClearMachineAlarms` 是否只记录审计、不实际下发命令。
   - `EnableAgentControlModule=false` 时，设置页会隐藏左侧“智能体控制”入口，并同步停用多轮任务流入口与 McpServer 本地 UI 运行时接口。
-  - 多轮任务流 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）、`inputs.goal` 与 `inputs.command_catalog`；其中 `command_catalog` 固定由源码服务 `UiCommandCatalogService` 生成，并以 JSON 字符串形式传入 Dify，不落地到 `AppConfig.json`。当前页面默认使用通用 compact catalog（mouse/keyboard/window/shell）。
+  - 多轮任务流 Workflow 输入固定为：`inputs.goal` 与 `inputs.command_catalog`；其中 `command_catalog` 固定由源码服务 `UiCommandCatalogService` 生成，并以 JSON 字符串形式传入 Dify，不落地到 `AppConfig.json`。当前页面默认使用通用 compact catalog（mouse/keyboard/window/shell）。
 
 ## 性能监控模块
 - 采样频率：
@@ -285,10 +285,10 @@
 - 多轮任务流 Workflow 失败：
   - 先检查 `EnableAgentControlModule` 是否被冻结；冻结时手动图像联调会直接拒绝。
   - 检查 `URL`、`VisionKey`、`User` 是否已保存且生效。
-  - 核对 Workflow 开始节点变量名是否为 `picture`（单文件）、`goal`、`command_catalog`，且 `command_catalog` 输入类型应为文本/paragraph。
-  - 检查 `D:\Data\AiLog\UiCoarseVision\` 是否可写，以及最新保存的 `coarse-*.png` 是否符合预期。
+  - 核对 Workflow 开始节点变量名是否为 `goal`、`command_catalog`，且 `command_catalog` 输入类型应为文本/paragraph。
+  - 检查 `D:\Data\AiLog\UiCoarseVision\` 是否可写，并查看当次请求/响应日志是否完整。
   - 查看 UI 信息流关键字 `[UiCoarseVision]` 与调试窗中的原始响应 JSON。
-  - 若 Dify 已返回 `run_command` 且 `args.point_2d` 存在，但本地命令落点异常，先核对 `/runtime/observe` 返回的 `capture.left/top/width/height` 是否与发送到 Dify 的完整整屏截图一致，再检查 `/runtime/command` 请求体中的 `relativeX/relativeY/point_2d` 是否仍是数字而非字符串。
+  - 若 Dify 已返回 `run_command` 且 `args.point_2d` 存在，但本地命令落点异常，先核对 workflow 内部 `/runtime/capture` 或 `/runtime/observe` 返回的 `capture.left/top/width/height` 是否与当轮命令使用的截图一致，再检查 `/runtime/command` 请求体中的 `relativeX/relativeY/point_2d` 是否仍是数字而非字符串。
   - 若要在 Dify 里做“执行后视觉验证”，优先走 `POST /runtime/capture` 直接取 `image/png`，不要继续从 `/runtime/observe.body.imageBase64` 中转大段 base64。
 - 预警中心无记录：
   - 核对 `ProductionLogPath`、`AlarmLogPath`、`flatFileLayout`、`UseOkNgSplitTables`。

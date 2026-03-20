@@ -12,7 +12,7 @@ using Newtonsoft.Json.Linq;
 
 namespace EW_Assistant.Services
 {
-    /// <summary>根据 dify api.txt 封装的文件类 Workflow 客户端，负责上传文件并执行 Workflow。</summary>
+    /// <summary>根据 dify api.txt 封装的 Workflow 客户端，支持可选文件上传后执行 Workflow。</summary>
     public sealed class FileWorkflowClient : IDisposable
     {
         private readonly HttpClient _httpClient;
@@ -44,21 +44,17 @@ namespace EW_Assistant.Services
 
 
         /// <summary>
-        /// 上传文件并运行 Workflow，返回解析后的结果；异常会写程序日志并转换为失败结果。
+        /// 按需上传文件并运行 Workflow，返回解析后的结果；异常会写程序日志并转换为失败结果。
         /// </summary>
         public async Task<FileWorkflowResult> RunAsync(FileWorkflowRequest request, CancellationToken ct = default)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
-            if (string.IsNullOrWhiteSpace(request.FilePath))
-                throw new ArgumentNullException(nameof(request.FilePath));
-            if (!File.Exists(request.FilePath))
-                throw new FileNotFoundException("指定文件不存在。", request.FilePath);
             if (string.IsNullOrWhiteSpace(request.UserId))
                 throw new ArgumentNullException(nameof(request.UserId));
 
             try
             {
-                var fileId = await UploadFileAsync(request.FilePath, request.UserId, ct).ConfigureAwait(false);
+                var fileId = await UploadFileIfNeededAsync(request, ct).ConfigureAwait(false);
                 var payload = BuildPayloadJson(request, fileId, "blocking");
                 var url = string.IsNullOrWhiteSpace(_workflowId)
                     ? $"{_baseUrl}/workflows/run"
@@ -101,7 +97,7 @@ namespace EW_Assistant.Services
         }
 
         /// <summary>
-        /// 上传文件并以 SSE 方式运行 Workflow；通过回调实时返回 workflow/node 事件。
+        /// 按需上传文件并以 SSE 方式运行 Workflow；通过回调实时返回 workflow/node 事件。
         /// </summary>
         public async Task<FileWorkflowResult> RunStreamingAsync(
             FileWorkflowRequest request,
@@ -109,10 +105,6 @@ namespace EW_Assistant.Services
             CancellationToken ct = default)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
-            if (string.IsNullOrWhiteSpace(request.FilePath))
-                throw new ArgumentNullException(nameof(request.FilePath));
-            if (!File.Exists(request.FilePath))
-                throw new FileNotFoundException("指定文件不存在。", request.FilePath);
             if (string.IsNullOrWhiteSpace(request.UserId))
                 throw new ArgumentNullException(nameof(request.UserId));
 
@@ -120,7 +112,7 @@ namespace EW_Assistant.Services
             {
                 _httpClient.Timeout = System.Threading.Timeout.InfiniteTimeSpan;
 
-                var fileId = await UploadFileAsync(request.FilePath, request.UserId, ct).ConfigureAwait(false);
+                var fileId = await UploadFileIfNeededAsync(request, ct).ConfigureAwait(false);
                 var payload = BuildPayloadJson(request, fileId, "streaming");
                 var url = string.IsNullOrWhiteSpace(_workflowId)
                     ? $"{_baseUrl}/workflows/run"
@@ -271,6 +263,20 @@ namespace EW_Assistant.Services
             }
         }
 
+        private async Task<string> UploadFileIfNeededAsync(FileWorkflowRequest request, CancellationToken ct)
+        {
+            if (request == null)
+                throw new ArgumentNullException(nameof(request));
+
+            if (string.IsNullOrWhiteSpace(request.FilePath))
+                return null;
+
+            if (!File.Exists(request.FilePath))
+                throw new FileNotFoundException("指定文件不存在。", request.FilePath);
+
+            return await UploadFileAsync(request.FilePath, request.UserId, ct).ConfigureAwait(false);
+        }
+
         /// <summary>上传本地文件到 Dify，返回文件 id，HTTP 非 201/200 视为失败。</summary>
         private async Task<string> UploadFileAsync(string filePath, string userId, CancellationToken ct)
         {
@@ -304,14 +310,18 @@ namespace EW_Assistant.Services
                 ? JObject.FromObject(request.ExtraInputs)
                 : new JObject();
 
-            var fileNode = new JObject
+            if (!string.IsNullOrWhiteSpace(uploadFileId) &&
+                !string.IsNullOrWhiteSpace(request.FileVariableName))
             {
-                ["transfer_method"] = "local_file",
-                ["upload_file_id"] = uploadFileId,
-                ["type"] = string.IsNullOrWhiteSpace(request.DocumentType) ? "document" : request.DocumentType
-            };
-            JToken fileValue = request.FileVariableAsArray ? new JArray(fileNode) : (JToken)fileNode;
-            inputs[request.FileVariableName ?? "localfile"] = fileValue;
+                var fileNode = new JObject
+                {
+                    ["transfer_method"] = "local_file",
+                    ["upload_file_id"] = uploadFileId,
+                    ["type"] = string.IsNullOrWhiteSpace(request.DocumentType) ? "document" : request.DocumentType
+                };
+                JToken fileValue = request.FileVariableAsArray ? new JArray(fileNode) : (JToken)fileNode;
+                inputs[request.FileVariableName] = fileValue;
+            }
 
             if (!string.IsNullOrWhiteSpace(request.PromptVariableName))
                 inputs[request.PromptVariableName] = request.Prompt ?? string.Empty;
