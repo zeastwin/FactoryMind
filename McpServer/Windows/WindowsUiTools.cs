@@ -14,6 +14,8 @@ namespace EW_Assistant.McpTools
     public static class WindowsUiTools
     {
         private const uint WM_SETTEXT = 0x000C;
+        private const uint WM_GETTEXT = 0x000D;
+        private const uint WM_GETTEXTLENGTH = 0x000E;
         private const uint WM_CLOSE = 0x0010;
         private const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
         private const uint MOUSEEVENTF_LEFTUP = 0x0004;
@@ -1950,6 +1952,8 @@ namespace EW_Assistant.McpTools
             }
 
             IntPtr handle = IntPtr.Zero;
+            long foundHwnd = 0;
+            string foundTitle = string.Empty;
             var found = WaitUntil(() =>
             {
                 try
@@ -1964,8 +1968,8 @@ namespace EW_Assistant.McpTools
                 if (handle == IntPtr.Zero || !IsWindow(handle))
                     return false;
 
-                activatedHwnd = ToHwndLong(handle);
-                activatedTitle = GetWindowTitle(handle);
+                foundHwnd = ToHwndLong(handle);
+                foundTitle = GetWindowTitle(handle);
                 return true;
             }, Math.Min(timeoutMs, 5000), pollMs);
 
@@ -1975,6 +1979,8 @@ namespace EW_Assistant.McpTools
                 return false;
             }
 
+            activatedHwnd = foundHwnd;
+            activatedTitle = foundTitle;
             var activated = ActivateWindowHandle(handle, activatedTitle, Math.Min(timeoutMs, 5000), pollMs, out var activateMessage);
             activatedHwnd = ToHwndLong(handle);
             activatedTitle = GetWindowTitle(handle);
@@ -2357,16 +2363,24 @@ namespace EW_Assistant.McpTools
             if (normalizedAction == "set_text")
             {
                 var expected = text ?? string.Empty;
+                var lastObservedText = string.Empty;
                 var ok = WaitUntil(() =>
                 {
-                    var current = GetWindowTitle(handle);
+                    var current = ReadControlText(handle);
+                    lastObservedText = current;
                     if (string.IsNullOrWhiteSpace(expected))
                         return true;
-                    if (string.Equals(current, expected, StringComparison.Ordinal))
+                    var normalizedCurrent = NormalizeTextForCompare(current);
+                    var normalizedExpected = NormalizeTextForCompare(expected);
+                    if (string.IsNullOrWhiteSpace(normalizedCurrent))
+                        return false;
+                    if (string.Equals(normalizedCurrent, normalizedExpected, StringComparison.Ordinal))
                         return true;
-                    return current?.Contains(expected) == true;
+                    return normalizedCurrent.Contains(normalizedExpected, StringComparison.Ordinal);
                 }, timeoutMs, 60);
-                message = ok ? "文本写入验收通过。" : "文本写入验收失败。";
+                message = ok
+                    ? "文本写入验收通过。"
+                    : $"文本写入验收失败，当前控件文本：{TrimForLog(lastObservedText)}";
                 return ok;
             }
 
@@ -2742,6 +2756,47 @@ namespace EW_Assistant.McpTools
             return sb.ToString();
         }
 
+        private static string ReadControlText(IntPtr hWnd)
+        {
+            if (hWnd == IntPtr.Zero || !IsWindow(hWnd))
+                return string.Empty;
+
+            try
+            {
+                var lengthResult = SendMessage(hWnd, WM_GETTEXTLENGTH, IntPtr.Zero, IntPtr.Zero);
+                var length = Math.Clamp(lengthResult.ToInt32(), 0, 32767);
+                if (length <= 0)
+                    return string.Empty;
+
+                var sb = new StringBuilder(length + 1);
+                _ = SendMessage(hWnd, WM_GETTEXT, (IntPtr)sb.Capacity, sb);
+                return sb.ToString();
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        private static string NormalizeTextForCompare(string value)
+        {
+            return (value ?? string.Empty)
+                .Replace("\r\n", "\n")
+                .Replace('\r', '\n')
+                .Trim();
+        }
+
+        private static string TrimForLog(string value, int maxLength = 80)
+        {
+            var normalized = NormalizeTextForCompare(value);
+            if (string.IsNullOrWhiteSpace(normalized))
+                return "<empty>";
+
+            return normalized.Length <= maxLength
+                ? normalized
+                : normalized[..Math.Max(0, maxLength - 3)] + "...";
+        }
+
         private static long ToHwndLong(IntPtr hWnd) => hWnd.ToInt64();
 
         private sealed class WindowNode
@@ -2869,6 +2924,9 @@ namespace EW_Assistant.McpTools
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, string lParam);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, StringBuilder lParam);
 
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);

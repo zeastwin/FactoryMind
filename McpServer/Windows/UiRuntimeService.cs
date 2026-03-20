@@ -485,13 +485,17 @@ namespace EW_Assistant.McpTools
                 if (width <= 0 || height <= 0)
                     continue;
 
+                var className = GetString(token, "ClassName");
+                var rawText = GetString(token, "Title");
+                var type = InferElementType(className, rawText);
+
                 var candidate = new UiRuntimeCandidate
                 {
                     RefId = token.Value<string>("refId") ?? string.Empty,
                     Hwnd = GetLong(token, "Hwnd"),
-                    Text = GetString(token, "Title"),
-                    Type = InferElementType(GetString(token, "ClassName"), GetString(token, "Title")),
-                    ClassName = GetString(token, "ClassName"),
+                    Text = ShouldSuppressStructuredText(type, className) ? string.Empty : rawText,
+                    Type = type,
+                    ClassName = className,
                     ProcessName = GetString(token, "ProcessName"),
                     WindowTitle = GetString(target, "Title"),
                     Left = GetInt(token, "Left"),
@@ -818,6 +822,22 @@ namespace EW_Assistant.McpTools
             if (text.EndsWith("...", StringComparison.Ordinal) || text.Contains("浏览", StringComparison.Ordinal))
                 return "button";
             return string.IsNullOrWhiteSpace(text) ? "control" : "label";
+        }
+
+        private static bool ShouldSuppressStructuredText(string? type, string? className)
+        {
+            var normalizedClass = (className ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(normalizedClass))
+                return false;
+
+            if (normalizedClass.Contains("notepadtextbox") ||
+                normalizedClass.Contains("richedit") ||
+                normalizedClass.Contains("scintilla"))
+            {
+                return true;
+            }
+
+            return false;
         }
 
         private static List<Point> ReadPoints(object? pointsObject)
@@ -1280,7 +1300,7 @@ namespace EW_Assistant.McpTools
         public int CenterX => Left + Math.Max(1, Width) / 2;
         public int CenterY => Top + Math.Max(1, Height) / 2;
         public bool StableTarget => !string.IsNullOrWhiteSpace(RefId) || Selector != null || Hwnd != 0;
-        public bool SupportsSetText => !string.IsNullOrWhiteSpace(RefId) || Selector != null;
+        public bool SupportsSetText => IsLikelyDirectSetTextTarget(Type, ClassName);
 
         public JObject ToJObject()
         {
@@ -1354,6 +1374,29 @@ namespace EW_Assistant.McpTools
             return normalized.Length <= maxLength
                 ? normalized
                 : normalized[..Math.Max(0, maxLength - 3)] + "...";
+        }
+
+        private static bool IsLikelyDirectSetTextTarget(string? type, string? className)
+        {
+            var normalizedType = (type ?? string.Empty).Trim().ToLowerInvariant();
+            if (normalizedType != "input" && normalizedType != "combobox")
+                return false;
+
+            var normalizedClass = (className ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(normalizedClass))
+                return false;
+
+            if (normalizedClass.Contains("notepadtextbox") ||
+                normalizedClass.Contains("richedit") ||
+                normalizedClass.Contains("scintilla"))
+            {
+                return false;
+            }
+
+            if (normalizedClass.Contains("edit"))
+                return true;
+
+            return normalizedType == "combobox" && normalizedClass.Contains("combobox");
         }
     }
 
