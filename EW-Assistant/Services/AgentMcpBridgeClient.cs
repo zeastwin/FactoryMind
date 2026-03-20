@@ -2,6 +2,7 @@ using EW_Assistant.Settings;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
+using System.Collections.Generic;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
@@ -53,12 +54,23 @@ namespace EW_Assistant.Services
         public Task<JObject> UiRuntimeCommandAsync(
             string commandType,
             string operation,
-            int relativeX,
-            int relativeY,
-            int? captureLeft,
-            int? captureTop,
-            int? captureWidth,
-            int? captureHeight,
+            int? relativeX = null,
+            int? relativeY = null,
+            int? captureLeft = null,
+            int? captureTop = null,
+            int? captureWidth = null,
+            int? captureHeight = null,
+            int? x = null,
+            int? y = null,
+            string text = null,
+            IReadOnlyList<string> keys = null,
+            IReadOnlyList<string> modifiers = null,
+            string commandLine = null,
+            string workingDirectory = null,
+            string targetWindowTitleContains = null,
+            bool? confirmed = null,
+            int? timeoutMs = null,
+            int? pollMs = null,
             string lane = "default",
             CancellationToken ct = default)
         {
@@ -66,14 +78,28 @@ namespace EW_Assistant.Services
             {
                 ["lane"] = lane ?? "default",
                 ["commandType"] = commandType ?? "mouse",
-                ["operation"] = operation ?? string.Empty,
-                ["point_2d"] = new JArray(relativeX, relativeY)
+                ["operation"] = operation ?? string.Empty
             };
 
+            if (x.HasValue) body["x"] = x.Value;
+            if (y.HasValue) body["y"] = y.Value;
+            if (relativeX.HasValue) body["relativeX"] = relativeX.Value;
+            if (relativeY.HasValue) body["relativeY"] = relativeY.Value;
+            if (relativeX.HasValue && relativeY.HasValue)
+                body["point_2d"] = new JArray(relativeX.Value, relativeY.Value);
             if (captureLeft.HasValue) body["captureLeft"] = captureLeft.Value;
             if (captureTop.HasValue) body["captureTop"] = captureTop.Value;
             if (captureWidth.HasValue) body["captureWidth"] = captureWidth.Value;
             if (captureHeight.HasValue) body["captureHeight"] = captureHeight.Value;
+            if (!string.IsNullOrWhiteSpace(text)) body["text"] = text;
+            if (keys != null && keys.Count > 0) body["keys"] = new JArray(keys);
+            if (modifiers != null && modifiers.Count > 0) body["modifiers"] = new JArray(modifiers);
+            if (!string.IsNullOrWhiteSpace(commandLine)) body["commandLine"] = commandLine;
+            if (!string.IsNullOrWhiteSpace(workingDirectory)) body["workingDirectory"] = workingDirectory;
+            if (!string.IsNullOrWhiteSpace(targetWindowTitleContains)) body["targetWindowTitleContains"] = targetWindowTitleContains;
+            if (confirmed.HasValue) body["confirmed"] = confirmed.Value;
+            if (timeoutMs.HasValue) body["timeoutMs"] = timeoutMs.Value;
+            if (pollMs.HasValue) body["pollMs"] = pollMs.Value;
 
             return PostJsonAsync("/runtime/command", body, ct);
         }

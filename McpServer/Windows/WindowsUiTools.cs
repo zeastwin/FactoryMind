@@ -3,6 +3,7 @@ using ModelContextProtocol.Server;
 using Newtonsoft.Json;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
@@ -18,6 +19,10 @@ namespace EW_Assistant.McpTools
         private const uint MOUSEEVENTF_LEFTUP = 0x0004;
         private const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
         private const uint MOUSEEVENTF_RIGHTUP = 0x0010;
+        private const uint KEYEVENTF_KEYUP = 0x0002;
+        private const uint KEYEVENTF_UNICODE = 0x0004;
+        private const uint INPUT_KEYBOARD = 1;
+        private const int SW_RESTORE = 9;
         private const string ModuleDisabledMessage = "智能体控制模块已冻结。";
         private static readonly TimeSpan TopWindowCacheTtl = TimeSpan.FromMilliseconds(400);
 
@@ -451,11 +456,14 @@ namespace EW_Assistant.McpTools
 
         [McpServerTool, Description(
             "执行本地通用命令。\n" +
-            "commandType 当前支持 mouse；mouse 的 operation 支持 move、move_click、move_double_click、move_right_click。\n" +
-            "后续可扩展 keyboard、shell 等类别而不改变调用协议。")]
+            "commandType 当前支持 mouse、keyboard、window、shell。\n" +
+            "mouse 支持 move、move_click、move_double_click、move_right_click；" +
+            "keyboard 支持 type_text、key_press、hotkey；" +
+            "window 支持 activate、wait_appear、wait_disappear、close；" +
+            "shell 支持 open_path、launch_app、open_url。")]
         public static async Task<string> UiCommand(
-            [Description("命令类别。当前支持 mouse。")] string commandType = "mouse",
-            [Description("命令操作名。mouse 当前支持 move、move_click、move_double_click、move_right_click。")] string operation = "move",
+            [Description("命令类别。当前支持 mouse、keyboard、window、shell。")] string commandType = "mouse",
+            [Description("命令操作名。不同 commandType 支持不同 operation。")] string operation = "move",
             [Description("屏幕绝对 X 坐标，可空。")] int? x = null,
             [Description("屏幕绝对 Y 坐标，可空。")] int? y = null,
             [Description("0-1000 相对 X 坐标，可空。")] int? relativeX = null,
@@ -469,7 +477,10 @@ namespace EW_Assistant.McpTools
             [Description("修饰键数组；供 keyboard 类命令后续扩展使用。")] string[] modifiers = null,
             [Description("命令行内容；供 shell 类命令后续扩展使用。")] string commandLine = null,
             [Description("工作目录；供 shell 类命令后续扩展使用。")] string workingDirectory = null,
-            [Description("目标窗口标题关键字；供 window/shell/keyboard 类命令后续扩展使用。")] string targetWindowTitleContains = null,
+            [Description("目标窗口标题关键字；供 window/keyboard 类命令使用。")] string targetWindowTitleContains = null,
+            [Description("高风险命令显式确认标记，例如 window.close。")] bool confirmed = false,
+            [Description("等待/激活类命令超时（毫秒，200~120000）。")] int timeoutMs = 5000,
+            [Description("等待类命令轮询间隔（毫秒，50~2000）。")] int pollMs = 200,
             [Description("会话通道标识，同一 lane 串行执行。")] string lane = "default")
         {
             if (!Base.IsAgentControlModuleEnabled())
@@ -478,7 +489,7 @@ namespace EW_Assistant.McpTools
             var normalizedCommandType = NormalizeCommandType(commandType);
             if (string.IsNullOrWhiteSpace(normalizedCommandType))
             {
-                var err = BuildError("UiCommand", "commandType 当前仅支持 mouse。", new
+                var err = BuildError("UiCommand", "commandType 当前仅支持 mouse、keyboard、window、shell。", new
                 {
                     commandType
                 });
@@ -500,58 +511,614 @@ namespace EW_Assistant.McpTools
                     commandLine,
                     workingDirectory,
                     targetWindowTitleContains,
+                    confirmed,
+                    timeoutMs,
+                    pollMs,
                     lane
                 }, err, "invalid commandType");
                 return err;
             }
 
-            if (!string.Equals(normalizedCommandType, "mouse", StringComparison.Ordinal))
+            if (string.Equals(normalizedCommandType, "mouse", StringComparison.Ordinal))
             {
-                var err = BuildError("UiCommand", $"commandType={normalizedCommandType} 暂未实现。", new
+                return await ExecuteMouseCommandAsync(
+                    operation: operation,
+                    x: x,
+                    y: y,
+                    relativeX: relativeX,
+                    relativeY: relativeY,
+                    captureLeft: captureLeft,
+                    captureTop: captureTop,
+                    captureWidth: captureWidth,
+                    captureHeight: captureHeight,
+                    lane: lane).ConfigureAwait(false);
+            }
+
+            if (string.Equals(normalizedCommandType, "keyboard", StringComparison.Ordinal))
+            {
+                return await ExecuteKeyboardCommandAsync(
+                    operation: operation,
+                    text: text,
+                    keys: keys ?? Array.Empty<string>(),
+                    modifiers: modifiers ?? Array.Empty<string>(),
+                    targetWindowTitleContains: targetWindowTitleContains,
+                    timeoutMs: timeoutMs,
+                    pollMs: pollMs,
+                    lane: lane).ConfigureAwait(false);
+            }
+
+            if (string.Equals(normalizedCommandType, "window", StringComparison.Ordinal))
+            {
+                return await ExecuteWindowCommandAsync(
+                    operation: operation,
+                    targetWindowTitleContains: targetWindowTitleContains,
+                    confirmed: confirmed,
+                    timeoutMs: timeoutMs,
+                    pollMs: pollMs,
+                    lane: lane).ConfigureAwait(false);
+            }
+
+            return await ExecuteShellCommandAsync(
+                operation: operation,
+                commandLine: commandLine,
+                workingDirectory: workingDirectory,
+                lane: lane).ConfigureAwait(false);
+        }
+
+        private static string NormalizeKeyboardOperation(string operation)
+        {
+            var normalized = (operation ?? string.Empty).Trim().ToLowerInvariant();
+            return normalized switch
+            {
+                "type_text" or "input_text" or "text" or "输入文本" => "type_text",
+                "key_press" or "press_key" or "按键" => "key_press",
+                "hotkey" or "shortcut" or "快捷键" => "hotkey",
+                _ => string.Empty
+            };
+        }
+
+        private static string NormalizeWindowOperation(string operation)
+        {
+            var normalized = (operation ?? string.Empty).Trim().ToLowerInvariant();
+            return normalized switch
+            {
+                "activate" or "focus" or "激活" or "聚焦" => "activate",
+                "wait_appear" or "wait_window" or "等待出现" => "wait_appear",
+                "wait_disappear" or "wait_close" or "等待消失" => "wait_disappear",
+                "close" or "关闭" => "close",
+                _ => string.Empty
+            };
+        }
+
+        private static string NormalizeShellOperation(string operation)
+        {
+            var normalized = (operation ?? string.Empty).Trim().ToLowerInvariant();
+            return normalized switch
+            {
+                "open_path" or "open_file" or "open_folder" or "打开路径" => "open_path",
+                "launch_app" or "start_app" or "open_app" or "启动程序" => "launch_app",
+                "open_url" or "browse_url" or "打开网址" => "open_url",
+                _ => string.Empty
+            };
+        }
+
+        private static async Task<string> ExecuteKeyboardCommandAsync(
+            string operation,
+            string text,
+            string[] keys,
+            string[] modifiers,
+            string targetWindowTitleContains,
+            int timeoutMs,
+            int pollMs,
+            string lane)
+        {
+            return await UiLaneScheduler.RunAsync(lane, () =>
+            {
+                var normalizedOperation = NormalizeKeyboardOperation(operation);
+                if (string.IsNullOrWhiteSpace(normalizedOperation))
                 {
-                    commandType = normalizedCommandType,
-                    operation,
-                    text,
-                    keys,
-                    modifiers,
-                    commandLine,
-                    workingDirectory,
-                    targetWindowTitleContains
+                    var err = BuildError("UiCommand", "keyboard.operation 仅支持 type_text、key_press、hotkey。", new { operation });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "keyboard",
+                        operation,
+                        text,
+                        keys,
+                        modifiers,
+                        targetWindowTitleContains,
+                        timeoutMs,
+                        pollMs,
+                        lane
+                    }, err, "invalid operation");
+                    return Task.FromResult(err);
+                }
+
+                var timeout = Math.Clamp(timeoutMs, 200, 120000);
+                var poll = Math.Clamp(pollMs, 50, 2000);
+                WindowNode targetWindow = null;
+                if (!string.IsNullOrWhiteSpace(targetWindowTitleContains))
+                {
+                    if (!TryFindWindowByTitle(targetWindowTitleContains, out targetWindow))
+                    {
+                        var err = BuildError("UiCommand", "未匹配到目标窗口。", new { targetWindowTitleContains });
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "keyboard",
+                            operation = normalizedOperation,
+                            text,
+                            keys,
+                            modifiers,
+                            targetWindowTitleContains,
+                            timeoutMs = timeout,
+                            pollMs = poll,
+                            lane
+                        }, err, "target window not found");
+                        return Task.FromResult(err);
+                    }
+
+                    if (!ActivateWindow(targetWindow, timeout, poll, out var activateMessage))
+                    {
+                        var err = BuildError("UiCommand", activateMessage, new { targetWindowTitleContains, hwnd = targetWindow.Hwnd });
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "keyboard",
+                            operation = normalizedOperation,
+                            text,
+                            keys,
+                            modifiers,
+                            targetWindowTitleContains,
+                            timeoutMs = timeout,
+                            pollMs = poll,
+                            lane
+                        }, err, "target window activate failed");
+                        return Task.FromResult(err);
+                    }
+
+                    Thread.Sleep(60);
+                }
+
+                bool executed;
+                string message;
+                switch (normalizedOperation)
+                {
+                    case "type_text":
+                        if (string.IsNullOrWhiteSpace(text))
+                        {
+                            var err = BuildError("UiCommand", "keyboard.type_text 需要 text。");
+                            ToolCallLogger.Log(nameof(UiCommand), new
+                            {
+                                commandType = "keyboard",
+                                operation = normalizedOperation,
+                                text,
+                                targetWindowTitleContains,
+                                lane
+                            }, err, "missing text");
+                            return Task.FromResult(err);
+                        }
+
+                        executed = SendUnicodeText(text, out message);
+                        break;
+                    case "key_press":
+                    {
+                        if (!TryResolveVirtualKeys(keys, out var keyVks, out var keyError))
+                        {
+                            var err = BuildError("UiCommand", keyError);
+                            ToolCallLogger.Log(nameof(UiCommand), new
+                            {
+                                commandType = "keyboard",
+                                operation = normalizedOperation,
+                                keys,
+                                modifiers,
+                                targetWindowTitleContains,
+                                lane
+                            }, err, "invalid keys");
+                            return Task.FromResult(err);
+                        }
+
+                        if (!TryResolveOptionalVirtualKeys(modifiers, out var modifierVks, out var modifierError))
+                        {
+                            var err = BuildError("UiCommand", modifierError);
+                            ToolCallLogger.Log(nameof(UiCommand), new
+                            {
+                                commandType = "keyboard",
+                                operation = normalizedOperation,
+                                keys,
+                                modifiers,
+                                targetWindowTitleContains,
+                                lane
+                            }, err, "invalid modifiers");
+                            return Task.FromResult(err);
+                        }
+
+                        executed = ExecuteKeySequence(modifierVks, keyVks, out message);
+                        break;
+                    }
+                    case "hotkey":
+                    {
+                        if (!TryResolveVirtualKeys(keys, out var keyVks, out var keyError))
+                        {
+                            var err = BuildError("UiCommand", keyError);
+                            ToolCallLogger.Log(nameof(UiCommand), new
+                            {
+                                commandType = "keyboard",
+                                operation = normalizedOperation,
+                                keys,
+                                modifiers,
+                                targetWindowTitleContains,
+                                lane
+                            }, err, "invalid keys");
+                            return Task.FromResult(err);
+                        }
+
+                        if (!TryResolveOptionalVirtualKeys(modifiers, out var modifierVks, out var modifierError))
+                        {
+                            var err = BuildError("UiCommand", modifierError);
+                            ToolCallLogger.Log(nameof(UiCommand), new
+                            {
+                                commandType = "keyboard",
+                                operation = normalizedOperation,
+                                keys,
+                                modifiers,
+                                targetWindowTitleContains,
+                                lane
+                            }, err, "invalid modifiers");
+                            return Task.FromResult(err);
+                        }
+
+                        executed = ExecuteHotkey(modifierVks, keyVks, out message);
+                        break;
+                    }
+                    default:
+                        executed = false;
+                        message = "未实现的键盘动作。";
+                        break;
+                }
+
+                var result = JsonConvert.SerializeObject(new
+                {
+                    type = "ui.command",
+                    ok = executed,
+                    lane = UiLaneScheduler.NormalizeLane(lane),
+                    commandType = "keyboard",
+                    operation = normalizedOperation,
+                    targetWindowTitleContains = targetWindowTitleContains ?? string.Empty,
+                    targetWindowTitle = targetWindow?.Title ?? string.Empty,
+                    targetHwnd = targetWindow?.Hwnd ?? 0,
+                    textLength = text?.Length ?? 0,
+                    keys = keys ?? Array.Empty<string>(),
+                    modifiers = modifiers ?? Array.Empty<string>(),
+                    message
                 });
                 ToolCallLogger.Log(nameof(UiCommand), new
                 {
-                    commandType = normalizedCommandType,
-                    operation,
-                    x,
-                    y,
-                    relativeX,
-                    relativeY,
-                    captureLeft,
-                    captureTop,
-                    captureWidth,
-                    captureHeight,
+                    commandType = "keyboard",
+                    operation = normalizedOperation,
                     text,
                     keys,
                     modifiers,
-                    commandLine,
-                    workingDirectory,
                     targetWindowTitleContains,
+                    timeoutMs = timeout,
+                    pollMs = poll,
                     lane
-                }, err, "not implemented");
-                return err;
-            }
+                }, result, executed ? null : message);
+                return Task.FromResult(result);
+            }).ConfigureAwait(false);
+        }
 
-            return await ExecuteMouseCommandAsync(
-                operation: operation,
-                x: x,
-                y: y,
-                relativeX: relativeX,
-                relativeY: relativeY,
-                captureLeft: captureLeft,
-                captureTop: captureTop,
-                captureWidth: captureWidth,
-                captureHeight: captureHeight,
-                lane: lane).ConfigureAwait(false);
+        private static async Task<string> ExecuteWindowCommandAsync(
+            string operation,
+            string targetWindowTitleContains,
+            bool confirmed,
+            int timeoutMs,
+            int pollMs,
+            string lane)
+        {
+            return await UiLaneScheduler.RunAsync(lane, async () =>
+            {
+                var normalizedOperation = NormalizeWindowOperation(operation);
+                if (string.IsNullOrWhiteSpace(normalizedOperation))
+                {
+                    var err = BuildError("UiCommand", "window.operation 仅支持 activate、wait_appear、wait_disappear、close。", new { operation });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "window",
+                        operation,
+                        targetWindowTitleContains,
+                        confirmed,
+                        timeoutMs,
+                        pollMs,
+                        lane
+                    }, err, "invalid operation");
+                    return err;
+                }
+
+                if (string.IsNullOrWhiteSpace(targetWindowTitleContains))
+                {
+                    var err = BuildError("UiCommand", "window 类命令需要 targetWindowTitleContains。");
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "window",
+                        operation = normalizedOperation,
+                        targetWindowTitleContains,
+                        confirmed,
+                        timeoutMs,
+                        pollMs,
+                        lane
+                    }, err, "missing targetWindowTitleContains");
+                    return err;
+                }
+
+                var timeout = Math.Clamp(timeoutMs, 200, 120000);
+                var poll = Math.Clamp(pollMs, 50, 2000);
+
+                if (normalizedOperation == "wait_appear")
+                {
+                    var result = await UiWaitWindow(
+                        titleContains: targetWindowTitleContains,
+                        timeoutMs: timeout,
+                        pollMs: poll,
+                        lane: lane).ConfigureAwait(false);
+                    return WrapWindowCommandResult(result, normalizedOperation, targetWindowTitleContains);
+                }
+
+                if (normalizedOperation == "wait_disappear")
+                {
+                    var ok = WaitUntil(
+                        () => !TryFindWindowByTitle(targetWindowTitleContains, out _),
+                        timeout,
+                        poll);
+                    var result = JsonConvert.SerializeObject(new
+                    {
+                        type = "ui.command",
+                        ok,
+                        lane = UiLaneScheduler.NormalizeLane(lane),
+                        commandType = "window",
+                        operation = normalizedOperation,
+                        targetWindowTitleContains,
+                        message = ok ? "目标窗口已消失。" : "超时等待窗口消失。"
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "window",
+                        operation = normalizedOperation,
+                        targetWindowTitleContains,
+                        timeoutMs = timeout,
+                        pollMs = poll,
+                        lane
+                    }, result, ok ? null : "timeout");
+                    return result;
+                }
+
+                if (!TryFindWindowByTitle(targetWindowTitleContains, out var targetWindow))
+                {
+                    var err = BuildError("UiCommand", "未匹配到目标窗口。", new { targetWindowTitleContains });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "window",
+                        operation = normalizedOperation,
+                        targetWindowTitleContains,
+                        confirmed,
+                        timeoutMs = timeout,
+                        pollMs = poll,
+                        lane
+                    }, err, "target window not found");
+                    return err;
+                }
+
+                if (normalizedOperation == "activate")
+                {
+                    var ok = ActivateWindow(targetWindow, timeout, poll, out var message);
+                    var result = JsonConvert.SerializeObject(new
+                    {
+                        type = "ui.command",
+                        ok,
+                        lane = UiLaneScheduler.NormalizeLane(lane),
+                        commandType = "window",
+                        operation = normalizedOperation,
+                        targetWindowTitleContains,
+                        hwnd = targetWindow.Hwnd,
+                        title = targetWindow.Title,
+                        message
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "window",
+                        operation = normalizedOperation,
+                        targetWindowTitleContains,
+                        timeoutMs = timeout,
+                        pollMs = poll,
+                        lane
+                    }, result, ok ? null : message);
+                    return result;
+                }
+
+                if (!confirmed)
+                {
+                    var err = BuildError("UiCommand", "window.close 为高风险动作，需 confirmed=true。", new { targetWindowTitleContains });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "window",
+                        operation = normalizedOperation,
+                        targetWindowTitleContains,
+                        confirmed,
+                        timeoutMs = timeout,
+                        pollMs = poll,
+                        lane
+                    }, err, "missing confirmed");
+                    return err;
+                }
+
+                var handle = new IntPtr(targetWindow.Hwnd);
+                _ = SendMessage(handle, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+                var closeOk = WaitUntil(() => !IsWindow(handle) || !IsWindowVisible(handle), timeout, poll);
+                var closeResult = JsonConvert.SerializeObject(new
+                {
+                    type = "ui.command",
+                    ok = closeOk,
+                    lane = UiLaneScheduler.NormalizeLane(lane),
+                    commandType = "window",
+                    operation = normalizedOperation,
+                    targetWindowTitleContains,
+                    hwnd = targetWindow.Hwnd,
+                    title = targetWindow.Title,
+                    confirmed,
+                    message = closeOk ? "目标窗口已关闭。" : "关闭后窗口仍存在。"
+                });
+                ToolCallLogger.Log(nameof(UiCommand), new
+                {
+                    commandType = "window",
+                    operation = normalizedOperation,
+                    targetWindowTitleContains,
+                    confirmed,
+                    timeoutMs = timeout,
+                    pollMs = poll,
+                    lane
+                }, closeResult, closeOk ? null : "close verify failed");
+                return closeResult;
+            }).ConfigureAwait(false);
+        }
+
+        private static async Task<string> ExecuteShellCommandAsync(
+            string operation,
+            string commandLine,
+            string workingDirectory,
+            string lane)
+        {
+            return await UiLaneScheduler.RunAsync(lane, () =>
+            {
+                var normalizedOperation = NormalizeShellOperation(operation);
+                if (string.IsNullOrWhiteSpace(normalizedOperation))
+                {
+                    var err = BuildError("UiCommand", "shell.operation 仅支持 open_path、launch_app、open_url。", new { operation });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "shell",
+                        operation,
+                        commandLine,
+                        workingDirectory,
+                        lane
+                    }, err, "invalid operation");
+                    return Task.FromResult(err);
+                }
+
+                var trimmedCommand = (commandLine ?? string.Empty).Trim();
+                if (string.IsNullOrWhiteSpace(trimmedCommand))
+                {
+                    var err = BuildError("UiCommand", $"shell.{normalizedOperation} 需要 commandLine。");
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "shell",
+                        operation = normalizedOperation,
+                        commandLine,
+                        workingDirectory,
+                        lane
+                    }, err, "missing commandLine");
+                    return Task.FromResult(err);
+                }
+
+                try
+                {
+                    Process process;
+                    switch (normalizedOperation)
+                    {
+                        case "open_path":
+                            if (!Directory.Exists(trimmedCommand) &&
+                                !File.Exists(trimmedCommand) &&
+                                !trimmedCommand.StartsWith("shell:", StringComparison.OrdinalIgnoreCase))
+                            {
+                                var err = BuildError("UiCommand", "open_path 需要现有文件、目录或 shell: 路径。", new { commandLine = trimmedCommand });
+                                ToolCallLogger.Log(nameof(UiCommand), new
+                                {
+                                    commandType = "shell",
+                                    operation = normalizedOperation,
+                                    commandLine = trimmedCommand,
+                                    workingDirectory,
+                                    lane
+                                }, err, "path not found");
+                                return Task.FromResult(err);
+                            }
+                            process = Process.Start(new ProcessStartInfo
+                            {
+                                FileName = trimmedCommand,
+                                WorkingDirectory = NormalizeWorkingDirectory(workingDirectory),
+                                UseShellExecute = true
+                            });
+                            break;
+                        case "open_url":
+                            if (!Uri.TryCreate(trimmedCommand, UriKind.Absolute, out var uri) ||
+                                !(string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
+                                  string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+                            {
+                                var err = BuildError("UiCommand", "open_url 仅支持 http/https 绝对网址。", new { commandLine = trimmedCommand });
+                                ToolCallLogger.Log(nameof(UiCommand), new
+                                {
+                                    commandType = "shell",
+                                    operation = normalizedOperation,
+                                    commandLine = trimmedCommand,
+                                    workingDirectory,
+                                    lane
+                                }, err, "invalid url");
+                                return Task.FromResult(err);
+                            }
+                            process = Process.Start(new ProcessStartInfo
+                            {
+                                FileName = trimmedCommand,
+                                UseShellExecute = true
+                            });
+                            break;
+                        default:
+                            process = Process.Start(new ProcessStartInfo
+                            {
+                                FileName = trimmedCommand,
+                                WorkingDirectory = NormalizeWorkingDirectory(workingDirectory),
+                                UseShellExecute = true
+                            });
+                            break;
+                    }
+
+                    var ok = process != null;
+                    var result = JsonConvert.SerializeObject(new
+                    {
+                        type = "ui.command",
+                        ok,
+                        lane = UiLaneScheduler.NormalizeLane(lane),
+                        commandType = "shell",
+                        operation = normalizedOperation,
+                        commandLine = trimmedCommand,
+                        workingDirectory = NormalizeWorkingDirectory(workingDirectory),
+                        processId = process?.Id ?? 0,
+                        message = ok ? "命令已启动。" : "命令未返回进程句柄，但已尝试调用系统打开。"
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "shell",
+                        operation = normalizedOperation,
+                        commandLine = trimmedCommand,
+                        workingDirectory,
+                        lane
+                    }, result);
+                    return Task.FromResult(result);
+                }
+                catch (Exception ex)
+                {
+                    var err = BuildError("UiCommand", ex.Message, new
+                    {
+                        commandType = "shell",
+                        operation = normalizedOperation,
+                        commandLine = trimmedCommand,
+                        workingDirectory
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "shell",
+                        operation = normalizedOperation,
+                        commandLine = trimmedCommand,
+                        workingDirectory,
+                        lane
+                    }, err, ex.Message);
+                    return Task.FromResult(err);
+                }
+            }).ConfigureAwait(false);
         }
 
         private static string ExecuteActionWithVerify(
@@ -922,6 +1489,385 @@ namespace EW_Assistant.McpTools
                 default:
                     message = "未实现的鼠标动作。";
                     return false;
+            }
+        }
+
+        private static string NormalizeWorkingDirectory(string workingDirectory)
+        {
+            var trimmed = (workingDirectory ?? string.Empty).Trim();
+            return string.IsNullOrWhiteSpace(trimmed) ? string.Empty : trimmed;
+        }
+
+        private static bool TryFindWindowByTitle(string titleContains, out WindowNode window)
+        {
+            window = null;
+            var windows = GetTopWindows(forceRefresh: true);
+            window = windows.FirstOrDefault(w => ContainsIgnoreCase(w.Title, titleContains));
+            return window != null;
+        }
+
+        private static bool ActivateWindow(WindowNode targetWindow, int timeoutMs, int pollMs, out string message)
+        {
+            message = string.Empty;
+            if (targetWindow == null)
+            {
+                message = "目标窗口为空。";
+                return false;
+            }
+
+            var handle = new IntPtr(targetWindow.Hwnd);
+            if (handle == IntPtr.Zero || !IsWindow(handle))
+            {
+                message = "目标窗口句柄无效。";
+                return false;
+            }
+
+            _ = ShowWindow(handle, SW_RESTORE);
+            var requested = SetForegroundWindow(handle);
+            var ok = WaitUntil(() =>
+            {
+                var fg = GetForegroundWindow();
+                if (fg == handle)
+                    return true;
+                var currentTitle = GetWindowTitle(fg);
+                return ContainsIgnoreCase(currentTitle, targetWindow.Title);
+            }, timeoutMs, pollMs);
+
+            message = ok
+                ? "目标窗口已激活。"
+                : (requested ? "已发送窗口激活请求，但未通过验收。" : "窗口激活请求发送失败。");
+            return ok;
+        }
+
+        private static bool TryResolveVirtualKeys(string[] rawKeys, out List<ushort> virtualKeys, out string error)
+        {
+            virtualKeys = new List<ushort>();
+            error = string.Empty;
+
+            var items = (rawKeys ?? Array.Empty<string>())
+                .Select(x => (x ?? string.Empty).Trim())
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .ToList();
+
+            if (items.Count == 0)
+            {
+                error = "缺少 keys。";
+                return false;
+            }
+
+            foreach (var item in items)
+            {
+                if (!TryGetVirtualKeyCode(item, out var vk))
+                {
+                    error = $"不支持的按键：{item}";
+                    return false;
+                }
+
+                virtualKeys.Add(vk);
+            }
+
+            return true;
+        }
+
+        private static bool TryResolveOptionalVirtualKeys(string[] rawKeys, out List<ushort> virtualKeys, out string error)
+        {
+            virtualKeys = new List<ushort>();
+            error = string.Empty;
+
+            var items = (rawKeys ?? Array.Empty<string>())
+                .Select(x => (x ?? string.Empty).Trim())
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .ToList();
+
+            if (items.Count == 0)
+                return true;
+
+            foreach (var item in items)
+            {
+                if (!TryGetVirtualKeyCode(item, out var vk))
+                {
+                    error = $"不支持的修饰键：{item}";
+                    return false;
+                }
+
+                virtualKeys.Add(vk);
+            }
+
+            return true;
+        }
+
+        private static bool TryGetVirtualKeyCode(string key, out ushort virtualKey)
+        {
+            virtualKey = 0;
+            var normalized = (key ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(normalized))
+                return false;
+
+            switch (normalized.ToLowerInvariant())
+            {
+                case "enter":
+                case "return":
+                    virtualKey = (ushort)Keys.Enter;
+                    return true;
+                case "esc":
+                case "escape":
+                    virtualKey = (ushort)Keys.Escape;
+                    return true;
+                case "tab":
+                    virtualKey = (ushort)Keys.Tab;
+                    return true;
+                case "space":
+                    virtualKey = (ushort)Keys.Space;
+                    return true;
+                case "backspace":
+                    virtualKey = (ushort)Keys.Back;
+                    return true;
+                case "delete":
+                case "del":
+                    virtualKey = (ushort)Keys.Delete;
+                    return true;
+                case "insert":
+                case "ins":
+                    virtualKey = (ushort)Keys.Insert;
+                    return true;
+                case "up":
+                    virtualKey = (ushort)Keys.Up;
+                    return true;
+                case "down":
+                    virtualKey = (ushort)Keys.Down;
+                    return true;
+                case "left":
+                    virtualKey = (ushort)Keys.Left;
+                    return true;
+                case "right":
+                    virtualKey = (ushort)Keys.Right;
+                    return true;
+                case "home":
+                    virtualKey = (ushort)Keys.Home;
+                    return true;
+                case "end":
+                    virtualKey = (ushort)Keys.End;
+                    return true;
+                case "pageup":
+                case "pgup":
+                    virtualKey = (ushort)Keys.PageUp;
+                    return true;
+                case "pagedown":
+                case "pgdn":
+                    virtualKey = (ushort)Keys.PageDown;
+                    return true;
+                case "ctrl":
+                case "control":
+                    virtualKey = (ushort)Keys.ControlKey;
+                    return true;
+                case "shift":
+                    virtualKey = (ushort)Keys.ShiftKey;
+                    return true;
+                case "alt":
+                    virtualKey = (ushort)Keys.Menu;
+                    return true;
+                case "win":
+                case "windows":
+                case "lwin":
+                    virtualKey = (ushort)Keys.LWin;
+                    return true;
+                case "rwin":
+                    virtualKey = (ushort)Keys.RWin;
+                    return true;
+            }
+
+            if (normalized.Length == 1)
+            {
+                var ch = char.ToUpperInvariant(normalized[0]);
+                if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9'))
+                {
+                    virtualKey = ch;
+                    return true;
+                }
+            }
+
+            if (Enum.TryParse<Keys>(normalized, true, out var parsed))
+            {
+                virtualKey = (ushort)(parsed & Keys.KeyCode);
+                return virtualKey != 0;
+            }
+
+            return false;
+        }
+
+        private static bool ExecuteKeySequence(IReadOnlyList<ushort> modifiers, IReadOnlyList<ushort> keys, out string message)
+        {
+            message = string.Empty;
+            var pressedModifiers = new List<ushort>();
+
+            try
+            {
+                foreach (var modifier in modifiers ?? Array.Empty<ushort>())
+                {
+                    if (!SendVirtualKey(modifier, keyUp: false))
+                    {
+                        message = "修饰键按下失败。";
+                        return false;
+                    }
+
+                    pressedModifiers.Add(modifier);
+                }
+
+                foreach (var key in keys ?? Array.Empty<ushort>())
+                {
+                    if (!SendVirtualKey(key, keyUp: false) || !SendVirtualKey(key, keyUp: true))
+                    {
+                        message = "按键发送失败。";
+                        return false;
+                    }
+
+                    Thread.Sleep(40);
+                }
+
+                message = "按键序列已发送。";
+                return true;
+            }
+            finally
+            {
+                ReleasePressedKeys(pressedModifiers);
+            }
+        }
+
+        private static bool ExecuteHotkey(IReadOnlyList<ushort> modifiers, IReadOnlyList<ushort> keys, out string message)
+        {
+            message = string.Empty;
+            var modifierList = (modifiers ?? Array.Empty<ushort>()).ToList();
+            var keyList = (keys ?? Array.Empty<ushort>()).ToList();
+            if (keyList.Count == 0)
+            {
+                message = "缺少快捷键主键。";
+                return false;
+            }
+
+            return ExecuteKeySequence(modifierList, keyList, out message);
+        }
+
+        private static void ReleasePressedKeys(IReadOnlyList<ushort> keys)
+        {
+            if (keys == null)
+                return;
+
+            for (var i = keys.Count - 1; i >= 0; i--)
+            {
+                _ = SendVirtualKey(keys[i], keyUp: true);
+            }
+        }
+
+        private static bool SendVirtualKey(ushort virtualKey, bool keyUp)
+        {
+            var inputs = new[]
+            {
+                new INPUT
+                {
+                    Type = INPUT_KEYBOARD,
+                    Data = new INPUTUNION
+                    {
+                        Keyboard = new KEYBDINPUT
+                        {
+                            Vk = virtualKey,
+                            Scan = 0,
+                            Flags = keyUp ? KEYEVENTF_KEYUP : 0,
+                            Time = 0,
+                            ExtraInfo = IntPtr.Zero
+                        }
+                    }
+                }
+            };
+
+            return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>()) == inputs.Length;
+        }
+
+        private static bool SendUnicodeText(string text, out string message)
+        {
+            message = string.Empty;
+            if (string.IsNullOrEmpty(text))
+            {
+                message = "缺少文本。";
+                return false;
+            }
+
+            foreach (var ch in text)
+            {
+                if (ch == '\r')
+                    continue;
+
+                if (ch == '\n')
+                {
+                    if (!SendVirtualKey((ushort)Keys.Enter, keyUp: false) ||
+                        !SendVirtualKey((ushort)Keys.Enter, keyUp: true))
+                    {
+                        message = "换行发送失败。";
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                var inputs = new[]
+                {
+                    new INPUT
+                    {
+                        Type = INPUT_KEYBOARD,
+                        Data = new INPUTUNION
+                        {
+                            Keyboard = new KEYBDINPUT
+                            {
+                                Vk = 0,
+                                Scan = ch,
+                                Flags = KEYEVENTF_UNICODE,
+                                Time = 0,
+                                ExtraInfo = IntPtr.Zero
+                            }
+                        }
+                    },
+                    new INPUT
+                    {
+                        Type = INPUT_KEYBOARD,
+                        Data = new INPUTUNION
+                        {
+                            Keyboard = new KEYBDINPUT
+                            {
+                                Vk = 0,
+                                Scan = ch,
+                                Flags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+                                Time = 0,
+                                ExtraInfo = IntPtr.Zero
+                            }
+                        }
+                    }
+                };
+
+                if (SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>()) != inputs.Length)
+                {
+                    message = "文本输入失败。";
+                    return false;
+                }
+            }
+
+            message = "文本已发送。";
+            return true;
+        }
+
+        private static string WrapWindowCommandResult(string rawJson, string operation, string targetWindowTitleContains)
+        {
+            try
+            {
+                var wrapper = JsonConvert.DeserializeObject<Dictionary<string, object>>(rawJson)
+                    ?? new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+                wrapper["type"] = "ui.command";
+                wrapper["commandType"] = "window";
+                wrapper["operation"] = operation;
+                wrapper["targetWindowTitleContains"] = targetWindowTitleContains;
+                return JsonConvert.SerializeObject(wrapper);
+            }
+            catch
+            {
+                return rawJson;
             }
         }
 
@@ -1325,6 +2271,30 @@ namespace EW_Assistant.McpTools
         private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
         [StructLayout(LayoutKind.Sequential)]
+        private struct INPUT
+        {
+            public uint Type;
+            public INPUTUNION Data;
+        }
+
+        [StructLayout(LayoutKind.Explicit)]
+        private struct INPUTUNION
+        {
+            [FieldOffset(0)]
+            public KEYBDINPUT Keyboard;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct KEYBDINPUT
+        {
+            public ushort Vk;
+            public ushort Scan;
+            public uint Flags;
+            public uint Time;
+            public IntPtr ExtraInfo;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
         private struct RECT
         {
             public int Left;
@@ -1367,7 +2337,13 @@ namespace EW_Assistant.McpTools
         private static extern bool SetForegroundWindow(IntPtr hWnd);
 
         [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
         private static extern bool SetCursorPos(int x, int y);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 
         [DllImport("user32.dll")]
         private static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);

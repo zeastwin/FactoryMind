@@ -274,6 +274,9 @@ namespace EW_Assistant.McpTools
                 commandLine: req.CommandLine,
                 workingDirectory: req.WorkingDirectory,
                 targetWindowTitleContains: req.TargetWindowTitleContains,
+                confirmed: req.Confirmed,
+                timeoutMs: req.TimeoutMs ?? 5000,
+                pollMs: req.PollMs ?? 200,
                 lane: req.Lane ?? "default").ConfigureAwait(false);
 
             var wrapper = ParseJsonOrFallback(actionResult, "UiRuntimeCommand");

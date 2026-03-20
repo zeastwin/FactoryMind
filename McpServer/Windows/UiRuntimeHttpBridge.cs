@@ -137,6 +137,9 @@ namespace EW_Assistant.McpTools
             public string CommandLine { get; set; } = string.Empty;
             public string WorkingDirectory { get; set; } = string.Empty;
             public string TargetWindowTitleContains { get; set; } = string.Empty;
+            public bool Confirmed { get; set; }
+            public int? TimeoutMs { get; set; }
+            public int? PollMs { get; set; }
         }
     }
 }

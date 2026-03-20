@@ -20,7 +20,7 @@
                 BorderBrush="#E2E8F0"
                 BorderThickness="1">
             <StackPanel>
-                <TextBlock Text="图像命令联调"
+                <TextBlock Text="多轮任务流入口"
                            FontSize="16"
                            FontWeight="SemiBold"
                            Foreground="#111827"/>
@@ -29,14 +29,20 @@
                            Foreground="#374151"
                            TextWrapping="Wrap"/>
                 <TextBlock Margin="0,8,0,0"
-                           Text="上方旧的手工读取界面 / 控制界面 / 验收结果模块已移除；当前只保留截图预览和图像命令联调入口。"
+                           Text="当前入口用于触发 Dify 多轮任务流 workflow；workflow 内部自行做循环决策、调用 /runtime/command、截图验收与退出判定，页面不再保留手工鼠标点位执行。"
                            Foreground="#64748B"
                            TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
 
         <Grid Grid.Row="1" Margin="16,0,16,10">
-            <Border
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.3*"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="1*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0"
                     Padding="14"
                     Background="White"
                     CornerRadius="18"
@@ -73,6 +79,42 @@
                     </ScrollViewer>
                 </Grid>
             </Border>
+
+            <Border Grid.Column="2"
+                    Padding="14"
+                    Background="White"
+                    CornerRadius="18"
+                    BorderBrush="#E5E7EB"
+                    BorderThickness="1">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Margin="0,0,0,10">
+                        <TextBlock Text="实时执行信息"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   Foreground="#111827"/>
+                        <TextBlock Margin="0,6,0,0"
+                                   Text="页面会实时显示 workflow_started、node_started、node_finished、loop/iteration 以及最终返回结果；下方内容和调试窗保持同步。"
+                                   Foreground="#64748B"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+
+                    <TextBox Grid.Row="1"
+                             FontFamily="Consolas"
+                             FontSize="12.5"
+                             IsReadOnly="True"
+                             AcceptsReturn="True"
+                             AcceptsTab="True"
+                             TextWrapping="NoWrap"
+                             HorizontalScrollBarVisibility="Auto"
+                             VerticalScrollBarVisibility="Auto"
+                             Text="{Binding LatestResponseJson}"/>
+                </Grid>
+            </Border>
         </Grid>
 
         <Border Grid.Row="2"
@@ -89,12 +131,12 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel>
-                    <TextBlock Text="Dify 图像命令联调"
+                    <TextBlock Text="Dify 多轮任务流"
                                FontSize="15"
                                FontWeight="SemiBold"
                                Foreground="#111827"/>
                     <TextBlock Margin="0,6,0,10"
-                               Text="发送前会强制刷新完整整屏截图（含任务栏），然后把 picture、goal 和源码内置的 command_catalog 一起送到独立 workflow，让模型直接看图输出命令。"
+                               Text="发送前会强制刷新完整整屏截图（含任务栏），然后把 picture、goal 和 general_compact command_catalog 一起送到独立 workflow，让 workflow 在内部完成多轮决策、执行和验收。"
                                Foreground="#64748B"
                                TextWrapping="Wrap"/>
 
@@ -113,6 +155,24 @@
                                  Text="{Binding DifyGoal, UpdateSourceTrigger=PropertyChanged}"
                                  TextWrapping="Wrap"
                                  VerticalScrollBarVisibility="Auto"/>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="WorkflowId"
+                                   VerticalAlignment="Center"
+                                   Foreground="#374151"/>
+                        <StackPanel Grid.Column="1">
+                            <TextBox Height="30"
+                                     Text="{Binding DifyWorkflowId, UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBlock Margin="0,6,0,0"
+                                       Text="选填；留空时走“多轮任务流 Key”对应的默认 workflow。"
+                                       Foreground="#64748B"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
                     </Grid>
 
                     <Grid Margin="0,0,0,8">
@@ -148,30 +208,10 @@
                 <StackPanel Grid.Column="1"
                             Margin="16,0,0,0"
                             VerticalAlignment="Top">
-                    <Button Width="146"
+                    <Button Width="158"
                             Height="34"
-                            Content="发送图像到 Dify"
+                            Content="启动多轮任务流"
                             Click="BtnRunDifyCoarseVision_Click"/>
-                    <Button Width="146"
-                            Height="34"
-                            Margin="0,10,0,0"
-                            Content="移动到点位"
-                            Click="BtnMoveCursorToVisionPoint_Click"/>
-                    <Button Width="146"
-                            Height="34"
-                            Margin="0,10,0,0"
-                            Content="单击点位"
-                            Click="BtnClickVisionPoint_Click"/>
-                    <Button Width="146"
-                            Height="34"
-                            Margin="0,10,0,0"
-                            Content="双击点位"
-                            Click="BtnDoubleClickVisionPoint_Click"/>
-                    <Button Width="146"
-                            Height="34"
-                            Margin="0,10,0,0"
-                            Content="右击点位"
-                            Click="BtnRightClickVisionPoint_Click"/>
                 </StackPanel>
             </Grid>
         </Border>

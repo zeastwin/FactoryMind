@@ -311,7 +311,7 @@
 
                     <!-- VisionKey -->
                     <TextBlock Grid.Row="16" Grid.Column="0"
-                               Text="粗识别图像 Key：" VerticalAlignment="Center" Foreground="#374151"/>
+                               Text="多轮任务流 Key：" VerticalAlignment="Center" Foreground="#374151"/>
                     <TextBox   Grid.Row="16" Grid.Column="1"
                                Height="30" FontSize="13" Padding="8,4"
                                Text="{Binding VisionKey, UpdateSourceTrigger=PropertyChanged}"/>

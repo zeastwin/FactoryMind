@@ -40,7 +40,7 @@
   - 业务标识：`MachineCode`、`User`
   - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`VisionKey`、`ReportKey`、`EarlyWarningKey`、`PerformanceKey`
   - 开关与阈值：`EnablePerformanceMonitor`、`DiskUsageThresholdPercent`、`EnableAgentControlModule`、`ClearMachineAlarmsShadowMode`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
-- 智能体运行约束：总开关 `EnableAgentControlModule` 默认 `true`；当其为 `false` 时，左侧“智能体控制”入口被隐藏，`/runtime/*` 本地 UI 运行时接口与 `UiCoarseVisionWorkflowService` 图像命令联调统一停用；底层 `WindowsUiTools` 也会返回“智能体控制模块已冻结”。
+- 智能体运行约束：总开关 `EnableAgentControlModule` 默认 `true`；当其为 `false` 时，左侧“智能体控制”入口被隐藏，`/runtime/*` 本地 UI 运行时接口与 `UiCoarseVisionWorkflowService` 多轮任务流入口统一停用；底层 `WindowsUiTools` 也会返回“智能体控制模块已冻结”。
 - 配置校验约束：
   - `ConfigView` 保存时，上述关键字段不能为空（含 `MachineCode`、`User`）。
   - `EnablePerformanceMonitor=true` 时，`PerformanceKey` 必填。
@@ -78,7 +78,12 @@
   - `POST /runtime/capture`：调用 `UiRuntimeService.CaptureAsync`，按 `scope/windowTitleContains` 直接返回 `image/png` 截图；支持 `delayMs`，适合执行动作后延时截图做 Dify 视觉验收。
   - `POST /runtime/execute`：调用 `UiRuntimeService.ExecuteAsync`，按 `targetId -> refId/selector/hwnd` 优先级执行动作。
   - `POST /runtime/verify`：调用 `UiRuntimeService.VerifyAsync`，按标题、文本、目标可见性做本地验收。
-  - `POST /runtime/command`：调用 `UiRuntimeService.CommandAsync`，以 `commandType + operation` 执行通用本地命令。当前 `commandType=mouse`，`operation` 支持 `move`、`move_click`、`move_double_click`、`move_right_click`；请求体保留 `text/keys/modifiers/commandLine/workingDirectory/targetWindowTitleContains` 等字段，供后续扩展 keyboard、shell、window 类命令。
+  - `POST /runtime/command`：调用 `UiRuntimeService.CommandAsync`，以 `commandType + operation` 执行通用本地命令。当前支持：
+    - `mouse`：`move`、`move_click`、`move_double_click`、`move_right_click`
+    - `keyboard`：`type_text`、`key_press`、`hotkey`
+    - `window`：`activate`、`wait_appear`、`wait_disappear`、`close`
+    - `shell`：`open_path`、`launch_app`、`open_url`
+    - 请求体支持 `text/keys/modifiers/commandLine/workingDirectory/targetWindowTitleContains/confirmed/timeoutMs/pollMs` 等字段
 
 ## 日志与本地数据
 - WPF 日志目录：
@@ -149,28 +154,28 @@
   - 调用 `http://127.0.0.1:8081` 统一命令接口，所有操作先确认再执行。
   - `ClearMachineAlarms` 的实际执行受 `ClearMachineAlarmsShadowMode` 控制；影子模式开启时仅记录调用，不向命令网关下发真实清除报警请求。
 - **UiRuntimeView**：
-  - 页面不再暴露手工 `observe / execute / verify` 控件；当前只保留截图预览、Dify 图像命令联调入口与最新一次接口返回 JSON。
+  - 页面不再暴露手工 `observe / execute / verify` 控件；当前固定作为“多轮任务流入口”，保留整屏截图预览、goal/workflowId 输入、实时执行信息面板与调试窗。
   - 页面展示的截图固定为完整整屏原始截图（含任务栏）；发送到 Dify 前会强制执行一次 `scope=full_screen` 的本地刷新，不再读取页面级观察参数。
-  - 页面发送到独立 Dify 图像 Workflow 时固定携带 `picture`、`goal` 与源码内置 `command_catalog`，并支持单独的延时触发；发送给 Dify 的是从源码 full catalog 裁剪出来的 compact 版，优先保留命令选择所需的最小语义。
-  - 页面可把 Dify 返回的 `run_command + args.point_2d` 换算成当前截图对应的屏幕坐标，并通过 `/runtime/command` 执行“移动到点位 / 单击点位 / 双击点位 / 右击点位”四类鼠标命令，先验证点位与动作是否合理。
-  - 这条图像联调链在发送前会重新执行一次本地 `observe` 刷新截图，但固定关闭本地 OCR，只保留整屏截图与结构化候选刷新。
+  - 页面发送到独立 Dify Workflow 时固定携带 `picture`、`goal` 与源码内置 `command_catalog`，并支持单独的延时触发；当前页默认使用通用 `general_compact` catalog，覆盖 `mouse/keyboard/window/shell`。
+  - 页面通过 Dify SSE streaming 实时接收 `workflow_started/node_started/node_finished/workflow_finished` 与 loop/iteration 事件，并在页面右侧与独立调试窗同步显示。
+  - 这条多轮任务流链在发送前会重新执行一次本地 `observe` 刷新截图，但固定关闭本地 OCR，只保留整屏截图与结构化候选刷新。
   - `full_screen` 观察时，OCR 在整屏识别无结果后会额外对目标窗口做一次局部放大识别；运行时 OCR 异常会回写到 `ocr.error`，不再静默吞掉。
 - **AgentControlView**：
   - 智能体控制页面主导航入口受 `EnableAgentControlModule` 控制；关闭后左侧入口隐藏，页面不可进入。
-  - 页面当前只保留图像命令联调入口：顶部展示模块/MCP 状态，下方直接承载 `UiRuntimeView`；旧控制台、审批/排队入口、桌面视觉配置、手工观察/控制/验收测试台均已移除。
+  - 页面当前只保留多轮任务流入口：顶部展示模块/MCP 状态，下方直接承载 `UiRuntimeView`；旧控制台、审批/排队入口、桌面视觉配置、手工观察/控制/验收测试台均已移除。
 - **AgentAutomationService**：
   - 当前已收缩为模块状态门禁，仅提供 `ModuleEnabled` 判断智能体控制模块是否冻结。
 - **InventoryView**：
   - 本地库存管理（文件仓储），支持备件 CRUD 与入库/出库/调整、流水查看。
 - **ConfigView**：
   - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
-  - 设置页提供 `URL`、各业务 Key、`MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule` 等配置入口；图像命令联调当前依赖 `URL + VisionKey + User`。
+  - 设置页提供 `URL`、各业务 Key、`MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule` 等配置入口；设置页中 `VisionKey` 的用户可见名称当前显示为“多轮任务流 Key”，并用于 `UiRuntimeView` 的 workflow 调用。
   - `TitleBarText` 用于主窗体顶部标题栏中间文案，保存后会通过 `ConfigChanged` 动态生效。
   - `MachineCode` 作为 AUTO 分析统一机台编码来源，也作为智能体控制独立链路的默认机台标识来源；`User` 作为 Dify 调用统一用户标识来源。
-  - `VisionKey` 当前用于 `UiRuntimeView` 的图像命令 Workflow 联调通道，不再用于旧桌面视觉轮询。
+  - `VisionKey` 当前用于 `UiRuntimeView` 的多轮任务流 Workflow 通道，不再用于旧桌面视觉轮询。
   - `ClearMachineAlarmsShadowMode` 用于控制 `McpServer.ClearMachineAlarms` 是否只记录审计、不实际下发命令。
-  - `EnableAgentControlModule=false` 时，设置页会隐藏左侧“智能体控制”入口，并同步停用图像命令联调与 McpServer 本地 UI 运行时接口。
-  - 图像命令 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）、`inputs.goal` 与 `inputs.command_catalog`；其中 `command_catalog` 固定由源码服务 `UiCommandCatalogService` 生成，并以 JSON 字符串形式传入 Dify，不落地到 `AppConfig.json`。源码内部保留 full catalog 便于维护；实际发送给 Dify 的是 compact 版，只保留 `selectionRules`、`operationSelectionHint`、精简 `usageHints` 与参数约束，减少小模型负担。
+  - `EnableAgentControlModule=false` 时，设置页会隐藏左侧“智能体控制”入口，并同步停用多轮任务流入口与 McpServer 本地 UI 运行时接口。
+  - 多轮任务流 Workflow 输入固定为：`inputs.picture`（单文件对象，`type=image/transfer_method=local_file/upload_file_id`）、`inputs.goal` 与 `inputs.command_catalog`；其中 `command_catalog` 固定由源码服务 `UiCommandCatalogService` 生成，并以 JSON 字符串形式传入 Dify，不落地到 `AppConfig.json`。当前页面默认使用通用 compact catalog（mouse/keyboard/window/shell）。
 
 ## 性能监控模块
 - 采样频率：
@@ -277,7 +282,7 @@
 - 性能监控无数据/无 AI：
   - 检查 `EnablePerformanceMonitor`、`PerformanceKey`、`DiskUsageThresholdPercent`。
   - 查看 `D:\Data\AiLog\PerformanceAI` 与 `D:\DataAI\performance_ai_history.json`。
-- 图像命令 Workflow 失败：
+- 多轮任务流 Workflow 失败：
   - 先检查 `EnableAgentControlModule` 是否被冻结；冻结时手动图像联调会直接拒绝。
   - 检查 `URL`、`VisionKey`、`User` 是否已保存且生效。
   - 核对 Workflow 开始节点变量名是否为 `picture`（单文件）、`goal`、`command_catalog`，且 `command_catalog` 输入类型应为文本/paragraph。
@@ -297,13 +302,13 @@
   - `UiActByRef/UiActByHwnd/UiActBySelector` 如返回策略拒绝，检查 `action` 与 `confirmed` 参数是否符合风险约束。
   - 若返回验收失败，检查 `retries`、`verifyTimeoutMs`、`verifyTitleContains` 参数是否与现场界面一致。
   - 若动作重复触发，核对 `lane` 与 `idempotencyKey` 是否复用导致结果去重。
-- 智能体控制图像命令联调页无候选或无截图：
+- 智能体控制多轮任务流页无候选或无截图：
   - 先检查 `POST /runtime/observe` 返回的 `ok`、`message`、`capture`、`ocr.error` 字段，确认发送前是否确实完成了一次新的整屏刷新。
   - 若只返回结构化候选、没有 OCR 文字，检查工控机上的 `PaddleOCRSharp` 运行时依赖与位数是否匹配。
   - 图像联调页当前固定执行 `scope=full_screen`，若最新截图仍未包含任务栏，优先确认程序是否已更新到最新版本，以及发送前是否确实触发了新的整屏刷新。
   - 若本地命令执行失败，优先检查 Dify 返回的 `commandType/operation/args.point_2d` 是否通过 workflow 校验，再确认 `/runtime/command` 请求体与现场截图范围是否一致。
 - AUTO 分析未触发 UI 控制：
-  - 当前客户端仅保留人工图像命令联调，不再包含 UI 自动执行队列；AUTO 工作流完成后不会自动驱动本地界面，属于预期行为。
+  - 当前客户端仅保留人工多轮任务流入口，不再包含 UI 自动执行队列；AUTO 工作流完成后不会自动驱动本地界面，属于预期行为。
   - 如需恢复自动执行链路，需要重新设计独立入口与执行协议，而不是直接复用当前联调页。
 - AUTO 是否命中过清除报警：
   - 直接看 `D:\Data\AiLog\AutoClearAlarm\yyyy-MM-dd.log` 的最终多行块；其中会分行写出“发送给AI”“AI最终回复”“调用ClearMachineAlarms: 是/否”。

@@ -13,7 +13,7 @@ using System.Windows.Threading;
 namespace EW_Assistant.Views
 {
     /// <summary>
-    /// 智能体控制最小闭环验证页：聚焦整屏截图、Dify 图像命令决策与本地命令预览执行。
+    /// 智能体控制最小闭环验证页：聚焦整屏截图、Dify 多轮任务流与执行回传。
     /// </summary>
     public partial class AgentControlView : UserControl, INotifyPropertyChanged
     {
@@ -92,7 +92,7 @@ namespace EW_Assistant.Views
         private void RefreshModuleStatus()
         {
             ModuleStatus = IsModuleEnabled
-                ? "当前只保留图像命令联调入口，先验证“完整整屏截图 -> Dify 命令决策 -> 本地命令预览执行”的核心流程。"
+                ? "当前只保留多轮任务流入口，先验证“完整整屏截图 -> Dify workflow 循环执行 -> 执行回传”的核心流程。"
                 : "模块已冻结，请先在设置页开启“智能体控制模块”。";
         }
 
@@ -100,7 +100,7 @@ namespace EW_Assistant.Views
         {
             if (!IsModuleEnabled)
             {
-                RuntimeStatus = "智能体控制模块已冻结，本页不执行整屏抓图、Dify 图像联调或本地命令预览。";
+                RuntimeStatus = "智能体控制模块已冻结，本页不执行整屏抓图或多轮任务流。";
                 return;
             }
 
@@ -116,7 +116,7 @@ namespace EW_Assistant.Views
 
                 var reachable = await ProbeTcpAsync(host, port, 1500);
                 var statusText = reachable ? "在线" : "离线";
-                RuntimeStatus = $"MCP 监听检查：{host}:{port} {statusText}。当前图像命令联调依赖 /runtime/observe 与 /runtime/command。";
+                RuntimeStatus = $"MCP 监听检查：{host}:{port} {statusText}。当前多轮任务流依赖 /runtime/observe、/runtime/capture 与 /runtime/command。";
             }
             catch (Exception ex)
             {

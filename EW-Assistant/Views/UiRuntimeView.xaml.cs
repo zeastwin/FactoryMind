@@ -17,7 +17,7 @@ using System.Windows.Media.Imaging;
 namespace EW_Assistant.Views
 {
     /// <summary>
-    /// 图像命令联调页：固定整屏截图，发送给 Dify 后返回通用本地命令。
+    /// 多轮任务流入口页：固定整屏截图，发送给 Dify workflow 后查看多轮执行结果。
     /// </summary>
     public partial class UiRuntimeView : UserControl, INotifyPropertyChanged
     {
@@ -26,30 +26,27 @@ namespace EW_Assistant.Views
         private const int ObserveMaxChildren = 120;
         private const int ObserveMaxCandidates = 80;
         private const string DefaultDifyGoal =
-            "打开此电脑";
+            "进入D盘";
         private string _sessionSummary = "等待刷新完整整屏截图（含任务栏）";
         private string _difyGoal = DefaultDifyGoal;
-        private string _difyVisionDelaySecondsText = "0";
-        private string _difyVisionStatus = "发送到 Dify 前会先强制刷新完整整屏截图（含任务栏），再让模型直接看图输出命令。";
-        private string _visionPointStatus = "等待 Dify 返回包含 point_2d 的 mouse 命令，可先移动鼠标，再执行单击、双击或右击验证。";
-        private string _latestResponseJson = string.Empty;
+        private string _difyWorkflowId = string.Empty;
+        private string _difyVisionDelaySecondsText = "2";
+        private string _difyVisionStatus = "发送到 Dify 前会先强制刷新完整整屏截图（含任务栏），再启动多轮任务流 workflow。";
+        private string _visionPointStatus = "等待 workflow 返回最终状态、步数和原因摘要。";
+        private string _latestResponseJson =
+            "尚未启动多轮任务流。\r\n\r\n点击“启动多轮任务流”后，这里会实时显示 workflow 事件、loop/iteration 进度和最终返回结果。";
         private bool _keepDebugWindowTopmost;
         private BitmapImage _previewImage;
         private UiRuntimeDebugWindow _debugWindow;
         private UiRuntimeImagePreviewWindow _imagePreviewWindow;
         private bool _observeRunning;
         private bool _difyVisionRunning;
+        private readonly List<string> _workflowEventLines = new List<string>();
 
         private string _runtimeId = string.Empty;
         private string _snapshotId = string.Empty;
         private string _rawImageBase64 = string.Empty;
         private string _annotatedImageBase64 = string.Empty;
-        private JObject _lastObserveResponse;
-        private string _lastVisionDecision = string.Empty;
-        private string _lastVisionAction = string.Empty;
-        private int? _lastVisionPointX;
-        private int? _lastVisionPointY;
-        private string _lastVisionTargetHint = string.Empty;
 
         public UiRuntimeView()
         {
@@ -70,6 +67,12 @@ namespace EW_Assistant.Views
         {
             get => _difyGoal;
             set => SetField(ref _difyGoal, value);
+        }
+
+        public string DifyWorkflowId
+        {
+            get => _difyWorkflowId;
+            set => SetField(ref _difyWorkflowId, value);
         }
 
         public string DifyVisionDelaySecondsText
@@ -128,19 +131,19 @@ namespace EW_Assistant.Views
         {
             if (_difyVisionRunning)
             {
-                MainWindow.PostProgramInfo("[UiCoarseVision] 图像命令 workflow 正在执行，请稍候。", "warn");
+                MainWindow.PostProgramInfo("[UiTaskFlow] 多轮任务流 workflow 正在执行，请稍候。", "warn");
                 return;
             }
 
             if (_observeRunning)
             {
-                MainWindow.PostProgramInfo("[UiCoarseVision] 本地整屏刷新正在进行，请稍候再触发图像命令 workflow。", "warn");
+                MainWindow.PostProgramInfo("[UiTaskFlow] 本地整屏刷新正在进行，请稍候再触发多轮任务流 workflow。", "warn");
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(DifyGoal))
             {
-                MainWindow.PostProgramInfo("[UiCoarseVision] 请先填写目标。", "warn");
+                MainWindow.PostProgramInfo("[UiTaskFlow] 请先填写目标。", "warn");
                 return;
             }
 
@@ -149,7 +152,7 @@ namespace EW_Assistant.Views
                 if (!TryParseDelaySeconds(DifyVisionDelaySecondsText, 120, out var delaySeconds, out var delayError))
                 {
                     DifyVisionStatus = delayError;
-                    MainWindow.PostProgramInfo("[UiCoarseVision] " + delayError, "warn");
+                    MainWindow.PostProgramInfo("[UiTaskFlow] " + delayError, "warn");
                     return;
                 }
 
@@ -158,7 +161,7 @@ namespace EW_Assistant.Views
                 {
                     for (var remaining = delaySeconds; remaining > 0; remaining--)
                     {
-                        DifyVisionStatus = $"{remaining} 秒后发送完整整屏截图（含任务栏）到 Dify，请切到目标界面。";
+                        DifyVisionStatus = $"{remaining} 秒后启动多轮任务流，请切到目标界面。";
                         await Task.Delay(1000).ConfigureAwait(true);
                     }
                 }
@@ -180,47 +183,51 @@ namespace EW_Assistant.Views
                 {
                     DifyVisionStatus = observeResponse.Value<string>("message") ?? "本地截图刷新失败。";
                     LatestResponseJson = BuildResponseOutput("观察", observeResponse);
-                    MainWindow.PostProgramInfo("[UiCoarseVision] 联调前整屏刷新失败。", "warn");
+                    MainWindow.PostProgramInfo("[UiTaskFlow] 启动前整屏刷新失败。", "warn");
                     return;
                 }
 
                 if (!TryGetDifyImageBase64(out var imageBase64, out var imageKind, out var imageError))
                 {
                     DifyVisionStatus = imageError;
-                    MainWindow.PostProgramInfo("[UiCoarseVision] " + imageError, "warn");
+                    MainWindow.PostProgramInfo("[UiTaskFlow] " + imageError, "warn");
                     return;
                 }
 
-                DifyVisionStatus = "正在发送截图到 Dify 图像命令 workflow...";
-                var result = await UiCoarseVisionWorkflowService.Instance.RunAsync(
+                DifyVisionStatus = "正在启动 Dify 多轮任务流 workflow...";
+                ResetWorkflowEventLog();
+                var result = await UiCoarseVisionWorkflowService.Instance.RunStreamingAsync(
                     new UiCoarseVisionWorkflowRequest
                     {
                         ImageBase64 = imageBase64,
                         ImageKind = imageKind,
-                        Goal = DifyGoal
-                    }).ConfigureAwait(true);
+                        Goal = DifyGoal,
+                        WorkflowId = string.IsNullOrWhiteSpace(DifyWorkflowId) ? null : DifyWorkflowId.Trim(),
+                        CommandCatalogMode = "general_compact"
+                    },
+                    HandleWorkflowStreamEventAsync).ConfigureAwait(true);
 
-                LatestResponseJson = BuildVisionWorkflowOutput(result);
-                ApplyVisionResult(result?.ResultJson);
+                LatestResponseJson = BuildVisionWorkflowOutput(result, _workflowEventLines);
+                ApplyWorkflowResult(result);
                 if (result.Succeeded)
                 {
-                    var clickSummary = TryExtractVisionDecisionSummary(result.ResultJson);
-                    DifyVisionStatus = string.IsNullOrWhiteSpace(clickSummary)
-                        ? "Dify 图像命令 workflow 已返回结果。"
-                        : "Dify 图像命令 workflow 已返回：" + clickSummary;
-                    MainWindow.PostProgramInfo("[UiCoarseVision] 图像命令 workflow 返回成功。", "ok");
+                    var workflowSummary = TryExtractWorkflowSummary(result);
+                    DifyVisionStatus = string.IsNullOrWhiteSpace(workflowSummary)
+                        ? "Dify 多轮任务流 workflow 已返回结果。"
+                        : "Dify 多轮任务流 workflow 已返回：" + workflowSummary;
+                    MainWindow.PostProgramInfo("[UiTaskFlow] 多轮任务流 workflow 返回成功。", "ok");
                 }
                 else
                 {
-                    DifyVisionStatus = "Dify 图像命令 workflow 失败：" + SafeValue(result.ErrorMessage);
-                    MainWindow.PostProgramInfo("[UiCoarseVision] 图像命令 workflow 失败：" + SafeValue(result.ErrorMessage), "warn");
+                    DifyVisionStatus = "Dify 多轮任务流 workflow 失败：" + SafeValue(result.ErrorMessage);
+                    MainWindow.PostProgramInfo("[UiTaskFlow] 多轮任务流 workflow 失败：" + SafeValue(result.ErrorMessage), "warn");
                 }
             }
             catch (Exception ex)
             {
-                DifyVisionStatus = "Dify 图像命令 workflow 异常：" + ex.Message;
-                LatestResponseJson = BuildExceptionOutput("Dify 图像命令", ex.Message);
-                MainWindow.PostProgramInfo("[UiCoarseVision] 图像命令 workflow 异常：" + ex.Message, "error");
+                DifyVisionStatus = "Dify 多轮任务流 workflow 异常：" + ex.Message;
+                LatestResponseJson = BuildExceptionOutput("Dify 多轮任务流", ex.Message);
+                MainWindow.PostProgramInfo("[UiTaskFlow] 多轮任务流 workflow 异常：" + ex.Message, "error");
             }
             finally
             {
@@ -241,78 +248,6 @@ namespace EW_Assistant.Views
                 includeImages: true);
         }
 
-        private async void BtnMoveCursorToVisionPoint_Click(object sender, RoutedEventArgs e)
-        {
-            await RunVisionPointMouseActionAsync("move", "移动鼠标", "移动到点位").ConfigureAwait(true);
-        }
-
-        private async void BtnClickVisionPoint_Click(object sender, RoutedEventArgs e)
-        {
-            await RunVisionPointMouseActionAsync("move_click", "单击点位", "移动并单击").ConfigureAwait(true);
-        }
-
-        private async void BtnDoubleClickVisionPoint_Click(object sender, RoutedEventArgs e)
-        {
-            await RunVisionPointMouseActionAsync("move_double_click", "双击点位", "移动并双击").ConfigureAwait(true);
-        }
-
-        private async void BtnRightClickVisionPoint_Click(object sender, RoutedEventArgs e)
-        {
-            await RunVisionPointMouseActionAsync("move_right_click", "右击点位", "移动并右击").ConfigureAwait(true);
-        }
-
-        private async Task RunVisionPointMouseActionAsync(string operation, string stageName, string summaryVerb)
-        {
-            try
-            {
-                if (!TryResolveVisionPoint(out var relativeX, out var relativeY, out var screenX, out var screenY, out var error))
-                {
-                    VisionPointStatus = error;
-                    MainWindow.PostProgramInfo("[UiCoarseVision] " + error, "warn");
-                    return;
-                }
-
-                if (!TryGetCurrentCaptureBounds(out var captureLeft, out var captureTop, out var captureWidth, out var captureHeight, out error))
-                {
-                    VisionPointStatus = error;
-                    MainWindow.PostProgramInfo("[UiCoarseVision] " + error, "warn");
-                    return;
-                }
-
-                var response = await AgentMcpBridgeClient.Instance.UiRuntimeCommandAsync(
-                    commandType: "mouse",
-                    operation: operation,
-                    relativeX: relativeX,
-                    relativeY: relativeY,
-                    captureLeft: captureLeft,
-                    captureTop: captureTop,
-                    captureWidth: captureWidth,
-                    captureHeight: captureHeight,
-                    lane: ManualLane).ConfigureAwait(true);
-
-                LatestResponseJson = BuildResponseOutput(stageName, response);
-                var ok = response.Value<bool?>("ok") ?? false;
-                if (!ok)
-                {
-                    var message = response.Value<string>("message") ?? $"{summaryVerb}失败。";
-                    VisionPointStatus = $"{summaryVerb}失败：" + message;
-                    MainWindow.PostProgramInfo("[UiCoarseVision] " + summaryVerb + "失败：" + message, "warn");
-                    return;
-                }
-
-                VisionPointStatus =
-                    $"已通过 MCP {summaryVerb}：相对 [{relativeX}, {relativeY}]，屏幕 ({screenX}, {screenY})，模型建议动作={SafeValue(_lastVisionAction)}，目标={SafeValue(_lastVisionTargetHint)}";
-                MainWindow.PostProgramInfo(
-                    $"[UiCoarseVision] 已通过 MCP {summaryVerb}：({screenX}, {screenY})。",
-                    "ok");
-            }
-            catch (Exception ex)
-            {
-                VisionPointStatus = summaryVerb + "异常：" + ex.Message;
-                MainWindow.PostProgramInfo("[UiCoarseVision] " + summaryVerb + "异常：" + ex.Message, "error");
-            }
-        }
-
         private void PreviewImage_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
             if (PreviewImage == null)
@@ -327,16 +262,15 @@ namespace EW_Assistant.Views
         private void ApplyObserveResult(JObject response)
         {
             var ok = response.Value<bool?>("ok") ?? false;
-            _lastObserveResponse = ok ? (response?.DeepClone() as JObject) : null;
             if (!ok)
             {
                 _runtimeId = string.Empty;
                 _snapshotId = string.Empty;
                 _rawImageBase64 = string.Empty;
                 _annotatedImageBase64 = string.Empty;
-                ResetVisionPointState("请先发送截图到 Dify 并获得包含 point_2d 的 mouse 命令。");
+                VisionPointStatus = "请先刷新完整整屏截图并启动多轮任务流。";
                 SessionSummary = "当前没有有效整屏快照";
-                DifyVisionStatus = "请先发送完整整屏截图（含任务栏）到 Dify。";
+                DifyVisionStatus = "请先刷新完整整屏截图（含任务栏）后再启动多轮任务流。";
                 PreviewImage = null;
                 return;
             }
@@ -345,10 +279,10 @@ namespace EW_Assistant.Views
             _snapshotId = response.Value<string>("snapshotId") ?? string.Empty;
             _rawImageBase64 = response.Value<string>("imageBase64") ?? string.Empty;
             _annotatedImageBase64 = response.Value<string>("annotatedImageBase64") ?? string.Empty;
-            ResetVisionPointState("当前截图已刷新，等待 Dify 返回新的 mouse 点位命令。");
+            VisionPointStatus = "当前截图已刷新，等待启动新的多轮任务流。";
             SessionSummary = BuildSessionSummary(response);
             DifyVisionStatus = HasDifyImageSource()
-                ? "已刷新完整整屏截图（含任务栏），可发送到 Dify。"
+                ? "已刷新完整整屏截图（含任务栏），可启动多轮任务流。"
                 : "当前整屏快照未返回图片，无法发送到 Dify。";
 
             RefreshPreviewImage();
@@ -392,149 +326,35 @@ namespace EW_Assistant.Views
             return false;
         }
 
-        private void ApplyVisionResult(string resultJson)
+        private void ApplyWorkflowResult(UiCoarseVisionWorkflowResult result)
         {
-            if (string.IsNullOrWhiteSpace(resultJson))
-            {
-                ResetVisionPointState("Dify 未返回标准结果，当前没有可验证点位。");
-                return;
-            }
-
-            try
-            {
-                var token = JToken.Parse(resultJson);
-                if (token is not JObject jo)
-                {
-                    ResetVisionPointState("Dify 返回结果不是对象，当前没有可验证点位。");
-                    return;
-                }
-
-                _lastVisionDecision = jo.Value<string>("decision") ?? string.Empty;
-                _lastVisionAction = jo.Value<string>("operation") ?? jo.Value<string>("action") ?? string.Empty;
-                _lastVisionTargetHint = jo.Value<string>("target_hint") ?? string.Empty;
-
-                if (!string.Equals(_lastVisionDecision, "run_command", StringComparison.OrdinalIgnoreCase))
-                {
-                    var reason = jo.Value<string>("reason");
-                    ResetVisionPointState(
-                        $"Dify 返回 {SafeValue(_lastVisionDecision)}，当前没有可执行的点位。{(string.IsNullOrWhiteSpace(reason) ? string.Empty : " 原因：" + NormalizeSingleLine(reason))}");
-                    return;
-                }
-
-                var commandType = jo.Value<string>("commandType") ?? jo.Value<string>("command_type") ?? string.Empty;
-                if (!string.Equals(commandType, "mouse", StringComparison.OrdinalIgnoreCase))
-                {
-                    ResetVisionPointState($"Dify 返回 commandType={SafeValue(commandType)}，当前页面只支持鼠标点位命令。");
-                    return;
-                }
-
-                if (jo["args"] is not JObject args ||
-                    args["point_2d"] is not JArray pointArray ||
-                    pointArray.Count != 2 ||
-                    !TryReadInt(pointArray[0], out var relativeX) ||
-                    !TryReadInt(pointArray[1], out var relativeY))
-                {
-                    ResetVisionPointState("Dify 返回了 mouse 命令，但 args.point_2d 无效。");
-                    return;
-                }
-
-                _lastVisionPointX = relativeX;
-                _lastVisionPointY = relativeY;
-
-                if (TryResolveVisionPoint(out _, out _, out var screenX, out var screenY, out _))
-                {
-                    VisionPointStatus =
-                        $"最近点位：相对 [{relativeX}, {relativeY}]，屏幕 ({screenX}, {screenY})，建议动作={SafeValue(_lastVisionAction)}，目标={SafeValue(_lastVisionTargetHint)}";
-                    return;
-                }
-
-                VisionPointStatus =
-                    $"最近点位：相对 [{relativeX}, {relativeY}]，建议动作={SafeValue(_lastVisionAction)}，目标={SafeValue(_lastVisionTargetHint)}；等待有效截图坐标映射。";
-            }
-            catch (Exception ex)
-            {
-                ResetVisionPointState("解析 Dify 点位失败：" + ex.Message);
-            }
+            var summary = TryExtractWorkflowSummary(result);
+            VisionPointStatus = string.IsNullOrWhiteSpace(summary)
+                ? (result?.Succeeded == true
+                    ? "多轮任务流已返回结果，详见调试窗。"
+                    : "多轮任务流未返回可识别摘要，请查看调试窗。")
+                : summary;
         }
 
-        private void ResetVisionPointState(string status)
+        private void ResetWorkflowEventLog()
         {
-            _lastVisionDecision = string.Empty;
-            _lastVisionAction = string.Empty;
-            _lastVisionPointX = null;
-            _lastVisionPointY = null;
-            _lastVisionTargetHint = string.Empty;
-            VisionPointStatus = status;
+            _workflowEventLines.Clear();
+            LatestResponseJson = BuildWorkflowLiveTraceOutput(_workflowEventLines);
+            VisionPointStatus = "多轮任务流已启动，等待 workflow 事件。";
         }
 
-        private bool TryResolveVisionPoint(out int relativeX, out int relativeY, out int screenX, out int screenY, out string error)
+        private async Task HandleWorkflowStreamEventAsync(UiCoarseVisionWorkflowStreamEvent evt)
         {
-            relativeX = 0;
-            relativeY = 0;
-            screenX = 0;
-            screenY = 0;
-            error = string.Empty;
-
-            if (!string.Equals(_lastVisionDecision, "run_command", StringComparison.OrdinalIgnoreCase) ||
-                _lastVisionPointX == null ||
-                _lastVisionPointY == null)
+            await RunOnUiAsync(() =>
             {
-                error = "当前没有可执行的 mouse 点位命令，请先发送截图到 Dify。";
-                return false;
-            }
-
-            if (_lastObserveResponse?["capture"] is not JObject capture)
-            {
-                error = "当前没有有效截图范围，无法换算屏幕坐标。";
-                return false;
-            }
-
-            var left = capture.Value<int?>("left") ?? 0;
-            var top = capture.Value<int?>("top") ?? 0;
-            var width = capture.Value<int?>("width") ?? 0;
-            var height = capture.Value<int?>("height") ?? 0;
-            if (width <= 0 || height <= 0)
-            {
-                error = "截图范围无效，无法换算屏幕坐标。";
-                return false;
-            }
-
-            relativeX = _lastVisionPointX.Value;
-            relativeY = _lastVisionPointY.Value;
-            var maxX = left + Math.Max(width - 1, 0);
-            var maxY = top + Math.Max(height - 1, 0);
-            screenX = left + (int)Math.Round(relativeX * width / 1000.0, MidpointRounding.AwayFromZero);
-            screenY = top + (int)Math.Round(relativeY * height / 1000.0, MidpointRounding.AwayFromZero);
-            screenX = Math.Max(left, Math.Min(maxX, screenX));
-            screenY = Math.Max(top, Math.Min(maxY, screenY));
-            return true;
-        }
-
-        private bool TryGetCurrentCaptureBounds(out int left, out int top, out int width, out int height, out string error)
-        {
-            left = 0;
-            top = 0;
-            width = 0;
-            height = 0;
-            error = string.Empty;
-
-            if (_lastObserveResponse?["capture"] is not JObject capture)
-            {
-                error = "当前没有有效截图范围，无法发送本地命令请求。";
-                return false;
-            }
-
-            left = capture.Value<int?>("left") ?? 0;
-            top = capture.Value<int?>("top") ?? 0;
-            width = capture.Value<int?>("width") ?? 0;
-            height = capture.Value<int?>("height") ?? 0;
-            if (width <= 0 || height <= 0)
-            {
-                error = "当前截图范围无效，无法发送本地命令请求。";
-                return false;
-            }
-
-            return true;
+                var line = BuildWorkflowEventLine(evt);
+                if (!string.IsNullOrWhiteSpace(line))
+                {
+                    _workflowEventLines.Add(line);
+                    LatestResponseJson = BuildWorkflowLiveTraceOutput(_workflowEventLines);
+                    VisionPointStatus = line;
+                }
+            }).ConfigureAwait(false);
         }
 
         private string BuildSessionSummary(JObject response)
@@ -554,26 +374,11 @@ namespace EW_Assistant.Views
                 $"固定完整整屏截图（含任务栏）：{width} x {height} @ ({left}, {top})，runtimeId={SafeValue(_runtimeId)}，snapshotId={SafeValue(_snapshotId)}";
         }
 
-        private static bool TryReadInt(JToken token, out int value)
-        {
-            value = 0;
-            if (token == null || token.Type == JTokenType.Null)
-                return false;
-
-            if (token.Type == JTokenType.Integer)
-            {
-                value = token.Value<int>();
-                return true;
-            }
-
-            return int.TryParse(token.ToString(), out value);
-        }
-
-        private static string BuildVisionWorkflowOutput(UiCoarseVisionWorkflowResult result)
+        private static string BuildVisionWorkflowOutput(UiCoarseVisionWorkflowResult result, IEnumerable<string> eventLines)
         {
             var sb = new StringBuilder();
             sb.AppendLine($"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-            sb.AppendLine("阶段：Dify 图像命令");
+            sb.AppendLine("阶段：Dify 多轮任务流");
             sb.AppendLine("结果：" + (result?.Succeeded == true ? "成功" : "失败"));
             sb.AppendLine();
             sb.AppendLine("摘要");
@@ -583,10 +388,21 @@ namespace EW_Assistant.Views
             AppendKeyValue(sb, "截图文件", result?.ImageFilePath);
             AppendKeyValue(sb, "WorkflowRunId", result?.WorkflowRunId);
             AppendKeyValue(sb, "TaskId", result?.TaskId);
+            AppendKeyValue(sb, "CommandCatalogMode", result?.CommandCatalogMode, showIfEmpty: true);
             AppendKeyValue(sb, "CommandCatalogVersion", TryExtractCommandCatalogVersion(result?.CommandCatalogJson), showIfEmpty: true);
-            AppendKeyValue(sb, "命令结果", TryExtractVisionDecisionSummary(result?.ResultJson), showIfEmpty: true);
+            AppendKeyValue(sb, "任务结果", TryExtractWorkflowSummary(result), showIfEmpty: true);
+            AppendKeyValue(sb, "最后一步结果", TryExtractCommandResultSummary(result?.ResultJson), showIfEmpty: true);
             AppendKeyValue(sb, "标准结果", TruncateSingleLine(result?.ResultJson, 180), showIfEmpty: true);
             AppendKeyValue(sb, "错误信息", result?.ErrorMessage);
+
+            if (eventLines != null && eventLines.Any())
+            {
+                sb.AppendLine();
+                sb.AppendLine("实时事件");
+                sb.AppendLine("----------------------------------------");
+                foreach (var line in eventLines)
+                    sb.AppendLine(line);
+            }
 
             if (!string.IsNullOrWhiteSpace(result?.ResultJson))
             {
@@ -623,7 +439,98 @@ namespace EW_Assistant.Views
             return sb.ToString().TrimEnd();
         }
 
-        private static string TryExtractVisionDecisionSummary(string resultJson)
+        private static string BuildWorkflowLiveTraceOutput(IEnumerable<string> eventLines)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine($"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+            sb.AppendLine("阶段：Dify 多轮任务流（实时）");
+            sb.AppendLine("结果：执行中");
+            sb.AppendLine();
+            sb.AppendLine("实时事件");
+            sb.AppendLine("----------------------------------------");
+
+            var hasLine = false;
+            if (eventLines != null)
+            {
+                foreach (var line in eventLines)
+                {
+                    hasLine = true;
+                    sb.AppendLine(line);
+                }
+            }
+
+            if (!hasLine)
+                sb.AppendLine("等待 workflow_started / node_started / node_finished 事件...");
+
+            return sb.ToString().TrimEnd();
+        }
+
+        private static string BuildWorkflowEventLine(UiCoarseVisionWorkflowStreamEvent evt)
+        {
+            if (evt == null)
+                return string.Empty;
+
+            var time = DateTime.Now.ToString("HH:mm:ss");
+            var eventName = NormalizeSingleLine(evt.EventName);
+            var nodeTitle = NormalizeSingleLine(evt.NodeTitle);
+            var nodeType = NormalizeSingleLine(evt.NodeType);
+            var status = NormalizeSingleLine(evt.Status);
+            var loopIndex = TryGetEventValue(evt.Data,
+                "index",
+                "iteration",
+                "iteration_index",
+                "current_iteration",
+                "loop_count",
+                "current_loop_count");
+            var reason = TryGetEventValue(evt.Data, "reason", "message", "error");
+
+            return eventName switch
+            {
+                "workflow_started" => $"[{time}] workflow_started | run={SafeText(evt.WorkflowRunId)} | task={SafeText(evt.TaskId)}",
+                "node_started" => $"[{time}] node_started | {SafeText(nodeTitle)} | type={SafeText(nodeType)}",
+                "node_finished" => $"[{time}] node_finished | {SafeText(nodeTitle)} | type={SafeText(nodeType)} | status={SafeText(status)}",
+                "workflow_finished" => $"[{time}] workflow_finished | status={SafeText(status)} | run={SafeText(evt.WorkflowRunId)}",
+                "loop_started" => $"[{time}] loop_started | {SafeText(nodeTitle)} | iteration={SafeText(loopIndex)}",
+                "loop_finished" => $"[{time}] loop_finished | {SafeText(nodeTitle)} | status={SafeText(status)}",
+                "iteration_started" => $"[{time}] iteration_started | {SafeText(nodeTitle)} | iteration={SafeText(loopIndex)}",
+                "iteration_finished" => $"[{time}] iteration_finished | {SafeText(nodeTitle)} | iteration={SafeText(loopIndex)} | status={SafeText(status)}",
+                "error" => $"[{time}] error | {SafeText(CompactToken(evt.Data))}",
+                _ => $"[{time}] {SafeText(eventName)} | {SafeText(nodeTitle)} | status={SafeText(status)} | iteration={SafeText(loopIndex)} | detail={SafeText(TruncateSingleLine(reason, 60))}"
+            };
+        }
+
+        private static string TryExtractWorkflowSummary(UiCoarseVisionWorkflowResult result)
+        {
+            if (result == null)
+                return string.Empty;
+
+            var outputs = result.Outputs;
+            var status = TryGetOutputValue(outputs, "status", "final_status", "verification");
+            var reason = TryGetOutputValue(outputs, "reason", "final_reason", "verification_reason");
+            var steps = TryGetOutputValue(outputs, "steps", "step_index");
+            var lastTarget = TryGetOutputValue(outputs, "last_target_hint", "target_hint");
+
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(status))
+                parts.Add("status=" + status);
+            if (!string.IsNullOrWhiteSpace(steps))
+                parts.Add("steps=" + steps);
+            if (!string.IsNullOrWhiteSpace(lastTarget))
+                parts.Add("last_target_hint=" + TruncateSingleLine(lastTarget, 40));
+            if (!string.IsNullOrWhiteSpace(reason))
+                parts.Add("reason=" + TruncateSingleLine(reason, 80));
+
+            if (parts.Count > 0)
+                return string.Join("，", parts);
+
+            var commandSummary = TryExtractCommandResultSummary(result.ResultJson);
+            if (!string.IsNullOrWhiteSpace(commandSummary))
+                return commandSummary;
+
+            return result.Succeeded ? string.Empty : NormalizeSingleLine(result.ErrorMessage);
+        }
+
+        private static string TryExtractCommandResultSummary(string resultJson)
         {
             if (string.IsNullOrWhiteSpace(resultJson))
                 return string.Empty;
@@ -663,6 +570,50 @@ namespace EW_Assistant.Views
             {
                 return string.Empty;
             }
+        }
+
+        private static string TryGetOutputValue(JObject outputs, params string[] keys)
+        {
+            if (outputs == null || keys == null)
+                return string.Empty;
+
+            foreach (var key in keys)
+            {
+                if (string.IsNullOrWhiteSpace(key))
+                    continue;
+
+                var token = outputs[key];
+                if (token == null || token.Type == JTokenType.Null)
+                    continue;
+
+                var value = NormalizeSingleLine(token.Type == JTokenType.String ? token.Value<string>() : token.ToString(Formatting.None));
+                if (!string.IsNullOrWhiteSpace(value))
+                    return value;
+            }
+
+            return string.Empty;
+        }
+
+        private static string TryGetEventValue(JObject data, params string[] keys)
+        {
+            if (data == null || keys == null)
+                return string.Empty;
+
+            foreach (var key in keys)
+            {
+                if (string.IsNullOrWhiteSpace(key))
+                    continue;
+
+                var token = data[key];
+                if (token == null || token.Type == JTokenType.Null)
+                    continue;
+
+                var value = NormalizeSingleLine(token.Type == JTokenType.String ? token.Value<string>() : token.ToString(Formatting.None));
+                if (!string.IsNullOrWhiteSpace(value))
+                    return value;
+            }
+
+            return string.Empty;
         }
 
         private static string TryExtractCommandCatalogVersion(string commandCatalogJson)
@@ -735,6 +686,21 @@ namespace EW_Assistant.Views
             {
                 return null;
             }
+        }
+
+        private static Task RunOnUiAsync(Action action)
+        {
+            if (action == null)
+                return Task.CompletedTask;
+
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.CheckAccess())
+            {
+                action();
+                return Task.CompletedTask;
+            }
+
+            return dispatcher.InvokeAsync(action).Task;
         }
 
         private static string BuildResponseOutput(string stage, JObject response)

@@ -3,7 +3,7 @@ using System.Windows;
 namespace EW_Assistant.Views
 {
     /// <summary>
-    /// UiRuntime 调试输出独立窗体。
+    /// 多轮任务流调试输出独立窗体。
     /// </summary>
     public partial class UiRuntimeDebugWindow : Window
     {

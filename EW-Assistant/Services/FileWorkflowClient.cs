@@ -59,7 +59,7 @@ namespace EW_Assistant.Services
             try
             {
                 var fileId = await UploadFileAsync(request.FilePath, request.UserId, ct).ConfigureAwait(false);
-                var payload = BuildPayloadJson(request, fileId);
+                var payload = BuildPayloadJson(request, fileId, "blocking");
                 var url = string.IsNullOrWhiteSpace(_workflowId)
                     ? $"{_baseUrl}/workflows/run"
                     : $"{_baseUrl}/workflows/{_workflowId}/run";
@@ -100,6 +100,177 @@ namespace EW_Assistant.Services
             }
         }
 
+        /// <summary>
+        /// 上传文件并以 SSE 方式运行 Workflow；通过回调实时返回 workflow/node 事件。
+        /// </summary>
+        public async Task<FileWorkflowResult> RunStreamingAsync(
+            FileWorkflowRequest request,
+            Func<FileWorkflowStreamEvent, Task> onEvent = null,
+            CancellationToken ct = default)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            if (string.IsNullOrWhiteSpace(request.FilePath))
+                throw new ArgumentNullException(nameof(request.FilePath));
+            if (!File.Exists(request.FilePath))
+                throw new FileNotFoundException("指定文件不存在。", request.FilePath);
+            if (string.IsNullOrWhiteSpace(request.UserId))
+                throw new ArgumentNullException(nameof(request.UserId));
+
+            try
+            {
+                _httpClient.Timeout = System.Threading.Timeout.InfiniteTimeSpan;
+
+                var fileId = await UploadFileAsync(request.FilePath, request.UserId, ct).ConfigureAwait(false);
+                var payload = BuildPayloadJson(request, fileId, "streaming");
+                var url = string.IsNullOrWhiteSpace(_workflowId)
+                    ? $"{_baseUrl}/workflows/run"
+                    : $"{_baseUrl}/workflows/{_workflowId}/run";
+
+                using var httpRequest = new HttpRequestMessage(HttpMethod.Post, url);
+                httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+                httpRequest.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+
+                using var response = await _httpClient.SendAsync(
+                    httpRequest,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    ct).ConfigureAwait(false);
+
+                var failureText = response.IsSuccessStatusCode
+                    ? string.Empty
+                    : await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                    throw new InvalidOperationException($"调用 Workflow 失败，HTTP {(int)response.StatusCode}: {failureText}");
+
+                using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+
+                var evtBuf = new StringBuilder();
+                var rawResponse = new StringBuilder();
+                string workflowRunId = null;
+                string taskId = null;
+                string finalStatus = null;
+                string finalError = null;
+                JObject finalOutputs = null;
+
+                while (!reader.EndOfStream)
+                {
+                    ct.ThrowIfCancellationRequested();
+
+                    var line = await reader.ReadLineAsync().ConfigureAwait(false);
+                    if (line == null)
+                        break;
+
+                    if (line.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        evtBuf.Append(line.Substring(5).TrimStart());
+                        continue;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(line) || evtBuf.Length == 0)
+                        continue;
+
+                    var one = evtBuf.ToString();
+                    evtBuf.Clear();
+                    rawResponse.AppendLine(one);
+
+                    JObject evt;
+                    try
+                    {
+                        evt = JObject.Parse(one);
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+
+                    var eventName = evt.Value<string>("event") ?? string.Empty;
+                    var data = evt["data"] as JObject;
+                    workflowRunId = evt.Value<string>("workflow_run_id")
+                        ?? data?.Value<string>("workflow_run_id")
+                        ?? data?.Value<string>("id")
+                        ?? workflowRunId;
+                    taskId = evt.Value<string>("task_id")
+                        ?? data?.Value<string>("task_id")
+                        ?? taskId;
+
+                    if (string.Equals(eventName, "workflow_finished", StringComparison.OrdinalIgnoreCase))
+                    {
+                        finalStatus = data?.Value<string>("status") ?? "succeeded";
+                        finalOutputs = data?["outputs"] as JObject;
+                        finalError = data?["error"]?.ToString() ?? evt["error"]?.ToString();
+                    }
+                    else if (string.Equals(eventName, "error", StringComparison.OrdinalIgnoreCase))
+                    {
+                        finalStatus = "failed";
+                        finalError = evt.Value<string>("message")
+                            ?? data?["message"]?.ToString()
+                            ?? data?["error"]?.ToString();
+                    }
+
+                    if (onEvent != null)
+                    {
+                        try
+                        {
+                            await onEvent(new FileWorkflowStreamEvent
+                            {
+                                EventName = eventName,
+                                WorkflowRunId = workflowRunId ?? string.Empty,
+                                TaskId = taskId ?? string.Empty,
+                                Data = data,
+                                RawJson = one
+                            }).ConfigureAwait(false);
+                        }
+                        catch
+                        {
+                            // 事件消费异常不影响主流程
+                        }
+                    }
+                }
+
+                var succeeded = string.Equals(finalStatus, "succeeded", StringComparison.OrdinalIgnoreCase);
+                if (string.IsNullOrWhiteSpace(finalStatus))
+                    succeeded = finalOutputs != null;
+
+                return new FileWorkflowResult
+                {
+                    Succeeded = succeeded,
+                    OutputText = ExtractOutputText(finalOutputs, request.OutputFieldName),
+                    WorkflowRunId = workflowRunId,
+                    TaskId = taskId,
+                    Outputs = finalOutputs,
+                    RawResponse = rawResponse.ToString().Trim(),
+                    ErrorMessage = succeeded ? string.Empty : (finalError ?? "Workflow 未返回成功状态。")
+                };
+            }
+            catch (TaskCanceledException ex)
+            {
+                string reason = ct.IsCancellationRequested
+                    ? "调用方主动取消了请求。"
+                    : "HTTP 请求在超时时间内未完成，可能是 Workflow 处理时间过长。";
+
+                MainWindow.PostProgramInfo("[FileWorkflow] 流式执行失败（超时/取消）：" + reason, "error");
+
+                return new FileWorkflowResult
+                {
+                    Succeeded = false,
+                    OutputText = null,
+                    RawResponse = ex.ToString(),
+                    ErrorMessage = reason
+                };
+            }
+            catch (Exception ex)
+            {
+                MainWindow.PostProgramInfo($"[FileWorkflow] 流式执行失败：{ex.Message}", "error");
+                return new FileWorkflowResult
+                {
+                    Succeeded = false,
+                    OutputText = null,
+                    RawResponse = ex.ToString(),
+                    ErrorMessage = ex.Message
+                };
+            }
+        }
+
         /// <summary>上传本地文件到 Dify，返回文件 id，HTTP 非 201/200 视为失败。</summary>
         private async Task<string> UploadFileAsync(string filePath, string userId, CancellationToken ct)
         {
@@ -127,7 +298,7 @@ namespace EW_Assistant.Services
             return id;
         }
 
-        private static string BuildPayloadJson(FileWorkflowRequest request, string uploadFileId)
+        private static string BuildPayloadJson(FileWorkflowRequest request, string uploadFileId, string responseMode)
         {
             var inputs = request.ExtraInputs != null
                 ? JObject.FromObject(request.ExtraInputs)
@@ -148,7 +319,7 @@ namespace EW_Assistant.Services
             var payload = new JObject
             {
                 ["inputs"] = inputs,
-                ["response_mode"] = "blocking",
+                ["response_mode"] = string.IsNullOrWhiteSpace(responseMode) ? "blocking" : responseMode,
                 ["user"] = request.UserId
             };
 
@@ -168,10 +339,6 @@ namespace EW_Assistant.Services
             if (outputs == null)
                 throw new InvalidOperationException("Workflow 返回成功但未包含 outputs：" + respText);
 
-            var text = outputFieldName != null ? outputs[outputFieldName]?.ToString() : null;
-            if (string.IsNullOrWhiteSpace(text))
-                text = outputs.ToString(Formatting.None);
-
             return new FileWorkflowResult
             {
                 Succeeded = true,
@@ -179,8 +346,20 @@ namespace EW_Assistant.Services
                 WorkflowRunId = data.Value<string>("workflow_run_id") ?? root.Value<string>("workflow_run_id"),
                 TaskId = data.Value<string>("task_id") ?? root.Value<string>("task_id"),
                 Outputs = outputs,
-                OutputText = text
+                OutputText = ExtractOutputText(outputs, outputFieldName),
+                ErrorMessage = string.Empty
             };
+        }
+
+        private static string ExtractOutputText(JObject outputs, string outputFieldName)
+        {
+            if (outputs == null)
+                return null;
+
+            var text = outputFieldName != null ? outputs[outputFieldName]?.ToString() : null;
+            if (string.IsNullOrWhiteSpace(text))
+                text = outputs.ToString(Formatting.None);
+            return text;
         }
 
         private static string GuessMimeType(string filePath)
@@ -248,6 +427,16 @@ namespace EW_Assistant.Services
         public string TaskId { get; set; }
         public JObject Outputs { get; set; }
         public string RawResponse { get; set; }
+        public string ErrorMessage { get; set; }
+    }
+
+    public sealed class FileWorkflowStreamEvent
+    {
+        public string EventName { get; set; }
+        public string WorkflowRunId { get; set; }
+        public string TaskId { get; set; }
+        public JObject Data { get; set; }
+        public string RawJson { get; set; }
     }
 
     /// <summary>MindmapService 使用 FileWorkflowClient 执行固定 Workflow。</summary>
