@@ -17,6 +17,7 @@ namespace EW_Assistant.McpTools
         private const uint WM_GETTEXT = 0x000D;
         private const uint WM_GETTEXTLENGTH = 0x000E;
         private const uint WM_CLOSE = 0x0010;
+        private const uint EM_REPLACESEL = 0x00C2;
         private const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
         private const uint MOUSEEVENTF_LEFTUP = 0x0004;
         private const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
@@ -730,10 +731,10 @@ namespace EW_Assistant.McpTools
                                 return Task.FromResult(err);
                             }
 
-                            Thread.Sleep(requireInputFocus ? 120 : 60);
+                            Thread.Sleep(requireInputFocus ? 220 : 80);
                         }
 
-                        executed = SendUnicodeText(text, out message);
+                        executed = TrySendText(text, targetWindow, focusTarget, out message);
                         break;
                     case "key_press":
                     {
@@ -1836,14 +1837,19 @@ namespace EW_Assistant.McpTools
             if (child == null || child.Hwnd == 0 || !child.Visible || !child.Enabled)
                 return false;
 
-            var className = (child.ClassName ?? string.Empty).Trim().ToLowerInvariant();
-            if (string.IsNullOrWhiteSpace(className))
+            return IsLikelyTextEntryClass(child.ClassName);
+        }
+
+        private static bool IsLikelyTextEntryClass(string className)
+        {
+            var normalized = (className ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(normalized))
                 return false;
 
-            return className.Contains("edit") ||
-                   className.Contains("textbox") ||
-                   className.Contains("richedit") ||
-                   className.Contains("scintilla");
+            return normalized.Contains("edit") ||
+                   normalized.Contains("textbox") ||
+                   normalized.Contains("richedit") ||
+                   normalized.Contains("scintilla");
         }
 
         private static int ScoreTextEntryChild(WindowNode child)
@@ -2231,6 +2237,127 @@ namespace EW_Assistant.McpTools
             return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>()) == inputs.Length;
         }
 
+        private static bool TrySendText(string text, WindowNode targetWindow, WindowNode focusTarget, out string message)
+        {
+            if (SendUnicodeText(text, out message))
+                return true;
+
+            var sendInputMessage = message;
+            var textTarget = ResolveTextEntryTarget(targetWindow, focusTarget);
+            if (textTarget == null)
+            {
+                message = sendInputMessage;
+                return false;
+            }
+
+            if (!TryWriteTextViaControlMessage(textTarget, text, out var fallbackMessage))
+            {
+                message = string.IsNullOrWhiteSpace(fallbackMessage)
+                    ? sendInputMessage
+                    : sendInputMessage + " " + fallbackMessage;
+                return false;
+            }
+
+            message = string.IsNullOrWhiteSpace(sendInputMessage)
+                ? fallbackMessage
+                : sendInputMessage + " 已自动回退到控件消息写入。";
+            return true;
+        }
+
+        private static WindowNode ResolveTextEntryTarget(WindowNode targetWindow, WindowNode focusTarget)
+        {
+            if (focusTarget != null && focusTarget.Hwnd != 0 && IsWindow(new IntPtr(focusTarget.Hwnd)))
+                return focusTarget;
+
+            if (targetWindow == null || targetWindow.Hwnd == 0)
+                return null;
+
+            var preferred = FindPreferredTextEntryChild(targetWindow);
+            if (preferred != null)
+                return preferred;
+
+            return IsLikelyTextEntryClass(targetWindow.ClassName) ? targetWindow : null;
+        }
+
+        private static bool TryWriteTextViaControlMessage(WindowNode textTarget, string text, out string message)
+        {
+            message = string.Empty;
+            if (textTarget == null || textTarget.Hwnd == 0)
+            {
+                message = "未找到可回退写入的文本控件。";
+                return false;
+            }
+
+            var handle = new IntPtr(textTarget.Hwnd);
+            if (!IsWindow(handle))
+            {
+                message = "文本控件句柄已失效。";
+                return false;
+            }
+
+            var className = GetWindowClass(handle);
+            if (!IsLikelyTextEntryClass(className))
+            {
+                message = "目标控件不是已知文本输入控件。";
+                return false;
+            }
+
+            var expected = NormalizeTextForCompare(text);
+            if (TryWriteTextViaMessage(handle, text, expected, useReplaceSel: true, out var observed))
+            {
+                message = "控件消息写入成功。";
+                return true;
+            }
+
+            if (TryWriteTextViaMessage(handle, text, expected, useReplaceSel: false, out observed))
+            {
+                message = "控件消息写入成功（WM_SETTEXT 回退）。";
+                return true;
+            }
+
+            if (string.IsNullOrWhiteSpace(expected))
+            {
+                message = "控件消息写入已发送。";
+                return true;
+            }
+
+            message = "控件消息写入后未读到目标文本，当前控件文本：" + TrimForLog(observed);
+            return false;
+        }
+
+        private static bool TryWriteTextViaMessage(IntPtr handle, string text, string expected, bool useReplaceSel, out string observed)
+        {
+            observed = string.Empty;
+            try
+            {
+                if (useReplaceSel)
+                    SendMessage(handle, EM_REPLACESEL, (IntPtr)1, text ?? string.Empty);
+                else
+                    SendMessage(handle, WM_SETTEXT, IntPtr.Zero, text ?? string.Empty);
+            }
+            catch
+            {
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(expected))
+                return true;
+
+            var lastObserved = string.Empty;
+            var ok = WaitUntil(() =>
+            {
+                lastObserved = NormalizeTextForCompare(ReadControlText(handle));
+                if (string.IsNullOrWhiteSpace(lastObserved))
+                    return false;
+
+                return string.Equals(lastObserved, expected, StringComparison.Ordinal) ||
+                       lastObserved.Contains(expected, StringComparison.Ordinal);
+            }, 1200, 60);
+
+            observed = lastObserved;
+            return ok;
+        }
+
         private static bool SendUnicodeText(string text, out string message)
         {
             message = string.Empty;
@@ -2291,9 +2418,13 @@ namespace EW_Assistant.McpTools
                     }
                 };
 
-                if (SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>()) != inputs.Length)
+                var sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+                if (sent != inputs.Length)
                 {
-                    message = "文本输入失败。";
+                    var lastError = Marshal.GetLastWin32Error();
+                    message = lastError > 0
+                        ? $"文本输入失败（SendInput={sent}/{inputs.Length}, Win32={lastError}）。"
+                        : $"文本输入失败（SendInput={sent}/{inputs.Length}）。";
                     return false;
                 }
             }
@@ -2843,7 +2974,13 @@ namespace EW_Assistant.McpTools
         private struct INPUTUNION
         {
             [FieldOffset(0)]
+            public MOUSEINPUT Mouse;
+
+            [FieldOffset(0)]
             public KEYBDINPUT Keyboard;
+
+            [FieldOffset(0)]
+            public HARDWAREINPUT Hardware;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -2854,6 +2991,25 @@ namespace EW_Assistant.McpTools
             public uint Flags;
             public uint Time;
             public IntPtr ExtraInfo;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MOUSEINPUT
+        {
+            public int X;
+            public int Y;
+            public uint MouseData;
+            public uint Flags;
+            public uint Time;
+            public IntPtr ExtraInfo;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct HARDWAREINPUT
+        {
+            public uint Msg;
+            public ushort ParamL;
+            public ushort ParamH;
         }
 
         [StructLayout(LayoutKind.Sequential)]
