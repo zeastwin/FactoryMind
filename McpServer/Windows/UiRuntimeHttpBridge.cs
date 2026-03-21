@@ -74,11 +74,13 @@ namespace EW_Assistant.McpTools
             public string Lane { get; set; } = "default";
             public string Scope { get; set; } = "foreground_window";
             public string WindowTitleContains { get; set; } = string.Empty;
-            public bool IncludeChildren { get; set; } = true;
-            public int MaxChildren { get; set; } = 120;
-            public bool IncludeOcr { get; set; } = true;
-            public int MaxCandidates { get; set; } = 80;
-            public bool IncludeImages { get; set; } = true;
+            public string DetailLevel { get; set; } = string.Empty;
+            public string Goal { get; set; } = string.Empty;
+            public bool? IncludeChildren { get; set; }
+            public int? MaxChildren { get; set; }
+            public bool? IncludeOcr { get; set; }
+            public int? MaxCandidates { get; set; }
+            public bool? IncludeImages { get; set; }
         }
 
         internal sealed class UiRuntimeCaptureRequest

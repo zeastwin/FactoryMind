@@ -139,7 +139,7 @@ namespace EW_Assistant.Views
                     {
                         Goal = DifyGoal,
                         WorkflowId = string.IsNullOrWhiteSpace(DifyWorkflowId) ? null : DifyWorkflowId.Trim(),
-                        CommandCatalogMode = "grounded_compact"
+                        CommandCatalogMode = "grounded_light_compact"
                     },
                     HandleWorkflowStreamEventAsync).ConfigureAwait(true);
 
@@ -607,8 +607,10 @@ namespace EW_Assistant.Views
             var ocr = response["ocr"] as JObject;
             var candidates = response["candidates"] as JArray;
             var windowTitles = response["windowTitles"] as JArray;
+            var decisionContext = response["decisionContext"] as JObject;
 
             AppendKeyValue(sb, "观察范围", response.Value<string>("scope"));
+            AppendKeyValue(sb, "观察层级", response.Value<string>("detailLevel"));
             AppendKeyValue(sb, "运行会话", response.Value<string>("runtimeId"));
             AppendKeyValue(sb, "快照会话", response.Value<string>("snapshotId"));
             AppendKeyValue(sb, "目标窗口", response.Value<string>("targetTitle"));
@@ -623,7 +625,14 @@ namespace EW_Assistant.Views
                 AppendKeyValue(sb, "截图区域", $"{width} x {height} @ ({left}, {top})");
             }
 
-            AppendKeyValue(sb, "候选数量", ((candidates?.Count) ?? 0).ToString());
+            var totalCandidateCount = response.Value<int?>("totalCandidateCount");
+            var visibleCandidateCount = candidates?.Count ?? 0;
+            AppendKeyValue(
+                sb,
+                "候选数量",
+                totalCandidateCount.HasValue && totalCandidateCount.Value > visibleCandidateCount
+                    ? $"{visibleCandidateCount} / {totalCandidateCount.Value}"
+                    : visibleCandidateCount.ToString());
 
             if (ocr != null)
             {
@@ -637,6 +646,23 @@ namespace EW_Assistant.Views
                         : "未启用";
                 AppendKeyValue(sb, "OCR 状态", ocrStatus, showIfEmpty: true);
                 AppendKeyValue(sb, "OCR 摘录", TruncateSingleLine(text, 140));
+            }
+
+            if (decisionContext != null)
+            {
+                AppendKeyValue(sb, "场景判断", decisionContext.Value<string>("scene"));
+                AppendKeyValue(sb, "建议路径", decisionContext.Value<string>("preferredStrategy"));
+
+                var commandTypes = decisionContext["recommendedCommandTypes"] as JArray;
+                if (commandTypes != null && commandTypes.Count > 0)
+                {
+                    AppendKeyValue(
+                        sb,
+                        "推荐命令",
+                        string.Join(
+                            " | ",
+                            commandTypes.Values<string>().Where(x => !string.IsNullOrWhiteSpace(x)).Take(4)));
+                }
             }
 
             if (windowTitles != null && windowTitles.Count > 0)

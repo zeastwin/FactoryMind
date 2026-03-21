@@ -79,7 +79,9 @@
   - 返回语义：受理 `200 {ok:true}`；繁忙 `429 {ok:false,busy:true}`；内部异常 `500`
   - 并发约束：单通道闸门，不排队，最多 1 个自动分析任务
 - McpServer 本地 UI 运行时接口（同 `MCPServerIP`，供 Assistant 内部页面调用，不走 MCP tool 语义）：
-  - `POST /runtime/observe`：调用 `UiRuntimeService.ObserveAsync`，执行截图、结构化快照、OCR 融合并返回 `runtimeId/snapshotId/topWindows/candidates/imageBase64/annotatedImageBase64`。
+  - `POST /runtime/observe`：调用 `UiRuntimeService.ObserveAsync`，执行截图、结构化快照、OCR 融合。当前支持 `detailLevel=decision_light|full`：
+    - `decision_light` 为默认模式，返回压缩后的 `decisionContext/foregroundWindow/candidateBriefs/candidates`，用于 Dify 决策。
+    - `full` 用于排障或高歧义场景，保留更完整的 `topWindows/windowTitles/candidates/imageBase64/annotatedImageBase64`。
   - `POST /runtime/capture`：调用 `UiRuntimeService.CaptureAsync`，按 `scope/windowTitleContains` 直接返回 `image/png` 截图；支持 `delayMs`，适合执行动作后延时截图做 Dify 视觉验收。
   - `POST /runtime/execute`：调用 `UiRuntimeService.ExecuteAsync`，按 `targetId -> refId/selector/hwnd` 优先级执行动作。
   - `POST /runtime/verify`：调用 `UiRuntimeService.VerifyAsync`，按标题、文本、目标可见性做本地验收。
@@ -161,9 +163,9 @@
 - **UiRuntimeView**：
   - 页面不再暴露手工 `observe / execute / verify` 控件；当前固定作为“多轮任务流入口”，保留 goal/workflowId 输入、触发说明、实时执行信息面板与调试窗。
   - 页面点击发送后不再执行本地首帧截图，也不再上传 `picture`；本地仅触发 workflow，并支持单独的延时触发。
-  - 页面发送到独立 Dify Workflow 时固定携带 `goal` 与源码内置 `command_catalog`；当前页默认使用通用 `general_compact` catalog，覆盖 `mouse/keyboard/window/shell`。
+  - 页面发送到独立 Dify Workflow 时固定携带 `goal` 与源码内置 `command_catalog`；当前多轮任务流入口默认使用 `grounded_light_compact`，围绕轻量 observe 决策上下文工作。
   - 页面通过 Dify SSE streaming 实时接收 `workflow_started/node_started/node_finished/workflow_finished` 与 loop/iteration 事件，并在页面右侧与独立调试窗同步显示。
-  - 首轮观察、执行后截图与视觉验收统一下沉到 Dify workflow 内部，通过 HTTP 节点调用本机 `/runtime/capture`、`/runtime/observe`、`/runtime/command` 完成。
+  - 首轮观察、执行后截图与视觉验收统一下沉到 Dify workflow 内部，通过 HTTP 节点调用本机 `/runtime/capture`、`/runtime/observe`、`/runtime/command` 完成；observe 默认应优先使用 `detailLevel=decision_light`，只有排障或需要完整现场时再切 `full`。
   - `full_screen` 观察时，OCR 在整屏识别无结果后会额外对目标窗口做一次局部放大识别；运行时 OCR 异常会回写到 `ocr.error`，不再静默吞掉。
 - **AgentControlView**：
   - 智能体控制页面主导航入口受 `EnableAgentControlModule` 控制；关闭后左侧入口隐藏，页面不可进入。
@@ -293,6 +295,7 @@
   - 核对 Workflow 开始节点变量名是否为 `goal`、`command_catalog`，且 `command_catalog` 输入类型应为文本/paragraph。
   - 检查 `D:\Data\AiLog\UiCoarseVision\` 是否可写，并查看当次请求/响应日志是否完整。
   - 查看 UI 信息流关键字 `[UiCoarseVision]` 与调试窗中的原始响应 JSON。
+  - 当前建议 workflow 内部默认把 `/runtime/observe.detailLevel` 设为 `decision_light`；只有动作连续失败、候选明显不足或需要人工排障时再改用 `full`。
   - 若 Dify 已返回 `run_command` 且 `args.point_2d` 存在，但本地命令落点异常，先核对 workflow 内部 `/runtime/capture` 或 `/runtime/observe` 返回的 `capture.left/top/width/height` 是否与当轮命令使用的截图一致，再检查 `/runtime/command` 请求体中的 `relativeX/relativeY/point_2d` 是否仍是数字而非字符串。
   - 若要在 Dify 里做“执行后视觉验证”，优先走 `POST /runtime/capture` 直接取 `image/png`，不要继续从 `/runtime/observe.body.imageBase64` 中转大段 base64。
 - 预警中心无记录：

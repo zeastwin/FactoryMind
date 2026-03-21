@@ -21,11 +21,21 @@ namespace EW_Assistant.McpTools
             new(CreateOcrEngine, LazyThreadSafetyMode.ExecutionAndPublication);
         private const string ModuleDisabledMessage = "智能体控制模块已冻结。";
         private const int OcrRetryMaxDimension = 2400;
+        private const string ObserveDetailDecisionLight = "decision_light";
+        private const string ObserveDetailFull = "full";
+        private const int DefaultLightCandidateLimit = 12;
+        private const int DefaultFullCandidateLimit = 80;
 
         public static async Task<string> ObserveAsync(UiRuntimeHttpBridge.UiRuntimeObserveRequest? req)
         {
             if (!Base.IsAgentControlModuleEnabled())
                 return BuildError("UiRuntimeObserve", ModuleDisabledMessage);
+
+            var detailLevel = NormalizeObserveDetailLevel(req?.DetailLevel);
+            var includeImages = req?.IncludeImages ?? string.Equals(detailLevel, ObserveDetailFull, StringComparison.Ordinal);
+            var maxCandidates = req?.MaxCandidates ?? (string.Equals(detailLevel, ObserveDetailFull, StringComparison.Ordinal)
+                ? DefaultFullCandidateLimit
+                : DefaultLightCandidateLimit);
 
             var observe = await BuildObserveResultAsync(
                 lane: req?.Lane ?? "default",
@@ -34,8 +44,10 @@ namespace EW_Assistant.McpTools
                 includeChildren: req?.IncludeChildren ?? true,
                 maxChildren: req?.MaxChildren ?? 120,
                 includeOcr: req?.IncludeOcr ?? true,
-                maxCandidates: req?.MaxCandidates ?? 80,
-                includeImages: req?.IncludeImages ?? true,
+                maxCandidates: maxCandidates,
+                includeImages: includeImages,
+                detailLevel: detailLevel,
+                goal: req?.Goal,
                 persistSession: true).ConfigureAwait(false);
 
             return observe.ToJson();
@@ -207,6 +219,8 @@ namespace EW_Assistant.McpTools
                 includeOcr: req?.IncludeOcr ?? true,
                 maxCandidates: 30,
                 includeImages: false,
+                detailLevel: ObserveDetailDecisionLight,
+                goal: null,
                 persistSession: false).ConfigureAwait(false);
 
             var expectedTitle = req?.ExpectedTitleContains?.Trim() ?? string.Empty;
@@ -319,6 +333,8 @@ namespace EW_Assistant.McpTools
             bool includeOcr,
             int maxCandidates,
             bool includeImages,
+            string detailLevel,
+            string? goal,
             bool persistSession)
         {
             var laneKey = UiLaneScheduler.NormalizeLane(lane);
@@ -374,22 +390,36 @@ namespace EW_Assistant.McpTools
 
             MergeOcrBlocks(structuredCandidates, ocrBlocks, target);
 
-            var candidates = structuredCandidates
+            var allCandidates = structuredCandidates
                 .Where(x => x.Width > 0 && x.Height > 0)
                 .OrderByDescending(x => x.Source.StartsWith("uia", StringComparison.OrdinalIgnoreCase))
                 .ThenByDescending(x => x.Confidence)
-                .Take(Math.Clamp(maxCandidates, 10, 200))
+                .Take(200)
                 .ToList();
 
-            AssignTargetIds(candidates);
+            AssignTargetIds(allCandidates);
+
+            var topWindows = ReadTopWindows(snapshot);
+            var foregroundWindow = topWindows.FirstOrDefault(x => x.IsForeground);
+            var decisionTopWindows = BuildDecisionTopWindows(topWindows);
+            var decisionCandidates = BuildDecisionCandidates(
+                allCandidates,
+                captureBounds,
+                maxCandidates,
+                goal);
 
             var imageBytes = includeImages ? BitmapToBytes(bitmap) : Array.Empty<byte>();
-            var annotatedBytes = includeImages ? BuildAnnotatedImage(bitmap, captureBounds, candidates) : Array.Empty<byte>();
+            var annotatedSource = string.Equals(detailLevel, ObserveDetailFull, StringComparison.OrdinalIgnoreCase)
+                ? allCandidates.Take(80).ToList()
+                : decisionCandidates;
+            var annotatedBytes = includeImages ? BuildAnnotatedImage(bitmap, captureBounds, annotatedSource) : Array.Empty<byte>();
             var result = new UiRuntimeObserveResult
             {
                 Ok = true,
                 Lane = laneKey,
                 Scope = scopeKey,
+                DetailLevel = detailLevel,
+                Goal = goal?.Trim() ?? string.Empty,
                 SnapshotId = snapshot.Value<string>("snapshotId") ?? string.Empty,
                 TargetVisible = target != null,
                 TargetTitle = GetString(target, "Title"),
@@ -404,13 +434,21 @@ namespace EW_Assistant.McpTools
                 OcrError = includeOcr ? ocrError : string.Empty,
                 OcrText = string.Join("\n", ocrBlocks.Select(x => x.Text).Where(x => !string.IsNullOrWhiteSpace(x))),
                 WindowTitles = ReadWindowTitles(snapshot),
-                TopWindows = ReadTopWindows(snapshot),
-                Candidates = candidates
+                TopWindows = topWindows,
+                Candidates = allCandidates,
+                DecisionTopWindows = decisionTopWindows,
+                DecisionWindowTitles = decisionTopWindows
+                    .Select(x => x.Title)
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+                DecisionCandidates = decisionCandidates
             };
 
-            result.ForegroundWindow = result.TopWindows.FirstOrDefault(x => x.IsForeground);
-            result.TopWindowBriefs = BuildTopWindowBriefs(result.TopWindows);
-            result.CandidateBriefs = BuildCandidateBriefs(result.Candidates);
+            result.ForegroundWindow = foregroundWindow;
+            result.TopWindowBriefs = BuildTopWindowBriefs(result.DecisionTopWindows);
+            result.CandidateBriefs = BuildCandidateBriefs(result.DecisionCandidates);
+            result.DecisionContext = BuildDecisionContext(result);
 
             if (persistSession)
             {
@@ -419,7 +457,7 @@ namespace EW_Assistant.McpTools
                     Lane = result.Lane,
                     Scope = result.Scope,
                     SnapshotId = result.SnapshotId,
-                    Candidates = candidates.ToDictionary(x => x.TargetId, x => x, StringComparer.OrdinalIgnoreCase)
+                    Candidates = allCandidates.ToDictionary(x => x.TargetId, x => x, StringComparer.OrdinalIgnoreCase)
                 });
             }
 
@@ -794,6 +832,352 @@ namespace EW_Assistant.McpTools
                 "window_title" => "window_title",
                 _ => "foreground_window"
             };
+        }
+
+        private static string NormalizeObserveDetailLevel(string? detailLevel)
+        {
+            var text = (detailLevel ?? string.Empty).Trim().ToLowerInvariant();
+            return text switch
+            {
+                "" => ObserveDetailDecisionLight,
+                "light" => ObserveDetailDecisionLight,
+                "compact" => ObserveDetailDecisionLight,
+                "decision" => ObserveDetailDecisionLight,
+                "decision_light" => ObserveDetailDecisionLight,
+                "default" => ObserveDetailDecisionLight,
+                "full" => ObserveDetailFull,
+                "debug" => ObserveDetailFull,
+                "verbose" => ObserveDetailFull,
+                _ => ObserveDetailDecisionLight
+            };
+        }
+
+        private static List<UiRuntimeTopWindow> BuildDecisionTopWindows(IEnumerable<UiRuntimeTopWindow> windows)
+        {
+            var preferred = windows?
+                .Where(x => x != null)
+                .Where(x => x.IsForeground
+                    || (!x.IsShellWindow
+                        && x.Visible
+                        && x.Width >= 240
+                        && x.Height >= 120
+                        && !IsNoiseWindow(x.Title, x.ProcessName, x.ClassName)))
+                .Take(6)
+                .ToList() ?? new List<UiRuntimeTopWindow>();
+
+            if (preferred.Count > 0)
+                return preferred;
+
+            return windows?
+                .Where(x => x != null)
+                .Take(4)
+                .ToList() ?? new List<UiRuntimeTopWindow>();
+        }
+
+        private static List<UiRuntimeCandidate> BuildDecisionCandidates(
+            IEnumerable<UiRuntimeCandidate> candidates,
+            Rectangle captureBounds,
+            int maxCandidates,
+            string? goal)
+        {
+            var limit = Math.Clamp(maxCandidates, 6, 40);
+            var goalHint = (goal ?? string.Empty).Trim();
+
+            var ranked = candidates?
+                .Where(IsDecisionCandidate)
+                .Select(candidate => new
+                {
+                    Candidate = candidate,
+                    Score = ComputeDecisionScore(candidate, captureBounds, goalHint)
+                })
+                .OrderByDescending(x => x.Score)
+                .ThenByDescending(x => x.Candidate.Confidence)
+                .ThenBy(x => x.Candidate.TargetId, StringComparer.OrdinalIgnoreCase)
+                .Select(x => x.Candidate)
+                .Take(limit)
+                .ToList() ?? new List<UiRuntimeCandidate>();
+
+            if (ranked.Count > 0)
+                return ranked;
+
+            return candidates?
+                .Where(x => x != null && x.Width > 0 && x.Height > 0)
+                .Take(limit)
+                .ToList() ?? new List<UiRuntimeCandidate>();
+        }
+
+        private static UiRuntimeDecisionContext BuildDecisionContext(UiRuntimeObserveResult observe)
+        {
+            var stableCount = observe.DecisionCandidates.Count(x => x.StableTarget);
+            var actionableCount = observe.DecisionCandidates.Count(x => x.AvailableActions.Count > 0);
+            var inputCount = observe.DecisionCandidates.Count(IsInputLikeCandidate);
+            var focusWindowTitle = observe.ForegroundWindow?.Title ?? observe.TargetTitle ?? string.Empty;
+            var focusProcessName = observe.ForegroundWindow?.ProcessName ?? string.Empty;
+            var scene = InferDecisionScene(observe, inputCount);
+
+            return new UiRuntimeDecisionContext
+            {
+                Scene = scene,
+                FocusWindowTitle = focusWindowTitle,
+                FocusProcessName = focusProcessName,
+                PreferredStrategy = InferPreferredStrategy(observe, stableCount, inputCount),
+                StableCandidateCount = stableCount,
+                ActionableCandidateCount = actionableCount,
+                InputCandidateCount = inputCount,
+                RecommendedCommandTypes = BuildRecommendedCommandTypes(scene, focusWindowTitle, stableCount, inputCount),
+                Notes = BuildDecisionNotes(observe, stableCount, inputCount),
+                TopCandidateBriefs = observe.DecisionCandidates
+                    .Take(5)
+                    .Select(BuildCandidateBrief)
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .ToList()
+            };
+        }
+
+        private static string InferDecisionScene(UiRuntimeObserveResult observe, int inputCount)
+        {
+            if (observe.ForegroundWindow == null && !observe.TargetVisible)
+                return "no_visible_window";
+
+            if (IsNoiseWindow(
+                observe.ForegroundWindow?.Title,
+                observe.ForegroundWindow?.ProcessName,
+                observe.ForegroundWindow?.ClassName))
+            {
+                return "launcher_surface";
+            }
+
+            if (inputCount > 0 || observe.DecisionCandidates.Any(x => x.AvailableActions.Count > 0 && !string.Equals(x.Type, "window", StringComparison.OrdinalIgnoreCase)))
+                return "interactive_surface";
+
+            if (observe.TargetVisible)
+                return "window_visible";
+
+            return "uncertain";
+        }
+
+        private static string InferPreferredStrategy(UiRuntimeObserveResult observe, int stableCount, int inputCount)
+        {
+            if (observe.DecisionCandidates.Any(x =>
+                    x.StableTarget
+                    && !string.Equals(x.Type, "window", StringComparison.OrdinalIgnoreCase)
+                    && x.AvailableActions.Count > 0))
+            {
+                return "execute_first";
+            }
+
+            if (inputCount > 0)
+                return "execute_or_keyboard";
+
+            if (!string.IsNullOrWhiteSpace(observe.ForegroundWindow?.Title ?? observe.TargetTitle))
+                return "window_then_keyboard";
+
+            return stableCount > 0 ? "execute_or_window" : "shell_or_window";
+        }
+
+        private static List<string> BuildRecommendedCommandTypes(string scene, string focusWindowTitle, int stableCount, int inputCount)
+        {
+            var types = new List<string>();
+            if (stableCount > 0)
+                types.Add("execute");
+            if (!string.IsNullOrWhiteSpace(focusWindowTitle))
+                types.Add("window");
+            if (inputCount > 0 || !string.IsNullOrWhiteSpace(focusWindowTitle))
+                types.Add("keyboard");
+            if (stableCount == 0 || string.Equals(scene, "launcher_surface", StringComparison.OrdinalIgnoreCase) || string.Equals(scene, "no_visible_window", StringComparison.OrdinalIgnoreCase))
+                types.Add("shell");
+
+            return types
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        private static List<string> BuildDecisionNotes(UiRuntimeObserveResult observe, int stableCount, int inputCount)
+        {
+            var notes = new List<string>();
+
+            if (stableCount > 0)
+                notes.Add($"当前已有 {stableCount} 个稳定候选，优先直接从 candidates 里选择 targetId。");
+            else
+                notes.Add("当前没有足够稳定的 grounded 候选，优先考虑 shell 或 window 级动作。");
+
+            if (inputCount == 0 && !string.IsNullOrWhiteSpace(observe.ForegroundWindow?.Title ?? observe.TargetTitle))
+            {
+                notes.Add("未发现 supportsSetText=true 的稳定输入控件；若已知窗口标题，可退回 window.activate + keyboard.focus_type_text。");
+            }
+
+            if (observe.OcrAvailable && !string.IsNullOrWhiteSpace(observe.OcrText))
+                notes.Add("OCR 文字只作为证据，长段说明、日志和整句文案不要直接当作动作目标。");
+
+            return notes;
+        }
+
+        private static bool IsDecisionCandidate(UiRuntimeCandidate candidate)
+        {
+            if (candidate == null || !candidate.Visible || !candidate.Enabled || candidate.Width <= 0 || candidate.Height <= 0)
+                return false;
+
+            var type = (candidate.Type ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(type))
+                return false;
+
+            if (candidate.Source.StartsWith("ocr", StringComparison.OrdinalIgnoreCase) && !LooksActionableText(candidate.Text))
+                return false;
+
+            if ((type == "label" || type == "text" || type == "control")
+                && !candidate.StableTarget
+                && !LooksActionableText(candidate.Text))
+            {
+                return false;
+            }
+
+            if (LooksVerboseText(candidate.Text) && !candidate.SupportsSetText && type != "window")
+                return false;
+
+            return true;
+        }
+
+        private static double ComputeDecisionScore(UiRuntimeCandidate candidate, Rectangle captureBounds, string goalHint)
+        {
+            var type = (candidate.Type ?? string.Empty).Trim().ToLowerInvariant();
+            var score = candidate.Confidence;
+
+            if (candidate.StableTarget)
+                score += 1.2;
+            if (candidate.AvailableActions.Count > 0)
+                score += 0.35;
+            if (candidate.SupportsSetText)
+                score += 0.85;
+
+            score += type switch
+            {
+                "input" => 0.7,
+                "combobox" => 0.7,
+                "button" => 0.55,
+                "menu" => 0.55,
+                "checkbox" => 0.45,
+                "radio" => 0.45,
+                "list" => 0.4,
+                "tree" => 0.4,
+                "window" => 0.25,
+                "label" => -0.15,
+                "text" => -0.15,
+                "control" => -0.2,
+                _ => 0
+            };
+
+            if (candidate.Source.StartsWith("ocr", StringComparison.OrdinalIgnoreCase))
+                score -= 0.55;
+            else if (candidate.Source.Contains("+ocr", StringComparison.OrdinalIgnoreCase))
+                score -= 0.1;
+
+            if (LooksActionableText(candidate.Text))
+                score += 0.18;
+            if (LooksVerboseText(candidate.Text))
+                score -= 0.45;
+
+            var noisySurface = IsNoiseWindow(candidate.WindowTitle, candidate.ProcessName, candidate.ClassName);
+            if (noisySurface)
+                score -= 0.2;
+
+            if ((type == "label" || type == "text" || type == "control")
+                && candidate.Width >= Math.Max(900, (int)Math.Round(captureBounds.Width * 0.65)))
+            {
+                score -= 0.45;
+            }
+
+            if (!string.IsNullOrWhiteSpace(goalHint)
+                && goalHint.Length <= 32
+                && (ContainsIgnoreCase(candidate.Text, goalHint)
+                    || ContainsIgnoreCase(candidate.WindowTitle, goalHint)))
+            {
+                score += 0.3;
+            }
+
+            return score;
+        }
+
+        private static bool IsInputLikeCandidate(UiRuntimeCandidate candidate)
+        {
+            if (candidate == null)
+                return false;
+
+            return candidate.SupportsSetText
+                || string.Equals(candidate.Type, "input", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(candidate.Type, "combobox", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool LooksActionableText(string? text)
+        {
+            var value = (text ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+            if (value.Length > 24)
+                return false;
+            if (LooksTimestampLike(value))
+                return false;
+            if (value.Contains("：", StringComparison.Ordinal) && value.Length > 12)
+                return false;
+            if (value.Contains("http://", StringComparison.OrdinalIgnoreCase) || value.Contains("https://", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (value.Count(char.IsWhiteSpace) > 2)
+                return false;
+
+            var punctuationCount = value.Count(ch => ch is '，' or '。' or '；' or ',' or ';' or ':' or '：');
+            return punctuationCount <= 1;
+        }
+
+        private static bool LooksVerboseText(string? text)
+        {
+            var value = (text ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+            if (value.Length > 36)
+                return true;
+            if (value.Contains("workflow", StringComparison.OrdinalIgnoreCase) && value.Length > 20)
+                return true;
+            if ((value.Contains("http://", StringComparison.OrdinalIgnoreCase) || value.Contains("https://", StringComparison.OrdinalIgnoreCase))
+                && value.Length > 24)
+            {
+                return true;
+            }
+
+            return value.Count(ch => ch is '，' or '。' or '；' or ',' or ';' or ':' or '：') >= 2;
+        }
+
+        private static bool LooksTimestampLike(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            var digits = text.Count(char.IsDigit);
+            if (digits < 4)
+                return false;
+
+            return text.Contains(':')
+                || text.Contains('-')
+                || text.Contains('/');
+        }
+
+        private static bool IsNoiseWindow(string? title, string? processName, string? className)
+        {
+            var normalizedTitle = (title ?? string.Empty).Trim();
+            var normalizedProcess = (processName ?? string.Empty).Trim();
+            var normalizedClass = (className ?? string.Empty).Trim();
+
+            if (string.Equals(normalizedTitle, "Program Manager", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(normalizedTitle, "任务栏", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(normalizedTitle, "Windows 输入体验", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (string.Equals(normalizedProcess, "TextInputHost", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            return string.Equals(normalizedClass, "Progman", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(normalizedClass, "WorkerW", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(normalizedClass, "Shell_TrayWnd", StringComparison.OrdinalIgnoreCase);
         }
 
         private static string InferElementType(string? className, string? title)
@@ -1192,6 +1576,8 @@ namespace EW_Assistant.McpTools
         public string SnapshotId { get; set; } = string.Empty;
         public string Lane { get; set; } = "default";
         public string Scope { get; set; } = "foreground_window";
+        public string DetailLevel { get; set; } = "decision_light";
+        public string Goal { get; set; } = string.Empty;
         public bool TargetVisible { get; set; }
         public string TargetTitle { get; set; } = string.Empty;
         public long TargetHwnd { get; set; }
@@ -1207,13 +1593,23 @@ namespace EW_Assistant.McpTools
         public string Message { get; set; } = string.Empty;
         public List<string> WindowTitles { get; set; } = new();
         public List<UiRuntimeTopWindow> TopWindows { get; set; } = new();
+        public List<UiRuntimeTopWindow> DecisionTopWindows { get; set; } = new();
+        public List<string> DecisionWindowTitles { get; set; } = new();
         public UiRuntimeTopWindow? ForegroundWindow { get; set; }
         public List<string> TopWindowBriefs { get; set; } = new();
         public List<UiRuntimeCandidate> Candidates { get; set; } = new();
+        public List<UiRuntimeCandidate> DecisionCandidates { get; set; } = new();
         public List<string> CandidateBriefs { get; set; } = new();
+        public UiRuntimeDecisionContext? DecisionContext { get; set; }
 
         public string ToJson()
         {
+            var isFull = string.Equals(DetailLevel, "full", StringComparison.OrdinalIgnoreCase);
+            var visibleCandidates = isFull ? Candidates : DecisionCandidates;
+            var visibleTopWindows = isFull ? TopWindows : DecisionTopWindows;
+            var visibleWindowTitles = isFull ? WindowTitles : DecisionWindowTitles;
+            var ocrText = isFull ? OcrText : CompactText(OcrText, 480);
+
             var payload = new JObject
             {
                 ["type"] = "ui.runtime.observe",
@@ -1222,6 +1618,7 @@ namespace EW_Assistant.McpTools
                 ["snapshotId"] = SnapshotId,
                 ["lane"] = Lane,
                 ["scope"] = Scope,
+                ["detailLevel"] = DetailLevel,
                 ["targetVisible"] = TargetVisible,
                 ["targetTitle"] = TargetTitle,
                 ["targetHwnd"] = TargetHwnd,
@@ -1236,19 +1633,35 @@ namespace EW_Assistant.McpTools
                 {
                     ["available"] = OcrAvailable,
                     ["error"] = OcrError,
-                    ["text"] = OcrText
+                    ["text"] = ocrText
                 },
-                ["candidateCount"] = Candidates.Count,
-                ["windowTitles"] = new JArray(WindowTitles),
-                ["topWindows"] = new JArray(TopWindows.Select(x => x.ToJObject())),
+                ["candidateCount"] = visibleCandidates.Count,
+                ["totalCandidateCount"] = Candidates.Count,
+                ["windowTitles"] = new JArray(visibleWindowTitles),
+                ["topWindows"] = new JArray(visibleTopWindows.Select(x => x.ToJObject())),
                 ["topWindowBriefs"] = new JArray(TopWindowBriefs),
-                ["candidates"] = new JArray(Candidates.Select(x => x.ToJObject()))
+                ["candidates"] = new JArray(visibleCandidates.Select(x => x.ToJObject()))
             };
+
+            if (!isFull)
+            {
+                var ocr = payload["ocr"] as JObject;
+                if (ocr != null)
+                {
+                    ocr["isTruncated"] = !string.Equals(ocrText, OcrText, StringComparison.Ordinal);
+                    ocr["fullTextLength"] = OcrText?.Length ?? 0;
+                    ocr["evidence"] = new JArray(BuildEvidenceLines(OcrText, 4));
+                }
+            }
 
             if (ForegroundWindow != null)
                 payload["foregroundWindow"] = ForegroundWindow.ToJObject();
             if (CandidateBriefs.Count > 0)
                 payload["candidateBriefs"] = new JArray(CandidateBriefs);
+            if (DecisionContext != null)
+                payload["decisionContext"] = DecisionContext.ToJObject();
+            if (!string.IsNullOrWhiteSpace(Goal))
+                payload["goal"] = Goal;
 
             if (!string.IsNullOrWhiteSpace(ImageBase64))
                 payload["imageBase64"] = ImageBase64;
@@ -1258,6 +1671,61 @@ namespace EW_Assistant.McpTools
                 payload["message"] = Message;
 
             return payload.ToString(Formatting.None);
+        }
+
+        private static string CompactText(string? text, int maxLength)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return string.Empty;
+
+            var normalized = text.Replace("\r", string.Empty).Trim();
+            return normalized.Length <= maxLength
+                ? normalized
+                : normalized[..Math.Max(0, maxLength - 3)] + "...";
+        }
+
+        private static List<string> BuildEvidenceLines(string? text, int maxLines)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return new List<string>();
+
+            return text
+                .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(x => x.Trim())
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Take(Math.Max(1, maxLines))
+                .ToList();
+        }
+    }
+
+    internal sealed class UiRuntimeDecisionContext
+    {
+        public string Scene { get; set; } = string.Empty;
+        public string FocusWindowTitle { get; set; } = string.Empty;
+        public string FocusProcessName { get; set; } = string.Empty;
+        public string PreferredStrategy { get; set; } = string.Empty;
+        public int StableCandidateCount { get; set; }
+        public int ActionableCandidateCount { get; set; }
+        public int InputCandidateCount { get; set; }
+        public List<string> RecommendedCommandTypes { get; set; } = new();
+        public List<string> Notes { get; set; } = new();
+        public List<string> TopCandidateBriefs { get; set; } = new();
+
+        public JObject ToJObject()
+        {
+            return new JObject
+            {
+                ["scene"] = Scene,
+                ["focusWindowTitle"] = FocusWindowTitle,
+                ["focusProcessName"] = FocusProcessName,
+                ["preferredStrategy"] = PreferredStrategy,
+                ["stableCandidateCount"] = StableCandidateCount,
+                ["actionableCandidateCount"] = ActionableCandidateCount,
+                ["inputCandidateCount"] = InputCandidateCount,
+                ["recommendedCommandTypes"] = new JArray(RecommendedCommandTypes),
+                ["notes"] = new JArray(Notes),
+                ["topCandidateBriefs"] = new JArray(TopCandidateBriefs)
+            };
         }
     }
 

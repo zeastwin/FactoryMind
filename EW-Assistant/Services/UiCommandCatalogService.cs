@@ -522,11 +522,12 @@ namespace EW_Assistant.Services
         {
             return new JObject
             {
-                ["version"] = "ui.command.catalog.v5.grounded",
+                ["version"] = "ui.command.catalog.v6.grounded.light",
                 ["source"] = "code",
                 ["selectionRules"] = new JArray
                 {
-                    "每轮先读取 /runtime/observe 返回的 runtimeId、candidates、candidateBriefs 与 topWindowBriefs，再结合当前截图做决策。",
+                    "每轮默认先调用 /runtime/observe，并优先使用 detailLevel=decision_light；只有歧义很大、动作连续失败或需要排障时，才升级到 detailLevel=full。",
+                    "决策时优先读取 observe 返回的 decisionContext、foregroundWindow、candidateBriefs 与 candidates；topWindows 和 OCR 长文本只作为辅助证据。",
                     "当前界面已经存在可稳定命中的目标时，优先使用 execute，不要退回到模糊标题匹配或纯坐标猜测。",
                     "execute.args.targetId 必须来自 observe 返回的 candidates[].targetId，禁止编造。",
                     "优先选择 stableTarget=true、visible=true、enabled=true，且 availableActions 明确包含当前 operation 的候选目标。",
@@ -535,6 +536,7 @@ namespace EW_Assistant.Services
                     "启动程序后如果下一步就是输入文本，优先 shell.launch_app 后接 window.wait_appear，再用 keyboard.focus_type_text，并显式传 targetWindowTitleContains。",
                     "已知路径、程序或网址且无需视觉定位时，才使用 shell.open_path、shell.launch_app、shell.open_url。",
                     "shell 适合启动或打开确定对象；进入界面后，后续交互优先回到 execute，不要继续让模型输出标题猜测。",
+                    "OCR 中的长段说明、日志、状态文本不要直接当成动作目标；若 observe 已做降噪，仍应以 candidateBriefs/candidates 中的稳定目标为准。",
                     "close 属于高风险动作，只有目标明确且后果可接受时才允许，并且必须传 confirmed=true。"
                 },
                 ["commandTypes"] = new JArray
@@ -828,11 +830,12 @@ namespace EW_Assistant.Services
         {
             return new JObject
             {
-                ["version"] = "ui.command.catalog.v5.grounded.compact",
+                ["version"] = "ui.command.catalog.v6.grounded.light.compact",
                 ["source"] = "code",
                 ["selectionRules"] = new JArray
                 {
-                    "每轮先读 observe 的 runtimeId、candidateBriefs 和 candidates，再结合截图判断。",
+                    "每轮优先调用 /runtime/observe，默认使用 detailLevel=decision_light；只有排障或连续失败时才升到 full。",
+                    "先读 observe 的 decisionContext、candidateBriefs 和 candidates，再结合截图判断；长 OCR 文本只作证据。",
                     "当前屏幕上已有稳定候选目标时优先 execute；已知路径或程序且无需视觉定位时才用 shell。",
                     "execute.args.targetId 必须来自 observe.candidates[].targetId，优先选 stableTarget=true 且 availableActions 包含当前 operation 的目标。",
                     "set_text 仅用于 supportsSetText=true 的目标；close 必须 confirmed=true。",

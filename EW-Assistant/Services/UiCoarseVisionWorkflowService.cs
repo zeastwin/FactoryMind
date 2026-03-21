@@ -20,7 +20,7 @@ namespace EW_Assistant.Services
             new Lazy<UiCoarseVisionWorkflowService>(() => new UiCoarseVisionWorkflowService());
         private static readonly object s_logLock = new object();
         private const string InternalCaptureImageKind = "workflow_internal_capture";
-        private const string DefaultCommandCatalogMode = "mouse_only_compact";
+        private const string DefaultCommandCatalogMode = "grounded_light_compact";
 
         public static UiCoarseVisionWorkflowService Instance => s_lazy.Value;
 
@@ -766,10 +766,10 @@ namespace EW_Assistant.Services
                 "" => DefaultCommandCatalogMode,
                 "mouse_only_compact" or "mouse_compact" or "mouse" => "mouse_only_compact",
                 "general_compact" or "compact" or "general" => "general_compact",
-                "grounded_compact" or "execute_compact" or "grounded" => "grounded_compact",
+                "grounded_light_compact" or "decision_compact" or "grounded_compact" or "execute_compact" or "grounded" => "grounded_light_compact",
                 "mouse_only_full" or "mouse_full" => "mouse_only_full",
                 "general_full" or "full" => "general_full",
-                "grounded_full" or "execute_full" => "grounded_full",
+                "grounded_light_full" or "grounded_full" or "execute_full" => "grounded_full",
                 _ => DefaultCommandCatalogMode
             };
         }
@@ -779,6 +779,7 @@ namespace EW_Assistant.Services
             return mode switch
             {
                 "general_compact" => UiCommandCatalogService.BuildCompactCatalog(),
+                "grounded_light_compact" => UiCommandCatalogService.BuildGroundedCompactCatalog(),
                 "grounded_compact" => UiCommandCatalogService.BuildGroundedCompactCatalog(),
                 "mouse_only_full" => UiCommandCatalogService.BuildMouseOnlyCatalog(),
                 "general_full" => UiCommandCatalogService.BuildCatalog(),
