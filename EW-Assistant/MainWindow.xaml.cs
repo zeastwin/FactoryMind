@@ -129,7 +129,11 @@ namespace EW_Assistant
 
             // 启动常驻 HTTP 服务与 MCP 辅助进程
             _serverCts = new CancellationTokenSource();
-            var prefix = "http://127.0.0.1:8091/";
+            var prefix = currentConfig?.WorkHttpServerPrefix;
+            if (string.IsNullOrWhiteSpace(prefix))
+            {
+                prefix = Services.ConfigService.NormalizeWorkHttpServerPrefix(null);
+            }
             _ = Net.WorkHttpServer.Instance.StartAsync(prefix, _serverCts.Token);
             _mcpHost.StartIfNeeded(LogMcpMessage);
 

@@ -30,6 +30,8 @@ namespace EW_Assistant.Views
                     || string.IsNullOrWhiteSpace(Config.AlarmLogPath)
                     || string.IsNullOrWhiteSpace(Config.IoMapCsvPath)
                     || string.IsNullOrWhiteSpace(Config.MCPServerIP)
+                    || string.IsNullOrWhiteSpace(Config.MachineCommandBaseUrl)
+                    || string.IsNullOrWhiteSpace(Config.WorkHttpServerPrefix)
                     || string.IsNullOrWhiteSpace(Config.URL)
                     || string.IsNullOrWhiteSpace(Config.AutoKey)
                     || string.IsNullOrWhiteSpace(Config.User)
@@ -45,6 +47,21 @@ namespace EW_Assistant.Views
                     return;
                 }
 
+                if (!EW_Assistant.Services.ConfigService.TryNormalizeHttpAddress(Config.MachineCommandBaseUrl, ensureTrailingSlash: false, out var normalizedMachineCommandBaseUrl))
+                {
+                    MainWindow.PostProgramInfo("机台命令网关地址格式无效，请输入类似 http://127.0.0.1:8081 的地址。", "warn");
+                    return;
+                }
+
+                if (!EW_Assistant.Services.ConfigService.TryNormalizeHttpAddress(Config.WorkHttpServerPrefix, ensureTrailingSlash: true, out var normalizedWorkHttpServerPrefix))
+                {
+                    MainWindow.PostProgramInfo("本地 HTTP 监听地址格式无效，请输入类似 http://127.0.0.1:8091/ 的地址。", "warn");
+                    return;
+                }
+
+                Config.MachineCommandBaseUrl = normalizedMachineCommandBaseUrl;
+                Config.WorkHttpServerPrefix = normalizedWorkHttpServerPrefix;
+
                 if (Config.DiskUsageThresholdPercent <= 0f || Config.DiskUsageThresholdPercent > 100f)
                 {
                     MainWindow.PostProgramInfo("磁盘报警阈值需在 1-100 之间。", "warn");
@@ -53,7 +70,7 @@ namespace EW_Assistant.Views
 
                 EW_Assistant.Services.ConfigService.Save(Config);
                 MainWindow.PostProgramInfo(
-               $"配置已保存：{EW_Assistant.Services.ConfigService.FilePath}", "ok");
+               $"配置已保存：{EW_Assistant.Services.ConfigService.FilePath}。IP/端口相关修改请重启程序后生效。", "ok");
             }
             catch (Exception ex)
             {
@@ -73,6 +90,8 @@ namespace EW_Assistant.Views
                     this.Config.AlarmLogPath = fresh.AlarmLogPath;
                     this.Config.IoMapCsvPath = fresh.IoMapCsvPath;
                     this.Config.MCPServerIP = fresh.MCPServerIP;
+                    this.Config.MachineCommandBaseUrl = fresh.MachineCommandBaseUrl;
+                    this.Config.WorkHttpServerPrefix = fresh.WorkHttpServerPrefix;
                     this.Config.URL = fresh.URL;
                     this.Config.AutoKey = fresh.AutoKey;
                     this.Config.TitleBarText = fresh.TitleBarText;
@@ -164,6 +183,21 @@ namespace EW_Assistant.Settings
             get => _mcpServerIP;
             set { if (_mcpServerIP != value) { _mcpServerIP = value; OnPropertyChanged(); } }
         }
+
+        private string _machineCommandBaseUrl = "http://127.0.0.1:8081";
+        public string MachineCommandBaseUrl
+        {
+            get => _machineCommandBaseUrl;
+            set { if (_machineCommandBaseUrl != value) { _machineCommandBaseUrl = value; OnPropertyChanged(); } }
+        }
+
+        private string _workHttpServerPrefix = "http://127.0.0.1:8091/";
+        public string WorkHttpServerPrefix
+        {
+            get => _workHttpServerPrefix;
+            set { if (_workHttpServerPrefix != value) { _workHttpServerPrefix = value; OnPropertyChanged(); } }
+        }
+
         private string _URL = "";
         public string URL
         {
@@ -389,6 +423,8 @@ namespace EW_Assistant.Services
                 _current.AlarmLogPath = cfg.AlarmLogPath;
                 _current.IoMapCsvPath = cfg.IoMapCsvPath;
                 _current.MCPServerIP = cfg.MCPServerIP;
+                _current.MachineCommandBaseUrl = cfg.MachineCommandBaseUrl;
+                _current.WorkHttpServerPrefix = cfg.WorkHttpServerPrefix;
                 _current.URL = cfg.URL;
                 _current.AutoKey = cfg.AutoKey;
                 _current.TitleBarText = cfg.TitleBarText;
@@ -427,6 +463,10 @@ namespace EW_Assistant.Services
                 cfg.IoMapCsvPath = @"D:\";
             if (string.IsNullOrWhiteSpace(cfg.MCPServerIP))
                 cfg.MCPServerIP = "127.0.0.1:8081";
+            else
+                cfg.MCPServerIP = cfg.MCPServerIP.Trim();
+            cfg.MachineCommandBaseUrl = NormalizeMachineCommandBaseUrl(cfg.MachineCommandBaseUrl);
+            cfg.WorkHttpServerPrefix = NormalizeWorkHttpServerPrefix(cfg.WorkHttpServerPrefix);
             if (cfg.ReportKey == null)
                 cfg.ReportKey = string.Empty;
             if (cfg.VisionKey == null)
@@ -444,6 +484,51 @@ namespace EW_Assistant.Services
             if (cfg.DiskUsageThresholdPercent > 100f)
                 cfg.DiskUsageThresholdPercent = 100f;
             cfg.WarningOptions = WarningRuleOptions.Normalize(cfg.WarningOptions);
+        }
+
+        public static bool TryNormalizeHttpAddress(string rawValue, bool ensureTrailingSlash, out string normalized)
+        {
+            normalized = NormalizeHttpAddress(rawValue, string.Empty, ensureTrailingSlash, fallbackWhenInvalid: false);
+            return !string.IsNullOrWhiteSpace(normalized);
+        }
+
+        public static string NormalizeMachineCommandBaseUrl(string rawValue)
+            => NormalizeHttpAddress(rawValue, "http://127.0.0.1:8081", ensureTrailingSlash: false, fallbackWhenInvalid: true);
+
+        public static string NormalizeWorkHttpServerPrefix(string rawValue)
+            => NormalizeHttpAddress(rawValue, "http://127.0.0.1:8091/", ensureTrailingSlash: true, fallbackWhenInvalid: true);
+
+        private static string NormalizeHttpAddress(string rawValue, string fallbackValue, bool ensureTrailingSlash, bool fallbackWhenInvalid)
+        {
+            var candidate = string.IsNullOrWhiteSpace(rawValue) ? fallbackValue : rawValue.Trim();
+            if (string.IsNullOrWhiteSpace(candidate))
+            {
+                return fallbackWhenInvalid ? fallbackValue : string.Empty;
+            }
+
+            if (!candidate.Contains("://"))
+            {
+                candidate = "http://" + candidate;
+            }
+
+            candidate = ensureTrailingSlash
+                ? candidate.TrimEnd('/') + "/"
+                : candidate.TrimEnd('/');
+
+            if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri))
+            {
+                return fallbackWhenInvalid ? fallbackValue : string.Empty;
+            }
+
+            var isHttpScheme =
+                string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+            if (!isHttpScheme || string.IsNullOrWhiteSpace(uri.Host))
+            {
+                return fallbackWhenInvalid ? fallbackValue : string.Empty;
+            }
+
+            return candidate;
         }
 
         public static bool IsAgentControlModuleEnabled(AppConfig cfg = null)

@@ -113,8 +113,6 @@ action: "QuickInspectionMachine",
 actionName: "一键点检");
     }
 
-    // === 基础配置 ===
-    private const string ApiBaseUrl = "http://127.0.0.1:8081"; // 统一命令入口
     private static readonly HttpClient _http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
     private static readonly JsonSerializerOptions JsonOpt = new JsonSerializerOptions
     {
@@ -168,6 +166,13 @@ actionName: "一键点检");
         foreach (var (k, v) in items) if (v != null) d[k] = v;
         return d;
     }
+
+    private static string ResolveApiBaseUrl()
+    {
+        var configured = Base.ReadAppConfig()?.MachineCommandBaseUrl;
+        return string.IsNullOrWhiteSpace(configured) ? "http://127.0.0.1:8081" : configured.Trim();
+    }
+
     // === 通用发送（带每次调用超时）===
     public static async Task<string> SendCommand(
         string action,
@@ -197,7 +202,7 @@ actionName: "一键点检");
             var json = JsonSerializer.Serialize(req, JsonOpt);
             trace.RequestJson = json;
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
-            using var httpReq = new HttpRequestMessage(HttpMethod.Post, ApiBaseUrl) { Content = content };
+            using var httpReq = new HttpRequestMessage(HttpMethod.Post, ResolveApiBaseUrl()) { Content = content };
 
             // 建议在 HttpClient 初始化时设置：
             // _http.Timeout = Timeout.InfiniteTimeSpan;  // 让 CTS 完全接管超时

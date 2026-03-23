@@ -34,25 +34,28 @@
 - `McpServer`：.NET 8 `net8.0-windows` 可执行 + 托盘程序，使用 MCP HTTP Transport 暴露工具（产能、报警、融合分析、IO、机台命令）。
 - 核心后台流程：
   - WPF 启动时会初始化库存模块、按配置启动性能监控与性能自动分析。
-  - 主窗体启动 `WorkHttpServer`（默认 `http://127.0.0.1:8091/`）、托管同目录 `McpServer\McpServer.exe`、预创建 AI 助手与预警中心页面、初始化报表并每 30 分钟补齐基础报表。
+  - 主窗体启动 `WorkHttpServer`（读取 `WorkHttpServerPrefix`，默认 `http://127.0.0.1:8091/`）、托管同目录 `McpServer\McpServer.exe`、预创建 AI 助手与预警中心页面、初始化报表并每 30 分钟补齐基础报表。
   - `McpServerProcessHost` 拉起 MCP 前会终止机器上其他同名进程，保证使用当前目录版本。
 
 ## 运行与配置
 - WPF 配置文件：`D:\AppConfig.json`（`ConfigService` 读写）。
 - WPF 字段清单：
-  - 数据路径与服务：`ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`、`URL`
+  - 数据路径与服务：`ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`
   - UI 显示：`TitleBarText`
   - 业务标识：`MachineCode`、`User`
   - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`VisionKey`、`ReportKey`、`EarlyWarningKey`、`PerformanceKey`
   - 开关与阈值：`EnablePerformanceMonitor`、`DiskUsageThresholdPercent`、`EnableAgentControlModule`、`ClearMachineAlarmsShadowMode`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
 - 智能体运行约束：总开关 `EnableAgentControlModule` 默认 `true`；当其为 `false` 时，左侧“智能体控制”入口被隐藏，`/runtime/*` 本地 UI 运行时接口与 `UiCoarseVisionWorkflowService` 多轮任务流入口统一停用；底层 `WindowsUiTools` 也会返回“智能体控制模块已冻结”。
 - 配置校验约束：
-  - `ConfigView` 保存时，上述关键字段不能为空（含 `MachineCode`、`User`）。
+  - `ConfigView` 保存时，上述关键字段不能为空（含 `MachineCode`、`User`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`）。
   - `EnablePerformanceMonitor=true` 时，`PerformanceKey` 必填。
   - `DiskUsageThresholdPercent` 允许范围 `1~100`。
+  - `MachineCommandBaseUrl` 需为合法 HTTP/HTTPS 地址；`WorkHttpServerPrefix` 需为合法 HTTP/HTTPS 前缀，保存时会自动补齐协议，监听地址自动补尾部 `/`。
 - WPF 默认值（缺字段自动补齐）：
   - 路径默认 `D:\`
   - `MCPServerIP` 默认 `127.0.0.1:8081`
+  - `MachineCommandBaseUrl` 默认 `http://127.0.0.1:8081`
+  - `WorkHttpServerPrefix` 默认 `http://127.0.0.1:8091/`
   - `TitleBarText` 缺失时补齐为 `T66-TCT Program Powered By EW AI`
   - `MachineCode` 缺失时补齐为空字符串
   - `User` 缺失或为空时补齐为当前系统机器名（`Environment.MachineName`）
@@ -62,7 +65,7 @@
   - `ClearMachineAlarmsShadowMode` 默认 `false`
   - `warningOptions` 自动归一化为默认规则参数
 - MCP 配置读取：`McpServer/Base.ReadAppConfig()` 也读取 `D:\AppConfig.json`，使用字段：
-  - `ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`
+  - `ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`、`MachineCommandBaseUrl`
   - `EnableAgentControlModule`、`FlatFileLayout`、`UseOkNgSplitTables`、`ClearMachineAlarmsShadowMode`
   - 兼容保留：`URL`、`AutoKey`、`ChatKey`、`DocumentKey`、`EarlyWarningKey`
 - 构建顺序：
@@ -158,7 +161,7 @@
   - 规则引擎 + 工单 + AI 分析。
   - 页面每 10 秒检查产能/报警文件写入时间，变更后重算并异步补齐 AI 分析。
 - **MachineControl**：
-  - 调用 `http://127.0.0.1:8081` 统一命令接口，所有操作先确认再执行。
+  - 调用 `MachineCommandBaseUrl` 指定的统一命令接口，所有操作先确认再执行。
   - `ClearMachineAlarms` 的实际执行受 `ClearMachineAlarmsShadowMode` 控制；影子模式开启时仅记录调用，不向命令网关下发真实清除报警请求。
 - **UiRuntimeView**：
   - 页面不再暴露手工 `observe / execute / verify` 控件；当前固定作为“多轮任务流入口”，保留 goal/workflowId 输入、触发说明、实时执行信息面板与调试窗。
@@ -176,8 +179,9 @@
   - 本地库存管理（文件仓储），支持备件 CRUD 与入库/出库/调整、流水查看。
 - **ConfigView**：
   - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
-  - 设置页提供 `URL`、各业务 Key、`MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule` 等配置入口；设置页中 `VisionKey` 的用户可见名称当前显示为“多轮任务流 Key”，并用于 `UiRuntimeView` 的 workflow 调用。
+  - 设置页提供 `MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`、各业务 Key、`MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule` 等配置入口；设置页中 `VisionKey` 的用户可见名称当前显示为“多轮任务流 Key”，并用于 `UiRuntimeView` 的 workflow 调用。
   - `TitleBarText` 用于主窗体顶部标题栏中间文案，保存后会通过 `ConfigChanged` 动态生效。
+  - `MachineCommandBaseUrl` 供机台控制页与 McpServer 机台命令工具共用；`WorkHttpServerPrefix` 供主窗体本地 `WorkHttpServer` 监听使用，这两项保存后需重启程序生效。
   - `MachineCode` 作为 AUTO 分析统一机台编码来源，也作为智能体控制独立链路的默认机台标识来源；`User` 作为 Dify 调用统一用户标识来源。
   - `VisionKey` 当前用于 `UiRuntimeView` 的多轮任务流 Workflow 通道，不再用于旧桌面视觉轮询。
   - `ClearMachineAlarmsShadowMode` 用于控制 `McpServer.ClearMachineAlarms` 是否只记录审计、不实际下发命令。
@@ -248,7 +252,7 @@
 - `MCPTools.Tool`（通用命令）：
   - 基础样例：`GetCurrentTime`、`OpenThisPC`
   - 机台命令：`ClearMachineAlarms`、`ResetMachine`、`StartMachine`、`PauseMachine`、`VisionCalibrateMachine`、`QuickInspectionMachine`
-  - 命令网关固定 `http://127.0.0.1:8081`，请求 JSON `{action,target,params}`
+  - 命令网关读取 `MachineCommandBaseUrl`，请求 JSON `{action,target,params}`
   - `ClearMachineAlarms` 实际被调用时，会把当前 AUTO 审计状态标记为“已调用”；当 `ClearMachineAlarmsShadowMode=true` 时仍记为已调用，但不实际调用命令网关
 - `ProdCsvTools`（产能）：
   - `GetProductionSummary`、`GetWeeklyProductionSummary`、`GetHourlyStats`、`QuickQueryWindow`、`GetSummaryLastHours`、`GetProductionRangeSummary`

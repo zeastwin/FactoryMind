@@ -18,8 +18,6 @@ namespace EW_Assistant.Views
             InitializeComponent();
         }
 
-        // === 基础配置 ===
-        private const string ApiBaseUrl = "http://127.0.0.1:8081"; // 统一命令入口
         private static readonly HttpClient _http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         private static readonly JsonSerializerOptions JsonOpt = new JsonSerializerOptions
         {
@@ -63,6 +61,12 @@ namespace EW_Assistant.Views
             try { MainWindow.PostProgramInfo(text, level); } catch { }
         }
 
+        private static string ResolveApiBaseUrl()
+        {
+            var configured = EW_Assistant.Services.ConfigService.Current?.MachineCommandBaseUrl;
+            return EW_Assistant.Services.ConfigService.NormalizeMachineCommandBaseUrl(configured);
+        }
+
         // === 通用发送 ===
         private static async Task<string> SendCommand(
             string action,
@@ -81,7 +85,7 @@ namespace EW_Assistant.Views
 
                 var json = JsonSerializer.Serialize(req, JsonOpt);
                 using var content = new StringContent(json, Encoding.UTF8, "application/json");
-                using var httpReq = new HttpRequestMessage(HttpMethod.Post, ApiBaseUrl) { Content = content };
+                using var httpReq = new HttpRequestMessage(HttpMethod.Post, ResolveApiBaseUrl()) { Content = content };
 
                 var resp = await _http.SendAsync(httpReq).ConfigureAwait(false);
                 var text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);

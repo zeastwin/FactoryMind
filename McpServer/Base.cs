@@ -14,6 +14,7 @@ namespace McpServer
             public string ProductionLogPath { get; set; } = string.Empty;
             public string IoMapCsvPath { get; set; } = @"D:\";
             public string MCPServerIP { get; set; } = "127.0.0.1:8081";
+            public string MachineCommandBaseUrl { get; set; } = "http://127.0.0.1:8081";
 
             public string URL { get; set; } = string.Empty;
             public string AutoKey { get; set; } = string.Empty;
@@ -73,7 +74,8 @@ namespace McpServer
                 AlarmLogPath = @"D:\",
                 ProductionLogPath = @"D:\",
                 IoMapCsvPath = @"D:\",
-                MCPServerIP = "127.0.0.1:8081"
+                MCPServerIP = "127.0.0.1:8081",
+                MachineCommandBaseUrl = "http://127.0.0.1:8081"
             };
         }
 
@@ -90,12 +92,49 @@ namespace McpServer
                 cfg.IoMapCsvPath = @"D:\";
             if (string.IsNullOrWhiteSpace(cfg.MCPServerIP))
                 cfg.MCPServerIP = "127.0.0.1:8081";
+            else
+                cfg.MCPServerIP = cfg.MCPServerIP.Trim();
+
+            cfg.MachineCommandBaseUrl = NormalizeHttpAddress(cfg.MachineCommandBaseUrl, "http://127.0.0.1:8081", ensureTrailingSlash: false);
         }
 
         public static bool IsAgentControlModuleEnabled(AppConfig? cfg = null)
         {
             var current = cfg ?? ReadAppConfig();
             return current?.EnableAgentControlModule ?? true;
+        }
+
+        private static string NormalizeHttpAddress(string rawValue, string fallbackValue, bool ensureTrailingSlash)
+        {
+            var candidate = string.IsNullOrWhiteSpace(rawValue) ? fallbackValue : rawValue.Trim();
+            if (string.IsNullOrWhiteSpace(candidate))
+            {
+                return fallbackValue;
+            }
+
+            if (!candidate.Contains("://"))
+            {
+                candidate = "http://" + candidate;
+            }
+
+            candidate = ensureTrailingSlash
+                ? candidate.TrimEnd('/') + "/"
+                : candidate.TrimEnd('/');
+
+            if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri))
+            {
+                return fallbackValue;
+            }
+
+            var isHttpScheme =
+                string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+            if (!isHttpScheme || string.IsNullOrWhiteSpace(uri.Host))
+            {
+                return fallbackValue;
+            }
+
+            return candidate;
         }
 
     }
