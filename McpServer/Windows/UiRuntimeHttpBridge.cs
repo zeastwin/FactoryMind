@@ -78,7 +78,6 @@ namespace EW_Assistant.McpTools
             public string Goal { get; set; } = string.Empty;
             public bool? IncludeChildren { get; set; }
             public int? MaxChildren { get; set; }
-            public bool? IncludeOcr { get; set; }
             public int? MaxCandidates { get; set; }
             public bool? IncludeImages { get; set; }
         }
@@ -115,7 +114,6 @@ namespace EW_Assistant.McpTools
             public bool RequireTargetVisible { get; set; } = true;
             public bool IncludeChildren { get; set; }
             public int MaxChildren { get; set; } = 60;
-            public bool IncludeOcr { get; set; } = true;
         }
 
         internal sealed class UiRuntimeCommandRequest

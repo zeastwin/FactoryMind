@@ -32,7 +32,6 @@ namespace EW_Assistant.Services
             string windowTitleContains,
             bool includeChildren,
             int maxChildren,
-            bool includeOcr,
             int maxCandidates,
             bool includeImages = true,
             CancellationToken ct = default)
@@ -44,7 +43,6 @@ namespace EW_Assistant.Services
                 ["windowTitleContains"] = windowTitleContains ?? string.Empty,
                 ["includeChildren"] = includeChildren,
                 ["maxChildren"] = maxChildren,
-                ["includeOcr"] = includeOcr,
                 ["maxCandidates"] = maxCandidates,
                 ["includeImages"] = includeImages
             };

@@ -2429,7 +2429,7 @@ namespace EW_Assistant.McpTools
                 }
             }
 
-            message = "文本已发送。";
+            message = "文本已输入。";
             return true;
         }
 

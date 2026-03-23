@@ -21,6 +21,8 @@ namespace EW_Assistant.Services
         private static readonly object s_logLock = new object();
         private const string InternalCaptureImageKind = "workflow_internal_capture";
         private const string DefaultCommandCatalogMode = "grounded_light_compact";
+        private const int MaxLoggedStringLength = 4000;
+        private const int MaxLoggedArrayItems = 32;
 
         public static UiCoarseVisionWorkflowService Instance => s_lazy.Value;
 
@@ -52,6 +54,8 @@ namespace EW_Assistant.Services
                 ["goal"] = request.Goal.Trim(),
                 ["command_catalog"] = commandCatalog.ToString(Formatting.None)
             };
+            var requestInputsJson = BuildRequestInputsJson(extraInputs);
+            var requestPayloadJson = BuildRequestPayloadJson(extraInputs, userId, "blocking");
 
             FileWorkflowResult workflowResult;
             using (var client = new FileWorkflowClient(new FileWorkflowClientOptions
@@ -73,7 +77,15 @@ namespace EW_Assistant.Services
                 }, ct).ConfigureAwait(false);
             }
 
-            var result = BuildWorkflowResult(request, workflowResult, imagePath, userId, normalizedCatalogMode, commandCatalog);
+            var result = BuildWorkflowResult(
+                request,
+                workflowResult,
+                imagePath,
+                userId,
+                normalizedCatalogMode,
+                commandCatalog,
+                requestInputsJson,
+                requestPayloadJson);
             WriteTrace(result);
             return result;
         }
@@ -105,17 +117,16 @@ namespace EW_Assistant.Services
                 ["goal"] = request.Goal.Trim(),
                 ["command_catalog"] = commandCatalog.ToString(Formatting.None)
             };
+            var requestInputsJson = BuildRequestInputsJson(extraInputs);
+            var requestPayloadJson = BuildRequestPayloadJson(extraInputs, userId, "streaming");
             var streamEvents = new List<UiCoarseVisionWorkflowStreamEvent>();
-            Func<FileWorkflowStreamEvent, Task> streamCallback = null;
-            if (onEvent != null)
+            Func<FileWorkflowStreamEvent, Task> streamCallback = async evt =>
             {
-                streamCallback = async evt =>
-                {
-                    var converted = CreateStreamEvent(evt);
-                    streamEvents.Add(CloneStreamEvent(converted));
+                var converted = CreateStreamEvent(evt);
+                streamEvents.Add(CloneStreamEvent(converted));
+                if (onEvent != null)
                     await onEvent(converted).ConfigureAwait(false);
-                };
-            }
+            };
 
             FileWorkflowResult workflowResult;
             using (var client = new FileWorkflowClient(new FileWorkflowClientOptions
@@ -139,7 +150,16 @@ namespace EW_Assistant.Services
                 ct).ConfigureAwait(false);
             }
 
-            var result = BuildWorkflowResult(request, workflowResult, imagePath, userId, normalizedCatalogMode, commandCatalog, streamEvents);
+            var result = BuildWorkflowResult(
+                request,
+                workflowResult,
+                imagePath,
+                userId,
+                normalizedCatalogMode,
+                commandCatalog,
+                requestInputsJson,
+                requestPayloadJson,
+                streamEvents);
             WriteTrace(result);
             return result;
         }
@@ -151,6 +171,8 @@ namespace EW_Assistant.Services
             string userId,
             string normalizedCatalogMode,
             JObject commandCatalog,
+            string requestInputsJson,
+            string requestPayloadJson,
             IEnumerable<UiCoarseVisionWorkflowStreamEvent> streamEvents = null)
         {
             return new UiCoarseVisionWorkflowResult
@@ -160,14 +182,18 @@ namespace EW_Assistant.Services
                 ImageKind = ResolveImageKind(request),
                 UserId = userId,
                 Goal = request.Goal ?? string.Empty,
+                WorkflowId = request.WorkflowId ?? string.Empty,
                 CommandCatalogMode = normalizedCatalogMode,
                 CommandCatalogJson = commandCatalog.ToString(Formatting.None),
+                RequestInputsJson = requestInputsJson ?? string.Empty,
+                RequestPayloadJson = requestPayloadJson ?? string.Empty,
                 ResultJson = ExtractResultJson(workflowResult),
                 Outputs = workflowResult.Outputs,
                 RawResponse = workflowResult.RawResponse ?? string.Empty,
                 WorkflowRunId = workflowResult.WorkflowRunId ?? string.Empty,
                 TaskId = workflowResult.TaskId ?? string.Empty,
                 ErrorMessage = workflowResult.Succeeded ? string.Empty : ExtractErrorMessage(workflowResult),
+                CompletedAtLocal = DateTime.Now,
                 StreamEvents = streamEvents == null
                     ? new List<UiCoarseVisionWorkflowStreamEvent>()
                     : streamEvents.Where(x => x != null).Select(CloneStreamEvent).ToList()
@@ -248,12 +274,16 @@ namespace EW_Assistant.Services
                 var rootDir = Path.Combine(@"D:\", "Data", "AiLog", "UiCoarseVision");
                 Directory.CreateDirectory(rootDir);
 
-                var logPath = Path.Combine(rootDir, DateTime.Now.ToString("yyyy-MM-dd-HH") + ".log");
-                var text = BuildTraceOutput(result);
+                var now = result?.CompletedAtLocal ?? DateTime.Now;
+                var summaryLogPath = Path.Combine(rootDir, now.ToString("yyyy-MM-dd-HH") + ".log");
+                var detailLogPath = BuildDetailLogPath(rootDir, result);
+                var summaryText = BuildTraceOutput(result, detailLogPath);
+                var detailText = BuildDetailedTraceOutput(result, detailLogPath);
 
                 lock (s_logLock)
                 {
-                    File.AppendAllText(logPath, text + Environment.NewLine + new string('-', 64) + Environment.NewLine, new UTF8Encoding(false));
+                    File.WriteAllText(detailLogPath, detailText, new UTF8Encoding(false));
+                    File.AppendAllText(summaryLogPath, summaryText + Environment.NewLine + new string('-', 64) + Environment.NewLine, new UTF8Encoding(false));
                 }
             }
             catch
@@ -297,14 +327,16 @@ namespace EW_Assistant.Services
             };
         }
 
-        private static string BuildTraceOutput(UiCoarseVisionWorkflowResult result)
+        private static string BuildTraceOutput(UiCoarseVisionWorkflowResult result, string detailLogPath)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            var completedAt = result?.CompletedAtLocal ?? DateTime.Now;
+            sb.AppendLine("时间：" + completedAt.ToString("yyyy-MM-dd HH:mm:ss"));
             sb.AppendLine("结果：" + (result?.Succeeded == true ? "成功" : "失败"));
             sb.AppendLine("目标：" + SafeText(result?.Goal));
             sb.AppendLine("图片来源：" + SafeText(result?.ImageKind));
             AppendKeyValue(sb, "截图文件", result?.ImageFilePath);
+            AppendKeyValue(sb, "WorkflowId", result?.WorkflowId);
             AppendKeyValue(sb, "WorkflowRunId", result?.WorkflowRunId);
             AppendKeyValue(sb, "TaskId", result?.TaskId);
             AppendKeyValue(sb, "CommandCatalogMode", result?.CommandCatalogMode, showIfEmpty: true);
@@ -312,6 +344,7 @@ namespace EW_Assistant.Services
             AppendKeyValue(sb, "任务结果", TryExtractWorkflowSummary(result), showIfEmpty: true);
             AppendKeyValue(sb, "最后一步结果", TryExtractLastResultSummary(result), showIfEmpty: true);
             AppendKeyValue(sb, "错误信息", result?.ErrorMessage);
+            AppendKeyValue(sb, "详细日志", detailLogPath);
 
             var roundLines = BuildWorkflowRoundLines(result?.StreamEvents).ToList();
             if (roundLines.Count > 0)
@@ -324,6 +357,328 @@ namespace EW_Assistant.Services
             }
 
             return sb.ToString().TrimEnd();
+        }
+
+        private static string BuildDetailedTraceOutput(UiCoarseVisionWorkflowResult result, string detailLogPath)
+        {
+            var sb = new StringBuilder();
+            var completedAt = result?.CompletedAtLocal ?? DateTime.Now;
+            sb.AppendLine("时间：" + completedAt.ToString("yyyy-MM-dd HH:mm:ss"));
+            sb.AppendLine("结果：" + (result?.Succeeded == true ? "成功" : "失败"));
+            sb.AppendLine("目标：" + SafeText(result?.Goal));
+            AppendKeyValue(sb, "图片来源", result?.ImageKind, showIfEmpty: true);
+            AppendKeyValue(sb, "截图文件", result?.ImageFilePath);
+            AppendKeyValue(sb, "用户", result?.UserId);
+            AppendKeyValue(sb, "WorkflowId", result?.WorkflowId, showIfEmpty: true);
+            AppendKeyValue(sb, "WorkflowRunId", result?.WorkflowRunId);
+            AppendKeyValue(sb, "TaskId", result?.TaskId);
+            AppendKeyValue(sb, "CommandCatalogMode", result?.CommandCatalogMode, showIfEmpty: true);
+            AppendKeyValue(sb, "CommandCatalogVersion", TryExtractCommandCatalogVersion(result?.CommandCatalogJson), showIfEmpty: true);
+            AppendKeyValue(sb, "任务结果", TryExtractWorkflowSummary(result), showIfEmpty: true);
+            AppendKeyValue(sb, "最后一步结果", TryExtractLastResultSummary(result), showIfEmpty: true);
+            AppendKeyValue(sb, "错误信息", result?.ErrorMessage);
+            AppendKeyValue(sb, "当前日志文件", detailLogPath);
+
+            AppendJsonSection(sb, "Workflow 触发输入", result?.RequestInputsJson);
+            AppendJsonSection(sb, "Workflow 请求体", result?.RequestPayloadJson);
+            AppendJsonSection(sb, "Workflow 最终输出", result?.Outputs);
+            AppendJsonSection(sb, "Workflow 最终结果 JSON", result?.ResultJson);
+
+            var events = result?.StreamEvents ?? new List<UiCoarseVisionWorkflowStreamEvent>();
+            sb.AppendLine();
+            sb.AppendLine("节点明细");
+            sb.AppendLine("----------------------------------------");
+
+            if (events.Count == 0)
+            {
+                sb.AppendLine("本次未记录到 streaming 节点事件。");
+            }
+            else
+            {
+                foreach (var evt in events)
+                    AppendEventDetail(sb, evt);
+            }
+
+            AppendJsonSection(sb, "Workflow 原始 SSE 事件", result?.RawResponse);
+            return sb.ToString().TrimEnd();
+        }
+
+        private static void AppendEventDetail(StringBuilder sb, UiCoarseVisionWorkflowStreamEvent evt)
+        {
+            if (sb == null || evt == null)
+                return;
+
+            var time = FormatEventTime(evt);
+            var title = NormalizeSingleLine(evt.NodeTitle);
+            var eventName = NormalizeSingleLine(evt.EventName);
+            var nodeType = NormalizeSingleLine(evt.NodeType);
+            var status = NormalizeSingleLine(evt.Status);
+
+            sb.AppendLine($"[{SafeText(time)}] {SafeText(eventName)} | title={SafeText(title)} | type={SafeText(nodeType)} | status={SafeText(status)}");
+
+            var data = evt.Data;
+            if (data != null)
+            {
+                AppendJsonSection(sb, "输入", data["inputs"]);
+                AppendJsonSection(sb, "数据处理", data["process_data"]);
+                AppendJsonSection(sb, "输出", data["outputs"]);
+                AppendJsonSection(sb, "执行元数据", data["execution_metadata"]);
+                AppendJsonSection(sb, "错误", data["error"]);
+                AppendJsonSection(sb, "节点 data", data);
+            }
+
+            if (!string.IsNullOrWhiteSpace(evt.RawJson))
+                AppendJsonSection(sb, "原始事件 JSON", evt.RawJson);
+
+            sb.AppendLine();
+        }
+
+        private static void AppendJsonSection(StringBuilder sb, string title, object content)
+        {
+            if (sb == null || string.IsNullOrWhiteSpace(title) || content == null)
+                return;
+
+            var token = ConvertToLogToken(content);
+            if (token == null || token.Type == JTokenType.Null)
+                return;
+
+            var printed = token.Type == JTokenType.String
+                ? token.Value<string>()
+                : token.ToString(Formatting.Indented);
+
+            printed = NormalizeMultiline(printed);
+            if (string.IsNullOrWhiteSpace(printed))
+                return;
+
+            sb.AppendLine(title + "：");
+            sb.AppendLine(printed);
+        }
+
+        private static JToken ConvertToLogToken(object content)
+        {
+            if (content == null)
+                return null;
+
+            try
+            {
+                if (content is string text)
+                {
+                    if (string.IsNullOrWhiteSpace(text))
+                        return null;
+
+                    try
+                    {
+                        return SanitizeTokenForLog(JToken.Parse(text));
+                    }
+                    catch
+                    {
+                        return new JValue(SanitizeStringForLog(text, string.Empty));
+                    }
+                }
+
+                if (content is JToken token)
+                    return SanitizeTokenForLog(token);
+
+                return SanitizeTokenForLog(JToken.FromObject(content));
+            }
+            catch
+            {
+                return new JValue(SanitizeStringForLog(content.ToString(), string.Empty));
+            }
+        }
+
+        private static JToken SanitizeTokenForLog(JToken token, string propertyName = "")
+        {
+            if (token == null || token.Type == JTokenType.Null)
+                return JValue.CreateNull();
+
+            if (token.Type == JTokenType.Object)
+            {
+                var source = token as JObject;
+                var result = new JObject();
+                if (source != null)
+                {
+                    foreach (var property in source.Properties())
+                        result[property.Name] = SanitizeTokenForLog(property.Value, property.Name);
+                }
+
+                return result;
+            }
+
+            if (token.Type == JTokenType.Array)
+            {
+                var source = token as JArray;
+                var result = new JArray();
+                if (source != null)
+                {
+                    var index = 0;
+                    foreach (var item in source)
+                    {
+                        if (index >= MaxLoggedArrayItems)
+                        {
+                            result.Add($"[数组已截断，原始长度 {source.Count}]");
+                            break;
+                        }
+
+                        result.Add(SanitizeTokenForLog(item, propertyName));
+                        index++;
+                    }
+                }
+
+                return result;
+            }
+
+            if (token.Type == JTokenType.String)
+            {
+                var text = token.Value<string>();
+                if (TryParseJsonLikeString(text, out var parsed))
+                    return SanitizeTokenForLog(parsed, propertyName);
+
+                return new JValue(SanitizeStringForLog(text, propertyName));
+            }
+
+            return token.DeepClone();
+        }
+
+        private static string SanitizeStringForLog(string value, string propertyName)
+        {
+            if (string.IsNullOrEmpty(value))
+                return value ?? string.Empty;
+
+            var normalizedProperty = (propertyName ?? string.Empty).Trim();
+            if (normalizedProperty.IndexOf("base64", StringComparison.OrdinalIgnoreCase) >= 0)
+                return $"[已省略 {normalizedProperty}，长度 {value.Length}]";
+
+            if (normalizedProperty.IndexOf("image", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                value.Length > 256 &&
+                IsProbablyBase64(value))
+            {
+                return $"[已省略 {normalizedProperty} 图像内容，长度 {value.Length}]";
+            }
+
+            if (value.Length <= MaxLoggedStringLength)
+                return value;
+
+            return value.Substring(0, MaxLoggedStringLength) + $"...(已截断，原始长度 {value.Length})";
+        }
+
+        private static bool IsProbablyBase64(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+
+            var sample = value.Trim();
+            if (sample.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (sample.Length < 128)
+                return false;
+
+            var maxLength = Math.Min(sample.Length, 256);
+            for (var i = 0; i < maxLength; i++)
+            {
+                var ch = sample[i];
+                if ((ch >= 'A' && ch <= 'Z') ||
+                    (ch >= 'a' && ch <= 'z') ||
+                    (ch >= '0' && ch <= '9') ||
+                    ch == '+' || ch == '/' || ch == '=' ||
+                    ch == '\r' || ch == '\n')
+                {
+                    continue;
+                }
+
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool TryParseJsonLikeString(string value, out JToken parsed)
+        {
+            parsed = null;
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+
+            var trimmed = value.Trim();
+            if ((trimmed.StartsWith("{") && trimmed.EndsWith("}")) ||
+                (trimmed.StartsWith("[") && trimmed.EndsWith("]")))
+            {
+                try
+                {
+                    parsed = JToken.Parse(trimmed);
+                    return true;
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+
+            return false;
+        }
+
+        private static string NormalizeMultiline(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return string.Empty;
+
+            return value.Replace("\r\n", "\n").Replace("\r", "\n").Trim();
+        }
+
+        private static string BuildRequestInputsJson(IDictionary<string, object> extraInputs)
+        {
+            if (extraInputs == null)
+                return string.Empty;
+
+            return JObject.FromObject(extraInputs).ToString(Formatting.Indented);
+        }
+
+        private static string BuildRequestPayloadJson(IDictionary<string, object> extraInputs, string userId, string responseMode)
+        {
+            var payload = new JObject
+            {
+                ["inputs"] = extraInputs == null ? new JObject() : JObject.FromObject(extraInputs),
+                ["response_mode"] = string.IsNullOrWhiteSpace(responseMode) ? "blocking" : responseMode,
+                ["user"] = userId ?? string.Empty
+            };
+
+            return payload.ToString(Formatting.Indented);
+        }
+
+        private static string BuildDetailLogPath(string rootDir, UiCoarseVisionWorkflowResult result)
+        {
+            var completedAt = result?.CompletedAtLocal ?? DateTime.Now;
+            var detailDir = Path.Combine(rootDir, "Details", completedAt.ToString("yyyy-MM-dd"));
+            Directory.CreateDirectory(detailDir);
+
+            var runIdPart = MakeSafeFileNamePart(result?.WorkflowRunId, 48);
+            var taskIdPart = MakeSafeFileNamePart(result?.TaskId, 32);
+            var suffix = string.IsNullOrWhiteSpace(runIdPart)
+                ? (string.IsNullOrWhiteSpace(taskIdPart) ? "no-run-id" : taskIdPart)
+                : runIdPart;
+
+            return Path.Combine(detailDir, completedAt.ToString("yyyyMMdd-HHmmssfff") + "-" + suffix + ".log");
+        }
+
+        private static string MakeSafeFileNamePart(string value, int maxLength)
+        {
+            var text = (value ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(text))
+                return string.Empty;
+
+            var invalidChars = Path.GetInvalidFileNameChars();
+            var builder = new StringBuilder();
+            foreach (var ch in text)
+            {
+                if (invalidChars.Contains(ch))
+                    continue;
+
+                builder.Append(ch);
+                if (builder.Length >= maxLength)
+                    break;
+            }
+
+            return builder.ToString().Trim();
         }
 
         private static string TryExtractWorkflowSummary(UiCoarseVisionWorkflowResult result)
@@ -805,14 +1160,18 @@ namespace EW_Assistant.Services
         public string ImageKind { get; set; }
         public string UserId { get; set; }
         public string Goal { get; set; }
+        public string WorkflowId { get; set; }
         public string CommandCatalogMode { get; set; }
         public string CommandCatalogJson { get; set; }
+        public string RequestInputsJson { get; set; }
+        public string RequestPayloadJson { get; set; }
         public string ResultJson { get; set; }
         public JObject Outputs { get; set; }
         public string RawResponse { get; set; }
         public string WorkflowRunId { get; set; }
         public string TaskId { get; set; }
         public string ErrorMessage { get; set; }
+        public DateTime CompletedAtLocal { get; set; }
         public List<UiCoarseVisionWorkflowStreamEvent> StreamEvents { get; set; } = new List<UiCoarseVisionWorkflowStreamEvent>();
     }
 

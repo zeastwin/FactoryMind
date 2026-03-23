@@ -1,7 +1,6 @@
 using McpServer;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using PaddleOCRSharp;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Drawing;
@@ -12,15 +11,11 @@ using System.Windows.Forms;
 namespace EW_Assistant.McpTools
 {
     /// <summary>
-    /// UI 运行时核心：截图、OCR、候选融合、执行与验收。
+    /// UI 运行时核心：截图、候选提取、执行与验收。
     /// </summary>
     internal static class UiRuntimeService
     {
-        private static readonly object s_ocrLock = new();
-        private static readonly Lazy<UiRuntimeOcrEngineHolder> s_ocrEngine =
-            new(CreateOcrEngine, LazyThreadSafetyMode.ExecutionAndPublication);
         private const string ModuleDisabledMessage = "智能体控制模块已冻结。";
-        private const int OcrRetryMaxDimension = 2400;
         private const string ObserveDetailDecisionLight = "decision_light";
         private const string ObserveDetailFull = "full";
         private const int DefaultLightCandidateLimit = 12;
@@ -43,7 +38,6 @@ namespace EW_Assistant.McpTools
                 windowTitleContains: req?.WindowTitleContains,
                 includeChildren: req?.IncludeChildren ?? true,
                 maxChildren: req?.MaxChildren ?? 120,
-                includeOcr: req?.IncludeOcr ?? true,
                 maxCandidates: maxCandidates,
                 includeImages: includeImages,
                 detailLevel: detailLevel,
@@ -216,7 +210,6 @@ namespace EW_Assistant.McpTools
                 windowTitleContains: req?.WindowTitleContains,
                 includeChildren: req?.IncludeChildren ?? false,
                 maxChildren: req?.MaxChildren ?? 60,
-                includeOcr: req?.IncludeOcr ?? true,
                 maxCandidates: 30,
                 includeImages: false,
                 detailLevel: ObserveDetailDecisionLight,
@@ -229,7 +222,6 @@ namespace EW_Assistant.McpTools
                 || ContainsIgnoreCase(observe.TargetTitle, expectedTitle)
                 || observe.WindowTitles.Any(x => ContainsIgnoreCase(x, expectedTitle));
             var textMatched = string.IsNullOrWhiteSpace(expectedText)
-                || ContainsIgnoreCase(observe.OcrText, expectedText)
                 || observe.Candidates.Any(x => ContainsIgnoreCase(x.Text, expectedText));
             var targetVisible = !(req?.RequireTargetVisible ?? true) || observe.TargetVisible;
 
@@ -243,7 +235,6 @@ namespace EW_Assistant.McpTools
                 ["titleMatched"] = titleMatched,
                 ["textMatched"] = textMatched,
                 ["currentTitle"] = observe.TargetTitle ?? string.Empty,
-                ["ocrText"] = observe.OcrText ?? string.Empty,
                 ["candidateCount"] = observe.Candidates.Count,
                 ["expectedTitleContains"] = expectedTitle,
                 ["expectedTextContains"] = expectedText
@@ -251,8 +242,6 @@ namespace EW_Assistant.McpTools
 
             if (!observe.Ok && !string.IsNullOrWhiteSpace(observe.Message))
                 result["message"] = observe.Message;
-            if (!string.IsNullOrWhiteSpace(observe.OcrError))
-                result["ocrError"] = observe.OcrError;
             return result.ToString(Formatting.None);
         }
 
@@ -330,7 +319,6 @@ namespace EW_Assistant.McpTools
             string? windowTitleContains,
             bool includeChildren,
             int maxChildren,
-            bool includeOcr,
             int maxCandidates,
             bool includeImages,
             string detailLevel,
@@ -367,28 +355,6 @@ namespace EW_Assistant.McpTools
             using var bitmap = CaptureBounds(captureBounds);
 
             var structuredCandidates = BuildStructuredCandidates(snapshot, target);
-            var ocrBlocks = new List<UiRuntimeOcrBlock>();
-            var ocrError = includeOcr ? s_ocrEngine.Value.Error : string.Empty;
-            if (includeOcr && string.IsNullOrWhiteSpace(ocrError))
-            {
-                var primaryOcr = DetectOcrBlocks(bitmap, captureBounds.Left, captureBounds.Top);
-                ocrBlocks.AddRange(primaryOcr.Blocks);
-
-                if (ocrBlocks.Count == 0 && string.Equals(scopeKey, "full_screen", StringComparison.OrdinalIgnoreCase))
-                {
-                    var targetRetryOcr = DetectScaledTargetWindowOcr(bitmap, captureBounds, target);
-                    ocrBlocks.AddRange(targetRetryOcr.Blocks);
-
-                    if (ocrBlocks.Count == 0)
-                        ocrError = FirstNonEmpty(primaryOcr.Error, targetRetryOcr.Error);
-                }
-                else
-                {
-                    ocrError = primaryOcr.Error;
-                }
-            }
-
-            MergeOcrBlocks(structuredCandidates, ocrBlocks, target);
 
             var allCandidates = structuredCandidates
                 .Where(x => x.Width > 0 && x.Height > 0)
@@ -430,9 +396,6 @@ namespace EW_Assistant.McpTools
                 CaptureHeight = captureBounds.Height,
                 ImageBase64 = imageBytes.Length == 0 ? string.Empty : Convert.ToBase64String(imageBytes),
                 AnnotatedImageBase64 = annotatedBytes.Length == 0 ? string.Empty : Convert.ToBase64String(annotatedBytes),
-                OcrAvailable = includeOcr && string.IsNullOrWhiteSpace(s_ocrEngine.Value.Error),
-                OcrError = includeOcr ? ocrError : string.Empty,
-                OcrText = string.Join("\n", ocrBlocks.Select(x => x.Text).Where(x => !string.IsNullOrWhiteSpace(x))),
                 WindowTitles = ReadWindowTitles(snapshot),
                 TopWindows = topWindows,
                 Candidates = allCandidates,
@@ -462,26 +425,6 @@ namespace EW_Assistant.McpTools
             }
 
             return result;
-        }
-
-        private static UiRuntimeOcrEngineHolder CreateOcrEngine()
-        {
-            try
-            {
-                var engine = new PaddleOCREngine(OCRModelConfig.Default, new OCRParameter
-                {
-                    use_gpu = false,
-                    enable_mkldnn = true,
-                    cpu_math_library_num_threads = Math.Clamp(Environment.ProcessorCount / 2, 1, 8),
-                    rec_batch_num = 4,
-                    cls_batch_num = 4
-                });
-                return new UiRuntimeOcrEngineHolder(engine, string.Empty);
-            }
-            catch (Exception ex)
-            {
-                return new UiRuntimeOcrEngineHolder(null, ex.Message);
-            }
         }
 
         private static List<UiRuntimeCandidate> BuildStructuredCandidates(JObject snapshot, JObject? target)
@@ -554,150 +497,6 @@ namespace EW_Assistant.McpTools
             return candidates;
         }
 
-        private static UiRuntimeOcrDetectResult DetectOcrBlocks(Bitmap bitmap, int offsetLeft, int offsetTop, float coordinateScale = 1f)
-        {
-            var output = new UiRuntimeOcrDetectResult();
-            if (!string.IsNullOrWhiteSpace(s_ocrEngine.Value.Error) || s_ocrEngine.Value.Engine == null)
-                return output;
-
-            try
-            {
-                OCRResult? result;
-                lock (s_ocrLock)
-                {
-                    result = s_ocrEngine.Value.Engine.DetectText(bitmap);
-                }
-
-                if (result?.TextBlocks == null)
-                    return output;
-
-                var scale = coordinateScale <= 0 ? 1f : coordinateScale;
-                foreach (var block in result.TextBlocks)
-                {
-                    var points = ReadPoints(block.BoxPoints);
-                    if (points.Count == 0)
-                        continue;
-
-                    var left = offsetLeft + (int)Math.Round(points.Min(x => x.X) / scale);
-                    var top = offsetTop + (int)Math.Round(points.Min(x => x.Y) / scale);
-                    var right = offsetLeft + (int)Math.Round(points.Max(x => x.X) / scale);
-                    var bottom = offsetTop + (int)Math.Round(points.Max(x => x.Y) / scale);
-                    var text = (block.Text ?? string.Empty).Trim();
-                    if (string.IsNullOrWhiteSpace(text))
-                        continue;
-
-                    output.Blocks.Add(new UiRuntimeOcrBlock
-                    {
-                        Text = text,
-                        Score = Math.Clamp(block.Score, 0, 1),
-                        Left = left,
-                        Top = top,
-                        Width = Math.Max(1, right - left),
-                        Height = Math.Max(1, bottom - top)
-                    });
-                }
-            }
-            catch (Exception ex)
-            {
-                output.Error = ex.Message;
-            }
-
-            return output;
-        }
-
-        private static UiRuntimeOcrDetectResult DetectScaledTargetWindowOcr(Bitmap screenBitmap, Rectangle captureBounds, JObject? target)
-        {
-            var result = new UiRuntimeOcrDetectResult();
-            if (screenBitmap == null || target == null)
-                return result;
-
-            var relativeBounds = ResolveTargetBoundsWithinCapture(target, captureBounds, screenBitmap.Width, screenBitmap.Height);
-            if (relativeBounds.Width <= 0 || relativeBounds.Height <= 0)
-                return result;
-
-            using var targetBitmap = new Bitmap(relativeBounds.Width, relativeBounds.Height, PixelFormat.Format32bppArgb);
-            using (var graphics = Graphics.FromImage(targetBitmap))
-            {
-                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                graphics.DrawImage(
-                    screenBitmap,
-                    new Rectangle(0, 0, targetBitmap.Width, targetBitmap.Height),
-                    relativeBounds,
-                    GraphicsUnit.Pixel);
-            }
-
-            var scale = ResolveTargetOcrScale(targetBitmap.Width, targetBitmap.Height);
-            if (scale <= 1f)
-                return DetectOcrBlocks(targetBitmap, GetInt(target, "Left"), GetInt(target, "Top"));
-
-            var scaledWidth = Math.Max(1, (int)Math.Round(targetBitmap.Width * scale));
-            var scaledHeight = Math.Max(1, (int)Math.Round(targetBitmap.Height * scale));
-            using var scaledBitmap = new Bitmap(scaledWidth, scaledHeight, PixelFormat.Format32bppArgb);
-            using (var graphics = Graphics.FromImage(scaledBitmap))
-            {
-                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                graphics.DrawImage(
-                    targetBitmap,
-                    new Rectangle(0, 0, scaledWidth, scaledHeight),
-                    new Rectangle(0, 0, targetBitmap.Width, targetBitmap.Height),
-                    GraphicsUnit.Pixel);
-            }
-
-            return DetectOcrBlocks(scaledBitmap, GetInt(target, "Left"), GetInt(target, "Top"), scale);
-        }
-
-        private static void MergeOcrBlocks(List<UiRuntimeCandidate> candidates, List<UiRuntimeOcrBlock> ocrBlocks, JObject? target)
-        {
-            foreach (var block in ocrBlocks)
-            {
-                UiRuntimeCandidate? best = null;
-                double bestIou = 0;
-
-                foreach (var existingCandidate in candidates)
-                {
-                    var iou = ComputeIou(
-                        block.Left, block.Top, block.Width, block.Height,
-                        existingCandidate.Left, existingCandidate.Top, existingCandidate.Width, existingCandidate.Height);
-                    if (iou > bestIou)
-                    {
-                        bestIou = iou;
-                        best = existingCandidate;
-                    }
-                }
-
-                if (best != null && bestIou >= 0.15)
-                {
-                    if (string.IsNullOrWhiteSpace(best.Text) || block.Text.Length > best.Text.Length)
-                        best.Text = block.Text;
-                    if (!best.Source.Contains("ocr", StringComparison.OrdinalIgnoreCase))
-                        best.Source += "+ocr";
-                    best.Confidence = Math.Max(best.Confidence, Math.Min(0.98, 0.65 + block.Score * 0.3));
-                    continue;
-                }
-
-                var ocrCandidate = new UiRuntimeCandidate
-                {
-                    Hwnd = GetLong(target, "Hwnd"),
-                    Text = block.Text,
-                    Type = "text",
-                    ClassName = string.Empty,
-                    ProcessName = GetString(target, "ProcessName"),
-                    WindowTitle = GetString(target, "Title"),
-                    Left = block.Left,
-                    Top = block.Top,
-                    Width = block.Width,
-                    Height = block.Height,
-                    Visible = true,
-                    Enabled = true,
-                    Source = "ocr",
-                    Confidence = Math.Min(0.95, 0.55 + block.Score * 0.35)
-                };
-                ocrCandidate.AvailableActions = BuildAvailableActions(ocrCandidate);
-                ocrCandidate.SelectorSummary = BuildSelectorSummary(ocrCandidate);
-                candidates.Add(ocrCandidate);
-            }
-        }
-
         private static void AssignTargetIds(List<UiRuntimeCandidate> candidates)
         {
             for (var i = 0; i < candidates.Count; i++)
@@ -714,7 +513,6 @@ namespace EW_Assistant.McpTools
             graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
 
             using var penUia = new Pen(Color.FromArgb(45, 127, 249), 2f);
-            using var penOcr = new Pen(Color.FromArgb(16, 185, 129), 2f);
             using var font = new Font("Microsoft YaHei UI", 10, FontStyle.Bold, GraphicsUnit.Pixel);
             using var textBrush = new SolidBrush(Color.White);
             using var labelBack = new SolidBrush(Color.FromArgb(220, 17, 24, 39));
@@ -729,8 +527,7 @@ namespace EW_Assistant.McpTools
                 if (rect.Width <= 0 || rect.Height <= 0)
                     continue;
 
-                var pen = item.Source.StartsWith("ocr", StringComparison.OrdinalIgnoreCase) ? penOcr : penUia;
-                graphics.DrawRectangle(pen, rect);
+                graphics.DrawRectangle(penUia, rect);
 
                 var label = item.TargetId + " " + Truncate(item.Text, 10);
                 var size = graphics.MeasureString(label, font);
@@ -763,47 +560,6 @@ namespace EW_Assistant.McpTools
             }
 
             return SystemInformation.VirtualScreen;
-        }
-
-        private static Rectangle ResolveTargetBoundsWithinCapture(JObject target, Rectangle captureBounds, int bitmapWidth, int bitmapHeight)
-        {
-            var left = GetInt(target, "Left") - captureBounds.Left;
-            var top = GetInt(target, "Top") - captureBounds.Top;
-            var width = GetInt(target, "Width");
-            var height = GetInt(target, "Height");
-
-            if (width <= 0 || height <= 0)
-                return Rectangle.Empty;
-
-            left = Math.Clamp(left, 0, Math.Max(0, bitmapWidth - 1));
-            top = Math.Clamp(top, 0, Math.Max(0, bitmapHeight - 1));
-
-            var maxWidth = Math.Max(0, bitmapWidth - left);
-            var maxHeight = Math.Max(0, bitmapHeight - top);
-            width = Math.Min(width, maxWidth);
-            height = Math.Min(height, maxHeight);
-            if (width <= 0 || height <= 0)
-                return Rectangle.Empty;
-
-            return new Rectangle(left, top, width, height);
-        }
-
-        private static float ResolveTargetOcrScale(int width, int height)
-        {
-            var scale = 1f;
-            var maxSide = Math.Max(width, height);
-            if (maxSide < 700)
-                scale = 2f;
-            else if (maxSide < 1200)
-                scale = 1.5f;
-
-            if (scale <= 1f)
-                return 1f;
-
-            var widthScaleLimit = width <= 0 ? 1f : (float)OcrRetryMaxDimension / width;
-            var heightScaleLimit = height <= 0 ? 1f : (float)OcrRetryMaxDimension / height;
-            var limited = Math.Min(scale, Math.Min(widthScaleLimit, heightScaleLimit));
-            return Math.Max(1f, limited);
         }
 
         private static Bitmap CaptureBounds(Rectangle bounds)
@@ -1006,9 +762,6 @@ namespace EW_Assistant.McpTools
                 notes.Add("未发现 supportsSetText=true 的稳定输入控件；若已知窗口标题，可退回 window.activate + keyboard.focus_type_text。");
             }
 
-            if (observe.OcrAvailable && !string.IsNullOrWhiteSpace(observe.OcrText))
-                notes.Add("OCR 文字只作为证据，长段说明、日志和整句文案不要直接当作动作目标。");
-
             return notes;
         }
 
@@ -1019,9 +772,6 @@ namespace EW_Assistant.McpTools
 
             var type = (candidate.Type ?? string.Empty).Trim().ToLowerInvariant();
             if (string.IsNullOrWhiteSpace(type))
-                return false;
-
-            if (candidate.Source.StartsWith("ocr", StringComparison.OrdinalIgnoreCase) && !LooksActionableText(candidate.Text))
                 return false;
 
             if ((type == "label" || type == "text" || type == "control")
@@ -1065,11 +815,6 @@ namespace EW_Assistant.McpTools
                 "control" => -0.2,
                 _ => 0
             };
-
-            if (candidate.Source.StartsWith("ocr", StringComparison.OrdinalIgnoreCase))
-                score -= 0.55;
-            else if (candidate.Source.Contains("+ocr", StringComparison.OrdinalIgnoreCase))
-                score -= 0.1;
 
             if (LooksActionableText(candidate.Text))
                 score += 0.18;
@@ -1587,9 +1332,6 @@ namespace EW_Assistant.McpTools
         public int CaptureHeight { get; set; }
         public string ImageBase64 { get; set; } = string.Empty;
         public string AnnotatedImageBase64 { get; set; } = string.Empty;
-        public bool OcrAvailable { get; set; }
-        public string OcrError { get; set; } = string.Empty;
-        public string OcrText { get; set; } = string.Empty;
         public string Message { get; set; } = string.Empty;
         public List<string> WindowTitles { get; set; } = new();
         public List<UiRuntimeTopWindow> TopWindows { get; set; } = new();
@@ -1608,7 +1350,6 @@ namespace EW_Assistant.McpTools
             var visibleCandidates = isFull ? Candidates : DecisionCandidates;
             var visibleTopWindows = isFull ? TopWindows : DecisionTopWindows;
             var visibleWindowTitles = isFull ? WindowTitles : DecisionWindowTitles;
-            var ocrText = isFull ? OcrText : CompactText(OcrText, 480);
 
             var payload = new JObject
             {
@@ -1629,12 +1370,6 @@ namespace EW_Assistant.McpTools
                     ["width"] = CaptureWidth,
                     ["height"] = CaptureHeight
                 },
-                ["ocr"] = new JObject
-                {
-                    ["available"] = OcrAvailable,
-                    ["error"] = OcrError,
-                    ["text"] = ocrText
-                },
                 ["candidateCount"] = visibleCandidates.Count,
                 ["totalCandidateCount"] = Candidates.Count,
                 ["windowTitles"] = new JArray(visibleWindowTitles),
@@ -1642,17 +1377,6 @@ namespace EW_Assistant.McpTools
                 ["topWindowBriefs"] = new JArray(TopWindowBriefs),
                 ["candidates"] = new JArray(visibleCandidates.Select(x => x.ToJObject()))
             };
-
-            if (!isFull)
-            {
-                var ocr = payload["ocr"] as JObject;
-                if (ocr != null)
-                {
-                    ocr["isTruncated"] = !string.Equals(ocrText, OcrText, StringComparison.Ordinal);
-                    ocr["fullTextLength"] = OcrText?.Length ?? 0;
-                    ocr["evidence"] = new JArray(BuildEvidenceLines(OcrText, 4));
-                }
-            }
 
             if (ForegroundWindow != null)
                 payload["foregroundWindow"] = ForegroundWindow.ToJObject();
@@ -1671,30 +1395,6 @@ namespace EW_Assistant.McpTools
                 payload["message"] = Message;
 
             return payload.ToString(Formatting.None);
-        }
-
-        private static string CompactText(string? text, int maxLength)
-        {
-            if (string.IsNullOrWhiteSpace(text))
-                return string.Empty;
-
-            var normalized = text.Replace("\r", string.Empty).Trim();
-            return normalized.Length <= maxLength
-                ? normalized
-                : normalized[..Math.Max(0, maxLength - 3)] + "...";
-        }
-
-        private static List<string> BuildEvidenceLines(string? text, int maxLines)
-        {
-            if (string.IsNullOrWhiteSpace(text))
-                return new List<string>();
-
-            return text
-                .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-                .Select(x => x.Trim())
-                .Where(x => !string.IsNullOrWhiteSpace(x))
-                .Take(Math.Max(1, maxLines))
-                .ToList();
         }
     }
 
@@ -1905,22 +1605,6 @@ namespace EW_Assistant.McpTools
         }
     }
 
-    internal sealed class UiRuntimeOcrBlock
-    {
-        public string Text { get; set; } = string.Empty;
-        public double Score { get; set; }
-        public int Left { get; set; }
-        public int Top { get; set; }
-        public int Width { get; set; }
-        public int Height { get; set; }
-    }
-
-    internal sealed class UiRuntimeOcrDetectResult
-    {
-        public List<UiRuntimeOcrBlock> Blocks { get; } = new();
-        public string Error { get; set; } = string.Empty;
-    }
-
     internal sealed class UiRuntimeSession
     {
         public string RuntimeId { get; set; } = string.Empty;
@@ -1969,17 +1653,5 @@ namespace EW_Assistant.McpTools
                     s_sessions.TryRemove(pair.Key, out _);
             }
         }
-    }
-
-    internal sealed class UiRuntimeOcrEngineHolder
-    {
-        public UiRuntimeOcrEngineHolder(PaddleOCREngine? engine, string error)
-        {
-            Engine = engine;
-            Error = error ?? string.Empty;
-        }
-
-        public PaddleOCREngine? Engine { get; }
-        public string Error { get; }
     }
 }

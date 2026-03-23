@@ -105,7 +105,10 @@
   - 文档 AI：`D:\Data\AiLog\DocumentAI\yyyy-MM-dd.txt`
   - 预警 AI：`D:\Data\AiLog\WarningAI\yyyy-MM-dd.log`
   - 性能 AI：`D:\Data\AiLog\PerformanceAI\yyyy-MM-dd.log`
-  - 图像命令联调：`D:\Data\AiLog\UiCoarseVision\yyyy-MM-dd.log`（当前仅记录 workflow 请求与响应；仅在显式传入本地图片的兼容路径下才会额外落地 `coarse-yyyyMMdd-HHmmssfff.png`）
+  - 图像命令联调：
+    - 汇总日志：`D:\Data\AiLog\UiCoarseVision\yyyy-MM-dd-HH.log`，按小时追加记录每次多轮任务流的目标、runId、结果摘要、每轮判定摘要与对应详细日志路径
+    - 单次详细日志：`D:\Data\AiLog\UiCoarseVision\Details\yyyy-MM-dd\yyyyMMdd-HHmmssfff-{workflowRunId|taskId|no-run-id}.log`，按次落地 `Workflow 触发输入`、`Workflow 请求体`、每个 streaming 节点的 `输入 / 数据处理 / 输出 / 执行元数据 / 错误 / 节点 data / 原始事件 JSON`
+    - 仅在显式传入本地图片的兼容路径下才会额外落地 `coarse-yyyyMMdd-HHmmssfff.png`
   - 报表生成日志：`D:\Data\AiLog\Reports\yyyy-MM-dd.log`
 - MCP 日志目录：
   - 工具调用总日志：`D:\Data\AiLog\McpTools\yyyy-MM-dd.txt`
@@ -168,6 +171,7 @@
   - 页面点击发送后不再执行本地首帧截图，也不再上传 `picture`；本地仅触发 workflow，并支持单独的延时触发。
   - 页面发送到独立 Dify Workflow 时固定携带 `goal` 与源码内置 `command_catalog`；当前多轮任务流入口默认使用 `grounded_light_compact`，围绕轻量 observe 决策上下文工作。
   - 页面通过 Dify SSE streaming 实时接收 `workflow_started/node_started/node_finished/workflow_finished` 与 loop/iteration 事件，并在页面右侧与独立调试窗同步显示。
+  - 每次触发后都会把本次 workflow 的 `goal/command_catalog` 请求输入、最终输出，以及各 streaming 节点的 `输入 / 数据处理 / 输出` 明细落到本地 `UiCoarseVision` 日志，便于脱离 Dify 页面回溯。
   - 首轮观察、执行后截图与视觉验收统一下沉到 Dify workflow 内部，通过 HTTP 节点调用本机 `/runtime/capture`、`/runtime/observe`、`/runtime/command` 完成；observe 默认应优先使用 `detailLevel=decision_light`，只有排障或需要完整现场时再切 `full`。
   - `full_screen` 观察时，OCR 在整屏识别无结果后会额外对目标窗口做一次局部放大识别；运行时 OCR 异常会回写到 `ocr.error`，不再静默吞掉。
 - **AgentControlView**：
@@ -297,8 +301,12 @@
   - 先检查 `EnableAgentControlModule` 是否被冻结；冻结时手动图像联调会直接拒绝。
   - 检查 `URL`、`VisionKey`、`User` 是否已保存且生效。
   - 核对 Workflow 开始节点变量名是否为 `goal`、`command_catalog`，且 `command_catalog` 输入类型应为文本/paragraph。
-  - 检查 `D:\Data\AiLog\UiCoarseVision\` 是否可写，并查看当次请求/响应日志是否完整。
-  - 查看 UI 信息流关键字 `[UiCoarseVision]` 与调试窗中的原始响应 JSON。
+  - 先读 `D:\Data\AiLog\UiCoarseVision\yyyy-MM-dd-HH.log` 中最新一条，确认 `WorkflowRunId`、`TaskId`、`任务结果`、`最后一步结果` 与 `详细日志` 路径。
+  - 再打开对应 `D:\Data\AiLog\UiCoarseVision\Details\yyyy-MM-dd\*.log`，重点看：
+    - `Workflow 触发输入` / `Workflow 请求体`：确认本次传给 Dify 的 `goal`、`command_catalog`、`user`
+    - `节点明细` 中各节点的 `输入 / 数据处理 / 输出`：用于定位 LLM 实际收到什么、数据处理节点中间产物是什么、输出节点最终吐了什么
+    - `执行元数据`、`错误`、`原始事件 JSON`：用于核对 loop 轮次、失败原因和 Dify 原始事件结构
+  - 查看 UI 信息流关键字 `[UiTaskFlow]`、`[FileWorkflow]` 与调试窗中的实时响应摘要。
   - 当前建议 workflow 内部默认把 `/runtime/observe.detailLevel` 设为 `decision_light`；只有动作连续失败、候选明显不足或需要人工排障时再改用 `full`。
   - 若 Dify 已返回 `run_command` 且 `args.point_2d` 存在，但本地命令落点异常，先核对 workflow 内部 `/runtime/capture` 或 `/runtime/observe` 返回的 `capture.left/top/width/height` 是否与当轮命令使用的截图一致，再检查 `/runtime/command` 请求体中的 `relativeX/relativeY/point_2d` 是否仍是数字而非字符串。
   - 若要在 Dify 里做“执行后视觉验证”，优先走 `POST /runtime/capture` 直接取 `image/png`，不要继续从 `/runtime/observe.body.imageBase64` 中转大段 base64。

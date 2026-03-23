@@ -604,7 +604,6 @@ namespace EW_Assistant.Views
         private static void AppendObserveSummary(StringBuilder sb, JObject response)
         {
             var capture = response["capture"] as JObject;
-            var ocr = response["ocr"] as JObject;
             var candidates = response["candidates"] as JArray;
             var windowTitles = response["windowTitles"] as JArray;
             var decisionContext = response["decisionContext"] as JObject;
@@ -633,20 +632,6 @@ namespace EW_Assistant.Views
                 totalCandidateCount.HasValue && totalCandidateCount.Value > visibleCandidateCount
                     ? $"{visibleCandidateCount} / {totalCandidateCount.Value}"
                     : visibleCandidateCount.ToString());
-
-            if (ocr != null)
-            {
-                var available = ocr.Value<bool?>("available");
-                var error = ocr.Value<string>("error");
-                var text = ocr.Value<string>("text");
-                var ocrStatus = !string.IsNullOrWhiteSpace(error)
-                    ? "异常：" + NormalizeSingleLine(error)
-                    : available == true
-                        ? (string.IsNullOrWhiteSpace(text) ? "已启用，未识别到文字" : "已启用")
-                        : "未启用";
-                AppendKeyValue(sb, "OCR 状态", ocrStatus, showIfEmpty: true);
-                AppendKeyValue(sb, "OCR 摘录", TruncateSingleLine(text, 140));
-            }
 
             if (decisionContext != null)
             {
