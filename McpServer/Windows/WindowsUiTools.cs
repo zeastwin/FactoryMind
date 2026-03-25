@@ -912,6 +912,33 @@ namespace EW_Assistant.McpTools
                     return Task.FromResult(payload);
                 }
 
+                // 托盘常驻应用的窗口标题可能不稳定，再按进程名/别名做一次激活尝试。
+                if (TryFindWindowByProcessOrTitle(query, query, out var processOrTitleMatchedWindow))
+                {
+                    var activated = ActivateWindow(processOrTitleMatchedWindow, timeoutMs, pollMs, out var activateMessage);
+                    var payload = JsonConvert.SerializeObject(new
+                    {
+                        type = "ui.command",
+                        ok = activated,
+                        commandType = "app",
+                        operation = normalizedOperation,
+                        appName = query,
+                        mode = "activate_existing_process_or_title_window",
+                        hwnd = processOrTitleMatchedWindow.Hwnd,
+                        title = processOrTitleMatchedWindow.Title,
+                        processName = processOrTitleMatchedWindow.ProcessName,
+                        message = activated ? "已按进程名或标题激活现有应用窗口。" : activateMessage
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "app",
+                        operation = normalizedOperation,
+                        appName = query,
+                        lane
+                    }, payload, activated ? null : activateMessage);
+                    return Task.FromResult(payload);
+                }
+
                 if (bestCandidate == null || string.IsNullOrWhiteSpace(bestCandidate.ExecutablePath))
                 {
                     var err = BuildError("UiCommand", "未解析到可启动的应用路径。", new

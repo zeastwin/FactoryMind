@@ -20,7 +20,7 @@ namespace EW_Assistant.Services
                 ["selectionRules"] = new JArray
                 {
                     "当 goal 表示打开桌面图标、文件资源项、文件夹或“此电脑”等资源对象时，优先使用 mouse.move_double_click。",
-                    "当目标是普通按钮、标签页、任务栏按钮、开始菜单项、网页链接或单击即可触发的控件时，优先使用 mouse.move_click。",
+                    "当当前屏幕上已经存在可直接操作的可见入口时，优先使用 mouse.move_click；可见入口包括普通按钮、标签页、任务栏按钮、托盘入口、开始菜单项、桌面快捷方式、窗口缩略图、网页链接和其他单击即可触发的控件。",
                     "当 goal 表示弹出上下文菜单、右键菜单或更多操作时，优先使用 mouse.move_right_click。",
                     "当当前只是人工预览落点、悬停确认位置，且不希望触发任何动作时，使用 mouse.move。"
                 },
@@ -31,7 +31,7 @@ namespace EW_Assistant.Services
                         ["name"] = "mouse",
                         ["enabled"] = true,
                         ["description"] = "屏幕坐标鼠标命令。",
-                        ["operationSelectionHint"] = "优先根据目标对象语义选择 operation：打开资源对象偏双击；按钮/任务栏/菜单项偏单击；上下文菜单偏右击；纯预览偏移动。",
+                        ["operationSelectionHint"] = "优先根据目标对象语义选择 operation：打开资源对象偏双击；按钮、任务栏、托盘入口、桌面快捷方式、窗口缩略图和菜单项偏单击；上下文菜单偏右击；纯预览偏移动。",
                         ["operations"] = new JArray
                         {
                             BuildMouseOperation(
@@ -107,7 +107,7 @@ namespace EW_Assistant.Services
                 ["selectionRules"] = new JArray
                 {
                     "goal 表示打开桌面图标、文件夹、文件资源项或“此电脑”等资源对象时，优先使用 mouse.move_double_click。",
-                    "goal 指向按钮、任务栏按钮、开始菜单项、菜单项或链接时，优先使用 mouse.move_click。",
+                    "goal 指向按钮、任务栏按钮、托盘入口、开始菜单项、桌面快捷方式、窗口缩略图、菜单项或链接时，优先使用 mouse.move_click。",
                     "goal 指向右键菜单、上下文菜单或更多操作时，优先使用 mouse.move_right_click。",
                     "当前只是人工预览落点、悬停确认位置时，使用 mouse.move。"
                 },
@@ -117,7 +117,7 @@ namespace EW_Assistant.Services
                     {
                         ["name"] = "mouse",
                         ["enabled"] = true,
-                        ["operationSelectionHint"] = "打开资源对象偏双击；按钮、菜单和任务栏入口偏单击；右键菜单偏右击；纯预览偏移动。",
+                        ["operationSelectionHint"] = "打开资源对象偏双击；按钮、菜单、任务栏入口、托盘入口、桌面快捷方式和窗口缩略图偏单击；右键菜单偏右击；纯预览偏移动。",
                         ["operations"] = new JArray
                         {
                             BuildCompactMouseOperation(
@@ -151,17 +151,17 @@ namespace EW_Assistant.Services
                 ["source"] = "code",
                 ["selectionRules"] = new JArray
                 {
-                    "当目标是按钮、菜单项、列表项、树节点、标签页、任务栏按钮或导航入口等单击即可触发的对象时，优先使用 mouse.move_click。",
+                    "当当前屏幕上已经存在可直接操作的可见入口时，优先使用 mouse.move_click；可见入口包括按钮、菜单项、列表项、树节点、标签页、任务栏按钮、托盘入口、桌面快捷方式、窗口缩略图和其他单击即可触发的导航入口。",
                     "当目标是文件、文件夹、磁盘、桌面图标或资源管理器中的资源对象，且通常需要打开进入时，优先使用 mouse.move_double_click。",
                     "当目标是输入框、搜索框、地址栏或编辑区域，且位置已明确或可先聚焦时，优先使用 keyboard.type_text、keyboard.key_press 或 keyboard.hotkey。",
                     "当使用 keyboard.type_text、keyboard.key_press 或 keyboard.hotkey，且已知目标程序或窗口标题时，应同时传 targetWindowTitleContains，让系统先激活目标窗口，再执行输入或按键。",
                     "不要仅凭截图看起来光标在输入区，就省略 targetWindowTitleContains；尤其是启动程序后立即输入文本时，更应显式指定窗口标题。",
-                    "当已知目标窗口标题，需要先把窗口拉到前台、等待其出现或等待其关闭时，优先使用 window.activate、window.wait_appear、window.wait_disappear。",
+                    "当已知或高度怀疑目标窗口已经存在，只是不在前台、被遮挡、被最小化或在后台时，优先使用 window.activate、window.find_best_match、window.wait_appear、window.wait_disappear。",
                     "当目标是打开已知路径、已知程序或已知网址，且无需先做视觉定位时，优先使用 shell.open_path、shell.launch_app、shell.open_url。",
                     "shell.open_path 的 commandLine 必须是现有文件路径、目录路径或 shell: 路径，例如 D:\\\\、D:\\\\DataAI、shell:Downloads；不要写 explorer D:、start D: 这类命令行。",
                     "shell.launch_app 的 commandLine 只填写程序名、exe 路径或可直接启动的应用标识，例如 explorer.exe、notepad.exe；不要在里面混入打开路径参数。",
                     "shell.open_url 的 commandLine 只填写 http/https 绝对网址，不要在前面拼接浏览器命令。",
-                    "应用名明确但 exe 名不确定时，优先使用 app.open_or_activate；不确定程序名时可先 app.list_installed 或 app.resolve。",
+                    "只有在需要冷启动，或当前既没有可见入口也没有可激活窗口线索时，才使用 app.open_or_activate；如果当前屏幕已有任务栏按钮、托盘入口、桌面快捷方式、窗口缩略图或其他可见入口，应优先点击或先查找/激活现有窗口；不确定程序名时可先 app.list_installed 或 app.resolve。",
                     "当任务是用指定浏览器打开网址、切换浏览器或搜索关键词时，优先使用 browser.open_or_activate、browser.open_url、browser.open_url_in_tab、browser.search_web、browser.search_site。",
                     "当文本较长、输入法不稳定或需要稳定粘贴时，优先使用 clipboard.set_text 或 clipboard.paste_text。",
                     "当任务关键在于确认结果是否真的达成，例如窗口是否已出现、文本是否真的可见、消息是否真的发送成功时，优先使用 verify。",
@@ -176,7 +176,7 @@ namespace EW_Assistant.Services
                         ["name"] = "mouse",
                         ["enabled"] = true,
                         ["description"] = "屏幕坐标鼠标命令。",
-                        ["operationSelectionHint"] = "优先根据目标对象语义选择 operation：打开资源对象偏双击；按钮/任务栏/菜单项偏单击；上下文菜单偏右击；纯预览偏移动。",
+                        ["operationSelectionHint"] = "优先根据目标对象语义选择 operation：打开资源对象偏双击；按钮、任务栏、托盘入口、桌面快捷方式、窗口缩略图和菜单项偏单击；上下文菜单偏右击；纯预览偏移动。",
                         ["operations"] = new JArray
                         {
                             BuildMouseOperation(
@@ -301,7 +301,7 @@ namespace EW_Assistant.Services
                         ["name"] = "window",
                         ["enabled"] = true,
                         ["description"] = "窗口级控制与等待命令。",
-                        ["operationSelectionHint"] = "已知窗口标题时，激活用 activate；等待出现/消失用 wait_appear、wait_disappear；关闭窗口用 close；先盘点现场用 list 或 find_best_match。",
+                        ["operationSelectionHint"] = "已知窗口已存在但不在前台时用 activate；等待出现/消失用 wait_appear、wait_disappear；关闭窗口用 close；先确认现有窗口是否存在用 list 或 find_best_match。",
                         ["operations"] = new JArray
                         {
                             BuildOperation(
@@ -309,6 +309,7 @@ namespace EW_Assistant.Services
                                 "按窗口标题关键字激活目标窗口。",
                                 new[]
                                 {
+                                    "适用于目标窗口已经存在，只是不在前台、被遮挡、被最小化或需要先唤醒时。",
                                     "适用于先把资源管理器、浏览器、程序主窗口切到前台后再执行键盘或鼠标动作。"
                                 },
                                 new[]
@@ -447,7 +448,7 @@ namespace EW_Assistant.Services
                     "使用 keyboard 时，如果已知目标窗口标题，优先同时传 targetWindowTitleContains，不要只凭视觉猜焦点。",
                     "shell.open_path 的 commandLine 只能是路径本体或 shell: 路径，不要写 explorer D: 或 start D:。",
                     "shell.launch_app 的 commandLine 只能是程序本体，不要带路径参数；shell.open_url 的 commandLine 只能是 http/https 绝对网址。",
-                    "应用名明确但 exe 名不确定时优先 app.open_or_activate；不确定程序名时可先 app.list_installed 或 app.resolve。",
+                    "只有在需要冷启动，或当前既没有可见入口也没有稳定窗口线索时，才使用 app.open_or_activate；如果当前屏幕已有任务栏按钮、托盘入口、桌面快捷方式、窗口缩略图或其他可见入口，应优先点击或先查找/激活现有窗口；不确定程序名时可先 app.list_installed 或 app.resolve。",
                     "指定浏览器打开网址、切换浏览器或搜索关键词时优先 browser.open_or_activate、browser.open_url、browser.open_url_in_tab、browser.search_web、browser.search_site。",
                     "长文本、口令或输入法不稳定时优先 clipboard.set_text 或 clipboard.paste_text。",
                     "需要确认窗口、文本或发送结果时优先 verify。",
@@ -483,7 +484,7 @@ namespace EW_Assistant.Services
                     new JObject
                     {
                         ["name"] = "window",
-                        ["operationSelectionHint"] = "聚焦 activate；等待出现/消失 wait_appear/wait_disappear；关闭 close；先盘点现场用 list 或 find_best_match。",
+                        ["operationSelectionHint"] = "已知窗口已存在但不在前台时用 activate；等待出现/消失 wait_appear/wait_disappear；关闭 close；先确认现有窗口是否存在用 list 或 find_best_match。",
                         ["operations"] = new JArray
                         {
                             BuildMinimalOperation("activate", new[] { "targetWindowTitleContains" }),
@@ -520,7 +521,7 @@ namespace EW_Assistant.Services
                     new JObject
                     {
                         ["name"] = "mouse",
-                        ["operationSelectionHint"] = "按钮菜单单击；资源对象双击；右键菜单右击；仅预览 move。",
+                        ["operationSelectionHint"] = "按钮、任务栏入口、托盘入口、桌面快捷方式和窗口缩略图单击；资源对象双击；右键菜单右击；仅预览 move。",
                         ["operations"] = new JArray
                         {
                             BuildMinimalOperation("move", new[] { "point_2d" }),
@@ -554,7 +555,7 @@ namespace EW_Assistant.Services
                 {
                     "每轮默认先调用 /runtime/observe，并优先使用 detailLevel=decision_light；只有歧义很大、动作连续失败或需要排障时，才升级到 detailLevel=full。",
                     "决策时优先读取 observe 返回的 decisionContext、foregroundWindow、candidateBriefs 与 candidates；topWindows 和 OCR 长文本只作为辅助证据。",
-                    "当前界面已经存在可稳定命中的目标时，优先使用 execute，不要退回到模糊标题匹配或纯坐标猜测。",
+                    "当前界面已经存在可稳定命中的目标时，优先使用 execute；任务栏按钮、托盘入口、桌面快捷方式、窗口缩略图等可见入口也属于可直接操作目标，不要在已有入口时退回到重新启动应用。",
                     "execute.args.targetId 必须来自 observe 返回的 candidates[].targetId，禁止编造。",
                     "优先选择 stableTarget=true、visible=true、enabled=true，且 availableActions 明确包含当前 operation 的候选目标。",
                     "execute.set_text 仅用于 supportsSetText=true 的输入型目标，并且必须同时提供 text。",
@@ -562,7 +563,7 @@ namespace EW_Assistant.Services
                     "启动程序后如果下一步就是输入文本，优先 shell.launch_app 后接 window.wait_appear，再用 keyboard.focus_type_text，并显式传 targetWindowTitleContains。",
                     "已知路径、程序或网址且无需视觉定位时，才使用 shell.open_path、shell.launch_app、shell.open_url。",
                     "shell 适合启动或打开确定对象；进入界面后，后续交互优先回到 execute，不要继续让模型输出标题猜测。",
-                    "当任务只是打开或激活已知应用，且应用名明确但 exe 名不确定时，优先使用 app.open_or_activate；不确定程序名时可先 app.list_installed 或 app.resolve。",
+                    "只有在需要冷启动，或当前既没有可见入口也没有稳定窗口线索时，才使用 app.open_or_activate；如果当前屏幕已有任务栏按钮、托盘入口、桌面快捷方式、窗口缩略图或其他可见入口，应优先点击或先查找/激活现有窗口；不确定程序名时可先 app.list_installed 或 app.resolve。",
                     "当任务是用指定浏览器打开网址、切换浏览器或搜索关键词时，优先使用 browser.open_or_activate、browser.open_url、browser.open_url_in_tab、browser.search_web、browser.search_site，不要拆成手工点地址栏再输入。",
                     "当文本较长、输入法不稳定或需要稳定粘贴时，优先使用 clipboard.set_text 或 clipboard.paste_text。",
                     "当关键在于确认界面结果是否真的达成时，优先使用 verify，不要仅凭历史动作推断完成。",
@@ -673,7 +674,7 @@ namespace EW_Assistant.Services
                         ["name"] = "window",
                         ["enabled"] = true,
                         ["description"] = "窗口级兜底控制。当 grounded 目标暂未出现，但已知程序标题时，用于等待、激活或关闭目标窗口。",
-                        ["operationSelectionHint"] = "启动程序后先 wait_appear；切前台用 activate；等待关闭用 wait_disappear；关闭窗口用 close；场景不清楚时先 list 或 find_best_match。",
+                        ["operationSelectionHint"] = "已知窗口已存在但不在前台时用 activate；等待出现/消失用 wait_appear、wait_disappear；关闭窗口用 close；先确认现有窗口是否存在用 list 或 find_best_match。",
                         ["operations"] = new JArray
                         {
                             BuildOperation(
@@ -681,7 +682,8 @@ namespace EW_Assistant.Services
                                 "按标题关键字激活目标窗口。",
                                 new[]
                                 {
-                                    "当 grounded 候选里还没出现可输入控件，但已知程序窗口标题时使用。"
+                                    "当 grounded 候选里还没出现可输入控件，但已知程序窗口标题时使用。",
+                                    "适用于目标窗口已经存在，只是不在前台、被遮挡、被最小化或需要先唤醒时。"
                                 },
                                 new[]
                                 {
@@ -743,10 +745,11 @@ namespace EW_Assistant.Services
                                 new[] { "lane" }),
                             BuildOperation(
                                 "find_best_match",
-                                "按标题关键字查找最匹配的窗口。",
+                                "按标题关键字查找当前最匹配的现有顶层窗口。",
                                 new[]
                                 {
-                                    "适用于已知窗口名字，但不确定当前是否存在或标题是否有后缀时。"
+                                    "适用于已知窗口名字，但不确定当前是否存在、是否在后台或标题是否带后缀时。",
+                                    "未命中只表示当前顶层窗口未匹配，不等于应用未运行。"
                                 },
                                 new[]
                                 {
@@ -900,11 +903,11 @@ namespace EW_Assistant.Services
                 {
                     "每轮优先调用 /runtime/observe，默认使用 detailLevel=decision_light；只有排障或连续失败时才升到 full。",
                     "先读 observe 的 decisionContext、candidateBriefs 和 candidates，再结合截图判断；长 OCR 文本只作证据。",
-                    "当前屏幕上已有稳定候选目标时优先 execute；已知路径或程序且无需视觉定位时才用 shell。",
+                    "当前屏幕上已有稳定候选目标时优先 execute；任务栏按钮、托盘入口、桌面快捷方式、窗口缩略图等可见入口也属于可直接操作目标；已知路径或程序且无需视觉定位时才用 shell。",
                     "execute.args.targetId 必须来自 observe.candidates[].targetId，优先选 stableTarget=true 且 availableActions 包含当前 operation 的目标。",
                     "set_text 仅用于 supportsSetText=true 的目标；close 必须 confirmed=true。",
                     "当已知窗口标题但 observe 暂时没识别出输入控件时，可以退回 window.wait_appear/window.activate + keyboard.focus_type_text。",
-                    "应用名明确但 exe 名不确定时，优先 app.open_or_activate；不确定程序名时可先 app.list_installed 或 app.resolve。",
+                    "只有在需要冷启动，或当前既没有可见入口也没有稳定窗口线索时，才使用 app.open_or_activate；如果当前屏幕已有任务栏按钮、托盘入口、桌面快捷方式、窗口缩略图或其他可见入口，应优先点击或先查找/激活现有窗口；不确定程序名时可先 app.list_installed 或 app.resolve。",
                     "需要用指定浏览器打开网址、切换浏览器或搜索关键词时，优先 browser.open_or_activate、browser.open_url、browser.open_url_in_tab、browser.search_web、browser.search_site。",
                     "长文本、口令或输入法不稳定时，优先 clipboard.set_text 或 clipboard.paste_text。",
                     "需要确认窗口、文本或发送结果时，优先 verify。",
@@ -954,12 +957,12 @@ namespace EW_Assistant.Services
                     new JObject
                     {
                         ["name"] = "window",
-                        ["operationSelectionHint"] = "启动程序后先 wait_appear；切前台用 activate；等待关闭用 wait_disappear；关闭窗口用 close；场景不清楚时先 list 或 find_best_match。",
+                        ["operationSelectionHint"] = "已知窗口已存在但不在前台时用 activate；等待出现/消失用 wait_appear、wait_disappear；关闭窗口用 close；先确认现有窗口是否存在用 list 或 find_best_match。",
                         ["operations"] = new JArray
                         {
                             BuildCompactOperation(
                                 "activate",
-                                "targetWindowTitleContains 填已知窗口标题关键字，用于把目标窗口切到前台。",
+                                "targetWindowTitleContains 填已知窗口标题关键字，用于把已存在但不在前台的目标窗口切到前台。",
                                 new[] { "targetWindowTitleContains" },
                                 new[] { "timeoutMs", "pollMs", "lane" }),
                             BuildCompactOperation(
@@ -984,7 +987,7 @@ namespace EW_Assistant.Services
                                 new[] { "lane" }),
                             BuildCompactOperation(
                                 "find_best_match",
-                                "按标题关键字查找最匹配的窗口。",
+                                "按标题关键字查找当前最匹配的现有顶层窗口；未命中不等于应用未运行。",
                                 new[] { "targetWindowTitleContains" },
                                 new[] { "lane" })
                         }
@@ -1099,8 +1102,8 @@ namespace EW_Assistant.Services
             {
                 ["name"] = "app",
                 ["enabled"] = true,
-                ["description"] = compact ? null : "应用发现与启动命令。用于枚举已安装应用、解析应用路径，以及按应用名打开或激活应用。",
-                ["operationSelectionHint"] = "应用名明确时优先 open_or_activate；不确定程序名时先 list_installed 或 resolve。",
+                ["description"] = compact ? null : "应用发现与冷启动兜底命令。用于枚举已安装应用、解析应用路径，以及在没有可见入口或稳定窗口线索时按应用名打开或激活应用。",
+                ["operationSelectionHint"] = "只有在需要冷启动，或当前既没有可见入口也没有稳定窗口线索时，才用 open_or_activate；不确定程序名时先 list_installed 或 resolve。",
                 ["operations"] = new JArray
                 {
                     compact
@@ -1146,7 +1149,7 @@ namespace EW_Assistant.Services
                     compact
                         ? BuildCompactOperation(
                             "open_or_activate",
-                            "按 appName 打开或激活应用；已运行则优先激活，未运行则尝试启动。",
+                            "按 appName 打开或激活应用；仅在没有可见入口或稳定窗口线索时使用；已运行则优先激活，未运行才尝试启动。",
                             new[] { "appName" },
                             new[] { "workingDirectory", "timeoutMs", "pollMs", "lane" })
                         : BuildOperation(
@@ -1154,6 +1157,7 @@ namespace EW_Assistant.Services
                             "按应用名打开或激活目标应用。",
                             new[]
                             {
+                                "仅当需要冷启动，或当前没有任务栏按钮、托盘入口、桌面快捷方式、窗口缩略图及其他可直接操作入口时使用。",
                                 "若应用窗口已存在则优先激活现有窗口。",
                                 "若应用未运行则先解析路径再启动。"
                             },
