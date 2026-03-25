@@ -204,45 +204,17 @@ namespace EW_Assistant.McpTools
             if (!Base.IsAgentControlModuleEnabled())
                 return BuildError("UiRuntimeVerify", ModuleDisabledMessage);
 
-            var observe = await BuildObserveResultAsync(
+            return await VerifyCoreAsync(
                 lane: req?.Lane ?? "default",
                 scope: req?.Scope ?? "foreground_window",
                 windowTitleContains: req?.WindowTitleContains,
+                expectedTitleContains: req?.ExpectedTitleContains,
+                expectedTextContains: req?.ExpectedTextContains,
+                requireTargetVisible: req?.RequireTargetVisible ?? true,
                 includeChildren: req?.IncludeChildren ?? false,
                 maxChildren: req?.MaxChildren ?? 60,
-                maxCandidates: 30,
-                includeImages: false,
-                detailLevel: ObserveDetailDecisionLight,
-                goal: null,
-                persistSession: false).ConfigureAwait(false);
-
-            var expectedTitle = req?.ExpectedTitleContains?.Trim() ?? string.Empty;
-            var expectedText = req?.ExpectedTextContains?.Trim() ?? string.Empty;
-            var titleMatched = string.IsNullOrWhiteSpace(expectedTitle)
-                || ContainsIgnoreCase(observe.TargetTitle, expectedTitle)
-                || observe.WindowTitles.Any(x => ContainsIgnoreCase(x, expectedTitle));
-            var textMatched = string.IsNullOrWhiteSpace(expectedText)
-                || observe.Candidates.Any(x => ContainsIgnoreCase(x.Text, expectedText));
-            var targetVisible = !(req?.RequireTargetVisible ?? true) || observe.TargetVisible;
-
-            var result = new JObject
-            {
-                ["type"] = "ui.runtime.verify",
-                ["ok"] = observe.Ok && titleMatched && textMatched && targetVisible,
-                ["lane"] = observe.Lane,
-                ["scope"] = observe.Scope,
-                ["targetVisible"] = observe.TargetVisible,
-                ["titleMatched"] = titleMatched,
-                ["textMatched"] = textMatched,
-                ["currentTitle"] = observe.TargetTitle ?? string.Empty,
-                ["candidateCount"] = observe.Candidates.Count,
-                ["expectedTitleContains"] = expectedTitle,
-                ["expectedTextContains"] = expectedText
-            };
-
-            if (!observe.Ok && !string.IsNullOrWhiteSpace(observe.Message))
-                result["message"] = observe.Message;
-            return result.ToString(Formatting.None);
+                verifyMode: "generic",
+                excludeInputLikeText: false).ConfigureAwait(false);
         }
 
         public static async Task<string> CommandAsync(UiRuntimeHttpBridge.UiRuntimeCommandRequest? req)
@@ -252,6 +224,23 @@ namespace EW_Assistant.McpTools
 
             if (req == null)
                 return BuildError("UiRuntimeCommand", "请求体为空。");
+
+            if (string.Equals(req.CommandType?.Trim(), "verify", StringComparison.OrdinalIgnoreCase))
+            {
+                var normalizedOperation = NormalizeVerifyOperation(req.Operation);
+                if (string.IsNullOrWhiteSpace(normalizedOperation))
+                    return BuildError("UiRuntimeCommand", "verify.operation 仅支持 window_ready、text_visible、chat_message_sent。");
+
+                var verifyJson = await ExecuteVerifyCommandAsync(req, normalizedOperation).ConfigureAwait(false);
+                var verifyWrapper = ParseJsonOrFallback(verifyJson, "UiRuntimeCommand");
+                var originalType = verifyWrapper.Value<string>("type") ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(originalType))
+                    verifyWrapper["innerType"] = originalType;
+                verifyWrapper["type"] = "ui.runtime.command";
+                verifyWrapper["commandType"] = "verify";
+                verifyWrapper["operation"] = normalizedOperation;
+                return verifyWrapper.ToString(Formatting.None);
+            }
 
             if (string.Equals(req.CommandType?.Trim(), "execute", StringComparison.OrdinalIgnoreCase))
             {
@@ -302,6 +291,13 @@ namespace EW_Assistant.McpTools
                 modifiers: req.Modifiers ?? Array.Empty<string>(),
                 commandLine: req.CommandLine,
                 workingDirectory: req.WorkingDirectory,
+                fileName: req.FileName,
+                appName: req.AppName,
+                browserName: req.BrowserName,
+                url: req.Url,
+                query: req.Query,
+                site: req.Site,
+                maxResults: req.MaxResults ?? 20,
                 targetWindowTitleContains: req.TargetWindowTitleContains,
                 confirmed: req.Confirmed,
                 timeoutMs: req.TimeoutMs ?? 5000,
@@ -311,6 +307,163 @@ namespace EW_Assistant.McpTools
             var wrapper = ParseJsonOrFallback(actionResult, "UiRuntimeCommand");
             wrapper["type"] = "ui.runtime.command";
             return wrapper.ToString(Formatting.None);
+        }
+
+        private static string NormalizeVerifyOperation(string? operation)
+        {
+            var normalized = (operation ?? string.Empty).Trim().ToLowerInvariant();
+            return normalized switch
+            {
+                "window_ready" or "window_visible" or "verify_window" or "验证窗口" => "window_ready",
+                "text_visible" or "verify_text" or "验证文本" => "text_visible",
+                "chat_message_sent" or "verify_chat_message" or "验证消息已发送" => "chat_message_sent",
+                _ => string.Empty
+            };
+        }
+
+        private static async Task<string> ExecuteVerifyCommandAsync(
+            UiRuntimeHttpBridge.UiRuntimeCommandRequest req,
+            string normalizedOperation)
+        {
+            var title = req.TargetWindowTitleContains?.Trim() ?? string.Empty;
+            var expectedText = FirstNonEmpty(req.ExpectedTextContains, req.Text).Trim();
+            var scope = string.IsNullOrWhiteSpace(req.Scope) ? "foreground_window" : req.Scope.Trim();
+
+            return normalizedOperation switch
+            {
+                "window_ready" => string.IsNullOrWhiteSpace(title)
+                    ? BuildError("UiRuntimeCommand", "verify.window_ready 需要 targetWindowTitleContains。")
+                    : await VerifyCoreAsync(
+                        lane: req.Lane ?? "default",
+                        scope: scope,
+                        windowTitleContains: title,
+                        expectedTitleContains: title,
+                        expectedTextContains: string.Empty,
+                        requireTargetVisible: req.RequireTargetVisible ?? true,
+                        includeChildren: req.IncludeChildren ?? false,
+                        maxChildren: req.MaxChildren ?? 60,
+                        verifyMode: normalizedOperation,
+                        excludeInputLikeText: false).ConfigureAwait(false),
+                "text_visible" => string.IsNullOrWhiteSpace(expectedText)
+                    ? BuildError("UiRuntimeCommand", "verify.text_visible 需要 expectedTextContains。")
+                    : await VerifyCoreAsync(
+                        lane: req.Lane ?? "default",
+                        scope: scope,
+                        windowTitleContains: title,
+                        expectedTitleContains: title,
+                        expectedTextContains: expectedText,
+                        requireTargetVisible: req.RequireTargetVisible ?? !string.IsNullOrWhiteSpace(title),
+                        includeChildren: req.IncludeChildren ?? true,
+                        maxChildren: req.MaxChildren ?? 120,
+                        verifyMode: normalizedOperation,
+                        excludeInputLikeText: false).ConfigureAwait(false),
+                "chat_message_sent" => string.IsNullOrWhiteSpace(title)
+                    ? BuildError("UiRuntimeCommand", "verify.chat_message_sent 需要 targetWindowTitleContains。")
+                    : string.IsNullOrWhiteSpace(expectedText)
+                    ? BuildError("UiRuntimeCommand", "verify.chat_message_sent 需要 expectedTextContains。")
+                    : await VerifyCoreAsync(
+                        lane: req.Lane ?? "default",
+                        scope: scope,
+                        windowTitleContains: title,
+                        expectedTitleContains: title,
+                        expectedTextContains: expectedText,
+                        requireTargetVisible: req.RequireTargetVisible ?? true,
+                        includeChildren: req.IncludeChildren ?? true,
+                        maxChildren: req.MaxChildren ?? 160,
+                        verifyMode: normalizedOperation,
+                        excludeInputLikeText: true).ConfigureAwait(false),
+                _ => BuildError("UiRuntimeCommand", "不支持的 verify.operation。")
+            };
+        }
+
+        private static async Task<string> VerifyCoreAsync(
+            string lane,
+            string scope,
+            string? windowTitleContains,
+            string? expectedTitleContains,
+            string? expectedTextContains,
+            bool requireTargetVisible,
+            bool includeChildren,
+            int maxChildren,
+            string verifyMode,
+            bool excludeInputLikeText)
+        {
+            var observe = await BuildObserveResultAsync(
+                lane: lane,
+                scope: scope,
+                windowTitleContains: windowTitleContains,
+                includeChildren: includeChildren,
+                maxChildren: maxChildren,
+                maxCandidates: 30,
+                includeImages: false,
+                detailLevel: ObserveDetailDecisionLight,
+                goal: null,
+                persistSession: false).ConfigureAwait(false);
+
+            var expectedTitle = expectedTitleContains?.Trim() ?? string.Empty;
+            var expectedText = expectedTextContains?.Trim() ?? string.Empty;
+            var titleMatched = string.IsNullOrWhiteSpace(expectedTitle)
+                || ContainsIgnoreCase(observe.TargetTitle, expectedTitle)
+                || observe.WindowTitles.Any(x => ContainsIgnoreCase(x, expectedTitle));
+            var matchedCandidates = string.IsNullOrWhiteSpace(expectedText)
+                ? new List<UiRuntimeCandidate>()
+                : observe.Candidates
+                    .Where(x => !string.IsNullOrWhiteSpace(x.Text))
+                    .Where(x => !excludeInputLikeText || !IsInputLikeVerifyCandidate(x))
+                    .Where(x => ContainsIgnoreCase(x.Text, expectedText))
+                    .ToList();
+            var textMatched = string.IsNullOrWhiteSpace(expectedText) || matchedCandidates.Count > 0;
+            var targetVisible = !requireTargetVisible || observe.TargetVisible;
+
+            var result = new JObject
+            {
+                ["type"] = "ui.runtime.verify",
+                ["ok"] = observe.Ok && titleMatched && textMatched && targetVisible,
+                ["lane"] = observe.Lane,
+                ["scope"] = observe.Scope,
+                ["verifyMode"] = verifyMode,
+                ["targetVisible"] = observe.TargetVisible,
+                ["titleMatched"] = titleMatched,
+                ["textMatched"] = textMatched,
+                ["currentTitle"] = observe.TargetTitle ?? string.Empty,
+                ["candidateCount"] = observe.Candidates.Count,
+                ["matchedCandidateCount"] = matchedCandidates.Count,
+                ["matchedCandidateBriefs"] = new JArray(matchedCandidates.Take(5).Select(BuildVerifyCandidateBrief)),
+                ["expectedTitleContains"] = expectedTitle,
+                ["expectedTextContains"] = expectedText,
+                ["excludeInputLikeText"] = excludeInputLikeText
+            };
+
+            if (!observe.Ok && !string.IsNullOrWhiteSpace(observe.Message))
+                result["message"] = observe.Message;
+
+            return result.ToString(Formatting.None);
+        }
+
+        private static bool IsInputLikeVerifyCandidate(UiRuntimeCandidate candidate)
+        {
+            if (candidate == null)
+                return false;
+
+            var type = (candidate.Type ?? string.Empty).Trim().ToLowerInvariant();
+            return type == "input" || type == "combobox" || candidate.SupportsSetText;
+        }
+
+        private static string BuildVerifyCandidateBrief(UiRuntimeCandidate candidate)
+        {
+            if (candidate == null)
+                return string.Empty;
+
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(candidate.TargetId))
+                parts.Add(candidate.TargetId);
+            if (!string.IsNullOrWhiteSpace(candidate.Type))
+                parts.Add("type=" + candidate.Type);
+            if (!string.IsNullOrWhiteSpace(candidate.Text))
+                parts.Add("text=" + SafeToken(candidate.Text));
+            if (!string.IsNullOrWhiteSpace(candidate.WindowTitle))
+                parts.Add("window=" + SafeToken(candidate.WindowTitle));
+            return string.Join(" | ", parts);
         }
 
         private static async Task<UiRuntimeObserveResult> BuildObserveResultAsync(

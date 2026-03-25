@@ -91,9 +91,15 @@
   - `POST /runtime/command`：调用 `UiRuntimeService.CommandAsync`，以 `commandType + operation` 执行通用本地命令。当前支持：
     - `mouse`：`move`、`move_click`、`move_double_click`、`move_right_click`
     - `keyboard`：`type_text`、`key_press`、`hotkey`
-    - `window`：`activate`、`wait_appear`、`wait_disappear`、`close`
+    - `window`：`activate`、`wait_appear`、`wait_disappear`、`close`、`list`、`find_best_match`
     - `shell`：`open_path`、`launch_app`、`open_url`
-    - 请求体支持 `text/keys/modifiers/commandLine/workingDirectory/targetWindowTitleContains/confirmed/timeoutMs/pollMs` 等字段
+    - `app`：`list_installed`、`resolve`、`open_or_activate`
+    - `browser`：`open_or_activate`、`open_url`、`open_url_in_tab`、`search_web`、`search_site`
+    - `clipboard`：`set_text`、`paste_text`
+    - `explorer`：`open_path_and_wait`、`open_path_and_select`
+    - `file`：`create_text_file`、`save_as`、`rename`
+    - `verify`：`window_ready`、`text_visible`、`chat_message_sent`
+    - 请求体支持 `text/keys/modifiers/commandLine/workingDirectory/fileName/appName/browserName/url/query/site/maxResults/targetWindowTitleContains/expectedTextContains/requireTargetVisible/includeChildren/maxChildren/confirmed/timeoutMs/pollMs` 等字段
 
 ## 日志与本地数据
 - WPF 日志目录：

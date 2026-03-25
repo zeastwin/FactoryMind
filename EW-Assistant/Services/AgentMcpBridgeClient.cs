@@ -52,6 +52,7 @@ namespace EW_Assistant.Services
         public Task<JObject> UiRuntimeCommandAsync(
             string commandType,
             string operation,
+            string scope = null,
             int? relativeX = null,
             int? relativeY = null,
             int? captureLeft = null,
@@ -65,7 +66,18 @@ namespace EW_Assistant.Services
             IReadOnlyList<string> modifiers = null,
             string commandLine = null,
             string workingDirectory = null,
+            string fileName = null,
+            string appName = null,
+            string browserName = null,
+            string url = null,
+            string query = null,
+            string site = null,
+            int? maxResults = null,
             string targetWindowTitleContains = null,
+            string expectedTextContains = null,
+            bool? requireTargetVisible = null,
+            bool? includeChildren = null,
+            int? maxChildren = null,
             bool? confirmed = null,
             int? timeoutMs = null,
             int? pollMs = null,
@@ -79,6 +91,7 @@ namespace EW_Assistant.Services
                 ["operation"] = operation ?? string.Empty
             };
 
+            if (!string.IsNullOrWhiteSpace(scope)) body["scope"] = scope;
             if (x.HasValue) body["x"] = x.Value;
             if (y.HasValue) body["y"] = y.Value;
             if (relativeX.HasValue) body["relativeX"] = relativeX.Value;
@@ -94,7 +107,18 @@ namespace EW_Assistant.Services
             if (modifiers != null && modifiers.Count > 0) body["modifiers"] = new JArray(modifiers);
             if (!string.IsNullOrWhiteSpace(commandLine)) body["commandLine"] = commandLine;
             if (!string.IsNullOrWhiteSpace(workingDirectory)) body["workingDirectory"] = workingDirectory;
+            if (!string.IsNullOrWhiteSpace(fileName)) body["fileName"] = fileName;
+            if (!string.IsNullOrWhiteSpace(appName)) body["appName"] = appName;
+            if (!string.IsNullOrWhiteSpace(browserName)) body["browserName"] = browserName;
+            if (!string.IsNullOrWhiteSpace(url)) body["url"] = url;
+            if (!string.IsNullOrWhiteSpace(query)) body["query"] = query;
+            if (!string.IsNullOrWhiteSpace(site)) body["site"] = site;
+            if (maxResults.HasValue) body["maxResults"] = maxResults.Value;
             if (!string.IsNullOrWhiteSpace(targetWindowTitleContains)) body["targetWindowTitleContains"] = targetWindowTitleContains;
+            if (!string.IsNullOrWhiteSpace(expectedTextContains)) body["expectedTextContains"] = expectedTextContains;
+            if (requireTargetVisible.HasValue) body["requireTargetVisible"] = requireTargetVisible.Value;
+            if (includeChildren.HasValue) body["includeChildren"] = includeChildren.Value;
+            if (maxChildren.HasValue) body["maxChildren"] = maxChildren.Value;
             if (confirmed.HasValue) body["confirmed"] = confirmed.Value;
             if (timeoutMs.HasValue) body["timeoutMs"] = timeoutMs.Value;
             if (pollMs.HasValue) body["pollMs"] = pollMs.Value;

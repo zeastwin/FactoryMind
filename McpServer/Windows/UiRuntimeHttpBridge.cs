@@ -121,6 +121,7 @@ namespace EW_Assistant.McpTools
             public string Lane { get; set; } = "default";
             public string CommandType { get; set; } = "mouse";
             public string Operation { get; set; } = "move";
+            public string Scope { get; set; } = "foreground_window";
             public string RuntimeId { get; set; } = string.Empty;
             public string TargetId { get; set; } = string.Empty;
             public int? X { get; set; }
@@ -138,7 +139,18 @@ namespace EW_Assistant.McpTools
             public string[] Modifiers { get; set; } = Array.Empty<string>();
             public string CommandLine { get; set; } = string.Empty;
             public string WorkingDirectory { get; set; } = string.Empty;
+            public string FileName { get; set; } = string.Empty;
+            public string AppName { get; set; } = string.Empty;
+            public string BrowserName { get; set; } = string.Empty;
+            public string Url { get; set; } = string.Empty;
+            public string Query { get; set; } = string.Empty;
+            public string Site { get; set; } = string.Empty;
+            public int? MaxResults { get; set; }
             public string TargetWindowTitleContains { get; set; } = string.Empty;
+            public string ExpectedTextContains { get; set; } = string.Empty;
+            public bool? RequireTargetVisible { get; set; }
+            public bool? IncludeChildren { get; set; }
+            public int? MaxChildren { get; set; }
             public bool Confirmed { get; set; }
             public string IdempotencyKey { get; set; } = string.Empty;
             public int Retries { get; set; } = 1;

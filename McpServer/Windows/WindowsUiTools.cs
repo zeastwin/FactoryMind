@@ -1,11 +1,13 @@
 using McpServer;
 using ModelContextProtocol.Server;
+using Microsoft.Win32;
 using Newtonsoft.Json;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 namespace EW_Assistant.McpTools
@@ -28,14 +30,29 @@ namespace EW_Assistant.McpTools
         private const int SW_RESTORE = 9;
         private const string ModuleDisabledMessage = "智能体控制模块已冻结。";
         private static readonly TimeSpan TopWindowCacheTtl = TimeSpan.FromMilliseconds(400);
+        private static readonly TimeSpan InstalledAppCacheTtl = TimeSpan.FromSeconds(30);
+        private static readonly Regex SearchTokenRegex = new(@"[A-Za-z0-9]+|[\u4e00-\u9fff]+", RegexOptions.Compiled);
 
         private static readonly object s_cacheLock = new();
+        private static readonly object s_appCacheLock = new();
         private static List<WindowNode> s_cachedTopWindows = new();
+        private static List<InstalledAppCandidate> s_cachedInstalledApps = new();
         private static DateTime s_cachedTopWindowsAtUtc = DateTime.MinValue;
+        private static DateTime s_cachedInstalledAppsAtUtc = DateTime.MinValue;
         private static int s_cachedFingerprint;
         private static int s_monitorVersion;
         private static long s_cacheHitCount;
         private static long s_cacheMissCount;
+        private static readonly Dictionary<string, string[]> BuiltinAppAliasGroups = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["微信"] = new[] { "微信", "wechat", "weixin" },
+            ["谷歌浏览器"] = new[] { "谷歌浏览器", "google chrome", "chrome", "chrome.exe" },
+            ["edge"] = new[] { "edge", "microsoft edge", "msedge", "msedge.exe" },
+            ["360浏览器"] = new[] { "360浏览器", "360极速浏览器", "360极速浏览器x", "360chromex", "360browser", "360se" },
+            ["资源管理器"] = new[] { "资源管理器", "文件资源管理器", "explorer", "explorer.exe" },
+            ["记事本"] = new[] { "记事本", "notepad", "notepad.exe" },
+            ["wps"] = new[] { "wps", "wps office", "wps文字", "wps表格", "wps演示" }
+        };
 
         [McpServerTool, Description(
             "采集 Windows 结构化 UI 快照，返回 snapshotId 与 ref 列表（优先使用 ref 驱动动作）。\n" +
@@ -459,13 +476,18 @@ namespace EW_Assistant.McpTools
 
         [McpServerTool, Description(
             "执行本地通用命令。\n" +
-            "commandType 当前支持 mouse、keyboard、window、shell。\n" +
+            "commandType 当前支持 mouse、keyboard、window、shell、app、browser、clipboard、explorer、file。\n" +
             "mouse 支持 move、move_click、move_double_click、move_right_click；" +
             "keyboard 支持 type_text、focus_type_text、key_press、hotkey；" +
-            "window 支持 activate、wait_appear、wait_disappear、close；" +
-            "shell 支持 open_path、launch_app、open_url。")]
+            "window 支持 activate、wait_appear、wait_disappear、close、list、find_best_match；" +
+            "shell 支持 open_path、launch_app、open_url；" +
+            "app 支持 list_installed、resolve、open_or_activate；" +
+            "browser 支持 open_or_activate、open_url、open_url_in_tab、search_web、search_site；" +
+            "clipboard 支持 set_text、paste_text；" +
+            "explorer 支持 open_path_and_wait、open_path_and_select；" +
+            "file 支持 create_text_file、save_as、rename。")]
         public static async Task<string> UiCommand(
-            [Description("命令类别。当前支持 mouse、keyboard、window、shell。")] string commandType = "mouse",
+            [Description("命令类别。当前支持 mouse、keyboard、window、shell、app、browser、clipboard、explorer、file。")] string commandType = "mouse",
             [Description("命令操作名。不同 commandType 支持不同 operation。")] string operation = "move",
             [Description("屏幕绝对 X 坐标，可空。")] int? x = null,
             [Description("屏幕绝对 Y 坐标，可空。")] int? y = null,
@@ -480,6 +502,13 @@ namespace EW_Assistant.McpTools
             [Description("修饰键数组；供 keyboard 类命令后续扩展使用。")] string[] modifiers = null,
             [Description("命令行内容；供 shell 类命令后续扩展使用。")] string commandLine = null,
             [Description("工作目录；供 shell 类命令后续扩展使用。")] string workingDirectory = null,
+            [Description("文件名；供 explorer.open_path_and_select 与 file.rename 使用。")] string fileName = null,
+            [Description("应用名；供 app 类命令使用。")] string appName = null,
+            [Description("浏览器名；供 browser 类命令使用。")] string browserName = null,
+            [Description("网址；供 browser.open_url 使用。")] string url = null,
+            [Description("搜索关键词；供 browser.search_web 使用。")] string query = null,
+            [Description("站点限定；供 browser.search_web 使用，可填域名或站点名。")] string site = null,
+            [Description("最大返回数量；供 app.list_installed 使用。")] int maxResults = 20,
             [Description("目标窗口标题关键字；供 window/keyboard 类命令使用。")] string targetWindowTitleContains = null,
             [Description("高风险命令显式确认标记，例如 window.close。")] bool confirmed = false,
             [Description("等待/激活类命令超时（毫秒，200~120000）。")] int timeoutMs = 5000,
@@ -492,7 +521,7 @@ namespace EW_Assistant.McpTools
             var normalizedCommandType = NormalizeCommandType(commandType);
             if (string.IsNullOrWhiteSpace(normalizedCommandType))
             {
-                var err = BuildError("UiCommand", "commandType 当前仅支持 mouse、keyboard、window、shell。", new
+                var err = BuildError("UiCommand", "commandType 当前仅支持 mouse、keyboard、window、shell、app、browser、clipboard、explorer、file。", new
                 {
                     commandType
                 });
@@ -513,6 +542,13 @@ namespace EW_Assistant.McpTools
                     modifiers,
                     commandLine,
                     workingDirectory,
+                    fileName,
+                    appName,
+                    browserName,
+                    url,
+                    query,
+                    site,
+                    maxResults,
                     targetWindowTitleContains,
                     confirmed,
                     timeoutMs,
@@ -561,6 +597,64 @@ namespace EW_Assistant.McpTools
                     lane: lane).ConfigureAwait(false);
             }
 
+            if (string.Equals(normalizedCommandType, "app", StringComparison.Ordinal))
+            {
+                return await ExecuteAppCommandAsync(
+                    operation: operation,
+                    appName: appName,
+                    commandLine: commandLine,
+                    workingDirectory: workingDirectory,
+                    timeoutMs: timeoutMs,
+                    pollMs: pollMs,
+                    maxResults: maxResults,
+                    lane: lane).ConfigureAwait(false);
+            }
+
+            if (string.Equals(normalizedCommandType, "browser", StringComparison.Ordinal))
+            {
+                return await ExecuteBrowserCommandAsync(
+                    operation: operation,
+                    browserName: browserName,
+                    url: url,
+                    query: query,
+                    site: site,
+                    timeoutMs: timeoutMs,
+                    pollMs: pollMs,
+                    lane: lane).ConfigureAwait(false);
+            }
+
+            if (string.Equals(normalizedCommandType, "clipboard", StringComparison.Ordinal))
+            {
+                return await ExecuteClipboardCommandAsync(
+                    operation: operation,
+                    text: text,
+                    targetWindowTitleContains: targetWindowTitleContains,
+                    timeoutMs: timeoutMs,
+                    pollMs: pollMs,
+                    lane: lane).ConfigureAwait(false);
+            }
+
+            if (string.Equals(normalizedCommandType, "explorer", StringComparison.Ordinal))
+            {
+                return await ExecuteExplorerCommandAsync(
+                    operation: operation,
+                    commandLine: commandLine,
+                    fileName: fileName,
+                    timeoutMs: timeoutMs,
+                    pollMs: pollMs,
+                    lane: lane).ConfigureAwait(false);
+            }
+
+            if (string.Equals(normalizedCommandType, "file", StringComparison.Ordinal))
+            {
+                return await ExecuteFileCommandAsync(
+                    operation: operation,
+                    commandLine: commandLine,
+                    text: text,
+                    fileName: fileName,
+                    lane: lane).ConfigureAwait(false);
+            }
+
             return await ExecuteShellCommandAsync(
                 operation: operation,
                 commandLine: commandLine,
@@ -592,6 +686,8 @@ namespace EW_Assistant.McpTools
                 "wait_appear" or "wait_window" or "等待出现" => "wait_appear",
                 "wait_disappear" or "wait_close" or "等待消失" => "wait_disappear",
                 "close" or "关闭" => "close",
+                "list" or "枚举窗口" or "列出窗口" => "list",
+                "find_best_match" or "find" or "查找最佳窗口" => "find_best_match",
                 _ => string.Empty
             };
         }
@@ -606,6 +702,1003 @@ namespace EW_Assistant.McpTools
                 "open_url" or "browse_url" or "打开网址" => "open_url",
                 _ => string.Empty
             };
+        }
+
+        private static string NormalizeAppOperation(string operation)
+        {
+            var normalized = (operation ?? string.Empty).Trim().ToLowerInvariant();
+            return normalized switch
+            {
+                "list" or "list_installed" or "installed_list" or "枚举已安装应用" => "list_installed",
+                "resolve" or "find" or "查找应用" => "resolve",
+                "open_or_activate" or "launch_or_activate" or "打开或激活应用" => "open_or_activate",
+                _ => string.Empty
+            };
+        }
+
+        private static string NormalizeBrowserOperation(string operation)
+        {
+            var normalized = (operation ?? string.Empty).Trim().ToLowerInvariant();
+            return normalized switch
+            {
+                "open_or_activate" or "activate" or "打开或激活浏览器" => "open_or_activate",
+                "open_url" or "browse_url" or "打开网址" => "open_url",
+                "open_url_in_tab" or "open_in_tab" or "标签页打开网址" => "open_url_in_tab",
+                "search" or "search_web" or "web_search" or "搜索网页" => "search_web",
+                "search_site" or "site_search" or "站内搜索" => "search_site",
+                _ => string.Empty
+            };
+        }
+
+        private static string NormalizeClipboardOperation(string operation)
+        {
+            var normalized = (operation ?? string.Empty).Trim().ToLowerInvariant();
+            return normalized switch
+            {
+                "set_text" or "copy_text" or "复制文本" => "set_text",
+                "paste_text" or "粘贴文本" => "paste_text",
+                _ => string.Empty
+            };
+        }
+
+        private static string NormalizeExplorerOperation(string operation)
+        {
+            var normalized = (operation ?? string.Empty).Trim().ToLowerInvariant();
+            return normalized switch
+            {
+                "open_path_and_wait" or "打开路径并等待" => "open_path_and_wait",
+                "open_path_and_select" or "打开路径并选中" => "open_path_and_select",
+                _ => string.Empty
+            };
+        }
+
+        private static string NormalizeFileOperation(string operation)
+        {
+            var normalized = (operation ?? string.Empty).Trim().ToLowerInvariant();
+            return normalized switch
+            {
+                "create_text_file" or "创建文本文件" => "create_text_file",
+                "save_as" or "保存为" => "save_as",
+                "rename" or "重命名" => "rename",
+                _ => string.Empty
+            };
+        }
+
+        private static async Task<string> ExecuteAppCommandAsync(
+            string operation,
+            string appName,
+            string commandLine,
+            string workingDirectory,
+            int timeoutMs,
+            int pollMs,
+            int maxResults,
+            string lane)
+        {
+            return await UiLaneScheduler.RunAsync(lane, () =>
+            {
+                var normalizedOperation = NormalizeAppOperation(operation);
+                if (string.IsNullOrWhiteSpace(normalizedOperation))
+                {
+                    var err = BuildError("UiCommand", "app.operation 仅支持 list_installed、resolve、open_or_activate。", new { operation });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "app",
+                        operation,
+                        appName,
+                        commandLine,
+                        workingDirectory,
+                        maxResults,
+                        lane
+                    }, err, "invalid operation");
+                    return Task.FromResult(err);
+                }
+
+                var query = FirstNonEmpty(appName, commandLine);
+                var take = Math.Clamp(maxResults <= 0 ? 20 : maxResults, 1, 200);
+
+                if (string.Equals(normalizedOperation, "list_installed", StringComparison.Ordinal))
+                {
+                    var matches = string.IsNullOrWhiteSpace(query)
+                        ? GetInstalledApps(forceRefresh: false)
+                        : ResolveInstalledApps(query, take);
+                    var payload = JsonConvert.SerializeObject(new
+                    {
+                        type = "ui.command",
+                        ok = true,
+                        commandType = "app",
+                        operation = normalizedOperation,
+                        appName = query ?? string.Empty,
+                        count = matches.Count,
+                        apps = matches
+                            .Take(take)
+                            .Select(ToAppResult)
+                            .ToList()
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "app",
+                        operation = normalizedOperation,
+                        appName = query,
+                        maxResults = take,
+                        lane
+                    }, payload);
+                    return Task.FromResult(payload);
+                }
+
+                if (string.IsNullOrWhiteSpace(query))
+                {
+                    var err = BuildError("UiCommand", $"app.{normalizedOperation} 需要 appName。");
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "app",
+                        operation = normalizedOperation,
+                        appName,
+                        commandLine,
+                        lane
+                    }, err, "missing appName");
+                    return Task.FromResult(err);
+                }
+
+                var candidates = ResolveInstalledApps(query, Math.Max(5, take));
+                var bestCandidate = candidates.FirstOrDefault();
+
+                if (string.Equals(normalizedOperation, "resolve", StringComparison.Ordinal))
+                {
+                    if (bestCandidate == null)
+                    {
+                        var err = BuildError("UiCommand", "未解析到匹配应用。", new
+                        {
+                            appName = query,
+                            suggestions = GetInstalledApps(forceRefresh: false)
+                                .Take(10)
+                                .Select(x => x.DisplayName)
+                                .Where(x => !string.IsNullOrWhiteSpace(x))
+                                .Distinct(StringComparer.OrdinalIgnoreCase)
+                                .ToList()
+                        });
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "app",
+                            operation = normalizedOperation,
+                            appName = query,
+                            lane
+                        }, err, "resolve failed");
+                        return Task.FromResult(err);
+                    }
+
+                    var payload = JsonConvert.SerializeObject(new
+                    {
+                        type = "ui.command",
+                        ok = true,
+                        commandType = "app",
+                        operation = normalizedOperation,
+                        appName = query,
+                        resolved = ToAppResult(bestCandidate),
+                        candidates = candidates.Take(Math.Max(3, take)).Select(ToAppResult).ToList()
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "app",
+                        operation = normalizedOperation,
+                        appName = query,
+                        lane
+                    }, payload);
+                    return Task.FromResult(payload);
+                }
+
+                if (TryFindWindowByTitle(query, out var titleMatchedWindow))
+                {
+                    var activated = ActivateWindow(titleMatchedWindow, timeoutMs, pollMs, out var activateMessage);
+                    var payload = JsonConvert.SerializeObject(new
+                    {
+                        type = "ui.command",
+                        ok = activated,
+                        commandType = "app",
+                        operation = normalizedOperation,
+                        appName = query,
+                        mode = "activate_existing_window",
+                        hwnd = titleMatchedWindow.Hwnd,
+                        title = titleMatchedWindow.Title,
+                        processName = titleMatchedWindow.ProcessName,
+                        message = activated ? "已激活现有应用窗口。" : activateMessage
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "app",
+                        operation = normalizedOperation,
+                        appName = query,
+                        lane
+                    }, payload, activated ? null : activateMessage);
+                    return Task.FromResult(payload);
+                }
+
+                if (bestCandidate == null || string.IsNullOrWhiteSpace(bestCandidate.ExecutablePath))
+                {
+                    var err = BuildError("UiCommand", "未解析到可启动的应用路径。", new
+                    {
+                        appName = query,
+                        candidates = candidates.Take(5).Select(ToAppResult).ToList()
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "app",
+                        operation = normalizedOperation,
+                        appName = query,
+                        lane
+                    }, err, "no executable");
+                    return Task.FromResult(err);
+                }
+
+                if (!File.Exists(bestCandidate.ExecutablePath))
+                {
+                    var err = BuildError("UiCommand", "解析到了应用记录，但可执行文件不存在。", new
+                    {
+                        appName = query,
+                        executablePath = bestCandidate.ExecutablePath,
+                        source = bestCandidate.Source
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "app",
+                        operation = normalizedOperation,
+                        appName = query,
+                        lane
+                    }, err, "executable missing");
+                    return Task.FromResult(err);
+                }
+
+                return Task.FromResult(StartResolvedApplication(
+                    commandType: "app",
+                    operation: normalizedOperation,
+                    executablePath: bestCandidate.ExecutablePath,
+                    arguments: string.Empty,
+                    workingDirectory: FirstNonEmpty(workingDirectory, bestCandidate.WorkingDirectory),
+                    titleQuery: FirstNonEmpty(bestCandidate.DisplayName, query),
+                    processQuery: bestCandidate.ProcessName,
+                    timeoutMs: timeoutMs,
+                    pollMs: pollMs,
+                    metadata: new
+                    {
+                        appName = query,
+                        resolved = ToAppResult(bestCandidate)
+                    },
+                    lane: lane));
+            }).ConfigureAwait(false);
+        }
+
+        private static async Task<string> ExecuteBrowserCommandAsync(
+            string operation,
+            string browserName,
+            string url,
+            string query,
+            string site,
+            int timeoutMs,
+            int pollMs,
+            string lane)
+        {
+            return await UiLaneScheduler.RunAsync(lane, () =>
+            {
+                var normalizedOperation = NormalizeBrowserOperation(operation);
+                if (string.IsNullOrWhiteSpace(normalizedOperation))
+                {
+                    var err = BuildError("UiCommand", "browser.operation 仅支持 open_or_activate、open_url、open_url_in_tab、search_web、search_site。", new { operation });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "browser",
+                        operation,
+                        browserName,
+                        url,
+                        query,
+                        site,
+                        lane
+                    }, err, "invalid operation");
+                    return Task.FromResult(err);
+                }
+
+                var trimmedBrowserName = (browserName ?? string.Empty).Trim();
+                if (string.Equals(normalizedOperation, "open_or_activate", StringComparison.Ordinal))
+                {
+                    if (string.IsNullOrWhiteSpace(trimmedBrowserName))
+                    {
+                        var err = BuildError("UiCommand", "browser.open_or_activate 需要 browserName。");
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "browser",
+                            operation = normalizedOperation,
+                            browserName,
+                            lane
+                        }, err, "missing browserName");
+                        return Task.FromResult(err);
+                    }
+
+                    if (TryFindWindowByProcessOrTitle(trimmedBrowserName, trimmedBrowserName, out var existingWindow))
+                    {
+                        var activated = ActivateWindow(existingWindow, timeoutMs, pollMs, out var activateMessage);
+                        var payload = JsonConvert.SerializeObject(new
+                        {
+                            type = "ui.command",
+                            ok = activated,
+                            commandType = "browser",
+                            operation = normalizedOperation,
+                            browserName = trimmedBrowserName,
+                            mode = "activate_existing_window",
+                            hwnd = existingWindow.Hwnd,
+                            title = existingWindow.Title,
+                            processName = existingWindow.ProcessName,
+                            message = activated ? "已激活现有浏览器窗口。" : activateMessage
+                        });
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "browser",
+                            operation = normalizedOperation,
+                            browserName = trimmedBrowserName,
+                            lane
+                        }, payload, activated ? null : activateMessage);
+                        return Task.FromResult(payload);
+                    }
+
+                    var browserCandidateForActivate = ResolveInstalledApps(trimmedBrowserName, 5).FirstOrDefault();
+                    if (browserCandidateForActivate == null || string.IsNullOrWhiteSpace(browserCandidateForActivate.ExecutablePath))
+                    {
+                        var err = BuildError("UiCommand", "未解析到可用浏览器路径。", new { browserName = trimmedBrowserName });
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "browser",
+                            operation = normalizedOperation,
+                            browserName = trimmedBrowserName,
+                            lane
+                        }, err, "browser resolve failed");
+                        return Task.FromResult(err);
+                    }
+
+                    if (!File.Exists(browserCandidateForActivate.ExecutablePath))
+                    {
+                        var err = BuildError("UiCommand", "浏览器记录已解析，但可执行文件不存在。", new
+                        {
+                            browserName = trimmedBrowserName,
+                            executablePath = browserCandidateForActivate.ExecutablePath
+                        });
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "browser",
+                            operation = normalizedOperation,
+                            browserName = trimmedBrowserName,
+                            lane
+                        }, err, "browser executable missing");
+                        return Task.FromResult(err);
+                    }
+
+                    return Task.FromResult(StartResolvedApplication(
+                        commandType: "browser",
+                        operation: normalizedOperation,
+                        executablePath: browserCandidateForActivate.ExecutablePath,
+                        arguments: string.Empty,
+                        workingDirectory: browserCandidateForActivate.WorkingDirectory,
+                        titleQuery: FirstNonEmpty(browserCandidateForActivate.DisplayName, trimmedBrowserName),
+                        processQuery: browserCandidateForActivate.ProcessName,
+                        timeoutMs: timeoutMs,
+                        pollMs: pollMs,
+                        metadata: new
+                        {
+                            browserName = trimmedBrowserName,
+                            resolved = ToAppResult(browserCandidateForActivate)
+                        },
+                        lane: lane));
+                }
+
+                var targetUrl = string.Empty;
+                if (string.Equals(normalizedOperation, "open_url", StringComparison.Ordinal) ||
+                    string.Equals(normalizedOperation, "open_url_in_tab", StringComparison.Ordinal))
+                {
+                    targetUrl = (url ?? string.Empty).Trim();
+                    if (string.IsNullOrWhiteSpace(targetUrl))
+                    {
+                        var err = BuildError("UiCommand", $"browser.{normalizedOperation} 需要 url。");
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "browser",
+                            operation = normalizedOperation,
+                            browserName,
+                            url,
+                            lane
+                        }, err, "missing url");
+                        return Task.FromResult(err);
+                    }
+                }
+                else
+                {
+                    var trimmedQuery = (query ?? string.Empty).Trim();
+                    if (string.IsNullOrWhiteSpace(trimmedQuery))
+                    {
+                        var err = BuildError("UiCommand", "browser.search_web 需要 query。");
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "browser",
+                            operation = normalizedOperation,
+                            browserName,
+                            query,
+                            site,
+                            lane
+                        }, err, "missing query");
+                        return Task.FromResult(err);
+                    }
+
+                    if (string.Equals(normalizedOperation, "search_site", StringComparison.Ordinal) &&
+                        string.IsNullOrWhiteSpace((site ?? string.Empty).Trim()))
+                    {
+                        var err = BuildError("UiCommand", "browser.search_site 需要 site。");
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "browser",
+                            operation = normalizedOperation,
+                            browserName,
+                            query,
+                            site,
+                            lane
+                        }, err, "missing site");
+                        return Task.FromResult(err);
+                    }
+
+                    targetUrl = BuildBrowserSearchUrl(trimmedQuery, site);
+                }
+
+                if (!Uri.TryCreate(targetUrl, UriKind.Absolute, out var uri) ||
+                    !(string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
+                      string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var err = BuildError("UiCommand", "browser 类命令只支持 http/https 绝对网址。", new { url = targetUrl });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "browser",
+                        operation = normalizedOperation,
+                        browserName,
+                        url = targetUrl,
+                        query,
+                        site,
+                        lane
+                    }, err, "invalid browser url");
+                    return Task.FromResult(err);
+                }
+
+                if (string.IsNullOrWhiteSpace(trimmedBrowserName))
+                {
+                    return Task.FromResult(ExecuteShellCommandDirect(
+                        operation: "open_url",
+                        commandLine: targetUrl,
+                        workingDirectory: string.Empty,
+                        timeoutMs: timeoutMs,
+                        pollMs: pollMs,
+                        lane: lane));
+                }
+
+                var browserCandidate = ResolveInstalledApps(trimmedBrowserName, 5).FirstOrDefault();
+                if (browserCandidate == null || string.IsNullOrWhiteSpace(browserCandidate.ExecutablePath))
+                {
+                    var err = BuildError("UiCommand", "未解析到可用浏览器路径。", new
+                    {
+                        browserName = trimmedBrowserName
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "browser",
+                        operation = normalizedOperation,
+                        browserName = trimmedBrowserName,
+                        url = targetUrl,
+                        query,
+                        site,
+                        lane
+                    }, err, "browser resolve failed");
+                    return Task.FromResult(err);
+                }
+
+                if (!File.Exists(browserCandidate.ExecutablePath))
+                {
+                    var err = BuildError("UiCommand", "浏览器记录已解析，但可执行文件不存在。", new
+                    {
+                        browserName = trimmedBrowserName,
+                        executablePath = browserCandidate.ExecutablePath
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "browser",
+                        operation = normalizedOperation,
+                        browserName = trimmedBrowserName,
+                        url = targetUrl,
+                        query,
+                        site,
+                        lane
+                    }, err, "browser executable missing");
+                    return Task.FromResult(err);
+                }
+
+                return Task.FromResult(StartResolvedApplication(
+                    commandType: "browser",
+                    operation: normalizedOperation,
+                    executablePath: browserCandidate.ExecutablePath,
+                    arguments: targetUrl,
+                    workingDirectory: browserCandidate.WorkingDirectory,
+                    titleQuery: FirstNonEmpty(browserCandidate.DisplayName, trimmedBrowserName),
+                    processQuery: browserCandidate.ProcessName,
+                    timeoutMs: timeoutMs,
+                    pollMs: pollMs,
+                    metadata: new
+                    {
+                        browserName = trimmedBrowserName,
+                        url = targetUrl,
+                        query = query ?? string.Empty,
+                        site = site ?? string.Empty,
+                        resolved = ToAppResult(browserCandidate)
+                    },
+                    lane: lane));
+            }).ConfigureAwait(false);
+        }
+
+        private static async Task<string> ExecuteClipboardCommandAsync(
+            string operation,
+            string text,
+            string targetWindowTitleContains,
+            int timeoutMs,
+            int pollMs,
+            string lane)
+        {
+            return await UiLaneScheduler.RunAsync(lane, () =>
+            {
+                var normalizedOperation = NormalizeClipboardOperation(operation);
+                if (string.IsNullOrWhiteSpace(normalizedOperation))
+                {
+                    var err = BuildError("UiCommand", "clipboard.operation 仅支持 set_text、paste_text。", new { operation });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "clipboard",
+                        operation,
+                        text,
+                        targetWindowTitleContains,
+                        lane
+                    }, err, "invalid operation");
+                    return Task.FromResult(err);
+                }
+
+                var trimmedText = text ?? string.Empty;
+                if (string.IsNullOrEmpty(trimmedText))
+                {
+                    var err = BuildError("UiCommand", $"clipboard.{normalizedOperation} 需要 text。");
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "clipboard",
+                        operation = normalizedOperation,
+                        targetWindowTitleContains,
+                        lane
+                    }, err, "missing text");
+                    return Task.FromResult(err);
+                }
+
+                if (!TrySetClipboardText(trimmedText, out var clipboardMessage))
+                {
+                    var err = BuildError("UiCommand", clipboardMessage);
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "clipboard",
+                        operation = normalizedOperation,
+                        textLength = trimmedText.Length,
+                        targetWindowTitleContains,
+                        lane
+                    }, err, "clipboard set failed");
+                    return Task.FromResult(err);
+                }
+
+                if (string.Equals(normalizedOperation, "set_text", StringComparison.Ordinal))
+                {
+                    var payload = JsonConvert.SerializeObject(new
+                    {
+                        type = "ui.command",
+                        ok = true,
+                        commandType = "clipboard",
+                        operation = normalizedOperation,
+                        textLength = trimmedText.Length,
+                        message = "剪贴板文本已设置。"
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "clipboard",
+                        operation = normalizedOperation,
+                        textLength = trimmedText.Length,
+                        lane
+                    }, payload);
+                    return Task.FromResult(payload);
+                }
+
+                if (!TryPasteClipboardText(targetWindowTitleContains, timeoutMs, pollMs, out var pasteMessage))
+                {
+                    var err = BuildError("UiCommand", pasteMessage, new { targetWindowTitleContains });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "clipboard",
+                        operation = normalizedOperation,
+                        textLength = trimmedText.Length,
+                        targetWindowTitleContains,
+                        lane
+                    }, err, "clipboard paste failed");
+                    return Task.FromResult(err);
+                }
+
+                var result = JsonConvert.SerializeObject(new
+                {
+                    type = "ui.command",
+                    ok = true,
+                    commandType = "clipboard",
+                    operation = normalizedOperation,
+                    textLength = trimmedText.Length,
+                    targetWindowTitleContains = targetWindowTitleContains ?? string.Empty,
+                    message = pasteMessage
+                });
+                ToolCallLogger.Log(nameof(UiCommand), new
+                {
+                    commandType = "clipboard",
+                    operation = normalizedOperation,
+                    textLength = trimmedText.Length,
+                    targetWindowTitleContains,
+                    lane
+                }, result);
+                return Task.FromResult(result);
+            }).ConfigureAwait(false);
+        }
+
+        private static async Task<string> ExecuteExplorerCommandAsync(
+            string operation,
+            string commandLine,
+            string fileName,
+            int timeoutMs,
+            int pollMs,
+            string lane)
+        {
+            return await UiLaneScheduler.RunAsync(lane, () =>
+            {
+                var normalizedOperation = NormalizeExplorerOperation(operation);
+                if (string.IsNullOrWhiteSpace(normalizedOperation))
+                {
+                    var err = BuildError("UiCommand", "explorer.operation 仅支持 open_path_and_wait、open_path_and_select。", new { operation });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "explorer",
+                        operation,
+                        commandLine,
+                        fileName,
+                        lane
+                    }, err, "invalid operation");
+                    return Task.FromResult(err);
+                }
+
+                var trimmedPath = (commandLine ?? string.Empty).Trim();
+                var trimmedFileName = (fileName ?? string.Empty).Trim();
+                if (string.IsNullOrWhiteSpace(trimmedPath))
+                {
+                    var err = BuildError("UiCommand", $"explorer.{normalizedOperation} 需要 commandLine。");
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "explorer",
+                        operation = normalizedOperation,
+                        commandLine,
+                        fileName,
+                        lane
+                    }, err, "missing commandLine");
+                    return Task.FromResult(err);
+                }
+
+                if (string.Equals(normalizedOperation, "open_path_and_wait", StringComparison.Ordinal))
+                {
+                    if (!Directory.Exists(trimmedPath) &&
+                        !File.Exists(trimmedPath) &&
+                        !trimmedPath.StartsWith("shell:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var err = BuildError("UiCommand", "open_path_and_wait 需要现有文件、目录或 shell: 路径。", new { commandLine = trimmedPath });
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "explorer",
+                            operation = normalizedOperation,
+                            commandLine = trimmedPath,
+                            lane
+                        }, err, "path not found");
+                        return Task.FromResult(err);
+                    }
+
+                    if (trimmedPath.StartsWith("shell:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return Task.FromResult(ExecuteShellCommandDirect(
+                            operation: "open_path",
+                            commandLine: trimmedPath,
+                            workingDirectory: string.Empty,
+                            timeoutMs: timeoutMs,
+                            pollMs: pollMs,
+                            lane: lane));
+                    }
+
+                    var titleQuery = Path.GetFileName(trimmedPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                    if (string.IsNullOrWhiteSpace(titleQuery))
+                        titleQuery = "资源管理器";
+
+                    return Task.FromResult(StartResolvedApplication(
+                        commandType: "explorer",
+                        operation: normalizedOperation,
+                        executablePath: "explorer.exe",
+                        arguments: $"\"{trimmedPath}\"",
+                        workingDirectory: ExtractExecutableDirectory(trimmedPath),
+                        titleQuery: titleQuery,
+                        processQuery: "explorer",
+                        timeoutMs: timeoutMs,
+                        pollMs: pollMs,
+                        metadata: new
+                        {
+                            path = trimmedPath
+                        },
+                        lane: lane));
+                }
+
+                var selectPath = trimmedPath;
+                if (Directory.Exists(trimmedPath))
+                {
+                    if (string.IsNullOrWhiteSpace(trimmedFileName))
+                    {
+                        var err = BuildError("UiCommand", "当 commandLine 为目录时，open_path_and_select 还需要 fileName。", new { commandLine = trimmedPath });
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "explorer",
+                            operation = normalizedOperation,
+                            commandLine = trimmedPath,
+                            fileName = trimmedFileName,
+                            lane
+                        }, err, "missing fileName");
+                        return Task.FromResult(err);
+                    }
+
+                    selectPath = Path.Combine(trimmedPath, trimmedFileName);
+                }
+
+                if (!File.Exists(selectPath) && !Directory.Exists(selectPath))
+                {
+                    var err = BuildError("UiCommand", "open_path_and_select 需要可存在的文件或目录。", new { selectPath });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "explorer",
+                        operation = normalizedOperation,
+                        commandLine = trimmedPath,
+                        fileName = trimmedFileName,
+                        lane
+                    }, err, "select path not found");
+                    return Task.FromResult(err);
+                }
+
+                return Task.FromResult(StartResolvedApplication(
+                    commandType: "explorer",
+                    operation: normalizedOperation,
+                    executablePath: "explorer.exe",
+                    arguments: $"/select,\"{selectPath}\"",
+                    workingDirectory: ExtractExecutableDirectory(selectPath),
+                    titleQuery: Path.GetFileName(selectPath),
+                    processQuery: "explorer",
+                    timeoutMs: timeoutMs,
+                    pollMs: pollMs,
+                    metadata: new
+                    {
+                        path = trimmedPath,
+                        fileName = trimmedFileName,
+                        selectPath
+                    },
+                    lane: lane));
+            }).ConfigureAwait(false);
+        }
+
+        private static async Task<string> ExecuteFileCommandAsync(
+            string operation,
+            string commandLine,
+            string text,
+            string fileName,
+            string lane)
+        {
+            return await UiLaneScheduler.RunAsync(lane, () =>
+            {
+                var normalizedOperation = NormalizeFileOperation(operation);
+                if (string.IsNullOrWhiteSpace(normalizedOperation))
+                {
+                    var err = BuildError("UiCommand", "file.operation 仅支持 create_text_file、save_as、rename。", new { operation });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "file",
+                        operation,
+                        commandLine,
+                        fileName,
+                        lane
+                    }, err, "invalid operation");
+                    return Task.FromResult(err);
+                }
+
+                var targetPath = ExpandPath(commandLine);
+                if (string.IsNullOrWhiteSpace(targetPath))
+                {
+                    var err = BuildError("UiCommand", $"file.{normalizedOperation} 需要 commandLine。");
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "file",
+                        operation = normalizedOperation,
+                        commandLine,
+                        fileName,
+                        lane
+                    }, err, "missing commandLine");
+                    return Task.FromResult(err);
+                }
+
+                try
+                {
+                    if (string.Equals(normalizedOperation, "rename", StringComparison.Ordinal))
+                    {
+                        var newName = (fileName ?? string.Empty).Trim();
+                        if (string.IsNullOrWhiteSpace(newName))
+                        {
+                            var err = BuildError("UiCommand", "file.rename 需要 fileName 作为新文件名。");
+                            ToolCallLogger.Log(nameof(UiCommand), new
+                            {
+                                commandType = "file",
+                                operation = normalizedOperation,
+                                commandLine = targetPath,
+                                fileName = newName,
+                                lane
+                            }, err, "missing new name");
+                            return Task.FromResult(err);
+                        }
+
+                        if (!File.Exists(targetPath) && !Directory.Exists(targetPath))
+                        {
+                            var err = BuildError("UiCommand", "待重命名的文件或目录不存在。", new { commandLine = targetPath });
+                            ToolCallLogger.Log(nameof(UiCommand), new
+                            {
+                                commandType = "file",
+                                operation = normalizedOperation,
+                                commandLine = targetPath,
+                                fileName = newName,
+                                lane
+                            }, err, "source not found");
+                            return Task.FromResult(err);
+                        }
+
+                        var parent = Path.GetDirectoryName(targetPath) ?? string.Empty;
+                        var destinationPath = Path.Combine(parent, newName);
+                        if (File.Exists(destinationPath) || Directory.Exists(destinationPath))
+                        {
+                            var err = BuildError("UiCommand", "目标名称已存在。", new { destinationPath });
+                            ToolCallLogger.Log(nameof(UiCommand), new
+                            {
+                                commandType = "file",
+                                operation = normalizedOperation,
+                                commandLine = targetPath,
+                                fileName = newName,
+                                lane
+                            }, err, "destination exists");
+                            return Task.FromResult(err);
+                        }
+
+                        if (File.Exists(targetPath))
+                            File.Move(targetPath, destinationPath);
+                        else
+                            Directory.Move(targetPath, destinationPath);
+
+                        var result = JsonConvert.SerializeObject(new
+                        {
+                            type = "ui.command",
+                            ok = true,
+                            lane = UiLaneScheduler.NormalizeLane(lane),
+                            commandType = "file",
+                            operation = normalizedOperation,
+                            sourcePath = targetPath,
+                            destinationPath,
+                            message = "文件或目录已重命名。"
+                        });
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "file",
+                            operation = normalizedOperation,
+                            commandLine = targetPath,
+                            fileName = newName,
+                            lane
+                        }, result);
+                        return Task.FromResult(result);
+                    }
+
+                    var parentDirectory = Path.GetDirectoryName(targetPath);
+                    if (!string.IsNullOrWhiteSpace(parentDirectory))
+                        Directory.CreateDirectory(parentDirectory);
+
+                    if (string.Equals(normalizedOperation, "create_text_file", StringComparison.Ordinal))
+                    {
+                        if (File.Exists(targetPath))
+                        {
+                            var err = BuildError("UiCommand", "目标文件已存在，请改用 file.save_as。", new { commandLine = targetPath });
+                            ToolCallLogger.Log(nameof(UiCommand), new
+                            {
+                                commandType = "file",
+                                operation = normalizedOperation,
+                                commandLine = targetPath,
+                                lane
+                            }, err, "file exists");
+                            return Task.FromResult(err);
+                        }
+
+                        File.WriteAllText(targetPath, text ?? string.Empty, new UTF8Encoding(false));
+                        var result = JsonConvert.SerializeObject(new
+                        {
+                            type = "ui.command",
+                            ok = true,
+                            lane = UiLaneScheduler.NormalizeLane(lane),
+                            commandType = "file",
+                            operation = normalizedOperation,
+                            path = targetPath,
+                            textLength = text?.Length ?? 0,
+                            message = "文本文件已创建。"
+                        });
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "file",
+                            operation = normalizedOperation,
+                            commandLine = targetPath,
+                            textLength = text?.Length ?? 0,
+                            lane
+                        }, result);
+                        return Task.FromResult(result);
+                    }
+
+                    if (string.IsNullOrEmpty(text))
+                    {
+                        var err = BuildError("UiCommand", "file.save_as 需要 text。");
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "file",
+                            operation = normalizedOperation,
+                            commandLine = targetPath,
+                            lane
+                        }, err, "missing text");
+                        return Task.FromResult(err);
+                    }
+
+                    File.WriteAllText(targetPath, text, new UTF8Encoding(false));
+                    var payload = JsonConvert.SerializeObject(new
+                    {
+                        type = "ui.command",
+                        ok = true,
+                        lane = UiLaneScheduler.NormalizeLane(lane),
+                        commandType = "file",
+                        operation = normalizedOperation,
+                        path = targetPath,
+                        textLength = text.Length,
+                        message = "文件已保存。"
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "file",
+                        operation = normalizedOperation,
+                        commandLine = targetPath,
+                        textLength = text.Length,
+                        lane
+                    }, payload);
+                    return Task.FromResult(payload);
+                }
+                catch (Exception ex)
+                {
+                    var err = BuildError("UiCommand", ex.Message, new
+                    {
+                        commandType = "file",
+                        operation = normalizedOperation,
+                        commandLine = targetPath,
+                        fileName
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "file",
+                        operation = normalizedOperation,
+                        commandLine = targetPath,
+                        fileName,
+                        lane
+                    }, err, ex.Message);
+                    return Task.FromResult(err);
+                }
+            }).ConfigureAwait(false);
         }
 
         private static async Task<string> ExecuteKeyboardCommandAsync(
@@ -903,7 +1996,7 @@ namespace EW_Assistant.McpTools
                 var normalizedOperation = NormalizeWindowOperation(operation);
                 if (string.IsNullOrWhiteSpace(normalizedOperation))
                 {
-                    var err = BuildError("UiCommand", "window.operation 仅支持 activate、wait_appear、wait_disappear、close。", new { operation });
+                    var err = BuildError("UiCommand", "window.operation 仅支持 activate、wait_appear、wait_disappear、close、list、find_best_match。", new { operation });
                     ToolCallLogger.Log(nameof(UiCommand), new
                     {
                         commandType = "window",
@@ -915,6 +2008,95 @@ namespace EW_Assistant.McpTools
                         lane
                     }, err, "invalid operation");
                     return err;
+                }
+
+                if (string.Equals(normalizedOperation, "list", StringComparison.Ordinal))
+                {
+                    var windows = GetTopWindows(forceRefresh: true);
+                    var result = JsonConvert.SerializeObject(new
+                    {
+                        type = "ui.command",
+                        ok = true,
+                        lane = UiLaneScheduler.NormalizeLane(lane),
+                        commandType = "window",
+                        operation = normalizedOperation,
+                        count = windows.Count,
+                        windows = windows.Take(20).Select(ToWindowResult).ToList()
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "window",
+                        operation = normalizedOperation,
+                        lane
+                    }, result);
+                    return result;
+                }
+
+                if (string.Equals(normalizedOperation, "find_best_match", StringComparison.Ordinal))
+                {
+                    if (string.IsNullOrWhiteSpace(targetWindowTitleContains))
+                    {
+                        var err = BuildError("UiCommand", "window.find_best_match 需要 targetWindowTitleContains。");
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "window",
+                            operation = normalizedOperation,
+                            targetWindowTitleContains,
+                            lane
+                        }, err, "missing targetWindowTitleContains");
+                        return err;
+                    }
+
+                    var windows = GetTopWindows(forceRefresh: true);
+                    var titleVariants = ExpandAppQueryVariants(targetWindowTitleContains);
+                    var bestMatches = windows
+                        .Select(x => new
+                        {
+                            Window = x,
+                            Score = ScoreWindowCandidate(x, Array.Empty<string>(), titleVariants)
+                        })
+                        .Where(x => x.Score > 0)
+                        .OrderByDescending(x => x.Score)
+                        .ThenByDescending(x => x.Window.Visible)
+                        .Take(5)
+                        .ToList();
+
+                    if (bestMatches.Count == 0)
+                    {
+                        var err = BuildError("UiCommand", "未匹配到目标窗口。", new { targetWindowTitleContains });
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "window",
+                            operation = normalizedOperation,
+                            targetWindowTitleContains,
+                            lane
+                        }, err, "window not found");
+                        return err;
+                    }
+
+                    var payload = JsonConvert.SerializeObject(new
+                    {
+                        type = "ui.command",
+                        ok = true,
+                        lane = UiLaneScheduler.NormalizeLane(lane),
+                        commandType = "window",
+                        operation = normalizedOperation,
+                        targetWindowTitleContains,
+                        bestMatch = ToWindowResult(bestMatches[0].Window),
+                        matches = bestMatches.Select(x => new
+                        {
+                            score = x.Score,
+                            window = ToWindowResult(x.Window)
+                        }).ToList()
+                    });
+                    ToolCallLogger.Log(nameof(UiCommand), new
+                    {
+                        commandType = "window",
+                        operation = normalizedOperation,
+                        targetWindowTitleContains,
+                        lane
+                    }, payload);
+                    return payload;
                 }
 
                 if (string.IsNullOrWhiteSpace(targetWindowTitleContains))
@@ -1235,6 +2417,821 @@ namespace EW_Assistant.McpTools
             }).ConfigureAwait(false);
         }
 
+        private static string ExecuteShellCommandDirect(
+            string operation,
+            string commandLine,
+            string workingDirectory,
+            int timeoutMs,
+            int pollMs,
+            string lane)
+        {
+            var normalizedOperation = NormalizeShellOperation(operation);
+            if (string.IsNullOrWhiteSpace(normalizedOperation))
+                return BuildError("UiCommand", "shell.operation 仅支持 open_path、launch_app、open_url。", new { operation });
+
+            var trimmedCommand = (commandLine ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(trimmedCommand))
+                return BuildError("UiCommand", $"shell.{normalizedOperation} 需要 commandLine。");
+
+            try
+            {
+                Process process;
+                var timeout = Math.Clamp(timeoutMs, 200, 120000);
+                var poll = Math.Clamp(pollMs, 50, 2000);
+                switch (normalizedOperation)
+                {
+                    case "open_path":
+                        if (!Directory.Exists(trimmedCommand) &&
+                            !File.Exists(trimmedCommand) &&
+                            !trimmedCommand.StartsWith("shell:", StringComparison.OrdinalIgnoreCase))
+                        {
+                            return BuildError("UiCommand", "open_path 需要现有文件、目录或 shell: 路径。", new { commandLine = trimmedCommand });
+                        }
+
+                        process = Process.Start(new ProcessStartInfo
+                        {
+                            FileName = trimmedCommand,
+                            WorkingDirectory = NormalizeWorkingDirectory(workingDirectory),
+                            UseShellExecute = true
+                        });
+                        break;
+                    case "open_url":
+                        if (!Uri.TryCreate(trimmedCommand, UriKind.Absolute, out var uri) ||
+                            !(string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
+                              string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            return BuildError("UiCommand", "open_url 仅支持 http/https 绝对网址。", new { commandLine = trimmedCommand });
+                        }
+
+                        process = Process.Start(new ProcessStartInfo
+                        {
+                            FileName = trimmedCommand,
+                            UseShellExecute = true
+                        });
+                        break;
+                    default:
+                        process = Process.Start(new ProcessStartInfo
+                        {
+                            FileName = trimmedCommand,
+                            WorkingDirectory = NormalizeWorkingDirectory(workingDirectory),
+                            UseShellExecute = true
+                        });
+                        break;
+                }
+
+                var processReturned = process != null;
+                var activatedWindow = false;
+                var activatedHwnd = 0L;
+                var activatedTitle = string.Empty;
+                var activateMessage = string.Empty;
+                if (normalizedOperation == "launch_app" && processReturned)
+                {
+                    activatedWindow = TryActivateLaunchedProcessWindow(
+                        process,
+                        timeout,
+                        poll,
+                        out activatedHwnd,
+                        out activatedTitle,
+                        out activateMessage);
+                }
+
+                return JsonConvert.SerializeObject(new
+                {
+                    type = "ui.command",
+                    ok = true,
+                    lane = UiLaneScheduler.NormalizeLane(lane),
+                    commandType = "shell",
+                    operation = normalizedOperation,
+                    commandLine = trimmedCommand,
+                    workingDirectory = NormalizeWorkingDirectory(workingDirectory),
+                    processReturned,
+                    processId = process?.Id ?? 0,
+                    activatedWindow,
+                    activatedHwnd,
+                    activatedTitle,
+                    activateMessage,
+                    message = processReturned
+                        ? (activatedWindow ? "命令已启动，并已尝试激活新窗口。" : "命令已启动。")
+                        : "系统已受理打开请求，未返回进程句柄。"
+                });
+            }
+            catch (Exception ex)
+            {
+                return BuildError("UiCommand", ex.Message, new
+                {
+                    commandType = "shell",
+                    operation = normalizedOperation,
+                    commandLine = trimmedCommand,
+                    workingDirectory
+                });
+            }
+        }
+
+        private static string StartResolvedApplication(
+            string commandType,
+            string operation,
+            string executablePath,
+            string arguments,
+            string workingDirectory,
+            string titleQuery,
+            string processQuery,
+            int timeoutMs,
+            int pollMs,
+            object metadata,
+            string lane)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = executablePath,
+                    WorkingDirectory = NormalizeWorkingDirectory(workingDirectory),
+                    UseShellExecute = true
+                };
+                if (!string.IsNullOrWhiteSpace(arguments))
+                    psi.Arguments = arguments;
+
+                var process = Process.Start(psi);
+                var timeout = Math.Clamp(timeoutMs, 200, 120000);
+                var poll = Math.Clamp(pollMs, 50, 2000);
+                var processReturned = process != null;
+                var activatedWindow = false;
+                var activatedHwnd = 0L;
+                var activatedTitle = string.Empty;
+                var activateMessage = string.Empty;
+
+                if (processReturned)
+                {
+                    activatedWindow = TryActivateLaunchedProcessWindow(
+                        process,
+                        timeout,
+                        poll,
+                        out activatedHwnd,
+                        out activatedTitle,
+                        out activateMessage);
+                }
+
+                if (!activatedWindow &&
+                    TryFindWindowByProcessOrTitle(processQuery, titleQuery, out var fallbackWindow))
+                {
+                    activatedWindow = ActivateWindow(fallbackWindow, timeout, poll, out activateMessage);
+                    activatedHwnd = fallbackWindow.Hwnd;
+                    activatedTitle = fallbackWindow.Title;
+                }
+
+                return JsonConvert.SerializeObject(new
+                {
+                    type = "ui.command",
+                    ok = true,
+                    lane = UiLaneScheduler.NormalizeLane(lane),
+                    commandType,
+                    operation,
+                    executablePath,
+                    arguments = arguments ?? string.Empty,
+                    workingDirectory = NormalizeWorkingDirectory(workingDirectory),
+                    processReturned,
+                    processId = process?.Id ?? 0,
+                    activatedWindow,
+                    activatedHwnd,
+                    activatedTitle,
+                    activateMessage,
+                    metadata,
+                    message = processReturned
+                        ? (activatedWindow ? "命令已启动，并已尝试激活窗口。" : "命令已启动。")
+                        : "系统已受理打开请求，未返回进程句柄。"
+                });
+            }
+            catch (Exception ex)
+            {
+                return BuildError("UiCommand", ex.Message, new
+                {
+                    commandType,
+                    operation,
+                    executablePath,
+                    arguments,
+                    workingDirectory,
+                    metadata
+                });
+            }
+        }
+
+        private static List<InstalledAppCandidate> GetInstalledApps(bool forceRefresh)
+        {
+            var now = DateTime.UtcNow;
+            lock (s_appCacheLock)
+            {
+                if (!forceRefresh &&
+                    s_cachedInstalledApps.Count > 0 &&
+                    (now - s_cachedInstalledAppsAtUtc) <= InstalledAppCacheTtl)
+                {
+                    return s_cachedInstalledApps.Select(x => x.Clone()).ToList();
+                }
+            }
+
+            var fresh = LoadInstalledApps();
+            lock (s_appCacheLock)
+            {
+                s_cachedInstalledApps = fresh.Select(x => x.Clone()).ToList();
+                s_cachedInstalledAppsAtUtc = now;
+                return s_cachedInstalledApps.Select(x => x.Clone()).ToList();
+            }
+        }
+
+        private static List<InstalledAppCandidate> LoadInstalledApps()
+        {
+            var candidates = new List<InstalledAppCandidate>();
+
+            ReadAppPathCandidates(candidates, RegistryHive.CurrentUser, RegistryView.Registry64);
+            ReadAppPathCandidates(candidates, RegistryHive.LocalMachine, RegistryView.Registry64);
+            ReadAppPathCandidates(candidates, RegistryHive.CurrentUser, RegistryView.Registry32);
+            ReadAppPathCandidates(candidates, RegistryHive.LocalMachine, RegistryView.Registry32);
+
+            ReadUninstallCandidates(candidates, RegistryHive.CurrentUser, RegistryView.Registry64);
+            ReadUninstallCandidates(candidates, RegistryHive.LocalMachine, RegistryView.Registry64);
+            ReadUninstallCandidates(candidates, RegistryHive.CurrentUser, RegistryView.Registry32);
+            ReadUninstallCandidates(candidates, RegistryHive.LocalMachine, RegistryView.Registry32);
+
+            var unique = new Dictionary<string, InstalledAppCandidate>(StringComparer.OrdinalIgnoreCase);
+            foreach (var candidate in candidates)
+            {
+                if (candidate == null || string.IsNullOrWhiteSpace(candidate.DisplayName))
+                    continue;
+
+                var key = BuildInstalledAppKey(candidate);
+                if (unique.TryGetValue(key, out var existing))
+                {
+                    MergeInstalledAppCandidate(existing, candidate);
+                    continue;
+                }
+
+                unique[key] = candidate.Clone();
+            }
+
+            return unique.Values
+                .OrderBy(x => x.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        private static void ReadAppPathCandidates(List<InstalledAppCandidate> buffer, RegistryHive hive, RegistryView view)
+        {
+            try
+            {
+                using var baseKey = RegistryKey.OpenBaseKey(hive, view);
+                using var appPaths = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths");
+                if (appPaths == null)
+                    return;
+
+                foreach (var subKeyName in appPaths.GetSubKeyNames())
+                {
+                    using var subKey = appPaths.OpenSubKey(subKeyName);
+                    if (subKey == null)
+                        continue;
+
+                    var executablePath = ExtractExecutablePathFromCommand(subKey.GetValue(string.Empty)?.ToString());
+                    var displayName = Path.GetFileNameWithoutExtension(subKeyName) ?? subKeyName;
+                    var processName = Path.GetFileNameWithoutExtension(executablePath);
+                    var candidate = new InstalledAppCandidate
+                    {
+                        DisplayName = displayName,
+                        ExecutablePath = executablePath,
+                        ProcessName = processName ?? string.Empty,
+                        WorkingDirectory = ExtractExecutableDirectory(executablePath),
+                        Source = $"app_paths:{hive}:{view}"
+                    };
+                    candidate.Aliases.Add(subKeyName);
+                    candidate.Aliases.Add(displayName);
+                    AddAliasVariants(candidate, displayName);
+                    buffer.Add(candidate);
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private static void ReadUninstallCandidates(List<InstalledAppCandidate> buffer, RegistryHive hive, RegistryView view)
+        {
+            try
+            {
+                using var baseKey = RegistryKey.OpenBaseKey(hive, view);
+                using var uninstall = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
+                if (uninstall == null)
+                    return;
+
+                foreach (var subKeyName in uninstall.GetSubKeyNames())
+                {
+                    using var subKey = uninstall.OpenSubKey(subKeyName);
+                    if (subKey == null)
+                        continue;
+
+                    var displayName = (subKey.GetValue("DisplayName")?.ToString() ?? string.Empty).Trim();
+                    if (string.IsNullOrWhiteSpace(displayName))
+                        continue;
+
+                    var displayIcon = subKey.GetValue("DisplayIcon")?.ToString();
+                    var installLocation = ExpandPath(subKey.GetValue("InstallLocation")?.ToString());
+                    var executablePath = ExtractExecutablePathFromCommand(displayIcon);
+                    if (string.IsNullOrWhiteSpace(executablePath))
+                        executablePath = TryGuessExecutableFromInstallLocation(displayName, installLocation);
+
+                    var processName = Path.GetFileNameWithoutExtension(executablePath);
+                    var candidate = new InstalledAppCandidate
+                    {
+                        DisplayName = displayName,
+                        ExecutablePath = executablePath,
+                        ProcessName = processName ?? string.Empty,
+                        WorkingDirectory = FirstNonEmpty(installLocation, ExtractExecutableDirectory(executablePath)),
+                        InstallLocation = installLocation,
+                        Source = $"uninstall:{hive}:{view}"
+                    };
+                    candidate.Aliases.Add(displayName);
+                    AddAliasVariants(candidate, displayName);
+                    buffer.Add(candidate);
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private static List<InstalledAppCandidate> ResolveInstalledApps(string query, int take)
+        {
+            var variants = ExpandAppQueryVariants(query);
+            return GetInstalledApps(forceRefresh: false)
+                .Select(x => new { Candidate = x, Score = ScoreInstalledAppCandidate(x, variants) })
+                .Where(x => x.Score > 0)
+                .OrderByDescending(x => x.Score)
+                .ThenByDescending(x => File.Exists(x.Candidate.ExecutablePath))
+                .ThenBy(x => x.Candidate.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .Take(Math.Clamp(take, 1, 200))
+                .Select(x => x.Candidate)
+                .ToList();
+        }
+
+        private static int ScoreInstalledAppCandidate(InstalledAppCandidate candidate, IReadOnlyList<string> queryVariants)
+        {
+            if (candidate == null || queryVariants == null || queryVariants.Count == 0)
+                return 0;
+
+            var fields = new List<string>
+            {
+                candidate.DisplayName,
+                candidate.ProcessName,
+                Path.GetFileName(candidate.ExecutablePath) ?? string.Empty,
+                candidate.ExecutablePath
+            };
+            fields.AddRange(candidate.Aliases ?? new List<string>());
+
+            var best = 0;
+            foreach (var variant in queryVariants)
+            {
+                var score = 0;
+                var normalizedVariant = NormalizeSearchText(variant);
+                var tokens = ExtractSearchTokens(variant);
+
+                foreach (var field in fields.Where(x => !string.IsNullOrWhiteSpace(x)))
+                {
+                    var normalizedField = NormalizeSearchText(field);
+                    if (string.Equals(field, variant, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(normalizedField, normalizedVariant, StringComparison.OrdinalIgnoreCase))
+                    {
+                        score += 1500;
+                        continue;
+                    }
+
+                    if (ContainsIgnoreCase(field, variant) ||
+                        (!string.IsNullOrWhiteSpace(normalizedVariant) &&
+                         (normalizedField.Contains(normalizedVariant, StringComparison.OrdinalIgnoreCase) ||
+                          normalizedVariant.Contains(normalizedField, StringComparison.OrdinalIgnoreCase))))
+                    {
+                        score += 900;
+                    }
+
+                    foreach (var token in tokens)
+                    {
+                        if (ContainsIgnoreCase(field, token))
+                            score += 140;
+                    }
+                }
+
+                if (File.Exists(candidate.ExecutablePath))
+                    score += 40;
+                if (candidate.Source.StartsWith("app_paths", StringComparison.OrdinalIgnoreCase))
+                    score += 30;
+
+                best = Math.Max(best, score);
+            }
+
+            return best;
+        }
+
+        private static IReadOnlyList<string> ExpandAppQueryVariants(string query)
+        {
+            var trimmed = (query ?? string.Empty).Trim();
+            var variants = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(trimmed))
+                return variants.ToList();
+
+            variants.Add(trimmed);
+            variants.Add(NormalizeSearchText(trimmed));
+            if (trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                variants.Add(trimmed[..^4]);
+
+            var tokens = ExtractSearchTokens(trimmed);
+            foreach (var pair in BuiltinAppAliasGroups)
+            {
+                if (pair.Value.Any(alias => QueryMatchesText(trimmed, tokens, alias)))
+                {
+                    variants.Add(pair.Key);
+                    foreach (var alias in pair.Value)
+                        variants.Add(alias);
+                }
+            }
+
+            return variants.Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+        }
+
+        private static bool QueryMatchesText(string query, IReadOnlyList<string> queryTokens, string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            if (ContainsIgnoreCase(text, query))
+                return true;
+
+            var normalizedQuery = NormalizeSearchText(query);
+            var normalizedText = NormalizeSearchText(text);
+            if (!string.IsNullOrWhiteSpace(normalizedQuery) &&
+                (normalizedText.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase) ||
+                 normalizedQuery.Contains(normalizedText, StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+
+            return queryTokens.Count > 0 && queryTokens.All(token => ContainsIgnoreCase(text, token));
+        }
+
+        private static List<string> ExtractSearchTokens(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return new List<string>();
+
+            return SearchTokenRegex
+                .Matches(value)
+                .Select(x => x.Value.Trim())
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        private static string NormalizeSearchText(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return string.Empty;
+
+            var normalized = value.Trim();
+            if (normalized.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                normalized = normalized[..^4];
+
+            return new string(normalized
+                .Where(ch => char.IsLetterOrDigit(ch) || (ch >= 0x4e00 && ch <= 0x9fff))
+                .ToArray())
+                .ToLowerInvariant();
+        }
+
+        private static void AddAliasVariants(InstalledAppCandidate candidate, string name)
+        {
+            if (candidate == null || string.IsNullOrWhiteSpace(name))
+                return;
+
+            foreach (var pair in BuiltinAppAliasGroups)
+            {
+                if (!QueryMatchesText(name, ExtractSearchTokens(name), pair.Key) &&
+                    !pair.Value.Any(alias => QueryMatchesText(name, ExtractSearchTokens(name), alias)))
+                {
+                    continue;
+                }
+
+                candidate.Aliases.Add(pair.Key);
+                foreach (var alias in pair.Value)
+                    candidate.Aliases.Add(alias);
+            }
+        }
+
+        private static object ToAppResult(InstalledAppCandidate candidate)
+        {
+            if (candidate == null)
+                return new { };
+
+            return new
+            {
+                displayName = candidate.DisplayName,
+                executablePath = candidate.ExecutablePath,
+                processName = candidate.ProcessName,
+                workingDirectory = candidate.WorkingDirectory,
+                installLocation = candidate.InstallLocation,
+                source = candidate.Source,
+                aliases = candidate.Aliases
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Take(8)
+                    .ToList()
+            };
+        }
+
+        private static string BuildInstalledAppKey(InstalledAppCandidate candidate)
+        {
+            var namePart = NormalizeSearchText(candidate?.DisplayName);
+            var pathPart = (candidate?.ExecutablePath ?? string.Empty).Trim().ToLowerInvariant();
+            var sourcePart = (candidate?.Source ?? string.Empty).Trim().ToLowerInvariant();
+            return $"{namePart}|{pathPart}|{sourcePart}";
+        }
+
+        private static void MergeInstalledAppCandidate(InstalledAppCandidate target, InstalledAppCandidate source)
+        {
+            if (target == null || source == null)
+                return;
+
+            if (string.IsNullOrWhiteSpace(target.ExecutablePath) && !string.IsNullOrWhiteSpace(source.ExecutablePath))
+                target.ExecutablePath = source.ExecutablePath;
+            if (string.IsNullOrWhiteSpace(target.ProcessName) && !string.IsNullOrWhiteSpace(source.ProcessName))
+                target.ProcessName = source.ProcessName;
+            if (string.IsNullOrWhiteSpace(target.WorkingDirectory) && !string.IsNullOrWhiteSpace(source.WorkingDirectory))
+                target.WorkingDirectory = source.WorkingDirectory;
+            if (string.IsNullOrWhiteSpace(target.InstallLocation) && !string.IsNullOrWhiteSpace(source.InstallLocation))
+                target.InstallLocation = source.InstallLocation;
+
+            foreach (var alias in source.Aliases.Where(x => !string.IsNullOrWhiteSpace(x)))
+            {
+                if (!target.Aliases.Contains(alias, StringComparer.OrdinalIgnoreCase))
+                    target.Aliases.Add(alias);
+            }
+        }
+
+        private static string ExtractExecutablePathFromCommand(string raw)
+        {
+            var trimmed = ExpandPath(raw);
+            if (string.IsNullOrWhiteSpace(trimmed))
+                return string.Empty;
+
+            if (trimmed.StartsWith("\"", StringComparison.Ordinal))
+            {
+                var endQuote = trimmed.IndexOf('"', 1);
+                if (endQuote > 1)
+                    trimmed = trimmed[1..endQuote];
+            }
+            else
+            {
+                var exeIndex = trimmed.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+                if (exeIndex > 0)
+                    trimmed = trimmed[..(exeIndex + 4)];
+            }
+
+            var commaIndex = trimmed.IndexOf(',');
+            if (commaIndex > 0)
+                trimmed = trimmed[..commaIndex];
+
+            trimmed = trimmed.Trim().Trim('"');
+            if (string.IsNullOrWhiteSpace(trimmed))
+                return string.Empty;
+
+            return trimmed;
+        }
+
+        private static string TryGuessExecutableFromInstallLocation(string displayName, string installLocation)
+        {
+            var root = ExpandPath(installLocation);
+            if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+                return string.Empty;
+
+            try
+            {
+                var exes = Directory.GetFiles(root, "*.exe", SearchOption.TopDirectoryOnly);
+                if (exes.Length == 0)
+                    return string.Empty;
+                if (exes.Length == 1)
+                    return exes[0];
+
+                var variants = ExpandAppQueryVariants(displayName);
+                return exes
+                    .Select(path => new
+                    {
+                        Path = path,
+                        Score = variants.Sum(variant =>
+                            QueryMatchesText(variant, ExtractSearchTokens(variant), Path.GetFileNameWithoutExtension(path))
+                                ? 100
+                                : 0)
+                    })
+                    .OrderByDescending(x => x.Score)
+                    .ThenBy(x => x.Path, StringComparer.OrdinalIgnoreCase)
+                    .FirstOrDefault()?.Path ?? string.Empty;
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        private static string ExtractExecutableDirectory(string executablePath)
+        {
+            var path = (executablePath ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(path))
+                return string.Empty;
+
+            try
+            {
+                return Path.GetDirectoryName(path) ?? string.Empty;
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        private static string ExpandPath(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                return string.Empty;
+
+            try
+            {
+                return Environment.ExpandEnvironmentVariables(raw.Trim());
+            }
+            catch
+            {
+                return raw.Trim();
+            }
+        }
+
+        private static string FirstNonEmpty(params string[] values)
+        {
+            foreach (var item in values ?? Array.Empty<string>())
+            {
+                if (!string.IsNullOrWhiteSpace(item))
+                    return item.Trim();
+            }
+
+            return string.Empty;
+        }
+
+        private static bool TryFindWindowByProcessOrTitle(string processQuery, string titleQuery, out WindowNode window)
+        {
+            window = null;
+            var windows = GetTopWindows(forceRefresh: true);
+            var processVariants = ExpandAppQueryVariants(processQuery);
+            var titleVariants = ExpandAppQueryVariants(titleQuery);
+
+            window = windows
+                .Select(x => new
+                {
+                    Window = x,
+                    Score = ScoreWindowCandidate(x, processVariants, titleVariants)
+                })
+                .Where(x => x.Score > 0)
+                .OrderByDescending(x => x.Score)
+                .ThenByDescending(x => x.Window.Visible)
+                .FirstOrDefault()?.Window;
+
+            return window != null;
+        }
+
+        private static int ScoreWindowCandidate(WindowNode window, IReadOnlyList<string> processVariants, IReadOnlyList<string> titleVariants)
+        {
+            if (window == null)
+                return 0;
+
+            var score = 0;
+            foreach (var variant in processVariants ?? Array.Empty<string>())
+            {
+                if (ContainsIgnoreCase(window.ProcessName, variant))
+                    score += 500;
+                if (ContainsIgnoreCase(window.Title, variant))
+                    score += 180;
+            }
+
+            foreach (var variant in titleVariants ?? Array.Empty<string>())
+            {
+                if (ContainsIgnoreCase(window.Title, variant))
+                    score += 420;
+                if (ContainsIgnoreCase(window.ProcessName, variant))
+                    score += 120;
+            }
+
+            return score;
+        }
+
+        private static object ToWindowResult(WindowNode window)
+        {
+            if (window == null)
+                return new { };
+
+            return new
+            {
+                hwnd = window.Hwnd,
+                title = window.Title,
+                className = window.ClassName,
+                processName = window.ProcessName,
+                left = window.Left,
+                top = window.Top,
+                width = window.Width,
+                height = window.Height,
+                visible = window.Visible,
+                enabled = window.Enabled
+            };
+        }
+
+        private static string BuildBrowserSearchUrl(string query, string site)
+        {
+            var effectiveQuery = (query ?? string.Empty).Trim();
+            var trimmedSite = (site ?? string.Empty).Trim();
+            if (!string.IsNullOrWhiteSpace(trimmedSite))
+            {
+                effectiveQuery = trimmedSite.Contains('.')
+                    ? $"site:{trimmedSite} {effectiveQuery}"
+                    : $"{trimmedSite} {effectiveQuery}";
+            }
+
+            return "https://www.google.com/search?q=" + Uri.EscapeDataString(effectiveQuery);
+        }
+
+        private static bool TrySetClipboardText(string text, out string message)
+        {
+            return RunInSta(() =>
+            {
+                Clipboard.SetText(text ?? string.Empty);
+                return true;
+            }, out message);
+        }
+
+        private static bool TryPasteClipboardText(string targetWindowTitleContains, int timeoutMs, int pollMs, out string message)
+        {
+            message = string.Empty;
+            if (!string.IsNullOrWhiteSpace(targetWindowTitleContains))
+            {
+                if (!TryFindWindowByTitle(targetWindowTitleContains, out var targetWindow))
+                {
+                    message = "未匹配到目标窗口。";
+                    return false;
+                }
+
+                if (!ActivateWindow(targetWindow, timeoutMs, pollMs, out var activateMessage))
+                {
+                    message = activateMessage;
+                    return false;
+                }
+            }
+
+            Thread.Sleep(60);
+            keybd_event((byte)Keys.ControlKey, 0, 0, UIntPtr.Zero);
+            keybd_event((byte)Keys.V, 0, 0, UIntPtr.Zero);
+            keybd_event((byte)Keys.V, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+            keybd_event((byte)Keys.ControlKey, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+            message = "剪贴板文本已粘贴。";
+            return true;
+        }
+
+        private static bool RunInSta(Func<bool> func, out string message)
+        {
+            message = string.Empty;
+            Exception captured = null;
+            var result = false;
+            using var completed = new ManualResetEventSlim(false);
+
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    result = func();
+                }
+                catch (Exception ex)
+                {
+                    captured = ex;
+                }
+                finally
+                {
+                    completed.Set();
+                }
+            });
+
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
+            thread.Start();
+
+            if (!completed.Wait(TimeSpan.FromSeconds(3)))
+            {
+                message = "STA 剪贴板线程超时。";
+                return false;
+            }
+
+            if (captured != null)
+            {
+                message = captured.Message;
+                return false;
+            }
+
+            return result;
+        }
+
         private static string ExecuteActionWithVerify(
             long hwnd,
             string action,
@@ -1423,6 +3420,11 @@ namespace EW_Assistant.McpTools
                 "keyboard" => "keyboard",
                 "shell" => "shell",
                 "window" => "window",
+                "app" => "app",
+                "browser" => "browser",
+                "clipboard" => "clipboard",
+                "explorer" => "explorer",
+                "file" => "file",
                 _ => string.Empty
             };
         }
@@ -2961,6 +4963,31 @@ namespace EW_Assistant.McpTools
             }
         }
 
+        private sealed class InstalledAppCandidate
+        {
+            public string DisplayName { get; set; } = string.Empty;
+            public string ExecutablePath { get; set; } = string.Empty;
+            public string ProcessName { get; set; } = string.Empty;
+            public string WorkingDirectory { get; set; } = string.Empty;
+            public string InstallLocation { get; set; } = string.Empty;
+            public string Source { get; set; } = string.Empty;
+            public List<string> Aliases { get; set; } = new();
+
+            public InstalledAppCandidate Clone()
+            {
+                return new InstalledAppCandidate
+                {
+                    DisplayName = DisplayName,
+                    ExecutablePath = ExecutablePath,
+                    ProcessName = ProcessName,
+                    WorkingDirectory = WorkingDirectory,
+                    InstallLocation = InstallLocation,
+                    Source = Source,
+                    Aliases = Aliases?.ToList() ?? new List<string>()
+                };
+            }
+        }
+
         private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
         [StructLayout(LayoutKind.Sequential)]
@@ -3077,6 +5104,9 @@ namespace EW_Assistant.McpTools
 
         [DllImport("user32.dll")]
         private static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);
+
+        [DllImport("user32.dll")]
+        private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, string lParam);
