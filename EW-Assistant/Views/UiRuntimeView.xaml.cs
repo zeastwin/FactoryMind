@@ -7,6 +7,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -20,6 +21,7 @@ namespace EW_Assistant.Views
     {
         private const string DefaultDifyGoal =
             "进入D盘";
+        private const int StopRequestGracePeriodMs = 2000;
         private string _sessionSummary = "当前入口只负责触发 workflow；首帧截图、执行后截图与验收截图都由 Dify 内部 HTTP 节点获取。";
         private string _difyGoal = DefaultDifyGoal;
         private string _difyWorkflowId = string.Empty;
@@ -31,6 +33,10 @@ namespace EW_Assistant.Views
         private bool _keepDebugWindowTopmost;
         private UiRuntimeDebugWindow _debugWindow;
         private bool _difyVisionRunning;
+        private bool _difyVisionStopRequested;
+        private CancellationTokenSource _difyVisionRunCts;
+        private string _currentWorkflowRunId = string.Empty;
+        private string _currentWorkflowTaskId = string.Empty;
         private readonly List<UiCoarseVisionWorkflowStreamEvent> _workflowEvents = new List<UiCoarseVisionWorkflowStreamEvent>();
 
         public UiRuntimeView()
@@ -94,6 +100,10 @@ namespace EW_Assistant.Views
             }
         }
 
+        public bool CanStartDifyWorkflow => !_difyVisionRunning && !_difyVisionStopRequested;
+
+        public bool CanStopDifyWorkflow => _difyVisionRunning && !_difyVisionStopRequested;
+
         public void OpenDebugWindow()
         {
             ShowDebugWindow(activate: true);
@@ -122,13 +132,19 @@ namespace EW_Assistant.Views
                     return;
                 }
 
-                _difyVisionRunning = true;
+                ResetCurrentWorkflowTracking();
+                SetDifyVisionStopRequested(false);
+                _difyVisionRunCts?.Dispose();
+                _difyVisionRunCts = new CancellationTokenSource();
+                var runToken = _difyVisionRunCts.Token;
+                SetDifyVisionRunning(true);
+
                 if (delaySeconds > 0)
                 {
                     for (var remaining = delaySeconds; remaining > 0; remaining--)
                     {
                         DifyVisionStatus = $"{remaining} 秒后启动多轮任务流，请切到目标界面。";
-                        await Task.Delay(1000).ConfigureAwait(true);
+                        await Task.Delay(1000, runToken).ConfigureAwait(true);
                     }
                 }
 
@@ -141,23 +157,48 @@ namespace EW_Assistant.Views
                         WorkflowId = string.IsNullOrWhiteSpace(DifyWorkflowId) ? null : DifyWorkflowId.Trim(),
                         CommandCatalogMode = "grounded_light_compact"
                     },
-                    HandleWorkflowStreamEventAsync).ConfigureAwait(true);
+                    HandleWorkflowStreamEventAsync,
+                    runToken).ConfigureAwait(true);
 
-                LatestResponseJson = BuildVisionWorkflowOutput(result, _workflowEvents);
-                ApplyWorkflowResult(result);
-                if (result.Succeeded)
+                UpdateCurrentWorkflowTracking(result);
+                if (_difyVisionStopRequested)
                 {
-                    var workflowSummary = TryExtractWorkflowSummary(result);
-                    DifyVisionStatus = string.IsNullOrWhiteSpace(workflowSummary)
-                        ? "Dify 多轮任务流 workflow 已返回结果。"
-                        : "Dify 多轮任务流 workflow 已返回：" + workflowSummary;
-                    MainWindow.PostProgramInfo("[UiTaskFlow] 多轮任务流 workflow 返回成功。", "ok");
+                    LatestResponseJson = BuildVisionWorkflowOutput(result, _workflowEvents, "已停止");
+                    DifyVisionStatus = "已请求停止当前多轮任务流。";
+                    VisionPointStatus = "循环任务已停止。";
+                    MainWindow.PostProgramInfo("[UiTaskFlow] 多轮任务流已停止。", "warn");
                 }
                 else
                 {
-                    DifyVisionStatus = "Dify 多轮任务流 workflow 失败：" + SafeValue(result.ErrorMessage);
-                    MainWindow.PostProgramInfo("[UiTaskFlow] 多轮任务流 workflow 失败：" + SafeValue(result.ErrorMessage), "warn");
+                    LatestResponseJson = BuildVisionWorkflowOutput(result, _workflowEvents);
+                    ApplyWorkflowResult(result);
+                    if (result.Succeeded)
+                    {
+                        var workflowSummary = TryExtractWorkflowSummary(result);
+                        DifyVisionStatus = string.IsNullOrWhiteSpace(workflowSummary)
+                            ? "Dify 多轮任务流 workflow 已返回结果。"
+                            : "Dify 多轮任务流 workflow 已返回：" + workflowSummary;
+                        MainWindow.PostProgramInfo("[UiTaskFlow] 多轮任务流 workflow 返回成功。", "ok");
+                    }
+                    else
+                    {
+                        DifyVisionStatus = "Dify 多轮任务流 workflow 失败：" + SafeValue(result.ErrorMessage);
+                        MainWindow.PostProgramInfo("[UiTaskFlow] 多轮任务流 workflow 失败：" + SafeValue(result.ErrorMessage), "warn");
+                    }
                 }
+            }
+            catch (OperationCanceledException) when (_difyVisionStopRequested)
+            {
+                var stoppedResult = BuildStoppedWorkflowResult();
+                LatestResponseJson = BuildVisionWorkflowOutput(stoppedResult, _workflowEvents, "已停止");
+                DifyVisionStatus = "已停止当前多轮任务流。";
+                VisionPointStatus = "循环任务已停止。";
+                MainWindow.PostProgramInfo("[UiTaskFlow] 已停止当前多轮任务流。", "warn");
+            }
+            catch (OperationCanceledException)
+            {
+                DifyVisionStatus = "多轮任务流本地监听已取消。";
+                MainWindow.PostProgramInfo("[UiTaskFlow] 多轮任务流本地监听已取消。", "warn");
             }
             catch (Exception ex)
             {
@@ -167,7 +208,62 @@ namespace EW_Assistant.Views
             }
             finally
             {
-                _difyVisionRunning = false;
+                _difyVisionRunCts?.Dispose();
+                _difyVisionRunCts = null;
+                ResetCurrentWorkflowTracking();
+                SetDifyVisionRunning(false);
+                SetDifyVisionStopRequested(false);
+            }
+        }
+
+        private async void BtnStopDifyCoarseVision_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_difyVisionRunning || _difyVisionStopRequested)
+                return;
+
+            SetDifyVisionStopRequested(true);
+            VisionPointStatus = "正在停止当前循环任务...";
+            MainWindow.PostProgramInfo("[UiTaskFlow] 正在请求停止多轮任务流。", "warn");
+            var cancelImmediately = true;
+
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(_currentWorkflowTaskId))
+                {
+                    using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    await UiCoarseVisionWorkflowService.Instance
+                        .StopAsync(_currentWorkflowTaskId, stopCts.Token)
+                        .ConfigureAwait(true);
+
+                    cancelImmediately = false;
+                    DifyVisionStatus = $"已向 Dify 提交停止请求，等待平台结束当前任务，taskId={_currentWorkflowTaskId}。";
+                    MainWindow.PostProgramInfo("[UiTaskFlow] 已向 Dify 提交停止请求，等待平台结束，taskId=" + _currentWorkflowTaskId + "。", "warn");
+                    ScheduleForcedStreamingCancellation();
+                }
+                else
+                {
+                    DifyVisionStatus = "当前尚未拿到 taskId，先停止本地等待/流式连接。";
+                    MainWindow.PostProgramInfo("[UiTaskFlow] 当前尚未拿到 taskId，先停止本地等待/流式连接。", "warn");
+                }
+            }
+            catch (Exception ex)
+            {
+                DifyVisionStatus = "停止请求失败，将中断本地流式连接：" + ex.Message;
+                MainWindow.PostProgramInfo("[UiTaskFlow] 停止请求失败，将中断本地流式连接：" + ex.Message, "warn");
+            }
+            finally
+            {
+                if (cancelImmediately)
+                {
+                    try
+                    {
+                        _difyVisionRunCts?.Cancel();
+                    }
+                    catch
+                    {
+                        // 取消失败不阻断 UI 收尾
+                    }
+                }
             }
         }
 
@@ -195,6 +291,7 @@ namespace EW_Assistant.Views
                 var snapshot = CloneWorkflowEvent(evt);
                 if (snapshot != null)
                 {
+                    UpdateCurrentWorkflowTracking(snapshot);
                     _workflowEvents.Add(snapshot);
                     LatestResponseJson = BuildWorkflowLiveTraceOutput(_workflowEvents);
                     var statusLine = BuildWorkflowStatusLine(snapshot);
@@ -204,7 +301,10 @@ namespace EW_Assistant.Views
             }).ConfigureAwait(false);
         }
 
-        private static string BuildVisionWorkflowOutput(UiCoarseVisionWorkflowResult result, IEnumerable<UiCoarseVisionWorkflowStreamEvent> events)
+        private static string BuildVisionWorkflowOutput(
+            UiCoarseVisionWorkflowResult result,
+            IEnumerable<UiCoarseVisionWorkflowStreamEvent> events,
+            string resultLabel = null)
         {
             var eventList = events == null
                 ? new List<UiCoarseVisionWorkflowStreamEvent>()
@@ -213,7 +313,9 @@ namespace EW_Assistant.Views
             var sb = new StringBuilder();
             sb.AppendLine($"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
             sb.AppendLine("阶段：Dify 多轮任务流");
-            sb.AppendLine("结果：" + (result?.Succeeded == true ? "成功" : "失败"));
+            sb.AppendLine("结果：" + (string.IsNullOrWhiteSpace(resultLabel)
+                ? (result?.Succeeded == true ? "成功" : "失败")
+                : resultLabel));
             sb.AppendLine();
             sb.AppendLine("摘要");
             sb.AppendLine("----------------------------------------");
@@ -318,6 +420,21 @@ namespace EW_Assistant.Views
                 return $"[{time}] workflow_finished | status={SafeText(NormalizeSingleLine(evt.Status))}";
 
             return string.Empty;
+        }
+
+        private UiCoarseVisionWorkflowResult BuildStoppedWorkflowResult()
+        {
+            return new UiCoarseVisionWorkflowResult
+            {
+                Succeeded = false,
+                Goal = DifyGoal ?? string.Empty,
+                WorkflowId = string.IsNullOrWhiteSpace(DifyWorkflowId) ? string.Empty : DifyWorkflowId.Trim(),
+                WorkflowRunId = _currentWorkflowRunId ?? string.Empty,
+                TaskId = _currentWorkflowTaskId ?? string.Empty,
+                CommandCatalogMode = "grounded_light_compact",
+                ErrorMessage = "用户手动停止了循环任务。",
+                CompletedAtLocal = DateTime.Now
+            };
         }
 
         private static string TryExtractWorkflowSummary(UiCoarseVisionWorkflowResult result)
@@ -1035,6 +1152,97 @@ namespace EW_Assistant.Views
             return string.IsNullOrWhiteSpace(value) ? "-" : value;
         }
 
+        private void UpdateCurrentWorkflowTracking(UiCoarseVisionWorkflowStreamEvent evt)
+        {
+            if (evt == null)
+                return;
+
+            if (!string.IsNullOrWhiteSpace(evt.WorkflowRunId))
+                _currentWorkflowRunId = evt.WorkflowRunId.Trim();
+            if (!string.IsNullOrWhiteSpace(evt.TaskId))
+                _currentWorkflowTaskId = evt.TaskId.Trim();
+        }
+
+        private void UpdateCurrentWorkflowTracking(UiCoarseVisionWorkflowResult result)
+        {
+            if (result == null)
+                return;
+
+            if (!string.IsNullOrWhiteSpace(result.WorkflowRunId))
+                _currentWorkflowRunId = result.WorkflowRunId.Trim();
+            if (!string.IsNullOrWhiteSpace(result.TaskId))
+                _currentWorkflowTaskId = result.TaskId.Trim();
+        }
+
+        private void ResetCurrentWorkflowTracking()
+        {
+            _currentWorkflowRunId = string.Empty;
+            _currentWorkflowTaskId = string.Empty;
+        }
+
+        private void SetDifyVisionRunning(bool value)
+        {
+            if (_difyVisionRunning == value)
+                return;
+
+            _difyVisionRunning = value;
+            RaiseDifyVisionCommandStateChanged();
+        }
+
+        private void SetDifyVisionStopRequested(bool value)
+        {
+            if (_difyVisionStopRequested == value)
+                return;
+
+            _difyVisionStopRequested = value;
+            RaiseDifyVisionCommandStateChanged();
+        }
+
+        private void RaiseDifyVisionCommandStateChanged()
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanStartDifyWorkflow)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanStopDifyWorkflow)));
+        }
+
+        private void ScheduleForcedStreamingCancellation()
+        {
+            var cts = _difyVisionRunCts;
+            if (cts == null)
+                return;
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(StopRequestGracePeriodMs).ConfigureAwait(false);
+                }
+                catch
+                {
+                    return;
+                }
+
+                if (!_difyVisionRunning || !_difyVisionStopRequested || !ReferenceEquals(_difyVisionRunCts, cts))
+                    return;
+
+                await RunOnUiAsync(() =>
+                {
+                    if (!_difyVisionRunning || !_difyVisionStopRequested || !ReferenceEquals(_difyVisionRunCts, cts))
+                        return;
+
+                    DifyVisionStatus = "停止请求已提交，但平台未在 2 秒内结束任务，正在中断本地流式连接。";
+                    MainWindow.PostProgramInfo("[UiTaskFlow] 停止请求已提交，但平台 2 秒内未结束任务，改为中断本地流式连接。", "warn");
+                    try
+                    {
+                        cts.Cancel();
+                    }
+                    catch
+                    {
+                        // 取消失败不阻断 UI 收尾
+                    }
+                }).ConfigureAwait(false);
+            });
+        }
+
         private sealed class WorkflowRoundTrace
         {
             public int RoundIndex { get; set; }
@@ -1074,6 +1282,18 @@ namespace EW_Assistant.Views
 
         private void UiRuntimeView_Unloaded(object sender, RoutedEventArgs e)
         {
+            try
+            {
+                _difyVisionRunCts?.Cancel();
+            }
+            catch
+            {
+                // 卸载时仅做本地收尾
+            }
+
+            _difyVisionRunCts?.Dispose();
+            _difyVisionRunCts = null;
+
             if (_debugWindow == null)
                 return;
 

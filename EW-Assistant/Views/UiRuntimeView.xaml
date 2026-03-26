@@ -206,7 +206,17 @@
                     <Button Width="158"
                             Height="34"
                             Content="启动多轮任务流"
+                            IsEnabled="{Binding CanStartDifyWorkflow}"
                             Click="BtnRunDifyCoarseVision_Click"/>
+                    <Button Width="158"
+                            Height="34"
+                            Margin="0,10,0,0"
+                            Content="停止循环任务"
+                            IsEnabled="{Binding CanStopDifyWorkflow}"
+                            Background="#FEE2E2"
+                            BorderBrush="#FCA5A5"
+                            Foreground="#B91C1C"
+                            Click="BtnStopDifyCoarseVision_Click"/>
                 </StackPanel>
             </Grid>
         </Border>

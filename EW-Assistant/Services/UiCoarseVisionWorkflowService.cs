@@ -164,6 +164,27 @@ namespace EW_Assistant.Services
             return result;
         }
 
+        public async Task StopAsync(string taskId, CancellationToken ct = default)
+        {
+            if (!AgentAutomationService.ModuleEnabled)
+                throw new InvalidOperationException("智能体控制模块已冻结。");
+            if (string.IsNullOrWhiteSpace(taskId))
+                throw new InvalidOperationException("当前任务尚未生成 taskId，无法调用停止接口。");
+
+            var cfg = ConfigService.Current ?? throw new InvalidOperationException("配置尚未加载。");
+            if (string.IsNullOrWhiteSpace(cfg.URL))
+                throw new InvalidOperationException("URL 未配置，无法停止多轮任务流 Workflow。");
+            if (string.IsNullOrWhiteSpace(cfg.VisionKey))
+                throw new InvalidOperationException("多轮任务流 Key 未配置，无法停止 Workflow。");
+
+            using var client = new FileWorkflowClient(new FileWorkflowClientOptions
+            {
+                BaseUrl = cfg.URL,
+                ApiKey = cfg.VisionKey
+            });
+            await client.StopTaskAsync(taskId.Trim(), ResolveUser(cfg), ct).ConfigureAwait(false);
+        }
+
         private static UiCoarseVisionWorkflowResult BuildWorkflowResult(
             UiCoarseVisionWorkflowRequest request,
             FileWorkflowResult workflowResult,
@@ -175,6 +196,16 @@ namespace EW_Assistant.Services
             string requestPayloadJson,
             IEnumerable<UiCoarseVisionWorkflowStreamEvent> streamEvents = null)
         {
+            var normalizedStreamEvents = streamEvents == null
+                ? new List<UiCoarseVisionWorkflowStreamEvent>()
+                : streamEvents.Where(x => x != null).Select(CloneStreamEvent).ToList();
+            var workflowRunId = !string.IsNullOrWhiteSpace(workflowResult?.WorkflowRunId)
+                ? workflowResult.WorkflowRunId
+                : ResolveWorkflowIdentifier(normalizedStreamEvents, useTaskId: false);
+            var taskId = !string.IsNullOrWhiteSpace(workflowResult?.TaskId)
+                ? workflowResult.TaskId
+                : ResolveWorkflowIdentifier(normalizedStreamEvents, useTaskId: true);
+
             return new UiCoarseVisionWorkflowResult
             {
                 Succeeded = workflowResult.Succeeded,
@@ -190,14 +221,32 @@ namespace EW_Assistant.Services
                 ResultJson = ExtractResultJson(workflowResult),
                 Outputs = workflowResult.Outputs,
                 RawResponse = workflowResult.RawResponse ?? string.Empty,
-                WorkflowRunId = workflowResult.WorkflowRunId ?? string.Empty,
-                TaskId = workflowResult.TaskId ?? string.Empty,
+                WorkflowRunId = workflowRunId ?? string.Empty,
+                TaskId = taskId ?? string.Empty,
                 ErrorMessage = workflowResult.Succeeded ? string.Empty : ExtractErrorMessage(workflowResult),
                 CompletedAtLocal = DateTime.Now,
-                StreamEvents = streamEvents == null
-                    ? new List<UiCoarseVisionWorkflowStreamEvent>()
-                    : streamEvents.Where(x => x != null).Select(CloneStreamEvent).ToList()
+                StreamEvents = normalizedStreamEvents
             };
+        }
+
+        private static string ResolveWorkflowIdentifier(
+            IEnumerable<UiCoarseVisionWorkflowStreamEvent> streamEvents,
+            bool useTaskId)
+        {
+            if (streamEvents == null)
+                return string.Empty;
+
+            foreach (var evt in streamEvents.Reverse())
+            {
+                if (evt == null)
+                    continue;
+
+                var value = useTaskId ? evt.TaskId : evt.WorkflowRunId;
+                if (!string.IsNullOrWhiteSpace(value))
+                    return value.Trim();
+            }
+
+            return string.Empty;
         }
 
         private static string ExtractResultJson(FileWorkflowResult workflowResult)

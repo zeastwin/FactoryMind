@@ -263,6 +263,30 @@ namespace EW_Assistant.Services
             }
         }
 
+        /// <summary>
+        /// 请求 Dify 停止指定的 Workflow 任务。
+        /// </summary>
+        public async Task StopTaskAsync(string taskId, string userId, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(taskId))
+                throw new ArgumentNullException(nameof(taskId));
+            if (string.IsNullOrWhiteSpace(userId))
+                throw new ArgumentNullException(nameof(userId));
+
+            var url = $"{_baseUrl}/workflows/tasks/{taskId.Trim()}/stop";
+            var payload = new JObject
+            {
+                ["user"] = userId.Trim()
+            }.ToString(Formatting.None);
+
+            using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+            using var response = await _httpClient.PostAsync(url, content, ct).ConfigureAwait(false);
+            var respText = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException($"停止 Workflow 失败，HTTP {(int)response.StatusCode}: {respText}");
+        }
+
         private async Task<string> UploadFileIfNeededAsync(FileWorkflowRequest request, CancellationToken ct)
         {
             if (request == null)

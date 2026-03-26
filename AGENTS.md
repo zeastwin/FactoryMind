@@ -186,6 +186,7 @@
 - **UiRuntimeView**：
   - 页面不再暴露手工 `observe / execute / verify` 控件；当前固定作为“多轮任务流入口”，保留 goal/workflowId 输入、触发说明、实时执行信息面板与调试窗。
   - 页面点击发送后不再执行本地首帧截图，也不再上传 `picture`；本地仅触发 workflow，并支持单独的延时触发。
+  - 页面右下角当前同时提供“启动多轮任务流”与“停止循环任务”按钮；停止按钮会优先尝试调用 Dify `POST /workflows/tasks/{taskId}/stop`，先等待平台收尾，若 2 秒内仍未结束再中断本地等待/流式连接。
   - 页面发送到独立 Dify Workflow 时固定携带 `goal` 与源码内置 `command_catalog`；当前多轮任务流入口默认使用 `grounded_light_compact`，围绕轻量 observe 决策上下文工作。
   - 页面通过 Dify SSE streaming 实时接收 `workflow_started/node_started/node_finished/workflow_finished` 与 loop/iteration 事件，并在页面右侧与独立调试窗同步显示。
   - 每次触发后都会把本次 workflow 的 `goal/command_catalog` 请求输入、最终输出，以及各 streaming 节点的 `输入 / 数据处理 / 输出` 明细落到本地 `UiCoarseVision` 日志，便于脱离 Dify 页面回溯。
