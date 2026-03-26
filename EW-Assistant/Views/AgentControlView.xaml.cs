@@ -2,6 +2,9 @@ using EW_Assistant.Services;
 using EW_Assistant.Settings;
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -92,15 +95,15 @@ namespace EW_Assistant.Views
         private void RefreshModuleStatus()
         {
             ModuleStatus = IsModuleEnabled
-                ? "当前只保留多轮任务流入口，先验证“完整整屏截图 -> Dify workflow 循环执行 -> 执行回传”的核心流程。"
-                : "模块已冻结，请先在设置页开启“智能体控制模块”。";
+                ? "已启用"
+                : "已冻结";
         }
 
         private async Task RefreshRuntimeStatusAsync()
         {
             if (!IsModuleEnabled)
             {
-                RuntimeStatus = "智能体控制模块已冻结，本页不执行整屏抓图或多轮任务流。";
+                RuntimeStatus = "模块已冻结";
                 return;
             }
 
@@ -110,13 +113,13 @@ namespace EW_Assistant.Views
                 var endpoint = cfg?.MCPServerIP;
                 if (!TryParseEndpoint(endpoint, out var host, out var port))
                 {
-                    RuntimeStatus = $"MCP 地址无效：{endpoint}";
+                    RuntimeStatus = "地址无效";
                     return;
                 }
 
                 var reachable = await ProbeTcpAsync(host, port, 1500);
                 var statusText = reachable ? "在线" : "离线";
-                RuntimeStatus = $"MCP 监听检查：{host}:{port} {statusText}。当前多轮任务流依赖 /runtime/observe、/runtime/capture 与 /runtime/command。";
+                RuntimeStatus = $"{host}:{port} {statusText}";
             }
             catch (Exception ex)
             {
@@ -199,9 +202,39 @@ namespace EW_Assistant.Views
             MainWindow.PostProgramInfo("[AgentControl] 已刷新智能体模块运行状态。", "info");
         }
 
-        private void BtnOpenDebugWindow_Click(object sender, RoutedEventArgs e)
+        private void BtnOpenRouteLogs_Click(object sender, RoutedEventArgs e)
         {
-            RuntimeView?.OpenDebugWindow();
+            OpenLatestLogOrFolder(Path.Combine(@"D:\", "Data", "AiLog", "UiAgentRouter"), "路由日志");
+        }
+
+        private void BtnOpenExecutorLogs_Click(object sender, RoutedEventArgs e)
+        {
+            OpenLatestLogOrFolder(Path.Combine(@"D:\", "Data", "AiLog", "UiCoarseVision"), "执行日志");
+        }
+
+        private static void OpenLatestLogOrFolder(string rootPath, string label)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(rootPath))
+                    throw new InvalidOperationException("日志目录为空。");
+
+                Directory.CreateDirectory(rootPath);
+                var latestLog = Directory
+                    .GetFiles(rootPath, "*.log", SearchOption.AllDirectories)
+                    .OrderByDescending(File.GetLastWriteTimeUtc)
+                    .FirstOrDefault();
+
+                var target = string.IsNullOrWhiteSpace(latestLog) ? rootPath : latestLog;
+                using var proc = Process.Start(new ProcessStartInfo(target)
+                {
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                MainWindow.PostProgramInfo($"[AgentControl] 打开{label}目录失败：{ex.Message}", "error");
+            }
         }
 
         public event PropertyChangedEventHandler PropertyChanged;

@@ -22,16 +22,13 @@ namespace EW_Assistant.Views
         private const string DefaultDifyGoal =
             "进入D盘";
         private const int StopRequestGracePeriodMs = 2000;
-        private string _sessionSummary = "当前入口会先调用 Brain workflow，再由本地路由层按 brain 决策选择 executor。";
         private string _difyGoal = DefaultDifyGoal;
         private string _difyWorkflowId = string.Empty;
         private string _difyVisionDelaySecondsText = "2";
-        private string _difyVisionStatus = "本地先调用 Brain workflow，再按路由结果启动 executor。";
-        private string _visionPointStatus = "等待主脑返回路由结果；若进入 executor，这里会继续显示执行摘要。";
+        private string _difyVisionStatus = "等待任务";
+        private string _visionPointStatus = "等待日志";
         private string _latestResponseJson =
-            "尚未启动本地路由任务。\r\n\r\n点击“启动本地路由任务”后，这里会显示 Brain 路由摘要，以及 executor 的每轮判定结果。";
-        private bool _keepDebugWindowTopmost;
-        private UiRuntimeDebugWindow _debugWindow;
+            "暂无日志";
         private bool _difyVisionRunning;
         private bool _difyVisionStopRequested;
         private CancellationTokenSource _difyVisionRunCts;
@@ -49,12 +46,6 @@ namespace EW_Assistant.Views
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
-
-        public string SessionSummary
-        {
-            get => _sessionSummary;
-            set => SetField(ref _sessionSummary, value);
-        }
 
         public string DifyGoal
         {
@@ -92,23 +83,41 @@ namespace EW_Assistant.Views
             set => SetField(ref _latestResponseJson, value);
         }
 
-        public bool KeepDebugWindowTopmost
-        {
-            get => _keepDebugWindowTopmost;
-            set
-            {
-                if (SetField(ref _keepDebugWindowTopmost, value) && _debugWindow != null)
-                    _debugWindow.Topmost = value;
-            }
-        }
+        public string CurrentRouteTraceId => _currentRouteTraceId;
+
+        public string CurrentWorkflowRunId => _currentWorkflowRunId;
+
+        public string CurrentWorkflowTaskId => _currentWorkflowTaskId;
 
         public bool CanStartDifyWorkflow => !_difyVisionRunning && !_difyVisionStopRequested;
 
         public bool CanStopDifyWorkflow => _difyVisionRunning && !_difyVisionStopRequested;
 
-        public void OpenDebugWindow()
+        private void BtnCopyCurrentRouteTraceId_Click(object sender, RoutedEventArgs e)
         {
-            ShowDebugWindow(activate: true);
+            CopyToClipboard(_currentRouteTraceId, "RouteTraceId");
+        }
+
+        private void BtnCopyCurrentWorkflowRunId_Click(object sender, RoutedEventArgs e)
+        {
+            CopyToClipboard(_currentWorkflowRunId, "WorkflowRunId");
+        }
+
+        private void BtnCopyCurrentWorkflowTaskId_Click(object sender, RoutedEventArgs e)
+        {
+            CopyToClipboard(_currentWorkflowTaskId, "TaskId");
+        }
+
+        private void BtnCopyLatestResponseJson_Click(object sender, RoutedEventArgs e)
+        {
+            CopyToClipboard(_latestResponseJson, "日志内容");
+        }
+
+        private void BtnClearLatestResponseJson_Click(object sender, RoutedEventArgs e)
+        {
+            LatestResponseJson = "暂无日志";
+            if (!_difyVisionRunning)
+                VisionPointStatus = "等待日志";
         }
 
         private async void BtnRunDifyCoarseVision_Click(object sender, RoutedEventArgs e)
@@ -148,6 +157,7 @@ namespace EW_Assistant.Views
                 var runToken = _difyVisionRunCts.Token;
                 SetDifyVisionRunning(true);
                 _currentRouteTraceId = CreateRouteTraceId();
+                RaiseTrackingChanged();
 
                 if (delaySeconds > 0)
                 {
@@ -303,8 +313,8 @@ namespace EW_Assistant.Views
                 var summary = TryExtractWorkflowSummary(result.ExecutorResult);
                 VisionPointStatus = string.IsNullOrWhiteSpace(summary)
                     ? (result.ExecutorResult.Succeeded
-                        ? "executor 已返回结果，详见调试窗。"
-                        : "executor 未返回可识别摘要，请查看调试窗。")
+                        ? "executor 已返回结果，详见右侧日志。"
+                        : "executor 未返回可识别摘要，请查看右侧日志。")
                     : summary;
                 return;
             }
@@ -318,7 +328,7 @@ namespace EW_Assistant.Views
         {
             _workflowEvents.Clear();
             LatestResponseJson = BuildWorkflowLiveTraceOutput(_workflowEvents);
-            VisionPointStatus = "本地路由任务已启动，等待 Brain 路由结果。";
+            VisionPointStatus = "等待 Brain 路由";
         }
 
         private async Task HandleWorkflowStreamEventAsync(UiCoarseVisionWorkflowStreamEvent evt)
@@ -348,6 +358,7 @@ namespace EW_Assistant.Views
                 if (!string.IsNullOrWhiteSpace(info.RouteTraceId))
                     _currentRouteTraceId = info.RouteTraceId.Trim();
                 _currentExecutorApiKey = info.ExecutorApiKey ?? string.Empty;
+                RaiseTrackingChanged();
 
                 var executorSummary = string.Join(" | ", new[]
                 {
@@ -430,7 +441,7 @@ namespace EW_Assistant.Views
             }
             else
             {
-                sb.AppendLine("等待 Brain 完成路由；如果进入 executor，这里会显示每轮判定...");
+                sb.AppendLine("等待 Brain 路由...");
             }
 
             return sb.ToString().TrimEnd();
@@ -1236,6 +1247,7 @@ namespace EW_Assistant.Views
                 _currentWorkflowRunId = evt.WorkflowRunId.Trim();
             if (!string.IsNullOrWhiteSpace(evt.TaskId))
                 _currentWorkflowTaskId = evt.TaskId.Trim();
+            RaiseTrackingChanged();
         }
 
         private void UpdateCurrentWorkflowTracking(UiCoarseVisionWorkflowResult result)
@@ -1247,6 +1259,7 @@ namespace EW_Assistant.Views
                 _currentWorkflowRunId = result.WorkflowRunId.Trim();
             if (!string.IsNullOrWhiteSpace(result.TaskId))
                 _currentWorkflowTaskId = result.TaskId.Trim();
+            RaiseTrackingChanged();
         }
 
         private void UpdateCurrentTracking(UiTaskRouteResult result)
@@ -1259,6 +1272,7 @@ namespace EW_Assistant.Views
             _currentExecutorApiKey = result.ExecutorDescriptor?.ApiKey ?? string.Empty;
 
             UpdateCurrentWorkflowTracking(result.ExecutorResult);
+            RaiseTrackingChanged();
         }
 
         private void ResetCurrentTracking()
@@ -1267,6 +1281,14 @@ namespace EW_Assistant.Views
             _currentExecutorApiKey = string.Empty;
             _currentWorkflowRunId = string.Empty;
             _currentWorkflowTaskId = string.Empty;
+            RaiseTrackingChanged();
+        }
+
+        private void RaiseTrackingChanged()
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentRouteTraceId)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentWorkflowRunId)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentWorkflowTaskId)));
         }
 
         private void SetDifyVisionRunning(bool value)
@@ -1341,34 +1363,6 @@ namespace EW_Assistant.Views
             public string ExecuteSummary { get; set; }
         }
 
-        private void ShowDebugWindow(bool activate)
-        {
-            if (_debugWindow == null)
-            {
-                _debugWindow = new UiRuntimeDebugWindow(Window.GetWindow(this), this);
-                _debugWindow.Topmost = KeepDebugWindowTopmost;
-                _debugWindow.Closed += DebugWindow_Closed;
-                _debugWindow.Show();
-            }
-
-            if (activate)
-            {
-                if (_debugWindow.WindowState == WindowState.Minimized)
-                    _debugWindow.WindowState = WindowState.Normal;
-
-                _debugWindow.Activate();
-            }
-        }
-
-        private void DebugWindow_Closed(object sender, EventArgs e)
-        {
-            if (_debugWindow == null)
-                return;
-
-            _debugWindow.Closed -= DebugWindow_Closed;
-            _debugWindow = null;
-        }
-
         private void UiRuntimeView_Unloaded(object sender, RoutedEventArgs e)
         {
             try
@@ -1382,13 +1376,6 @@ namespace EW_Assistant.Views
 
             _difyVisionRunCts?.Dispose();
             _difyVisionRunCts = null;
-
-            if (_debugWindow == null)
-                return;
-
-            _debugWindow.Closed -= DebugWindow_Closed;
-            _debugWindow.Close();
-            _debugWindow = null;
         }
 
         private bool SetField<T>(ref T field, T value, [CallerMemberName] string propertyName = null)
@@ -1399,6 +1386,25 @@ namespace EW_Assistant.Views
             field = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
             return true;
+        }
+
+        private static void CopyToClipboard(string value, string label)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(value) || string.Equals(value.Trim(), "暂无日志", StringComparison.Ordinal))
+                {
+                    MainWindow.PostProgramInfo($"[UiTaskFlow] 当前没有可复制的{label}。", "warn");
+                    return;
+                }
+
+                Clipboard.SetText(value);
+                MainWindow.PostProgramInfo($"[UiTaskFlow] 已复制{label}。", "info");
+            }
+            catch (Exception ex)
+            {
+                MainWindow.PostProgramInfo($"[UiTaskFlow] 复制{label}失败：{ex.Message}", "error");
+            }
         }
 
     }

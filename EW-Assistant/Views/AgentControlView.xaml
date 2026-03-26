@@ -15,7 +15,7 @@
 
         <Border Background="White"
                 CornerRadius="16"
-                Padding="20"
+                Padding="18"
                 BorderBrush="#E5E7EB"
                 BorderThickness="1">
             <Grid>
@@ -25,66 +25,52 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel>
-                    <TextBlock Text="智能体控制最小闭环验证"
-                               FontSize="24"
+                    <TextBlock Text="智能体控制"
+                               FontSize="22"
                                FontWeight="SemiBold"
                                Foreground="#111827"/>
-                    <TextBlock Margin="0,10,0,0"
-                               Text="当前页面只保留完整整屏截图与 Dify 多轮任务流入口，用于验证从目标输入到多步执行回传的核心链路。"
-                               Foreground="#374151"
-                               FontSize="14"
-                               TextWrapping="Wrap"/>
-                    <TextBlock Margin="0,10,0,0"
-                               Text="{Binding ModuleStatus}"
-                               Foreground="#0F766E"
-                               FontSize="13"
-                               TextWrapping="Wrap"/>
-                    <TextBlock Margin="0,6,0,0"
-                               Text="{Binding RuntimeStatus}"
-                               Foreground="#1D4ED8"
-                               FontSize="13"
-                               TextWrapping="Wrap"/>
+                    <WrapPanel Margin="0,8,0,0">
+                        <TextBlock Foreground="#64748B"
+                                   FontSize="13">
+                            <Run Text="模块："/>
+                            <Run Text="{Binding ModuleStatus}"/>
+                        </TextBlock>
+                        <TextBlock Margin="16,0,0,0"
+                                   Foreground="#64748B"
+                                   FontSize="13">
+                            <Run Text="MCP："/>
+                            <Run Text="{Binding RuntimeStatus}"/>
+                        </TextBlock>
+                    </WrapPanel>
                 </StackPanel>
 
-                <StackPanel Grid.Column="1"
-                            Margin="16,0,0,0"
-                            VerticalAlignment="Top">
-                    <Button Width="120"
+                <WrapPanel Grid.Column="1"
+                           Margin="16,0,0,0"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center"
+                           ItemHeight="34"
+                           ItemWidth="120">
+                    <Button Margin="0,0,8,0"
+                            Width="120"
                             Height="34"
-                            Content="刷新运行状态"
+                            Content="刷新状态"
                             Click="BtnRefreshStatus_Click"/>
+                    <Button Margin="0,0,8,0"
+                            Width="120"
+                            Height="34"
+                            Content="最新路由"
+                            Click="BtnOpenRouteLogs_Click"/>
                     <Button Width="120"
                             Height="34"
-                            Margin="0,10,0,0"
-                            Content="打开调试窗"
-                            Click="BtnOpenDebugWindow_Click"/>
-                </StackPanel>
+                            Content="最新执行"
+                            Click="BtnOpenExecutorLogs_Click"/>
+                </WrapPanel>
             </Grid>
         </Border>
 
-        <Border Grid.Row="1"
-                Margin="0,12,0,0"
-                Background="White"
-                CornerRadius="16"
-                Padding="12"
-                BorderBrush="#E5E7EB"
-                BorderThickness="1">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-
-                <TextBlock Margin="8,4,8,12"
-                           Text="验证路径：1. 本地仅触发 workflow  2. 把 goal、command_catalog 和可选 workflowId 发给 Dify  3. 由 workflow 内部优先调用轻量 `/runtime/observe`，再配合 `/runtime/command` 与 `/runtime/capture` 完成循环与验收  4. 页面实时显示 loop 事件与最终结果。"
-                           Foreground="#475569"
-                           FontSize="13"
-                           TextWrapping="Wrap"/>
-
-                <views:UiRuntimeView x:Name="RuntimeView"
-                                     Grid.Row="1"
-                                     IsEnabled="{Binding DataContext.IsModuleEnabled, RelativeSource={RelativeSource AncestorType={x:Type views:AgentControlView}}}"/>
-            </Grid>
-        </Border>
+        <views:UiRuntimeView Grid.Row="1"
+                             Margin="0,12,0,0"
+                             x:Name="RuntimeView"
+                             IsEnabled="{Binding DataContext.IsModuleEnabled, RelativeSource={RelativeSource AncestorType={x:Type views:AgentControlView}}}"/>
     </Grid>
 </UserControl>
