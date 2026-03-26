@@ -20,10 +20,15 @@
 - 当用户只要求分析现象、解释原因或提供修改方法时，优先基于仓库代码、运行日志、用户贴出的片段或本轮上传文件给出结论。
 - 当前联调默认优先对齐 Dify 平台 draft：`appId=f51e1554-c45a-4685-bfa1-9b979bde3298`，页面入口为 `http://172.16.220.105/app/f51e1554-c45a-4685-bfa1-9b979bde3298/workflow`，接口入口为 `/console/api/apps/{appId}/workflows/draft`。
 - 当用户在当前会话显式提供可访问 Dify 平台当前草稿的鉴权信息或请求样例（如带 Cookie/CSRF 的 `curl`、`/console/api/apps/{appId}/workflows/draft` 的响应、当前 draft JSON），应优先读取该平台 draft，并将其视为当前 workflow 的事实来源。
+- 当需要查看平台侧 workflow 运行日志时，不要从 `/console/api/apps/{appId}/workflows/draft` 推断日志；应直接复用同一套平台鉴权读取以下接口：
+  - `/console/api/apps/{appId}/workflow-runs?page=1&limit=N`：最近运行列表，返回 `id/status/elapsed_time/total_steps/created_at/finished_at/exceptions_count` 等摘要。
+  - `/console/api/apps/{appId}/workflow-runs/{runId}`：单次运行概览，可用于确认版本、图结构与整体结果。
+  - `/console/api/apps/{appId}/workflow-runs/{runId}/node-executions?page=1&limit=N`：节点级日志，重点查看 `inputs`、`process_data`、`outputs`、`error`、`execution_metadata`。
+- 上述平台日志接口已于 `2026-03-26` 对默认 `appId=f51e1554-c45a-4685-bfa1-9b979bde3298` 实测可读；下次若用户要求“看平台 log”，应优先直连这些接口，不再先试错 `.../workflows/runs`、`.../workflows/logs`、`.../workflows/draft/logs`、`.../workflows/draft/runs` 等无效路径。
 - 当平台 draft 与本地导出文件不一致时，以平台 draft 为准；本地导出文件仅作为对照、回归或离线修改参考，不作为当前事实基准。
 - 使用用户提供的鉴权信息访问 Dify 平台时，仅限当前会话临时排障与对齐，不在代码、文档、提交说明或日志中持久化这些凭据。
 - 若后续会话中无法直接访问该平台 draft（如鉴权失效或返回 401），应明确说明当前缺少有效鉴权，再退回使用用户本轮上传的 draft JSON、导出文件或新的带鉴权 `curl`，而不是假定本地导出文件就是最新版本。
-- 若默认平台 draft 读取失败，尤其出现 `401 unauthorized`、`Invalid Authorization token`、登录态丢失或请求被重定向到登录页等情况，必须主动提醒用户“当前平台鉴权可能已过期或失效”，并明确请求用户补充新的带鉴权 `curl`、当前 draft JSON，或重新导出平台最新流程；不要在未提醒的情况下继续把旧平台响应视为有效。
+- 若默认平台 draft 或平台日志接口读取失败，尤其出现 `401 unauthorized`、`Invalid Authorization token`、登录态丢失或请求被重定向到登录页等情况，必须主动提醒用户“当前平台鉴权可能已过期或失效”，并明确请求用户补充新的带鉴权 `curl`、当前 draft JSON，或重新导出平台最新流程；不要在未提醒的情况下继续把旧平台响应视为有效。
 
 ## 文档维护建议
 - 功能改动完成后建议同步更新本文件对应模块，确保接手者可直接获得最新全局认知。
@@ -318,11 +323,13 @@
   - 先检查 `EnableAgentControlModule` 是否被冻结；冻结时手动图像联调会直接拒绝。
   - 检查 `URL`、`VisionKey`、`User` 是否已保存且生效。
   - 核对 Workflow 开始节点变量名是否为 `goal`、`command_catalog`，且 `command_catalog` 输入类型应为文本/paragraph。
+  - 若用户明确要求“看平台 log”，且当前会话已提供有效平台鉴权，直接按 `workflow-runs -> workflow-runs/{runId} -> workflow-runs/{runId}/node-executions` 顺序读取平台日志，不要先从 draft 接口或错误路径反复试探。
   - 先读 `D:\Data\AiLog\UiCoarseVision\yyyy-MM-dd-HH.log` 中最新一条，确认 `WorkflowRunId`、`TaskId`、`任务结果`、`最后一步结果` 与 `详细日志` 路径。
   - 再打开对应 `D:\Data\AiLog\UiCoarseVision\Details\yyyy-MM-dd\*.log`，重点看：
     - `Workflow 触发输入` / `Workflow 请求体`：确认本次传给 Dify 的 `goal`、`command_catalog`、`user`
     - `节点明细` 中各节点的 `输入 / 数据处理 / 输出`：用于定位 LLM 实际收到什么、数据处理节点中间产物是什么、输出节点最终吐了什么
     - `执行元数据`、`错误`、`原始事件 JSON`：用于核对 loop 轮次、失败原因和 Dify 原始事件结构
+  - 平台节点日志可与本地 `UiCoarseVision` 详细日志对照：平台侧优先确认 Dify 实际落库的 `inputs/process_data/outputs/error`，本地侧补充 SSE streaming 顺序、请求体和运行时 HTTP 节点交互细节。
   - 查看 UI 信息流关键字 `[UiTaskFlow]`、`[FileWorkflow]` 与调试窗中的实时响应摘要。
   - 当前建议 workflow 内部默认把 `/runtime/observe.detailLevel` 设为 `decision_light`；只有动作连续失败、候选明显不足或需要人工排障时再改用 `full`。
   - 若 Dify 已返回 `run_command` 且 `args.point_2d` 存在，但本地命令落点异常，先核对 workflow 内部 `/runtime/capture` 或 `/runtime/observe` 返回的 `capture.left/top/width/height` 是否与当轮命令使用的截图一致，再检查 `/runtime/command` 请求体中的 `relativeX/relativeY/point_2d` 是否仍是数字而非字符串。
