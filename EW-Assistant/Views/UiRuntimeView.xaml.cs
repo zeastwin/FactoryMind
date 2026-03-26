@@ -15,26 +15,28 @@ using System.Windows.Controls;
 namespace EW_Assistant.Views
 {
     /// <summary>
-    /// 多轮任务流入口页：本地只负责触发 workflow，由 Dify 内部获取图片并执行多轮流程。
+    /// 本地路由入口页：先调用 Brain workflow，再由本地路由层选择 executor workflow。
     /// </summary>
     public partial class UiRuntimeView : UserControl, INotifyPropertyChanged
     {
         private const string DefaultDifyGoal =
             "进入D盘";
         private const int StopRequestGracePeriodMs = 2000;
-        private string _sessionSummary = "当前入口只负责触发 workflow；首帧截图、执行后截图与验收截图都由 Dify 内部 HTTP 节点获取。";
+        private string _sessionSummary = "当前入口会先调用 Brain workflow，再由本地路由层按 brain 决策选择 executor。";
         private string _difyGoal = DefaultDifyGoal;
         private string _difyWorkflowId = string.Empty;
         private string _difyVisionDelaySecondsText = "2";
-        private string _difyVisionStatus = "本地不再上传图片；启动后由 Dify workflow 自行截图、决策、执行和验收。";
-        private string _visionPointStatus = "等待 workflow 返回最终状态、步数和原因摘要。";
+        private string _difyVisionStatus = "本地先调用 Brain workflow，再按路由结果启动 executor。";
+        private string _visionPointStatus = "等待主脑返回路由结果；若进入 executor，这里会继续显示执行摘要。";
         private string _latestResponseJson =
-            "尚未启动多轮任务流。\r\n\r\n点击“启动多轮任务流”后，这里会实时显示基础进度和每一轮 LLM 判定结果。";
+            "尚未启动本地路由任务。\r\n\r\n点击“启动本地路由任务”后，这里会显示 Brain 路由摘要，以及 executor 的每轮判定结果。";
         private bool _keepDebugWindowTopmost;
         private UiRuntimeDebugWindow _debugWindow;
         private bool _difyVisionRunning;
         private bool _difyVisionStopRequested;
         private CancellationTokenSource _difyVisionRunCts;
+        private string _currentRouteTraceId = string.Empty;
+        private string _currentExecutorApiKey = string.Empty;
         private string _currentWorkflowRunId = string.Empty;
         private string _currentWorkflowTaskId = string.Empty;
         private readonly List<UiCoarseVisionWorkflowStreamEvent> _workflowEvents = new List<UiCoarseVisionWorkflowStreamEvent>();
@@ -113,13 +115,20 @@ namespace EW_Assistant.Views
         {
             if (_difyVisionRunning)
             {
-                MainWindow.PostProgramInfo("[UiTaskFlow] 多轮任务流 workflow 正在执行，请稍候。", "warn");
+                MainWindow.PostProgramInfo("[UiTaskFlow] 本地路由任务正在执行，请稍候。", "warn");
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(DifyGoal))
             {
                 MainWindow.PostProgramInfo("[UiTaskFlow] 请先填写目标。", "warn");
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(DifyWorkflowId))
+            {
+                DifyVisionStatus = "请先填写 Brain WorkflowId。";
+                MainWindow.PostProgramInfo("[UiTaskFlow] 请先填写 Brain WorkflowId。", "warn");
                 return;
             }
 
@@ -132,85 +141,105 @@ namespace EW_Assistant.Views
                     return;
                 }
 
-                ResetCurrentWorkflowTracking();
+                ResetCurrentTracking();
                 SetDifyVisionStopRequested(false);
                 _difyVisionRunCts?.Dispose();
                 _difyVisionRunCts = new CancellationTokenSource();
                 var runToken = _difyVisionRunCts.Token;
                 SetDifyVisionRunning(true);
+                _currentRouteTraceId = CreateRouteTraceId();
 
                 if (delaySeconds > 0)
                 {
                     for (var remaining = delaySeconds; remaining > 0; remaining--)
                     {
-                        DifyVisionStatus = $"{remaining} 秒后启动多轮任务流，请切到目标界面。";
+                        DifyVisionStatus = $"{remaining} 秒后启动本地路由任务，请切到目标界面。";
                         await Task.Delay(1000, runToken).ConfigureAwait(true);
                     }
                 }
 
-                DifyVisionStatus = "正在启动 Dify 多轮任务流 workflow（图片由 workflow 内部获取）...";
+                DifyVisionStatus = "正在调用 Brain workflow，并由本地路由层决定是否启动 executor...";
                 ResetWorkflowEventLog();
-                var result = await UiCoarseVisionWorkflowService.Instance.RunStreamingAsync(
-                    new UiCoarseVisionWorkflowRequest
+                var result = await UiTaskRouterService.Instance.RunStreamingAsync(
+                    new UiTaskRouteRequest
                     {
                         Goal = DifyGoal,
-                        WorkflowId = string.IsNullOrWhiteSpace(DifyWorkflowId) ? null : DifyWorkflowId.Trim(),
-                        CommandCatalogMode = "grounded_light_compact"
+                        BrainWorkflowId = DifyWorkflowId.Trim(),
+                        RouteTraceId = _currentRouteTraceId
                     },
+                    HandleRouteDispatchAsync,
                     HandleWorkflowStreamEventAsync,
                     runToken).ConfigureAwait(true);
 
-                UpdateCurrentWorkflowTracking(result);
+                UpdateCurrentTracking(result);
                 if (_difyVisionStopRequested)
                 {
-                    LatestResponseJson = BuildVisionWorkflowOutput(result, _workflowEvents, "已停止");
-                    DifyVisionStatus = "已请求停止当前多轮任务流。";
-                    VisionPointStatus = "循环任务已停止。";
-                    MainWindow.PostProgramInfo("[UiTaskFlow] 多轮任务流已停止。", "warn");
+                    LatestResponseJson = BuildRouteWorkflowOutput(result, _workflowEvents, "已停止");
+                    DifyVisionStatus = "已请求停止当前本地路由任务。";
+                    VisionPointStatus = "当前任务已停止。";
+                    MainWindow.PostProgramInfo("[UiTaskFlow] 本地路由任务已停止。", "warn");
                 }
                 else
                 {
-                    LatestResponseJson = BuildVisionWorkflowOutput(result, _workflowEvents);
-                    ApplyWorkflowResult(result);
-                    if (result.Succeeded)
+                    LatestResponseJson = BuildRouteWorkflowOutput(result, _workflowEvents);
+                    ApplyRouteResult(result);
+                    if (string.Equals(result.FinalDecision, "run_executor", StringComparison.OrdinalIgnoreCase))
                     {
-                        var workflowSummary = TryExtractWorkflowSummary(result);
-                        DifyVisionStatus = string.IsNullOrWhiteSpace(workflowSummary)
-                            ? "Dify 多轮任务流 workflow 已返回结果。"
-                            : "Dify 多轮任务流 workflow 已返回：" + workflowSummary;
-                        MainWindow.PostProgramInfo("[UiTaskFlow] 多轮任务流 workflow 返回成功。", "ok");
+                        if (result.ExecutorResult?.Succeeded == true)
+                        {
+                            var workflowSummary = TryExtractWorkflowSummary(result.ExecutorResult);
+                            DifyVisionStatus = string.IsNullOrWhiteSpace(workflowSummary)
+                                ? "本地路由已完成：executor 已返回结果。"
+                                : "本地路由已完成：" + workflowSummary;
+                            MainWindow.PostProgramInfo("[UiTaskFlow] 本地路由已完成，executor 返回成功。", "ok");
+                        }
+                        else
+                        {
+                            var error = SafeValue(result.ErrorMessage ?? result.ExecutorResult?.ErrorMessage);
+                            DifyVisionStatus = "本地路由调用 executor 失败：" + error;
+                            MainWindow.PostProgramInfo("[UiTaskFlow] 本地路由调用 executor 失败：" + error, "warn");
+                        }
+                    }
+                    else if (string.Equals(result.FinalDecision, "reply_direct", StringComparison.OrdinalIgnoreCase))
+                    {
+                        DifyVisionStatus = "Brain 已直接回复：" + SafeValue(result.FinalReply);
+                        MainWindow.PostProgramInfo("[UiTaskFlow] Brain 已直接回复，无需进入 executor。", "ok");
+                    }
+                    else if (string.Equals(result.FinalDecision, "reject", StringComparison.OrdinalIgnoreCase))
+                    {
+                        DifyVisionStatus = "Brain 拒绝继续执行：" + SafeValue(result.FinalReply);
+                        MainWindow.PostProgramInfo("[UiTaskFlow] Brain 判定该请求不适合直接执行。", "warn");
                     }
                     else
                     {
-                        DifyVisionStatus = "Dify 多轮任务流 workflow 失败：" + SafeValue(result.ErrorMessage);
-                        MainWindow.PostProgramInfo("[UiTaskFlow] 多轮任务流 workflow 失败：" + SafeValue(result.ErrorMessage), "warn");
+                        DifyVisionStatus = "Brain 需要人工补充信息：" + SafeValue(result.FinalReply);
+                        MainWindow.PostProgramInfo("[UiTaskFlow] Brain 需要人工补充信息。", "warn");
                     }
                 }
             }
             catch (OperationCanceledException) when (_difyVisionStopRequested)
             {
-                var stoppedResult = BuildStoppedWorkflowResult();
-                LatestResponseJson = BuildVisionWorkflowOutput(stoppedResult, _workflowEvents, "已停止");
-                DifyVisionStatus = "已停止当前多轮任务流。";
-                VisionPointStatus = "循环任务已停止。";
-                MainWindow.PostProgramInfo("[UiTaskFlow] 已停止当前多轮任务流。", "warn");
+                LatestResponseJson = BuildStoppedRouteOutput();
+                DifyVisionStatus = "已停止当前本地路由任务。";
+                VisionPointStatus = "当前任务已停止。";
+                MainWindow.PostProgramInfo("[UiTaskFlow] 已停止当前本地路由任务。", "warn");
             }
             catch (OperationCanceledException)
             {
-                DifyVisionStatus = "多轮任务流本地监听已取消。";
-                MainWindow.PostProgramInfo("[UiTaskFlow] 多轮任务流本地监听已取消。", "warn");
+                DifyVisionStatus = "本地路由监听已取消。";
+                MainWindow.PostProgramInfo("[UiTaskFlow] 本地路由监听已取消。", "warn");
             }
             catch (Exception ex)
             {
-                DifyVisionStatus = "Dify 多轮任务流 workflow 异常：" + ex.Message;
-                LatestResponseJson = BuildExceptionOutput("Dify 多轮任务流", ex.Message);
-                MainWindow.PostProgramInfo("[UiTaskFlow] 多轮任务流 workflow 异常：" + ex.Message, "error");
+                DifyVisionStatus = "本地路由任务异常：" + ex.Message;
+                LatestResponseJson = BuildExceptionOutput("本地路由任务", ex.Message);
+                MainWindow.PostProgramInfo("[UiTaskFlow] 本地路由任务异常：" + ex.Message, "error");
             }
             finally
             {
                 _difyVisionRunCts?.Dispose();
                 _difyVisionRunCts = null;
-                ResetCurrentWorkflowTracking();
+                ResetCurrentTracking();
                 SetDifyVisionRunning(false);
                 SetDifyVisionStopRequested(false);
             }
@@ -222,8 +251,8 @@ namespace EW_Assistant.Views
                 return;
 
             SetDifyVisionStopRequested(true);
-            VisionPointStatus = "正在停止当前循环任务...";
-            MainWindow.PostProgramInfo("[UiTaskFlow] 正在请求停止多轮任务流。", "warn");
+            VisionPointStatus = "正在停止当前任务...";
+            MainWindow.PostProgramInfo("[UiTaskFlow] 正在请求停止本地路由任务。", "warn");
             var cancelImmediately = true;
 
             try
@@ -231,19 +260,19 @@ namespace EW_Assistant.Views
                 if (!string.IsNullOrWhiteSpace(_currentWorkflowTaskId))
                 {
                     using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                    await UiCoarseVisionWorkflowService.Instance
-                        .StopAsync(_currentWorkflowTaskId, stopCts.Token)
+                    await UiTaskRouterService.Instance
+                        .StopExecutorAsync(_currentWorkflowTaskId, _currentExecutorApiKey, stopCts.Token)
                         .ConfigureAwait(true);
 
                     cancelImmediately = false;
-                    DifyVisionStatus = $"已向 Dify 提交停止请求，等待平台结束当前任务，taskId={_currentWorkflowTaskId}。";
-                    MainWindow.PostProgramInfo("[UiTaskFlow] 已向 Dify 提交停止请求，等待平台结束，taskId=" + _currentWorkflowTaskId + "。", "warn");
+                    DifyVisionStatus = $"已向 executor 提交停止请求，等待平台结束当前任务，taskId={_currentWorkflowTaskId}。";
+                    MainWindow.PostProgramInfo("[UiTaskFlow] 已向 executor 提交停止请求，等待平台结束，taskId=" + _currentWorkflowTaskId + "。", "warn");
                     ScheduleForcedStreamingCancellation();
                 }
                 else
                 {
-                    DifyVisionStatus = "当前尚未拿到 taskId，先停止本地等待/流式连接。";
-                    MainWindow.PostProgramInfo("[UiTaskFlow] 当前尚未拿到 taskId，先停止本地等待/流式连接。", "warn");
+                    DifyVisionStatus = "当前尚未进入 executor，先停止本地等待。";
+                    MainWindow.PostProgramInfo("[UiTaskFlow] 当前尚未进入 executor，先停止本地等待。", "warn");
                 }
             }
             catch (Exception ex)
@@ -267,21 +296,29 @@ namespace EW_Assistant.Views
             }
         }
 
-        private void ApplyWorkflowResult(UiCoarseVisionWorkflowResult result)
+        private void ApplyRouteResult(UiTaskRouteResult result)
         {
-            var summary = TryExtractWorkflowSummary(result);
-            VisionPointStatus = string.IsNullOrWhiteSpace(summary)
-                ? (result?.Succeeded == true
-                    ? "多轮任务流已返回结果，详见调试窗。"
-                    : "多轮任务流未返回可识别摘要，请查看调试窗。")
-                : summary;
+            if (result?.ExecutorResult != null)
+            {
+                var summary = TryExtractWorkflowSummary(result.ExecutorResult);
+                VisionPointStatus = string.IsNullOrWhiteSpace(summary)
+                    ? (result.ExecutorResult.Succeeded
+                        ? "executor 已返回结果，详见调试窗。"
+                        : "executor 未返回可识别摘要，请查看调试窗。")
+                    : summary;
+                return;
+            }
+
+            VisionPointStatus = string.IsNullOrWhiteSpace(result?.FinalReply)
+                ? "Brain 已返回路由结果。"
+                : result.FinalReply;
         }
 
         private void ResetWorkflowEventLog()
         {
             _workflowEvents.Clear();
             LatestResponseJson = BuildWorkflowLiveTraceOutput(_workflowEvents);
-            VisionPointStatus = "多轮任务流已启动，等待第一轮判定结果。";
+            VisionPointStatus = "本地路由任务已启动，等待 Brain 路由结果。";
         }
 
         private async Task HandleWorkflowStreamEventAsync(UiCoarseVisionWorkflowStreamEvent evt)
@@ -301,8 +338,31 @@ namespace EW_Assistant.Views
             }).ConfigureAwait(false);
         }
 
-        private static string BuildVisionWorkflowOutput(
-            UiCoarseVisionWorkflowResult result,
+        private async Task HandleRouteDispatchAsync(UiTaskRouteDispatchInfo info)
+        {
+            await RunOnUiAsync(() =>
+            {
+                if (info == null)
+                    return;
+
+                if (!string.IsNullOrWhiteSpace(info.RouteTraceId))
+                    _currentRouteTraceId = info.RouteTraceId.Trim();
+                _currentExecutorApiKey = info.ExecutorApiKey ?? string.Empty;
+
+                var executorSummary = string.Join(" | ", new[]
+                {
+                    string.IsNullOrWhiteSpace(info.ExecutorKey) ? string.Empty : "executor=" + info.ExecutorKey.Trim(),
+                    string.IsNullOrWhiteSpace(info.ExecutorWorkflowId) ? string.Empty : "workflowId=" + info.ExecutorWorkflowId.Trim(),
+                    string.IsNullOrWhiteSpace(info.CommandCatalogMode) ? string.Empty : "catalog=" + info.CommandCatalogMode.Trim()
+                }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+                if (!string.IsNullOrWhiteSpace(executorSummary))
+                    DifyVisionStatus = "Brain 已完成路由，正在启动 executor：" + executorSummary;
+            }).ConfigureAwait(false);
+        }
+
+        private static string BuildRouteWorkflowOutput(
+            UiTaskRouteResult result,
             IEnumerable<UiCoarseVisionWorkflowStreamEvent> events,
             string resultLabel = null)
         {
@@ -310,25 +370,32 @@ namespace EW_Assistant.Views
                 ? new List<UiCoarseVisionWorkflowStreamEvent>()
                 : events.Where(x => x != null).ToList();
             var roundLines = BuildWorkflowRoundLines(eventList).ToList();
+            var executorResult = result?.ExecutorResult;
             var sb = new StringBuilder();
             sb.AppendLine($"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-            sb.AppendLine("阶段：Dify 多轮任务流");
+            sb.AppendLine("阶段：本地路由层（Brain -> Executor）");
             sb.AppendLine("结果：" + (string.IsNullOrWhiteSpace(resultLabel)
                 ? (result?.Succeeded == true ? "成功" : "失败")
                 : resultLabel));
             sb.AppendLine();
             sb.AppendLine("摘要");
             sb.AppendLine("----------------------------------------");
-            AppendKeyValue(sb, "目标", result?.Goal);
-            AppendKeyValue(sb, "图片来源", result?.ImageKind);
-            AppendKeyValue(sb, "截图文件", result?.ImageFilePath);
-            AppendKeyValue(sb, "WorkflowRunId", result?.WorkflowRunId);
-            AppendKeyValue(sb, "TaskId", result?.TaskId);
-            AppendKeyValue(sb, "CommandCatalogMode", result?.CommandCatalogMode, showIfEmpty: true);
-            AppendKeyValue(sb, "CommandCatalogVersion", TryExtractCommandCatalogVersion(result?.CommandCatalogJson), showIfEmpty: true);
-            AppendKeyValue(sb, "任务结果", TryExtractWorkflowSummary(result), showIfEmpty: true);
-            AppendKeyValue(sb, "最后一步结果", TryExtractLastResultSummary(result), showIfEmpty: true);
-            AppendKeyValue(sb, "错误信息", result?.ErrorMessage);
+            AppendKeyValue(sb, "RouteTraceId", result?.RouteTraceId, showIfEmpty: true);
+            AppendKeyValue(sb, "Brain 决策", result?.BrainResult?.Decision, showIfEmpty: true);
+            AppendKeyValue(sb, "Brain 回复", result?.FinalReply, showIfEmpty: true);
+            AppendKeyValue(sb, "Brain 原因", result?.BrainResult?.Reason, showIfEmpty: true);
+            AppendKeyValue(sb, "Brain WorkflowRunId", result?.BrainResult?.WorkflowRunId, showIfEmpty: true);
+            AppendKeyValue(sb, "Brain TaskId", result?.BrainResult?.TaskId, showIfEmpty: true);
+            AppendKeyValue(sb, "ExecutorKey", result?.ExecutorDescriptor?.Key, showIfEmpty: true);
+            AppendKeyValue(sb, "ExecutorWorkflowId", result?.ExecutorDescriptor?.WorkflowId, showIfEmpty: true);
+            AppendKeyValue(sb, "ExecutorGoal", executorResult?.Goal ?? result?.BrainResult?.ExecutorGoal, showIfEmpty: true);
+            AppendKeyValue(sb, "CommandCatalogMode", executorResult?.CommandCatalogMode ?? result?.BrainResult?.CommandCatalogMode, showIfEmpty: true);
+            AppendKeyValue(sb, "CommandCatalogVersion", TryExtractCommandCatalogVersion(executorResult?.CommandCatalogJson), showIfEmpty: true);
+            AppendKeyValue(sb, "ExecutorWorkflowRunId", executorResult?.WorkflowRunId, showIfEmpty: true);
+            AppendKeyValue(sb, "ExecutorTaskId", executorResult?.TaskId, showIfEmpty: true);
+            AppendKeyValue(sb, "任务结果", TryExtractWorkflowSummary(executorResult), showIfEmpty: true);
+            AppendKeyValue(sb, "最后一步结果", TryExtractLastResultSummary(executorResult), showIfEmpty: true);
+            AppendKeyValue(sb, "错误信息", result?.ErrorMessage ?? executorResult?.ErrorMessage, showIfEmpty: true);
 
             if (roundLines.Count > 0)
             {
@@ -350,7 +417,7 @@ namespace EW_Assistant.Views
             var roundLines = BuildWorkflowRoundLines(eventList).ToList();
             var sb = new StringBuilder();
             sb.AppendLine($"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-            sb.AppendLine("阶段：Dify 多轮任务流（实时）");
+            sb.AppendLine("阶段：本地路由层（实时）");
             sb.AppendLine("结果：执行中");
             sb.AppendLine();
             sb.AppendLine("每轮判定");
@@ -363,7 +430,7 @@ namespace EW_Assistant.Views
             }
             else
             {
-                sb.AppendLine("等待第一轮 LLM 判定...");
+                sb.AppendLine("等待 Brain 完成路由；如果进入 executor，这里会显示每轮判定...");
             }
 
             return sb.ToString().TrimEnd();
@@ -422,19 +489,22 @@ namespace EW_Assistant.Views
             return string.Empty;
         }
 
-        private UiCoarseVisionWorkflowResult BuildStoppedWorkflowResult()
+        private string BuildStoppedRouteOutput()
         {
-            return new UiCoarseVisionWorkflowResult
-            {
-                Succeeded = false,
-                Goal = DifyGoal ?? string.Empty,
-                WorkflowId = string.IsNullOrWhiteSpace(DifyWorkflowId) ? string.Empty : DifyWorkflowId.Trim(),
-                WorkflowRunId = _currentWorkflowRunId ?? string.Empty,
-                TaskId = _currentWorkflowTaskId ?? string.Empty,
-                CommandCatalogMode = "grounded_light_compact",
-                ErrorMessage = "用户手动停止了循环任务。",
-                CompletedAtLocal = DateTime.Now
-            };
+            var sb = new StringBuilder();
+            sb.AppendLine($"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+            sb.AppendLine("阶段：本地路由层（Brain -> Executor）");
+            sb.AppendLine("结果：已停止");
+            sb.AppendLine();
+            sb.AppendLine("摘要");
+            sb.AppendLine("----------------------------------------");
+            AppendKeyValue(sb, "RouteTraceId", _currentRouteTraceId, showIfEmpty: true);
+            AppendKeyValue(sb, "Goal", DifyGoal, showIfEmpty: true);
+            AppendKeyValue(sb, "BrainWorkflowId", DifyWorkflowId, showIfEmpty: true);
+            AppendKeyValue(sb, "ExecutorWorkflowRunId", _currentWorkflowRunId, showIfEmpty: true);
+            AppendKeyValue(sb, "ExecutorTaskId", _currentWorkflowTaskId, showIfEmpty: true);
+            AppendKeyValue(sb, "说明", "用户手动停止了当前任务。", showIfEmpty: true);
+            return sb.ToString().TrimEnd();
         }
 
         private static string TryExtractWorkflowSummary(UiCoarseVisionWorkflowResult result)
@@ -1152,6 +1222,11 @@ namespace EW_Assistant.Views
             return string.IsNullOrWhiteSpace(value) ? "-" : value;
         }
 
+        private static string CreateRouteTraceId()
+        {
+            return "route-" + DateTime.Now.ToString("yyyyMMdd-HHmmssfff") + "-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+        }
+
         private void UpdateCurrentWorkflowTracking(UiCoarseVisionWorkflowStreamEvent evt)
         {
             if (evt == null)
@@ -1174,8 +1249,22 @@ namespace EW_Assistant.Views
                 _currentWorkflowTaskId = result.TaskId.Trim();
         }
 
-        private void ResetCurrentWorkflowTracking()
+        private void UpdateCurrentTracking(UiTaskRouteResult result)
         {
+            if (result == null)
+                return;
+
+            if (!string.IsNullOrWhiteSpace(result.RouteTraceId))
+                _currentRouteTraceId = result.RouteTraceId.Trim();
+            _currentExecutorApiKey = result.ExecutorDescriptor?.ApiKey ?? string.Empty;
+
+            UpdateCurrentWorkflowTracking(result.ExecutorResult);
+        }
+
+        private void ResetCurrentTracking()
+        {
+            _currentRouteTraceId = string.Empty;
+            _currentExecutorApiKey = string.Empty;
             _currentWorkflowRunId = string.Empty;
             _currentWorkflowTaskId = string.Empty;
         }

@@ -99,7 +99,8 @@ namespace EW_Assistant.Views
                     this.Config.MachineCode = fresh.MachineCode;
                     this.Config.ChatKey = fresh.ChatKey;
                     this.Config.DocumentKey = fresh.DocumentKey;
-                    this.Config.VisionKey = fresh.VisionKey;
+                    this.Config.BrainKey = fresh.BrainKey;
+                    this.Config.ExecutorKey = fresh.ExecutorKey;
                     this.Config.ReportKey = fresh.ReportKey;
                     this.Config.EarlyWarningKey = fresh.EarlyWarningKey;
                     this.Config.PerformanceKey = fresh.PerformanceKey;
@@ -247,11 +248,18 @@ namespace EW_Assistant.Settings
             set { if (_documentKey != value) { _documentKey = value; OnPropertyChanged(); } }
         }
 
-        private string _visionKey = "";
-        public string VisionKey
+        private string _brainKey = "";
+        public string BrainKey
         {
-            get => _visionKey;
-            set { if (_visionKey != value) { _visionKey = value; OnPropertyChanged(); } }
+            get => _brainKey;
+            set { if (_brainKey != value) { _brainKey = value; OnPropertyChanged(); } }
+        }
+
+        private string _executorKey = "";
+        public string ExecutorKey
+        {
+            get => _executorKey;
+            set { if (_executorKey != value) { _executorKey = value; OnPropertyChanged(); } }
         }
 
         private string _reportKey = "";
@@ -432,7 +440,8 @@ namespace EW_Assistant.Services
                 _current.MachineCode = cfg.MachineCode;
                 _current.ChatKey = cfg.ChatKey;
                 _current.DocumentKey = cfg.DocumentKey;
-                _current.VisionKey = cfg.VisionKey;
+                _current.BrainKey = cfg.BrainKey;
+                _current.ExecutorKey = cfg.ExecutorKey;
                 _current.ReportKey = cfg.ReportKey;
                 _current.EarlyWarningKey = cfg.EarlyWarningKey;
                 _current.PerformanceKey = cfg.PerformanceKey;
@@ -469,8 +478,10 @@ namespace EW_Assistant.Services
             cfg.WorkHttpServerPrefix = NormalizeWorkHttpServerPrefix(cfg.WorkHttpServerPrefix);
             if (cfg.ReportKey == null)
                 cfg.ReportKey = string.Empty;
-            if (cfg.VisionKey == null)
-                cfg.VisionKey = string.Empty;
+            if (cfg.BrainKey == null)
+                cfg.BrainKey = string.Empty;
+            if (cfg.ExecutorKey == null)
+                cfg.ExecutorKey = string.Empty;
             if (cfg.TitleBarText == null)
                 cfg.TitleBarText = "T66-TCT Program Powered By EW AI";
             if (string.IsNullOrWhiteSpace(cfg.User))
@@ -538,6 +549,24 @@ namespace EW_Assistant.Services
                 current = Load();
 
             return current?.EnableAgentControlModule ?? true;
+        }
+
+        public static string ResolveBrainWorkflowApiKey(AppConfig cfg = null)
+        {
+            var current = cfg ?? _current;
+            if (current == null)
+                current = Load();
+
+            return (current?.BrainKey ?? string.Empty).Trim();
+        }
+
+        public static string ResolveExecutorWorkflowApiKey(AppConfig cfg = null)
+        {
+            var current = cfg ?? _current;
+            if (current == null)
+                current = Load();
+
+            return (current?.ExecutorKey ?? string.Empty).Trim();
         }
 
     }

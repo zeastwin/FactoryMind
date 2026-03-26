@@ -20,16 +20,16 @@
                 BorderBrush="#E2E8F0"
                 BorderThickness="1">
             <StackPanel>
-                <TextBlock Text="多轮任务流入口"
+                <TextBlock Text="本地路由入口"
                            FontSize="16"
                            FontWeight="SemiBold"
                            Foreground="#111827"/>
                 <TextBlock Margin="0,8,0,0"
-                           Text="本地入口当前只负责触发 Dify workflow；首帧截图、执行后截图和验收截图都收敛到 Dify 内部获取。"
+                           Text="当前入口先调用 Brain workflow，再由本地路由层按 Brain 输出选择 executor workflow。"
                            Foreground="#374151"
                            TextWrapping="Wrap"/>
                 <TextBlock Margin="0,8,0,0"
-                           Text="当前入口不再上传 picture；workflow 内部自行做循环观察，优先调用 /runtime/observe 的轻量决策模式做 grounded 目标选取，再执行 /runtime/command 完成退出判定。"
+                           Text="本地入口本身不做桌面动作；executor workflow 内部继续负责循环观察、动作执行和视觉验收。"
                            Foreground="#64748B"
                            TextWrapping="Wrap"/>
             </StackPanel>
@@ -64,11 +64,11 @@
                                    Foreground="#2563EB"
                                    TextWrapping="Wrap"/>
                         <TextBlock Margin="0,6,0,0"
-                                   Text="这页当前不再在发送前做本地截图，也不再把首帧图片上传到 Dify。"
+                                   Text="这页当前不再直连 executor；本地先调 Brain，再决定是否进入 executor。"
                                    Foreground="#64748B"
                                    TextWrapping="Wrap"/>
                         <TextBlock Margin="0,6,0,0"
-                                   Text="如果 workflow 需要首轮观察，优先在 Dify 内部调用本机 `/runtime/observe` 并使用 `detailLevel=decision_light`；视觉验收再走 `/runtime/capture`。"
+                                   Text="如果 executor workflow 需要首轮观察，优先在 Dify 内部调用本机 `/runtime/observe` 并使用 `detailLevel=decision_light`；视觉验收再走 `/runtime/capture`。"
                                    Foreground="#64748B"
                                    TextWrapping="Wrap"/>
                     </StackPanel>
@@ -93,7 +93,7 @@
                                    FontWeight="SemiBold"
                                    Foreground="#111827"/>
                         <TextBlock Margin="0,6,0,0"
-                                   Text="页面会实时显示 workflow_started、node_started、node_finished、loop/iteration 以及最终返回结果；下方内容和调试窗保持同步。"
+                                   Text="页面会实时显示 executor 的 workflow_started、node_started、node_finished、loop/iteration 以及最终返回结果；下方内容和调试窗保持同步。"
                                    Foreground="#64748B"
                                    TextWrapping="Wrap"/>
                     </StackPanel>
@@ -126,12 +126,12 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel>
-                    <TextBlock Text="Dify 多轮任务流"
+                    <TextBlock Text="Brain + 本地路由"
                                FontSize="15"
                                FontWeight="SemiBold"
                                Foreground="#111827"/>
                     <TextBlock Margin="0,6,0,10"
-                               Text="点击后仅发送 goal、grounded_light_compact command_catalog 和可选 workflowId；图片与 grounded 观察都由 workflow 内部自行获取。"
+                               Text="点击后先调用 Brain workflow，再由本地路由层按主脑决策选择 executor；executor 仍负责 grounded 观察、执行与验收。"
                                Foreground="#64748B"
                                TextWrapping="Wrap"/>
 
@@ -157,14 +157,14 @@
                             <ColumnDefinition Width="90"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="WorkflowId"
+                        <TextBlock Text="BrainId"
                                    VerticalAlignment="Center"
                                    Foreground="#374151"/>
                         <StackPanel Grid.Column="1">
                             <TextBox Height="30"
                                      Text="{Binding DifyWorkflowId, UpdateSourceTrigger=PropertyChanged}"/>
                             <TextBlock Margin="0,6,0,0"
-                                       Text="选填；留空时走“多轮任务流 Key”对应的默认 workflow。"
+                                       Text="填写 Brain workflowId；executor workflowId 由本地路由层按 executor_key 映射。"
                                        Foreground="#64748B"
                                        TextWrapping="Wrap"/>
                         </StackPanel>
@@ -185,7 +185,7 @@
                                      Text="{Binding DifyVisionDelaySecondsText, UpdateSourceTrigger=PropertyChanged}"/>
                             <TextBlock Margin="8,0,0,0"
                                        VerticalAlignment="Center"
-                                       Text="秒，0 表示立即发送到 Dify"
+                                       Text="秒，0 表示立即启动本地路由"
                                        Foreground="#64748B"/>
                         </StackPanel>
                     </Grid>
@@ -205,13 +205,13 @@
                             VerticalAlignment="Top">
                     <Button Width="158"
                             Height="34"
-                            Content="启动多轮任务流"
+                            Content="启动本地路由任务"
                             IsEnabled="{Binding CanStartDifyWorkflow}"
                             Click="BtnRunDifyCoarseVision_Click"/>
                     <Button Width="158"
                             Height="34"
                             Margin="0,10,0,0"
-                            Content="停止循环任务"
+                            Content="停止当前任务"
                             IsEnabled="{Binding CanStopDifyWorkflow}"
                             Background="#FEE2E2"
                             BorderBrush="#FCA5A5"

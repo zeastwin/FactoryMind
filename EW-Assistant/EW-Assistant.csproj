@@ -193,6 +193,7 @@
     <Compile Include="Services\DocumentMindMapParser.cs" />
     <Compile Include="Services\DocumentChecklistParser.cs" />
     <Compile Include="Services\FileWorkflowClient.cs" />
+    <Compile Include="Services\UiTaskRouterService.cs" />
     <Compile Include="Services\UiCommandCatalogService.cs" />
     <Compile Include="Services\UiCoarseVisionWorkflowService.cs" />
     <Compile Include="Services\Performance\AiAnalysisContext.cs" />

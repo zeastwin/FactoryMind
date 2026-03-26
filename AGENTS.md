@@ -56,7 +56,7 @@
   - 数据路径与服务：`ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`
   - UI 显示：`TitleBarText`
   - 业务标识：`MachineCode`、`User`
-  - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`VisionKey`、`ReportKey`、`EarlyWarningKey`、`PerformanceKey`
+  - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`BrainKey`、`ExecutorKey`、`ReportKey`、`EarlyWarningKey`、`PerformanceKey`
   - 开关与阈值：`EnablePerformanceMonitor`、`DiskUsageThresholdPercent`、`EnableAgentControlModule`、`ClearMachineAlarmsShadowMode`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
 - 智能体运行约束：总开关 `EnableAgentControlModule` 默认 `true`；当其为 `false` 时，左侧“智能体控制”入口被隐藏，`/runtime/*` 本地 UI 运行时接口与 `UiCoarseVisionWorkflowService` 多轮任务流入口统一停用；底层 `WindowsUiTools` 也会返回“智能体控制模块已冻结”。
 - 配置校验约束：
@@ -72,7 +72,7 @@
   - `TitleBarText` 缺失时补齐为 `T66-TCT Program Powered By EW AI`
   - `MachineCode` 缺失时补齐为空字符串
   - `User` 缺失或为空时补齐为当前系统机器名（`Environment.MachineName`）
-  - `VisionKey` 缺失时补齐为空字符串
+  - `BrainKey`、`ExecutorKey` 缺失时补齐为空字符串
   - `DiskUsageThresholdPercent` 默认 `90`
   - `EnableAgentControlModule` 默认 `true`
   - `ClearMachineAlarmsShadowMode` 默认 `false`
@@ -205,11 +205,11 @@
   - 本地库存管理（文件仓储），支持备件 CRUD 与入库/出库/调整、流水查看。
 - **ConfigView**：
   - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
-  - 设置页提供 `MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`、各业务 Key、`MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule` 等配置入口；设置页中 `VisionKey` 的用户可见名称当前显示为“多轮任务流 Key”，并用于 `UiRuntimeView` 的 workflow 调用。
+  - 设置页提供 `MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`、各业务 Key、`MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule` 等配置入口；本地路由链路使用 `BrainKey` 与 `ExecutorKey` 分别调用主脑与执行器 workflow。
   - `TitleBarText` 用于主窗体顶部标题栏中间文案，保存后会通过 `ConfigChanged` 动态生效。
   - `MachineCommandBaseUrl` 供机台控制页与 McpServer 机台命令工具共用；`WorkHttpServerPrefix` 供主窗体本地 `WorkHttpServer` 监听使用，这两项保存后需重启程序生效。
   - `MachineCode` 作为 AUTO 分析统一机台编码来源，也作为智能体控制独立链路的默认机台标识来源；`User` 作为 Dify 调用统一用户标识来源。
-  - `VisionKey` 当前用于 `UiRuntimeView` 的多轮任务流 Workflow 通道，不再用于旧桌面视觉轮询。
+  - `BrainKey` 当前用于 `UiRuntimeView` 的 Brain workflow 通道，`ExecutorKey` 用于本地路由后的 executor workflow 通道。
   - `ClearMachineAlarmsShadowMode` 用于控制 `McpServer.ClearMachineAlarms` 是否只记录审计、不实际下发命令。
   - `EnableAgentControlModule=false` 时，设置页会隐藏左侧“智能体控制”入口，并同步停用多轮任务流入口与 McpServer 本地 UI 运行时接口。
   - 多轮任务流 Workflow 输入固定为：`inputs.goal` 与 `inputs.command_catalog`；其中 `command_catalog` 固定由源码服务 `UiCommandCatalogService` 生成，并以 JSON 字符串形式传入 Dify，不落地到 `AppConfig.json`。当前页面默认使用通用 compact catalog（mouse/keyboard/window/shell）。
@@ -326,7 +326,7 @@
   - 命中上述鉴权失败时，自动补齐会判定报表模块未就绪并停止后续日报/周报；修正 `URL` 或 `ReportKey` 后重新保存配置即可恢复下一轮自动补齐。
 - 多轮任务流 Workflow 失败：
   - 先检查 `EnableAgentControlModule` 是否被冻结；冻结时手动图像联调会直接拒绝。
-  - 检查 `URL`、`VisionKey`、`User` 是否已保存且生效。
+  - 检查 `URL`、`BrainKey`、`ExecutorKey`、`User` 是否已保存且生效。
   - 核对 Workflow 开始节点变量名是否为 `goal`、`command_catalog`，且 `command_catalog` 输入类型应为文本/paragraph。
   - 若用户明确要求“看平台 log”，且当前会话已提供有效平台鉴权，直接按 `workflow-runs -> workflow-runs/{runId} -> workflow-runs/{runId}/node-executions` 顺序读取平台日志，不要先从 draft 接口或错误路径反复试探。
   - 先读 `D:\Data\AiLog\UiCoarseVision\yyyy-MM-dd-HH.log` 中最新一条，确认 `WorkflowRunId`、`TaskId`、`任务结果`、`最后一步结果` 与 `详细日志` 路径。

@@ -42,18 +42,30 @@ namespace EW_Assistant.Services
             var cfg = ConfigService.Current ?? throw new InvalidOperationException("配置尚未加载。");
             if (string.IsNullOrWhiteSpace(cfg.URL))
                 throw new InvalidOperationException("URL 未配置，无法调用多轮任务流 Workflow。");
-            if (string.IsNullOrWhiteSpace(cfg.VisionKey))
-                throw new InvalidOperationException("多轮任务流 Key 未配置，无法调用 Workflow。");
+            var apiKey = string.IsNullOrWhiteSpace(request.ApiKeyOverride)
+                ? ConfigService.ResolveExecutorWorkflowApiKey(cfg)
+                : request.ApiKeyOverride.Trim();
+            if (string.IsNullOrWhiteSpace(apiKey))
+                throw new InvalidOperationException("Executor Key 未配置，无法调用 Workflow。");
 
             var imagePath = SaveInputImageIfNeeded(request.ImageBase64);
             var userId = ResolveUser(cfg);
             var normalizedCatalogMode = NormalizeCommandCatalogMode(request.CommandCatalogMode);
             var commandCatalog = BuildCommandCatalog(normalizedCatalogMode);
-            var extraInputs = new Dictionary<string, object>
+            var extraInputs = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            if (request.ExtraInputs != null)
             {
-                ["goal"] = request.Goal.Trim(),
-                ["command_catalog"] = commandCatalog.ToString(Formatting.None)
-            };
+                foreach (var pair in request.ExtraInputs)
+                {
+                    if (string.IsNullOrWhiteSpace(pair.Key))
+                        continue;
+
+                    extraInputs[pair.Key] = pair.Value;
+                }
+            }
+
+            extraInputs["goal"] = request.Goal.Trim();
+            extraInputs["command_catalog"] = commandCatalog.ToString(Formatting.None);
             var requestInputsJson = BuildRequestInputsJson(extraInputs);
             var requestPayloadJson = BuildRequestPayloadJson(extraInputs, userId, "blocking");
 
@@ -61,7 +73,7 @@ namespace EW_Assistant.Services
             using (var client = new FileWorkflowClient(new FileWorkflowClientOptions
             {
                 BaseUrl = cfg.URL,
-                ApiKey = cfg.VisionKey,
+                ApiKey = apiKey,
                 WorkflowId = string.IsNullOrWhiteSpace(request.WorkflowId) ? null : request.WorkflowId.Trim()
             }))
             {
@@ -105,18 +117,30 @@ namespace EW_Assistant.Services
             var cfg = ConfigService.Current ?? throw new InvalidOperationException("配置尚未加载。");
             if (string.IsNullOrWhiteSpace(cfg.URL))
                 throw new InvalidOperationException("URL 未配置，无法调用多轮任务流 Workflow。");
-            if (string.IsNullOrWhiteSpace(cfg.VisionKey))
-                throw new InvalidOperationException("多轮任务流 Key 未配置，无法调用 Workflow。");
+            var apiKey = string.IsNullOrWhiteSpace(request.ApiKeyOverride)
+                ? ConfigService.ResolveExecutorWorkflowApiKey(cfg)
+                : request.ApiKeyOverride.Trim();
+            if (string.IsNullOrWhiteSpace(apiKey))
+                throw new InvalidOperationException("Executor Key 未配置，无法调用 Workflow。");
 
             var imagePath = SaveInputImageIfNeeded(request.ImageBase64);
             var userId = ResolveUser(cfg);
             var normalizedCatalogMode = NormalizeCommandCatalogMode(request.CommandCatalogMode);
             var commandCatalog = BuildCommandCatalog(normalizedCatalogMode);
-            var extraInputs = new Dictionary<string, object>
+            var extraInputs = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            if (request.ExtraInputs != null)
             {
-                ["goal"] = request.Goal.Trim(),
-                ["command_catalog"] = commandCatalog.ToString(Formatting.None)
-            };
+                foreach (var pair in request.ExtraInputs)
+                {
+                    if (string.IsNullOrWhiteSpace(pair.Key))
+                        continue;
+
+                    extraInputs[pair.Key] = pair.Value;
+                }
+            }
+
+            extraInputs["goal"] = request.Goal.Trim();
+            extraInputs["command_catalog"] = commandCatalog.ToString(Formatting.None);
             var requestInputsJson = BuildRequestInputsJson(extraInputs);
             var requestPayloadJson = BuildRequestPayloadJson(extraInputs, userId, "streaming");
             var streamEvents = new List<UiCoarseVisionWorkflowStreamEvent>();
@@ -132,7 +156,7 @@ namespace EW_Assistant.Services
             using (var client = new FileWorkflowClient(new FileWorkflowClientOptions
             {
                 BaseUrl = cfg.URL,
-                ApiKey = cfg.VisionKey,
+                ApiKey = apiKey,
                 WorkflowId = string.IsNullOrWhiteSpace(request.WorkflowId) ? null : request.WorkflowId.Trim()
             }))
             {
@@ -164,7 +188,12 @@ namespace EW_Assistant.Services
             return result;
         }
 
-        public async Task StopAsync(string taskId, CancellationToken ct = default)
+        public Task StopAsync(string taskId, CancellationToken ct = default)
+        {
+            return StopAsync(taskId, null, ct);
+        }
+
+        public async Task StopAsync(string taskId, string apiKeyOverride, CancellationToken ct = default)
         {
             if (!AgentAutomationService.ModuleEnabled)
                 throw new InvalidOperationException("智能体控制模块已冻结。");
@@ -174,13 +203,16 @@ namespace EW_Assistant.Services
             var cfg = ConfigService.Current ?? throw new InvalidOperationException("配置尚未加载。");
             if (string.IsNullOrWhiteSpace(cfg.URL))
                 throw new InvalidOperationException("URL 未配置，无法停止多轮任务流 Workflow。");
-            if (string.IsNullOrWhiteSpace(cfg.VisionKey))
-                throw new InvalidOperationException("多轮任务流 Key 未配置，无法停止 Workflow。");
+            var apiKey = string.IsNullOrWhiteSpace(apiKeyOverride)
+                ? ConfigService.ResolveExecutorWorkflowApiKey(cfg)
+                : apiKeyOverride.Trim();
+            if (string.IsNullOrWhiteSpace(apiKey))
+                throw new InvalidOperationException("Executor Key 未配置，无法停止 Workflow。");
 
             using var client = new FileWorkflowClient(new FileWorkflowClientOptions
             {
                 BaseUrl = cfg.URL,
-                ApiKey = cfg.VisionKey
+                ApiKey = apiKey
             });
             await client.StopTaskAsync(taskId.Trim(), ResolveUser(cfg), ct).ConfigureAwait(false);
         }
@@ -1204,6 +1236,8 @@ namespace EW_Assistant.Services
         public string Goal { get; set; }
         public string WorkflowId { get; set; }
         public string CommandCatalogMode { get; set; }
+        public string ApiKeyOverride { get; set; }
+        public IDictionary<string, object> ExtraInputs { get; set; }
     }
 
     public sealed class UiCoarseVisionWorkflowResult
