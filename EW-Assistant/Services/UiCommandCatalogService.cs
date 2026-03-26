@@ -158,6 +158,7 @@ namespace EW_Assistant.Services
                     "不要仅凭截图看起来光标在输入区，就省略 targetWindowTitleContains；尤其是启动程序后立即输入文本时，更应显式指定窗口标题。",
                     "当已知或高度怀疑目标窗口已经存在，只是不在前台、被遮挡、被最小化或在后台时，优先使用 window.activate、window.find_best_match、window.wait_appear、window.wait_disappear；window.activate 默认会尽量最大化目标窗口。",
                     "当目标是打开已知路径、已知程序或已知网址，且无需先做视觉定位时，优先使用 shell.open_path、shell.launch_app、shell.open_url；这些打开类命令默认会尽量最大化新窗口。",
+                    "当目标是创建目录、创建文件、重命名或直接落盘，且目标路径已知时，优先使用 file 或 explorer，不要退回到 execute.click、mouse 或右键菜单。",
                     "shell.open_path 的 commandLine 必须是现有文件路径、目录路径或 shell: 路径，例如 D:\\\\、D:\\\\DataAI、shell:Downloads；不要写 explorer D:、start D: 这类命令行。",
                     "shell.launch_app 的 commandLine 只填写程序名、exe 路径或可直接启动的应用标识，例如 explorer.exe、notepad.exe；不要在里面混入打开路径参数。",
                     "shell.open_url 的 commandLine 只填写 http/https 绝对网址，不要在前面拼接浏览器命令。",
@@ -165,7 +166,7 @@ namespace EW_Assistant.Services
                     "当任务是用指定浏览器打开网址、切换浏览器或搜索关键词时，优先使用 browser.open_or_activate、browser.open_url、browser.open_url_in_tab、browser.search_web、browser.search_site。",
                     "当文本较长、输入法不稳定或需要稳定粘贴时，优先使用 clipboard.set_text 或 clipboard.paste_text。",
                     "当任务关键在于确认结果是否真的达成，例如窗口是否已出现、文本是否真的可见、消息是否真的发送成功时，优先使用 verify。",
-                    "当任务需要直接处理目录、文件选中或文本落盘时，优先使用 explorer 或 file。",
+                    "当任务需要直接处理目录、文件选中、创建文件夹、文本落盘或重命名时，优先使用 explorer 或 file，不要退化成鼠标点菜单。",
                     "当需要先了解当前窗口现场而不是立即操作时，优先使用 window.list 或 window.find_best_match。",
                     "当当前只是人工预览落点、悬停确认位置，且不希望触发任何动作时，使用 mouse.move。"
                 },
@@ -444,6 +445,7 @@ namespace EW_Assistant.Services
                 {
                     "已知路径、程序或网址且无需视觉定位时优先 shell；打开类命令默认尽量最大化新窗口。",
                     "已知窗口标题且需要聚焦或等待时优先 window；其中 window.activate 默认尽量最大化目标窗口。",
+                    "已知文件系统目标路径时，创建目录/创建文件/重命名/落盘优先 file 或 explorer，不要退回到鼠标点菜单。",
                     "输入文本、确认键、方向键或快捷键时优先 keyboard。",
                     "使用 keyboard 时，如果已知目标窗口标题，优先同时传 targetWindowTitleContains，不要只凭视觉猜焦点。",
                     "shell.open_path 的 commandLine 只能是路径本体或 shell: 路径，不要写 explorer D: 或 start D:。",
@@ -452,7 +454,7 @@ namespace EW_Assistant.Services
                     "指定浏览器打开网址、切换浏览器或搜索关键词时优先 browser.open_or_activate、browser.open_url、browser.open_url_in_tab、browser.search_web、browser.search_site。",
                     "长文本、口令或输入法不稳定时优先 clipboard.set_text 或 clipboard.paste_text。",
                     "需要确认窗口、文本或发送结果时优先 verify。",
-                    "需要处理目录、文件选中或文本落盘时优先 explorer 或 file。",
+                    "需要处理目录、文件选中、创建文件夹、文本落盘或重命名时优先 explorer 或 file，不要退化成鼠标点菜单。",
                     "需要先枚举或查找窗口时优先 window.list 或 window.find_best_match。",
                     "只有必须按当前截图点击具体控件时才使用 mouse。"
                 },
@@ -904,10 +906,11 @@ namespace EW_Assistant.Services
                     "默认先 observe(decision_light)，仅在排障或连续失败时升 full。",
                     "先看 decisionContext、candidateBriefs、candidates；长 OCR 只作辅助证据。",
                     "已有稳定候选或可见入口时优先 execute；已知路径/程序/网址且无需视觉定位时才用 shell；shell/window.activate/app/browser/explorer 这类显式打开或切窗命令默认会尽量最大化窗口。",
+                    "已知文件系统目标路径时，创建目录、创建文件、重命名、保存优先 file 或 explorer；不要因为屏幕上看得见资源管理器就退化成 execute.click 或 mouse。",
                     "execute.targetId 必须来自 observe.candidates；优先 stableTarget=true 且 availableActions 包含当前 operation。",
                     "输入框优先 execute.set_text；无可写控件时退回 window.activate/wait_appear + keyboard.focus_type_text。",
                     "只有在既没有可见入口也没有稳定窗口线索时，才用 app.open_or_activate；查窗失败一次不等于未运行。",
-                    "需要确认窗口、文本或发送结果时优先 verify；verify.text_visible 只表示一般文本可见，不等于消息已发送；处理目录/文件时优先 explorer 或 file。"
+                    "需要确认窗口、文本或发送结果时优先 verify；verify.text_visible 只表示一般文本可见，不等于消息已发送；处理目录/文件、创建文件夹、重命名时优先 explorer 或 file，不要退化成 execute.click 或 mouse。"
                 },
                 ["commandTypes"] = new JArray
                 {
@@ -1478,10 +1481,30 @@ namespace EW_Assistant.Services
             {
                 ["name"] = "file",
                 ["enabled"] = true,
-                ["description"] = compact ? null : "文件系统语义命令。用于直接创建文本文件、保存文本和重命名文件。",
-                ["operationSelectionHint"] = "创建新文本文件用 create_text_file；覆盖或新建目标文件用 save_as；同目录重命名用 rename。",
+                ["description"] = compact ? null : "文件系统语义命令。用于直接创建目录、创建文本文件、保存文本和重命名文件。",
+                ["operationSelectionHint"] = "新建文件夹/目录用 create_directory；创建新文本文件用 create_text_file；覆盖或新建目标文件用 save_as；同目录重命名用 rename。",
                 ["operations"] = new JArray
                 {
+                    compact
+                        ? BuildCompactOperation(
+                            "create_directory",
+                            "创建目录；目录已存在时返回成功，不再走右键菜单新建。",
+                            new[] { "commandLine" },
+                            new[] { "lane" })
+                        : BuildOperation(
+                            "create_directory",
+                            "创建目录。",
+                            new[]
+                            {
+                                "commandLine 填目标目录完整路径。",
+                                "适用于“新建文件夹”“创建目录”“mkdir”这类已知路径动作，不要退回到资源管理器右键菜单。"
+                            },
+                            new[]
+                            {
+                                "在 D:\\DataAI 下创建 New Folder"
+                            },
+                            new[] { "commandLine" },
+                            new[] { "lane" }),
                     compact
                         ? BuildCompactOperation(
                             "create_text_file",

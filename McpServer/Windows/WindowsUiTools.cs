@@ -486,7 +486,7 @@ namespace EW_Assistant.McpTools
             "browser 支持 open_or_activate、open_url、open_url_in_tab、search_web、search_site；" +
             "clipboard 支持 set_text、paste_text；" +
             "explorer 支持 open_path_and_wait、open_path_and_select；" +
-            "file 支持 create_text_file、save_as、rename。")]
+            "file 支持 create_directory、create_text_file、save_as、rename。")]
         public static async Task<string> UiCommand(
             [Description("命令类别。当前支持 mouse、keyboard、window、shell、app、browser、clipboard、explorer、file。")] string commandType = "mouse",
             [Description("命令操作名。不同 commandType 支持不同 operation。")] string operation = "move",
@@ -758,6 +758,7 @@ namespace EW_Assistant.McpTools
             var normalized = (operation ?? string.Empty).Trim().ToLowerInvariant();
             return normalized switch
             {
+                "create_directory" or "mkdir" or "创建目录" or "新建文件夹" => "create_directory",
                 "create_text_file" or "创建文本文件" => "create_text_file",
                 "save_as" or "保存为" => "save_as",
                 "rename" or "重命名" => "rename",
@@ -1527,7 +1528,7 @@ namespace EW_Assistant.McpTools
                 var normalizedOperation = NormalizeFileOperation(operation);
                 if (string.IsNullOrWhiteSpace(normalizedOperation))
                 {
-                    var err = BuildError("UiCommand", "file.operation 仅支持 create_text_file、save_as、rename。", new { operation });
+                    var err = BuildError("UiCommand", "file.operation 仅支持 create_directory、create_text_file、save_as、rename。", new { operation });
                     ToolCallLogger.Log(nameof(UiCommand), new
                     {
                         commandType = "file",
@@ -1625,6 +1626,44 @@ namespace EW_Assistant.McpTools
                             operation = normalizedOperation,
                             commandLine = targetPath,
                             fileName = newName,
+                            lane
+                        }, result);
+                        return Task.FromResult(result);
+                    }
+
+                    if (string.Equals(normalizedOperation, "create_directory", StringComparison.Ordinal))
+                    {
+                        if (File.Exists(targetPath))
+                        {
+                            var err = BuildError("UiCommand", "目标路径已存在同名文件，无法创建目录。", new { commandLine = targetPath });
+                            ToolCallLogger.Log(nameof(UiCommand), new
+                            {
+                                commandType = "file",
+                                operation = normalizedOperation,
+                                commandLine = targetPath,
+                                lane
+                            }, err, "file exists at directory path");
+                            return Task.FromResult(err);
+                        }
+
+                        var alreadyExists = Directory.Exists(targetPath);
+                        Directory.CreateDirectory(targetPath);
+                        var result = JsonConvert.SerializeObject(new
+                        {
+                            type = "ui.command",
+                            ok = true,
+                            lane = UiLaneScheduler.NormalizeLane(lane),
+                            commandType = "file",
+                            operation = normalizedOperation,
+                            path = targetPath,
+                            created = !alreadyExists,
+                            message = alreadyExists ? "目录已存在，无需重复创建。" : "目录已创建。"
+                        });
+                        ToolCallLogger.Log(nameof(UiCommand), new
+                        {
+                            commandType = "file",
+                            operation = normalizedOperation,
+                            commandLine = targetPath,
                             lane
                         }, result);
                         return Task.FromResult(result);

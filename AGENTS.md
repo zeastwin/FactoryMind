@@ -110,10 +110,11 @@
     - `browser`：`open_or_activate`、`open_url`、`open_url_in_tab`、`search_web`、`search_site`
     - `clipboard`：`set_text`、`paste_text`
     - `explorer`：`open_path_and_wait`、`open_path_and_select`
-    - `file`：`create_text_file`、`save_as`、`rename`
+    - `file`：`create_directory`、`create_text_file`、`save_as`、`rename`
     - `verify`：`window_ready`、`text_visible`、`chat_message_sent`
     - 请求体支持 `text/keys/modifiers/commandLine/workingDirectory/fileName/appName/browserName/url/query/site/maxResults/targetWindowTitleContains/expectedTextContains/requireTargetVisible/includeChildren/maxChildren/confirmed/timeoutMs/pollMs` 等字段
     - 当前 `window.activate` 以及 `shell/app/browser/explorer` 的打开或显式激活路径默认会尽量最大化窗口；`keyboard/clipboard` 这类仅为输入聚焦的激活不会顺带最大化。
+    - 已知文件系统目标路径时，创建目录、创建文件、重命名、直接落盘应优先走 `file/explorer`，不应退化成资源管理器右键菜单或鼠标点击。
 
 ## 日志与本地数据
 - WPF 日志目录：
