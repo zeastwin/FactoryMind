@@ -18,7 +18,8 @@
 - 未经用户在当前会话显式上传，不主动读取、分析或修改本地 Dify workflow 导出文件（如 `.yml`、`.yaml`、`.json`）。
 - 原因是本地导出文件可能落后于 Dify 平台当前版本，不能默认视为最新事实来源。
 - 当用户只要求分析现象、解释原因或提供修改方法时，优先基于仓库代码、运行日志、用户贴出的片段或本轮上传文件给出结论。
-- 当前联调默认优先对齐 Dify 平台 draft：`appId=f51e1554-c45a-4685-bfa1-9b979bde3298`，页面入口为 `http://172.16.220.105/app/f51e1554-c45a-4685-bfa1-9b979bde3298/workflow`，接口入口为 `/console/api/apps/{appId}/workflows/draft`。
+- 当前联调默认优先对齐 Dify 平台 executor workflow draft：`appId=f51e1554-c45a-4685-bfa1-9b979bde3298`，页面入口为 `http://172.16.220.105/app/f51e1554-c45a-4685-bfa1-9b979bde3298/workflow`，接口入口为 `/console/api/apps/{appId}/workflows/draft`。
+- 当前智能体控制主脑（Brain Router）workflow draft：`appId=628211b3-cda0-47aa-aef2-28d481ed61f0`，页面入口为 `http://172.16.220.105/app/628211b3-cda0-47aa-aef2-28d481ed61f0/workflow`，接口入口为 `/console/api/apps/{appId}/workflows/draft`。
 - 当用户在当前会话显式提供可访问 Dify 平台当前草稿的鉴权信息或请求样例（如带 Cookie/CSRF 的 `curl`、`/console/api/apps/{appId}/workflows/draft` 的响应、当前 draft JSON），应优先读取该平台 draft，并将其视为当前 workflow 的事实来源。
 - 默认只读取 Dify 平台 draft 与平台日志，不直接修改平台；除非用户在当前会话中非常明确地要求“直接改平台”，否则不要主动尝试调用平台的保存、发布、覆盖 draft、PATCH/POST 更新等写接口。
 - 当用户要求优化、精简、重构或调整 workflow 时，优先输出可人工落地的修改方案、节点代码、提示词文本或 diff 思路，不直接把改动写回 Dify 平台。
