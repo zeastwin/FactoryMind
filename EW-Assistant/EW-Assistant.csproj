@@ -190,12 +190,14 @@
     <Compile Include="Services\DifyWorkflowStreaming.cs" />
     <Compile Include="Services\AgentMcpBridgeClient.cs" />
     <Compile Include="Services\AgentAutomationService.cs" />
+    <Compile Include="Services\AgentControlValueHelper.cs" />
     <Compile Include="Services\DocumentMindMapParser.cs" />
     <Compile Include="Services\DocumentChecklistParser.cs" />
     <Compile Include="Services\FileWorkflowClient.cs" />
     <Compile Include="Services\UiTaskRouterService.cs" />
     <Compile Include="Services\UiCommandCatalogService.cs" />
     <Compile Include="Services\UiCoarseVisionWorkflowService.cs" />
+    <Compile Include="Services\UiWorkflowTraceFormatter.cs" />
     <Compile Include="Services\Performance\AiAnalysisContext.cs" />
     <Compile Include="Services\Performance\AiAnalysisContextBuilder.cs" />
     <Compile Include="Services\Performance\AiAnalysisRecord.cs" />
@@ -270,9 +272,6 @@
     </Compile>
     <Compile Include="Views\UiRuntimeView.xaml.cs">
       <DependentUpon>UiRuntimeView.xaml</DependentUpon>
-    </Compile>
-    <Compile Include="Views\UiRuntimeImagePreviewWindow.xaml.cs">
-      <DependentUpon>UiRuntimeImagePreviewWindow.xaml</DependentUpon>
     </Compile>
     <Compile Include="Views\AgentControlView.xaml.cs">
       <DependentUpon>AgentControlView.xaml</DependentUpon>
@@ -367,10 +366,6 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\UiRuntimeView.xaml">
-      <SubType>Designer</SubType>
-      <Generator>MSBuild:Compile</Generator>
-    </Page>
-    <Page Include="Views\UiRuntimeImagePreviewWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

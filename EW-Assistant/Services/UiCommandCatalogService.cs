@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace EW_Assistant.Services
@@ -93,11 +92,6 @@ namespace EW_Assistant.Services
             };
         }
 
-        public static string BuildMouseOnlyCatalogJson()
-        {
-            return BuildMouseOnlyCatalog().ToString(Formatting.None);
-        }
-
         public static JObject BuildMouseOnlyCompactCatalog()
         {
             return new JObject
@@ -136,11 +130,6 @@ namespace EW_Assistant.Services
                     }
                 }
             };
-        }
-
-        public static string BuildMouseOnlyCompactCatalogJson()
-        {
-            return BuildMouseOnlyCompactCatalog().ToString(Formatting.None);
         }
 
         public static JObject BuildCatalog()
@@ -430,11 +419,6 @@ namespace EW_Assistant.Services
             };
         }
 
-        public static string BuildCatalogJson()
-        {
-            return BuildCatalog().ToString(Formatting.None);
-        }
-
         public static JObject BuildCompactCatalog()
         {
             return new JObject
@@ -540,11 +524,6 @@ namespace EW_Assistant.Services
                     BuildFileCommandType(compact: true)
                 }
             };
-        }
-
-        public static string BuildCompactCatalogJson()
-        {
-            return BuildCompactCatalog().ToString(Formatting.None);
         }
 
         public static JObject BuildGroundedCatalog()
@@ -890,11 +869,6 @@ namespace EW_Assistant.Services
             };
         }
 
-        public static string BuildGroundedCatalogJson()
-        {
-            return BuildGroundedCatalog().ToString(Formatting.None);
-        }
-
         public static JObject BuildGroundedCompactCatalog()
         {
             return new JObject
@@ -1049,11 +1023,6 @@ namespace EW_Assistant.Services
                     SlimCompactCommandType(BuildFileCommandType(compact: true))
                 }
             };
-        }
-
-        public static string BuildGroundedCompactCatalogJson()
-        {
-            return BuildGroundedCompactCatalog().ToString(Formatting.None);
         }
 
         private static JObject BuildMouseOperation(

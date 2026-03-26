@@ -43,7 +43,7 @@ namespace EW_Assistant.Services
                 throw new InvalidOperationException("请先填写 Brain WorkflowId。");
 
             var routeTraceId = string.IsNullOrWhiteSpace(request.RouteTraceId)
-                ? CreateRouteTraceId()
+                ? AgentControlValueHelper.CreateRouteTraceId()
                 : request.RouteTraceId.Trim();
             MainWindow.PostProgramInfo("[UiTaskRoute] 开始调用 Brain workflow，traceId=" + routeTraceId, "info");
 
@@ -81,8 +81,8 @@ namespace EW_Assistant.Services
                 {
                     RouteTraceId = routeTraceId,
                     BrainResult = brainResult,
-                    FinalDecision = NormalizeDecision(brainResult.Decision),
-                    FinalReply = FirstNonEmpty(
+                    FinalDecision = AgentControlValueHelper.NormalizeDecision(brainResult.Decision),
+                    FinalReply = AgentControlValueHelper.FirstNonEmpty(
                         brainResult.UserReply,
                         string.Equals(brainResult.Decision, "reply_direct", StringComparison.OrdinalIgnoreCase)
                             ? "这是一个不需要执行器的请求。"
@@ -105,7 +105,7 @@ namespace EW_Assistant.Services
                     FinalDecision = "need_human",
                     FinalReply = "主脑已选中执行器，但本地未找到可用的 executor 映射。",
                     Succeeded = false,
-                    ErrorMessage = "未找到 executor_key=" + SafeValue(brainResult.ExecutorKey) + " 对应的 workflowId。",
+                    ErrorMessage = "未找到 executor_key=" + AgentControlValueHelper.SafeValue(brainResult.ExecutorKey) + " 对应的 workflowId。",
                     CompletedAtLocal = DateTime.Now
                 };
                 WriteTrace(routeResult);
@@ -162,11 +162,11 @@ namespace EW_Assistant.Services
                 ExecutorDescriptor = descriptor,
                 ExecutorResult = executorResult,
                 FinalDecision = "run_executor",
-                FinalReply = FirstNonEmpty(brainResult.UserReply, "已交给执行器继续处理。"),
+                FinalReply = AgentControlValueHelper.FirstNonEmpty(brainResult.UserReply, "已交给执行器继续处理。"),
                 Succeeded = executorResult?.Succeeded == true,
                 ErrorMessage = executorResult?.Succeeded == true
                     ? string.Empty
-                    : FirstNonEmpty(executorResult?.ErrorMessage, "Executor workflow 调用失败。"),
+                    : AgentControlValueHelper.FirstNonEmpty(executorResult?.ErrorMessage, "Executor workflow 调用失败。"),
                 CompletedAtLocal = DateTime.Now
             };
             WriteTrace(routeResult);
@@ -176,42 +176,6 @@ namespace EW_Assistant.Services
         public Task StopExecutorAsync(string taskId, string apiKeyOverride = null, CancellationToken ct = default)
         {
             return UiCoarseVisionWorkflowService.Instance.StopAsync(taskId, apiKeyOverride, ct);
-        }
-
-        private static string CreateRouteTraceId()
-        {
-            return "route-" + DateTime.Now.ToString("yyyyMMdd-HHmmssfff") + "-" + Guid.NewGuid().ToString("N").Substring(0, 8);
-        }
-
-        private static string NormalizeDecision(string decision)
-        {
-            var normalized = (decision ?? string.Empty).Trim().ToLowerInvariant();
-            return normalized switch
-            {
-                "reply_direct" => "reply_direct",
-                "run_executor" => "run_executor",
-                "reject" => "reject",
-                _ => "need_human"
-            };
-        }
-
-        private static string SafeValue(string value)
-        {
-            return string.IsNullOrWhiteSpace(value) ? "-" : value.Trim();
-        }
-
-        private static string FirstNonEmpty(params string[] values)
-        {
-            if (values == null)
-                return string.Empty;
-
-            foreach (var value in values)
-            {
-                if (!string.IsNullOrWhiteSpace(value))
-                    return value.Trim();
-            }
-
-            return string.Empty;
         }
 
         private static void WriteTrace(UiTaskRouteResult result)
@@ -488,14 +452,14 @@ namespace EW_Assistant.Services
             }
 
             var outputs = workflowResult.Outputs;
-            var resultToken = ParseJsonLike(
+            var resultToken = AgentControlValueHelper.ParseJsonLike(
                 outputs?["brain_result_json"]?.ToString()
                 ?? workflowResult.OutputText
                 ?? outputs?.ToString(Formatting.None),
                 new JObject()) as JObject ?? new JObject();
             var executorKeys = ExecutorRegistryService.ParseExecutorKeys(workspace.AvailableExecutorsJson);
 
-            var decision = NormalizeDecision(resultToken.Value<string>("decision"));
+            var decision = AgentControlValueHelper.NormalizeDecision(resultToken.Value<string>("decision"));
             var executorKey = (resultToken.Value<string>("executor_key") ?? string.Empty).Trim();
             var executorGoal = (resultToken.Value<string>("executor_goal") ?? string.Empty).Trim();
             var commandCatalogMode = (resultToken.Value<string>("command_catalog_mode") ?? string.Empty).Trim();
@@ -549,7 +513,7 @@ namespace EW_Assistant.Services
                 ["executor_key"] = executorKey,
                 ["executor_goal"] = executorGoal,
                 ["command_catalog_mode"] = commandCatalogMode,
-                ["completion_contract_json"] = ParseJsonLike(completionContractJson, new JObject()) as JObject ?? new JObject(),
+                ["completion_contract_json"] = AgentControlValueHelper.ParseJsonLike(completionContractJson, new JObject()) as JObject ?? new JObject(),
                 ["user_reply"] = userReply,
                 ["reason"] = reason
             };
@@ -569,7 +533,7 @@ namespace EW_Assistant.Services
                 Reason = reason,
                 ErrorMessage = workflowResult.Succeeded
                     ? string.Empty
-                    : FirstNonEmpty(workflowResult.ErrorMessage, workflowResult.RawResponse),
+                    : AgentControlValueHelper.FirstNonEmpty(workflowResult.ErrorMessage, workflowResult.RawResponse),
                 RequestInputsJson = requestInputsJson,
                 RequestPayloadJson = requestPayloadJson,
                 BrainResultJson = normalized.ToString(Formatting.None),
@@ -578,21 +542,9 @@ namespace EW_Assistant.Services
             };
         }
 
-        private static string NormalizeDecision(string decision)
-        {
-            var normalized = (decision ?? string.Empty).Trim().ToLowerInvariant();
-            return normalized switch
-            {
-                "reply_direct" => "reply_direct",
-                "run_executor" => "run_executor",
-                "reject" => "reject",
-                _ => "need_human"
-            };
-        }
-
         private static string NormalizeCompletionContractJson(JToken token)
         {
-            var jo = ParseJsonLike(token, new JObject()) as JObject ?? new JObject();
+            var jo = AgentControlValueHelper.ParseJsonLike(token, new JObject()) as JObject ?? new JObject();
             var normalized = new JObject
             {
                 ["done_when"] = new JArray(NormalizeTextList(jo["done_when"])),
@@ -629,57 +581,6 @@ namespace EW_Assistant.Services
             return result;
         }
 
-        internal static object ParseJsonLike(object value, object fallback)
-        {
-            if (value is JObject || value is JArray)
-                return value;
-
-            var text = value?.ToString();
-            if (string.IsNullOrWhiteSpace(text))
-                return fallback;
-
-            if (text.StartsWith("```", StringComparison.Ordinal))
-            {
-                var lines = text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None).ToList();
-                if (lines.Count > 0 && lines[0].TrimStart().StartsWith("```", StringComparison.Ordinal))
-                    lines.RemoveAt(0);
-                if (lines.Count > 0 && lines[lines.Count - 1].Trim() == "```")
-                    lines.RemoveAt(lines.Count - 1);
-                text = string.Join("\n", lines).Trim();
-            }
-
-            var startObj = text.IndexOf('{');
-            var endObj = text.LastIndexOf('}');
-            var startArr = text.IndexOf('[');
-            var endArr = text.LastIndexOf(']');
-
-            try
-            {
-                if (startArr >= 0 && endArr > startArr && (startObj < 0 || startArr < startObj))
-                    return JArray.Parse(text.Substring(startArr, endArr - startArr + 1));
-                if (startObj >= 0 && endObj > startObj)
-                    return JObject.Parse(text.Substring(startObj, endObj - startObj + 1));
-                return JToken.Parse(text);
-            }
-            catch
-            {
-                return fallback;
-            }
-        }
-
-        private static string FirstNonEmpty(params string[] values)
-        {
-            if (values == null)
-                return string.Empty;
-
-            foreach (var value in values)
-            {
-                if (!string.IsNullOrWhiteSpace(value))
-                    return value.Trim();
-            }
-
-            return string.Empty;
-        }
     }
 
     internal sealed class ExecutorRegistryService
@@ -698,7 +599,7 @@ namespace EW_Assistant.Services
         private IReadOnlyList<ExecutorDescriptor> LoadAll()
         {
             var snapshot = _workspaceService.LoadSnapshot(DateTime.Now);
-            var root = BrainWorkflowService.ParseJsonLike(snapshot.AvailableExecutorsJson, new JObject());
+            var root = AgentControlValueHelper.ParseJsonLike(snapshot.AvailableExecutorsJson, new JObject());
             var executors = new List<ExecutorDescriptor>();
 
             IEnumerable<JToken> items = root switch
@@ -730,7 +631,7 @@ namespace EW_Assistant.Services
 
         public static IReadOnlyCollection<string> ParseExecutorKeys(string availableExecutorsJson)
         {
-            var root = BrainWorkflowService.ParseJsonLike(availableExecutorsJson, new JObject());
+            var root = AgentControlValueHelper.ParseJsonLike(availableExecutorsJson, new JObject());
             IEnumerable<JToken> items = root switch
             {
                 JObject jo when jo["executors"] is JArray arr => arr,
