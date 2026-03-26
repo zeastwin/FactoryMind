@@ -193,6 +193,10 @@ namespace EW_Assistant
             {
                 ApplyHeaderTitleFromConfig(cfg);
                 ApplyAgentControlEntryState(cfg, emitInfoLog: true);
+                if (_reportScheduler != null)
+                {
+                    _reportScheduler.ResetAutoGenerationSuspension();
+                }
             }
             else
             {
@@ -200,6 +204,10 @@ namespace EW_Assistant
                 {
                     ApplyHeaderTitleFromConfig(cfg);
                     ApplyAgentControlEntryState(cfg, emitInfoLog: true);
+                    if (_reportScheduler != null)
+                    {
+                        _reportScheduler.ResetAutoGenerationSuspension();
+                    }
                 });
             }
         }
@@ -245,7 +253,14 @@ namespace EW_Assistant
             {
                 PostProgramInfo("正在初始化报表...", "info");
                 await _reportScheduler.EnsureBasicReportsAsync();
-                PostProgramInfo("报表初始化完成。", "ok");
+                if (_reportScheduler.IsAutoGenerationSuspended)
+                {
+                    PostProgramInfo("报表初始化已停止：检测到报表模块未就绪。", "warn");
+                }
+                else
+                {
+                    PostProgramInfo("报表初始化完成。", "ok");
+                }
             }
             catch (OperationCanceledException)
             {

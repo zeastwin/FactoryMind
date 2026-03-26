@@ -232,6 +232,8 @@
   - 自动补上一自然周周报
 - 异常策略：
   - 生成失败写 UI 信息流与 `AiLog/Reports`，不阻塞主线程
+  - 自动补齐过程中若任一报表 Workflow 返回 `HTTP 401` 且响应包含 `Access token is invalid` / `unauthorized`，会判定报表模块未就绪，立即停止当前批次剩余日报/周报生成，并暂停后续自动补齐
+  - 报表模块被暂停后，需修正 `URL` 或 `ReportKey` 并重新保存配置，自动补齐状态才会重置并在下一轮重新尝试
 
 ## 预警中心
 - 数据源：
@@ -303,6 +305,9 @@
 - 性能监控无数据/无 AI：
   - 检查 `EnablePerformanceMonitor`、`PerformanceKey`、`DiskUsageThresholdPercent`。
   - 查看 `D:\Data\AiLog\PerformanceAI` 与 `D:\DataAI\performance_ai_history.json`。
+- 启动后报表只跑到第一条就停止：
+  - 检查 UI 信息流或 `D:\Data\AiLog\Reports\report-yyyy-MM-dd.log` 是否出现 `Workflow 调用失败：HTTP 401`、`Access token is invalid`、`unauthorized`。
+  - 命中上述鉴权失败时，自动补齐会判定报表模块未就绪并停止后续日报/周报；修正 `URL` 或 `ReportKey` 后重新保存配置即可恢复下一轮自动补齐。
 - 多轮任务流 Workflow 失败：
   - 先检查 `EnableAgentControlModule` 是否被冻结；冻结时手动图像联调会直接拒绝。
   - 检查 `URL`、`VisionKey`、`User` 是否已保存且生效。

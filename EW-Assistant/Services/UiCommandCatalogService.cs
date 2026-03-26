@@ -901,22 +901,17 @@ namespace EW_Assistant.Services
                 ["source"] = "code",
                 ["selectionRules"] = new JArray
                 {
-                    "每轮优先调用 /runtime/observe，默认使用 detailLevel=decision_light；只有排障或连续失败时才升到 full。",
-                    "先读 observe 的 decisionContext、candidateBriefs 和 candidates，再结合截图判断；长 OCR 文本只作证据。",
-                    "当前屏幕上已有稳定候选目标时优先 execute；任务栏按钮、托盘入口、桌面快捷方式、窗口缩略图等可见入口也属于可直接操作目标；已知路径或程序且无需视觉定位时才用 shell。",
-                    "execute.args.targetId 必须来自 observe.candidates[].targetId，优先选 stableTarget=true 且 availableActions 包含当前 operation 的目标。",
-                    "set_text 仅用于 supportsSetText=true 的目标；close 必须 confirmed=true。",
-                    "当已知窗口标题但 observe 暂时没识别出输入控件时，可以退回 window.wait_appear/window.activate + keyboard.focus_type_text。",
-                    "只有在需要冷启动，或当前既没有可见入口也没有稳定窗口线索时，才使用 app.open_or_activate；如果当前屏幕已有任务栏按钮、托盘入口、桌面快捷方式、窗口缩略图或其他可见入口，应优先点击或先查找/激活现有窗口；不确定程序名时可先 app.list_installed 或 app.resolve。",
-                    "需要用指定浏览器打开网址、切换浏览器或搜索关键词时，优先 browser.open_or_activate、browser.open_url、browser.open_url_in_tab、browser.search_web、browser.search_site。",
-                    "长文本、口令或输入法不稳定时，优先 clipboard.set_text 或 clipboard.paste_text。",
-                    "需要确认窗口、文本或发送结果时，优先 verify。",
-                    "需要处理目录、文件选中或文本落盘时优先 explorer 或 file。",
-                    "当前窗口场景不清楚时，优先 window.list 或 window.find_best_match。"
+                    "默认先 observe(decision_light)，仅在排障或连续失败时升 full。",
+                    "先看 decisionContext、candidateBriefs、candidates；长 OCR 只作辅助证据。",
+                    "已有稳定候选或可见入口时优先 execute；已知路径/程序/网址且无需视觉定位时才用 shell。",
+                    "execute.targetId 必须来自 observe.candidates；优先 stableTarget=true 且 availableActions 包含当前 operation。",
+                    "输入框优先 execute.set_text；无可写控件时退回 window.activate/wait_appear + keyboard.focus_type_text。",
+                    "只有在既没有可见入口也没有稳定窗口线索时，才用 app.open_or_activate；查窗失败一次不等于未运行。",
+                    "需要确认窗口、文本或发送结果时优先 verify；verify.text_visible 只表示一般文本可见，不等于消息已发送；处理目录/文件时优先 explorer 或 file。"
                 },
                 ["commandTypes"] = new JArray
                 {
-                    new JObject
+                    SlimCompactCommandType(new JObject
                     {
                         ["name"] = "execute",
                         ["operationSelectionHint"] = "窗口激活 activate；按钮控件单击 click；资源对象进入 double_click；上下文菜单 right_click；输入框写入 set_text；关闭窗口 close。",
@@ -953,8 +948,8 @@ namespace EW_Assistant.Services
                                 new[] { "targetId", "confirmed" },
                                 new[] { "runtimeId", "lane", "idempotencyKey", "retries", "verifyTimeoutMs", "verifyTitleContains" })
                         }
-                    },
-                    new JObject
+                    }),
+                    SlimCompactCommandType(new JObject
                     {
                         ["name"] = "window",
                         ["operationSelectionHint"] = "已知窗口已存在但不在前台时用 activate；等待出现/消失用 wait_appear、wait_disappear；关闭窗口用 close；先确认现有窗口是否存在用 list 或 find_best_match。",
@@ -991,8 +986,8 @@ namespace EW_Assistant.Services
                                 new[] { "targetWindowTitleContains" },
                                 new[] { "lane" })
                         }
-                    },
-                    new JObject
+                    }),
+                    SlimCompactCommandType(new JObject
                     {
                         ["name"] = "keyboard",
                         ["operationSelectionHint"] = "焦点容易被抢时优先 focus_type_text；普通文本输入用 type_text；单键 key_press；快捷键 hotkey。",
@@ -1019,8 +1014,8 @@ namespace EW_Assistant.Services
                                 new[] { "keys", "modifiers" },
                                 new[] { "targetWindowTitleContains", "timeoutMs", "pollMs", "lane" })
                         }
-                    },
-                    new JObject
+                    }),
+                    SlimCompactCommandType(new JObject
                     {
                         ["name"] = "shell",
                         ["operationSelectionHint"] = "路径本体 open_path；程序本体 launch_app；网址本体 open_url。",
@@ -1042,13 +1037,13 @@ namespace EW_Assistant.Services
                                 new[] { "commandLine" },
                                 new[] { "lane" })
                         }
-                    },
-                    BuildAppCommandType(compact: true),
-                    BuildBrowserCommandType(compact: true),
-                    BuildClipboardCommandType(compact: true),
-                    BuildVerifyCommandType(compact: true),
-                    BuildExplorerCommandType(compact: true),
-                    BuildFileCommandType(compact: true)
+                    }),
+                    SlimCompactCommandType(BuildAppCommandType(compact: true)),
+                    SlimCompactCommandType(BuildBrowserCommandType(compact: true)),
+                    SlimCompactCommandType(BuildClipboardCommandType(compact: true)),
+                    SlimCompactCommandType(BuildVerifyCommandType(compact: true)),
+                    SlimCompactCommandType(BuildExplorerCommandType(compact: true)),
+                    SlimCompactCommandType(BuildFileCommandType(compact: true))
                 }
             };
         }
@@ -1347,7 +1342,7 @@ namespace EW_Assistant.Services
                 ["name"] = "verify",
                 ["enabled"] = true,
                 ["description"] = compact ? null : "结果验收命令。用于确认窗口、文本和聊天消息是否真的达成。",
-                ["operationSelectionHint"] = "确认窗口是否出现用 window_ready；确认文本可见用 text_visible；确认聊天消息真正发出用 chat_message_sent。",
+                ["operationSelectionHint"] = "确认窗口是否出现用 window_ready；确认一般界面文本可见用 text_visible；仅当要确认消息已从输入框进入聊天记录时才用 chat_message_sent；不要把一般文本可见映射成 chat_message_sent。",
                 ["operations"] = new JArray
                 {
                     compact
@@ -1374,7 +1369,7 @@ namespace EW_Assistant.Services
                     compact
                         ? BuildCompactOperation(
                             "text_visible",
-                            "确认目标文本已经在界面中可见。",
+                            "确认目标文本已经在界面中可见；仅表示文本可见，不表示消息已发送。",
                             new[] { "expectedTextContains" },
                             new[] { "targetWindowTitleContains", "scope", "requireTargetVisible", "includeChildren", "maxChildren", "lane" })
                         : BuildOperation(
@@ -1383,7 +1378,8 @@ namespace EW_Assistant.Services
                             new[]
                             {
                                 "expectedTextContains 填要确认的文本内容。",
-                                "targetWindowTitleContains 可选；已知窗口时建议同时填写，缩小误判范围。"
+                                "targetWindowTitleContains 可选；已知窗口时建议同时填写，缩小误判范围。",
+                                "适用于主界面文案、按钮文案、页面关键词等一般文本可见场景，不适用于确认聊天消息已发送。"
                             },
                             new[]
                             {
@@ -1395,7 +1391,7 @@ namespace EW_Assistant.Services
                     compact
                         ? BuildCompactOperation(
                             "chat_message_sent",
-                            "确认消息已出现在聊天记录中，而不是只停留在输入框。",
+                            "仅用于聊天场景，确认消息已出现在聊天记录中，而不是只停留在输入框；不要用于一般文本可见。",
                             new[] { "expectedTextContains", "targetWindowTitleContains" },
                             new[] { "scope", "requireTargetVisible", "includeChildren", "maxChildren", "lane" })
                         : BuildOperation(
@@ -1404,7 +1400,8 @@ namespace EW_Assistant.Services
                             new[]
                             {
                                 "expectedTextContains 填消息文本，targetWindowTitleContains 填聊天窗口标题关键字。",
-                                "内部会尽量忽略输入框类候选，降低“文本已输入但未发送”的误判。"
+                                "内部会尽量忽略输入框类候选，降低“文本已输入但未发送”的误判。",
+                                "仅当目标是确认聊天消息已经进入聊天记录时使用，不要替代一般文本可见验收。"
                             },
                             new[]
                             {
@@ -1589,6 +1586,31 @@ namespace EW_Assistant.Services
                 ["name"] = name,
                 ["requiredArgs"] = new JArray((requiredArgs ?? Array.Empty<string>()).Select(x => x))
             };
+        }
+
+        private static JObject SlimCompactCommandType(JObject commandType)
+        {
+            if (commandType == null)
+            {
+                return null;
+            }
+
+            commandType.Remove("enabled");
+            commandType.Remove("description");
+            commandType.Remove("operationSelectionHint");
+
+            if (commandType["operations"] is JArray operations)
+            {
+                foreach (var operation in operations.OfType<JObject>())
+                {
+                    operation.Remove("enabled");
+                    operation.Remove("description");
+                    operation.Remove("examples");
+                    operation.Remove("optionalArgs");
+                }
+            }
+
+            return commandType;
         }
     }
 }
