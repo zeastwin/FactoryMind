@@ -2,8 +2,6 @@ namespace EW_Assistant.Services
 {
     internal static class AgentWorkspaceDefaults
     {
-        internal const string DefaultExecutorWorkflowId = "f51e1554-c45a-4685-bfa1-9b979bde3298";
-
         internal const string DefaultPersonaMarkdown =
 @"# 角色
 你是一个冷静、直接、可靠的桌面智能体主脑。
@@ -49,7 +47,6 @@ namespace EW_Assistant.Services
     {
       ""key"": ""desktop_default"",
       ""display_name"": ""桌面通用执行器"",
-      ""workflow_id"": """ + DefaultExecutorWorkflowId + @""",
       ""api_key"": """",
       ""default_command_catalog_mode"": ""grounded_light_compact"",
       ""enabled"": true,

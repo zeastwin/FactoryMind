@@ -26,6 +26,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="12"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
@@ -59,19 +60,6 @@
                                  VerticalScrollBarVisibility="Auto"/>
                     </Grid>
 
-                    <Grid Grid.Row="2" Margin="0,10,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="84"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="BrainId"
-                                   VerticalAlignment="Center"
-                                   Foreground="#374151"/>
-                        <TextBox Grid.Column="1"
-                                 Height="30"
-                                 Text="{Binding BrainWorkflowId, UpdateSourceTrigger=PropertyChanged}"/>
-                    </Grid>
-
                     <Grid Grid.Row="3" Margin="0,10,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="84"/>
@@ -92,13 +80,20 @@
                         </StackPanel>
                     </Grid>
 
-                    <TextBlock Grid.Row="5"
+                    <CheckBox Grid.Row="4"
+                              Margin="84,10,0,0"
+                              VerticalAlignment="Center"
+                              IsChecked="{Binding BrainDryRunEnabled}"
+                              Content="Brain Dry Run（只跑主脑，不启动 executor）"
+                              Foreground="#374151"/>
+
+                    <TextBlock Grid.Row="6"
                                Text="跟踪"
                                FontSize="14"
                                FontWeight="SemiBold"
                                Foreground="#111827"/>
 
-                    <Grid Grid.Row="6" Margin="0,10,0,0">
+                    <Grid Grid.Row="7" Margin="0,10,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="84"/>
                             <ColumnDefinition Width="*"/>
@@ -112,7 +107,7 @@
                                  Text="{Binding CurrentRouteTraceId, Mode=OneWay}"/>
                     </Grid>
 
-                    <Grid Grid.Row="7" Margin="0,8,0,0">
+                    <Grid Grid.Row="8" Margin="0,8,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="84"/>
                             <ColumnDefinition Width="*"/>
@@ -126,7 +121,7 @@
                                  Text="{Binding CurrentWorkflowRunId, Mode=OneWay}"/>
                     </Grid>
 
-                    <Grid Grid.Row="8" Margin="0,8,0,0">
+                    <Grid Grid.Row="9" Margin="0,8,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="84"/>
                             <ColumnDefinition Width="*"/>
@@ -140,7 +135,7 @@
                                  Text="{Binding CurrentWorkflowTaskId, Mode=OneWay}"/>
                     </Grid>
 
-                    <WrapPanel Grid.Row="9"
+                    <WrapPanel Grid.Row="10"
                                Margin="0,10,0,0">
                         <Button MinWidth="92"
                                 Height="30"
@@ -159,7 +154,7 @@
                                 Click="BtnCopyCurrentWorkflowTaskId_Click"/>
                     </WrapPanel>
 
-                    <StackPanel Grid.Row="11"
+                    <StackPanel Grid.Row="12"
                                 Orientation="Horizontal">
                         <Button Width="150"
                                 Height="34"
@@ -177,7 +172,7 @@
                                 Click="BtnStopTask_Click"/>
                     </StackPanel>
 
-                    <StackPanel Grid.Row="12" Margin="0,12,0,0">
+                    <StackPanel Grid.Row="13" Margin="0,12,0,0">
                         <TextBlock Text="{Binding TaskStatus}"
                                    Foreground="#0F766E"
                                    TextWrapping="Wrap"/>

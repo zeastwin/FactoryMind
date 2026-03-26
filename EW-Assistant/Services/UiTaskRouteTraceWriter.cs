@@ -46,10 +46,13 @@ namespace EW_Assistant.Services
             sb.AppendLine("时间：" + completedAt.ToString("yyyy-MM-dd HH:mm:ss"));
             AppendKeyValue(sb, "RouteTraceId", result?.RouteTraceId);
             AppendKeyValue(sb, "结果", result?.Succeeded == true ? "成功" : "失败", showIfEmpty: true);
+            AppendKeyValue(sb, "执行模式", result?.BrainDryRunEnabled == true ? "Brain Dry Run" : "正常联调", showIfEmpty: true);
             AppendKeyValue(sb, "主脑决策", result?.BrainResult?.Decision, showIfEmpty: true);
             AppendKeyValue(sb, "主脑回复", result?.FinalReply, showIfEmpty: true);
             AppendKeyValue(sb, "执行器", result?.ExecutorDescriptor?.Key, showIfEmpty: true);
-            AppendKeyValue(sb, "ExecutorWorkflowId", result?.ExecutorDescriptor?.WorkflowId, showIfEmpty: true);
+            AppendKeyValue(sb, "CommandCatalogMode", result?.ResolvedCommandCatalogMode, showIfEmpty: true);
+            AppendKeyValue(sb, "执行器跳过", result?.ExecutorSkipped == true ? "是" : "否", showIfEmpty: true);
+            AppendKeyValue(sb, "跳过说明", result?.ExecutorSkipReason, showIfEmpty: true);
             AppendKeyValue(sb, "ExecutorWorkflowRunId", result?.ExecutorResult?.WorkflowRunId, showIfEmpty: true);
             AppendKeyValue(sb, "ExecutorTaskId", result?.ExecutorResult?.TaskId, showIfEmpty: true);
             AppendKeyValue(sb, "错误信息", result?.ErrorMessage, showIfEmpty: true);
@@ -66,18 +69,21 @@ namespace EW_Assistant.Services
             AppendKeyValue(sb, "最终决策", result?.FinalDecision, showIfEmpty: true);
             AppendKeyValue(sb, "最终回复", result?.FinalReply, showIfEmpty: true);
             AppendKeyValue(sb, "结果", result?.Succeeded == true ? "成功" : "失败", showIfEmpty: true);
+            AppendKeyValue(sb, "执行模式", result?.BrainDryRunEnabled == true ? "Brain Dry Run" : "正常联调", showIfEmpty: true);
+            AppendKeyValue(sb, "执行器跳过", result?.ExecutorSkipped == true ? "是" : "否", showIfEmpty: true);
+            AppendKeyValue(sb, "跳过说明", result?.ExecutorSkipReason, showIfEmpty: true);
             AppendKeyValue(sb, "错误信息", result?.ErrorMessage, showIfEmpty: true);
 
             sb.AppendLine();
             sb.AppendLine("Brain");
             sb.AppendLine("----------------------------------------");
-            AppendKeyValue(sb, "WorkflowId", result?.BrainResult?.WorkflowId, showIfEmpty: true);
             AppendKeyValue(sb, "WorkflowRunId", result?.BrainResult?.WorkflowRunId, showIfEmpty: true);
             AppendKeyValue(sb, "TaskId", result?.BrainResult?.TaskId, showIfEmpty: true);
             AppendKeyValue(sb, "Decision", result?.BrainResult?.Decision, showIfEmpty: true);
             AppendKeyValue(sb, "ExecutorKey", result?.BrainResult?.ExecutorKey, showIfEmpty: true);
             AppendKeyValue(sb, "ExecutorGoal", result?.BrainResult?.ExecutorGoal, showIfEmpty: true);
             AppendKeyValue(sb, "CommandCatalogMode", result?.BrainResult?.CommandCatalogMode, showIfEmpty: true);
+            AppendKeyValue(sb, "ResolvedCommandCatalogMode", result?.ResolvedCommandCatalogMode, showIfEmpty: true);
             AppendKeyValue(sb, "UserReply", result?.BrainResult?.UserReply, showIfEmpty: true);
             AppendKeyValue(sb, "Reason", result?.BrainResult?.Reason, showIfEmpty: true);
             AppendJsonSection(sb, "Brain 请求输入", result?.BrainResult?.RequestInputsJson);
@@ -91,7 +97,6 @@ namespace EW_Assistant.Services
                 sb.AppendLine("Executor");
                 sb.AppendLine("----------------------------------------");
                 AppendKeyValue(sb, "ExecutorKey", result?.ExecutorDescriptor?.Key, showIfEmpty: true);
-                AppendKeyValue(sb, "WorkflowId", result?.ExecutorResult?.WorkflowId, showIfEmpty: true);
                 AppendKeyValue(sb, "WorkflowRunId", result?.ExecutorResult?.WorkflowRunId, showIfEmpty: true);
                 AppendKeyValue(sb, "TaskId", result?.ExecutorResult?.TaskId, showIfEmpty: true);
                 AppendKeyValue(sb, "Goal", result?.ExecutorResult?.Goal, showIfEmpty: true);

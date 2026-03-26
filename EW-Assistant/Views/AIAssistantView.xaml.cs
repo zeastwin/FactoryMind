@@ -29,10 +29,9 @@ namespace EW_Assistant.Views
         public ObservableCollection<MessageItem> Messages { get; } = new();
         // === 新增：Dify配置（可从外部注入/绑定）===
 
-        public string ChatUserId { get; set; } = string.Empty; // 保证唯一即可
-        public string WorkflowId { get; set; } = null;      // 选填，如需锁定特定工作流版本
+            public string ChatUserId { get; set; } = string.Empty; // 保证唯一即可
 
-        private DifyChatAdapter _dify;
+            private DifyChatAdapter _dify;
 
 
         private string _inputText;
@@ -181,7 +180,6 @@ namespace EW_Assistant.Views
                     onReplaceAll: e.ReplaceAll,
                     onComplete: e.Complete,
                     inputs: new Dictionary<string, object>(),
-                    workflowId: WorkflowId,
                     autoGenerateName: true,
                     files: null,
                     onEvent: HandleDifyEvent   // ⬅️ 关键：驱动可视化

@@ -41,7 +41,6 @@ namespace EW_Assistant.Services
                 {
                     Key = key,
                     DisplayName = item.Value<string>("display_name")?.Trim() ?? string.Empty,
-                    WorkflowId = item.Value<string>("workflow_id")?.Trim() ?? string.Empty,
                     ApiKey = item.Value<string>("api_key")?.Trim() ?? string.Empty,
                     DefaultCommandCatalogMode = item.Value<string>("default_command_catalog_mode")?.Trim() ?? "grounded_light_compact",
                     Enabled = item["enabled"] == null || item.Value<bool?>("enabled") != false

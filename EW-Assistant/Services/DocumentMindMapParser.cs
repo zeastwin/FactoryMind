@@ -20,9 +20,9 @@ namespace EW_Assistant.Services
         private static readonly object s_mindmapLogLock = new object();
 
         private const string DefaultPrompt = "";
-        public DocumentMindMapParser(string workflowId = null, string promptOverride = null)
+        public DocumentMindMapParser(string promptOverride = null)
         {
-            _mindmapService = new MindmapService(workflowId);
+            _mindmapService = new MindmapService();
             _prompt = string.IsNullOrWhiteSpace(promptOverride) ? DefaultPrompt : promptOverride;
         }
 

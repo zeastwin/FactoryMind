@@ -21,8 +21,8 @@ namespace EW_Assistant.Views
             "进入D盘";
         private const int StopRequestGracePeriodMs = 2000;
         private string _taskGoal = DefaultTaskGoal;
-        private string _brainWorkflowId = string.Empty;
         private string _startDelaySecondsText = "2";
+        private bool _brainDryRunEnabled;
         private string _taskStatus = "等待任务";
         private string _activityStatus = "等待日志";
         private string _latestResponseJson =
@@ -51,16 +51,16 @@ namespace EW_Assistant.Views
             set => SetField(ref _taskGoal, value);
         }
 
-        public string BrainWorkflowId
-        {
-            get => _brainWorkflowId;
-            set => SetField(ref _brainWorkflowId, value);
-        }
-
         public string StartDelaySecondsText
         {
             get => _startDelaySecondsText;
             set => SetField(ref _startDelaySecondsText, value);
+        }
+
+        public bool BrainDryRunEnabled
+        {
+            get => _brainDryRunEnabled;
+            set => SetField(ref _brainDryRunEnabled, value);
         }
 
         public string TaskStatus
@@ -132,13 +132,6 @@ namespace EW_Assistant.Views
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(BrainWorkflowId))
-            {
-                TaskStatus = "请先填写 Brain WorkflowId。";
-                MainWindow.PostProgramInfo("[UiTaskFlow] 请先填写 Brain WorkflowId。", "warn");
-                return;
-            }
-
             try
             {
                 if (!TryParseDelaySeconds(StartDelaySecondsText, 120, out var delaySeconds, out var delayError))
@@ -166,14 +159,16 @@ namespace EW_Assistant.Views
                     }
                 }
 
-                TaskStatus = "正在调用 Brain workflow，并由本地路由层决定是否启动 executor...";
+                TaskStatus = BrainDryRunEnabled
+                    ? "正在调用 Brain workflow（Dry Run），本次不会实际启动 executor..."
+                    : "正在调用 Brain workflow，并由本地路由层决定是否启动 executor...";
                 ResetWorkflowEventLog();
                 var result = await UiTaskRouterService.Instance.RunStreamingAsync(
                     new UiTaskRouteRequest
                     {
                         Goal = TaskGoal,
-                        BrainWorkflowId = BrainWorkflowId.Trim(),
-                        RouteTraceId = _currentRouteTraceId
+                        RouteTraceId = _currentRouteTraceId,
+                        BrainDryRunEnabled = BrainDryRunEnabled
                     },
                     HandleRouteDispatchAsync,
                     HandleWorkflowStreamEventAsync,
@@ -193,7 +188,13 @@ namespace EW_Assistant.Views
                     ApplyRouteResult(result);
                     if (string.Equals(result.FinalDecision, "run_executor", StringComparison.OrdinalIgnoreCase))
                     {
-                        if (result.ExecutorResult?.Succeeded == true)
+                        if (result.ExecutorSkipped)
+                        {
+                            var skipReason = AgentControlValueHelper.SafeValue(result.ExecutorSkipReason);
+                            TaskStatus = "Brain Dry Run 已完成：" + skipReason;
+                            MainWindow.PostProgramInfo("[UiTaskFlow] Brain Dry Run 已完成，本次未实际启动 executor。", "ok");
+                        }
+                        else if (result.ExecutorResult?.Succeeded == true)
                         {
                             var workflowSummary = UiWorkflowTraceFormatter.TryExtractWorkflowSummary(result.ExecutorResult);
                             TaskStatus = string.IsNullOrWhiteSpace(workflowSummary)
@@ -306,6 +307,14 @@ namespace EW_Assistant.Views
 
         private void ApplyRouteResult(UiTaskRouteResult result)
         {
+            if (result?.ExecutorSkipped == true)
+            {
+                ActivityStatus = string.IsNullOrWhiteSpace(result.ExecutorSkipReason)
+                    ? "Brain Dry Run 已完成，本次未实际启动 executor。"
+                    : result.ExecutorSkipReason;
+                return;
+            }
+
             if (result?.ExecutorResult != null)
             {
                 var summary = UiWorkflowTraceFormatter.TryExtractWorkflowSummary(result.ExecutorResult);
@@ -361,7 +370,6 @@ namespace EW_Assistant.Views
                 var executorSummary = string.Join(" | ", new[]
                 {
                     string.IsNullOrWhiteSpace(info.ExecutorKey) ? string.Empty : "executor=" + info.ExecutorKey.Trim(),
-                    string.IsNullOrWhiteSpace(info.ExecutorWorkflowId) ? string.Empty : "workflowId=" + info.ExecutorWorkflowId.Trim(),
                     string.IsNullOrWhiteSpace(info.CommandCatalogMode) ? string.Empty : "catalog=" + info.CommandCatalogMode.Trim()
                 }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
@@ -382,7 +390,7 @@ namespace EW_Assistant.Views
             var executorResult = result?.ExecutorResult;
             var sb = new StringBuilder();
             sb.AppendLine($"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-            sb.AppendLine("阶段：本地路由层（Brain -> Executor）");
+            sb.AppendLine("阶段：" + ResolveRouteStageTitle(result?.BrainDryRunEnabled == true));
             sb.AppendLine("结果：" + (string.IsNullOrWhiteSpace(resultLabel)
                 ? (result?.Succeeded == true ? "成功" : "失败")
                 : resultLabel));
@@ -390,16 +398,18 @@ namespace EW_Assistant.Views
             sb.AppendLine("摘要");
             sb.AppendLine("----------------------------------------");
             AppendKeyValue(sb, "RouteTraceId", result?.RouteTraceId, showIfEmpty: true);
+            AppendKeyValue(sb, "执行模式", result?.BrainDryRunEnabled == true ? "Brain Dry Run" : "正常联调", showIfEmpty: true);
             AppendKeyValue(sb, "Brain 决策", result?.BrainResult?.Decision, showIfEmpty: true);
             AppendKeyValue(sb, "Brain 回复", result?.FinalReply, showIfEmpty: true);
             AppendKeyValue(sb, "Brain 原因", result?.BrainResult?.Reason, showIfEmpty: true);
             AppendKeyValue(sb, "Brain WorkflowRunId", result?.BrainResult?.WorkflowRunId, showIfEmpty: true);
             AppendKeyValue(sb, "Brain TaskId", result?.BrainResult?.TaskId, showIfEmpty: true);
             AppendKeyValue(sb, "ExecutorKey", result?.ExecutorDescriptor?.Key, showIfEmpty: true);
-            AppendKeyValue(sb, "ExecutorWorkflowId", result?.ExecutorDescriptor?.WorkflowId, showIfEmpty: true);
             AppendKeyValue(sb, "ExecutorGoal", executorResult?.Goal ?? result?.BrainResult?.ExecutorGoal, showIfEmpty: true);
-            AppendKeyValue(sb, "CommandCatalogMode", executorResult?.CommandCatalogMode ?? result?.BrainResult?.CommandCatalogMode, showIfEmpty: true);
+            AppendKeyValue(sb, "CommandCatalogMode", executorResult?.CommandCatalogMode ?? result?.ResolvedCommandCatalogMode ?? result?.BrainResult?.CommandCatalogMode, showIfEmpty: true);
             AppendKeyValue(sb, "CommandCatalogVersion", UiWorkflowTraceFormatter.TryExtractCommandCatalogVersion(executorResult?.CommandCatalogJson), showIfEmpty: true);
+            AppendKeyValue(sb, "执行器跳过", result?.ExecutorSkipped == true ? "是" : "否", showIfEmpty: true);
+            AppendKeyValue(sb, "跳过说明", result?.ExecutorSkipReason, showIfEmpty: true);
             AppendKeyValue(sb, "ExecutorWorkflowRunId", executorResult?.WorkflowRunId, showIfEmpty: true);
             AppendKeyValue(sb, "ExecutorTaskId", executorResult?.TaskId, showIfEmpty: true);
             AppendKeyValue(sb, "任务结果", UiWorkflowTraceFormatter.TryExtractWorkflowSummary(executorResult), showIfEmpty: true);
@@ -449,18 +459,25 @@ namespace EW_Assistant.Views
         {
             var sb = new StringBuilder();
             sb.AppendLine($"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-            sb.AppendLine("阶段：本地路由层（Brain -> Executor）");
+            sb.AppendLine("阶段：" + ResolveRouteStageTitle(BrainDryRunEnabled));
             sb.AppendLine("结果：已停止");
             sb.AppendLine();
             sb.AppendLine("摘要");
             sb.AppendLine("----------------------------------------");
             AppendKeyValue(sb, "RouteTraceId", _currentRouteTraceId, showIfEmpty: true);
+            AppendKeyValue(sb, "执行模式", BrainDryRunEnabled ? "Brain Dry Run" : "正常联调", showIfEmpty: true);
             AppendKeyValue(sb, "Goal", TaskGoal, showIfEmpty: true);
-            AppendKeyValue(sb, "BrainWorkflowId", BrainWorkflowId, showIfEmpty: true);
             AppendKeyValue(sb, "ExecutorWorkflowRunId", _currentWorkflowRunId, showIfEmpty: true);
             AppendKeyValue(sb, "ExecutorTaskId", _currentWorkflowTaskId, showIfEmpty: true);
             AppendKeyValue(sb, "说明", "用户手动停止了当前任务。", showIfEmpty: true);
             return sb.ToString().TrimEnd();
+        }
+
+        private static string ResolveRouteStageTitle(bool brainDryRunEnabled)
+        {
+            return brainDryRunEnabled
+                ? "本地路由层（Brain Dry Run）"
+                : "本地路由层（Brain -> Executor）";
         }
 
         private static Task RunOnUiAsync(Action action)
@@ -564,6 +581,18 @@ namespace EW_Assistant.Views
             RaiseTrackingChanged();
         }
 
+        private void UpdateCurrentWorkflowTracking(BrainWorkflowResult result)
+        {
+            if (result == null)
+                return;
+
+            if (!string.IsNullOrWhiteSpace(result.WorkflowRunId))
+                _currentWorkflowRunId = result.WorkflowRunId.Trim();
+            if (!string.IsNullOrWhiteSpace(result.TaskId))
+                _currentWorkflowTaskId = result.TaskId.Trim();
+            RaiseTrackingChanged();
+        }
+
         private void UpdateCurrentTracking(UiTaskRouteResult result)
         {
             if (result == null)
@@ -573,6 +602,7 @@ namespace EW_Assistant.Views
                 _currentRouteTraceId = result.RouteTraceId.Trim();
             _currentExecutorApiKey = result.ExecutorDescriptor?.ApiKey ?? string.Empty;
 
+            UpdateCurrentWorkflowTracking(result.BrainResult);
             UpdateCurrentWorkflowTracking(result.ExecutorResult);
             RaiseTrackingChanged();
         }

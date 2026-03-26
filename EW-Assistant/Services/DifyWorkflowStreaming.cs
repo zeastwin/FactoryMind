@@ -49,7 +49,6 @@ namespace EW_Assistant.Net
             string errorCode,
             string prompt,
             string machineCode,
-            string workflowId = null,
             bool onlyMajorNodes = true,
             string autoTraceId = null,
             CancellationToken ct = default)
@@ -78,7 +77,6 @@ namespace EW_Assistant.Net
                     prompt: prompt ?? string.Empty,
                     machineCode: machineCode ?? string.Empty,
                     aiView: aiView,
-                    workflowId: workflowId,
                     onlyMajorNodes: onlyMajorNodes,
                     autoTraceId: autoTraceId,
                     ct: ct
@@ -104,7 +102,6 @@ namespace EW_Assistant.Net
             string errorCode,
             string prompt,
             string machineCode,
-            string workflowId = null,
             bool onlyMajorNodes = true,
             string autoTraceId = null)
         {
@@ -135,7 +132,6 @@ namespace EW_Assistant.Net
                         prompt: prompt ?? string.Empty,
                         machineCode: machineCode ?? string.Empty,
                         aiView: aiView,                 // 可为 null，内部已判空
-                        workflowId: workflowId,
                         onlyMajorNodes: onlyMajorNodes,
                         autoTraceId: autoTraceId,
                         ct: CancellationToken.None
@@ -168,7 +164,6 @@ namespace EW_Assistant.Net
             string prompt,           // ErrorDesc
             string machineCode,
             EW_Assistant.Views.AIAssistantView aiView,
-            string workflowId = null,             // 为空走 /workflows/run
             bool onlyMajorNodes = true,           // 只上报大节点
             string autoTraceId = null,
             CancellationToken ct = default)

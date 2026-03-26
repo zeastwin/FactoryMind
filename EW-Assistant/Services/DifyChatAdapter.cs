@@ -41,14 +41,13 @@ namespace EW_Assistant.Services
     string query,
     CancellationToken ct,
     Action<string> onToken,              // 分片文本
-    Action<string> onReplaceAll = null,  // 审查触发时替换整个回复
-    Action onComplete = null,            // 收到 message_end
-    IDictionary<string, object> inputs = null,
-    string workflowId = null,
-    bool? autoGenerateName = null,
-    IEnumerable<object> files = null,    // 见：BuildFileObjects(...) 用法
-    Action<string, JObject> onEvent = null
-)
+	    Action<string> onReplaceAll = null,  // 审查触发时替换整个回复
+	    Action onComplete = null,            // 收到 message_end
+	    IDictionary<string, object> inputs = null,
+	    bool? autoGenerateName = null,
+	    IEnumerable<object> files = null,    // 见：BuildFileObjects(...) 用法
+	    Action<string, JObject> onEvent = null
+	)
         {
             // === 追加：日志累积与包裹回调 ===
             var answerSb = new StringBuilder();
@@ -84,16 +83,15 @@ namespace EW_Assistant.Services
 
             // === 原有发起请求逻辑 ===
             var payload = new Dictionary<string, object>
-            {
-                ["inputs"] = inputs ?? new Dictionary<string, object>(),
-                ["query"] = query ?? string.Empty,
-                ["response_mode"] = "streaming",
-                ["conversation_id"] = ConversationId ?? string.Empty,
-                ["user"] = ResolveUser()
-            };
-            if (!string.IsNullOrWhiteSpace(workflowId)) payload["workflow_id"] = workflowId;
-            if (autoGenerateName.HasValue) payload["auto_generate_name"] = autoGenerateName.Value;
-            if (files != null) payload["files"] = files;
+	            {
+	                ["inputs"] = inputs ?? new Dictionary<string, object>(),
+	                ["query"] = query ?? string.Empty,
+	                ["response_mode"] = "streaming",
+	                ["conversation_id"] = ConversationId ?? string.Empty,
+	                ["user"] = ResolveUser()
+	            };
+	            if (autoGenerateName.HasValue) payload["auto_generate_name"] = autoGenerateName.Value;
+	            if (files != null) payload["files"] = files;
 
             using var req = new HttpRequestMessage(HttpMethod.Post, ConfigService.Current.URL+ "/chat-messages");
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ConfigService.Current.ChatKey);

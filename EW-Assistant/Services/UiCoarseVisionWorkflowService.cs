@@ -82,8 +82,7 @@ namespace EW_Assistant.Services
             using (var client = new FileWorkflowClient(new FileWorkflowClientOptions
             {
                 BaseUrl = cfg.URL,
-                ApiKey = apiKey,
-                WorkflowId = string.IsNullOrWhiteSpace(request.WorkflowId) ? null : request.WorkflowId.Trim()
+                ApiKey = apiKey
             }))
             {
                 workflowResult = await client.RunStreamingAsync(new FileWorkflowRequest
@@ -166,7 +165,6 @@ namespace EW_Assistant.Services
                 ImageKind = ResolveImageKind(request),
                 UserId = userId,
                 Goal = request.Goal ?? string.Empty,
-                WorkflowId = request.WorkflowId ?? string.Empty,
                 CommandCatalogMode = normalizedCatalogMode,
                 CommandCatalogJson = commandCatalog.ToString(Formatting.None),
                 RequestInputsJson = requestInputsJson ?? string.Empty,
@@ -317,7 +315,6 @@ namespace EW_Assistant.Services
             sb.AppendLine("目标：" + SafeText(result?.Goal));
             sb.AppendLine("图片来源：" + SafeText(result?.ImageKind));
             AppendKeyValue(sb, "截图文件", result?.ImageFilePath);
-            AppendKeyValue(sb, "WorkflowId", result?.WorkflowId);
             AppendKeyValue(sb, "WorkflowRunId", result?.WorkflowRunId);
             AppendKeyValue(sb, "TaskId", result?.TaskId);
             AppendKeyValue(sb, "CommandCatalogMode", result?.CommandCatalogMode, showIfEmpty: true);
@@ -350,7 +347,6 @@ namespace EW_Assistant.Services
             AppendKeyValue(sb, "图片来源", result?.ImageKind, showIfEmpty: true);
             AppendKeyValue(sb, "截图文件", result?.ImageFilePath);
             AppendKeyValue(sb, "用户", result?.UserId);
-            AppendKeyValue(sb, "WorkflowId", result?.WorkflowId, showIfEmpty: true);
             AppendKeyValue(sb, "WorkflowRunId", result?.WorkflowRunId);
             AppendKeyValue(sb, "TaskId", result?.TaskId);
             AppendKeyValue(sb, "CommandCatalogMode", result?.CommandCatalogMode, showIfEmpty: true);
@@ -735,7 +731,6 @@ namespace EW_Assistant.Services
         public string ImageBase64 { get; set; }
         public string ImageKind { get; set; }
         public string Goal { get; set; }
-        public string WorkflowId { get; set; }
         public string CommandCatalogMode { get; set; }
         public string ApiKeyOverride { get; set; }
         public IDictionary<string, object> ExtraInputs { get; set; }
@@ -748,7 +743,6 @@ namespace EW_Assistant.Services
         public string ImageKind { get; set; }
         public string UserId { get; set; }
         public string Goal { get; set; }
-        public string WorkflowId { get; set; }
         public string CommandCatalogMode { get; set; }
         public string CommandCatalogJson { get; set; }
         public string RequestInputsJson { get; set; }

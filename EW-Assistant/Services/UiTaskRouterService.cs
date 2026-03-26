@@ -32,8 +32,6 @@ namespace EW_Assistant.Services
                 throw new ArgumentNullException(nameof(request));
             if (string.IsNullOrWhiteSpace(request.Goal))
                 throw new InvalidOperationException("请先填写目标。");
-            if (string.IsNullOrWhiteSpace(request.BrainWorkflowId))
-                throw new InvalidOperationException("请先填写 Brain WorkflowId。");
 
             var routeTraceId = string.IsNullOrWhiteSpace(request.RouteTraceId)
                 ? AgentControlValueHelper.CreateRouteTraceId()
@@ -43,7 +41,6 @@ namespace EW_Assistant.Services
             var brainResult = await _brainWorkflowService.RunAsync(new BrainWorkflowRequest
             {
                 Goal = request.Goal,
-                BrainWorkflowId = request.BrainWorkflowId,
                 RouteTraceId = routeTraceId
             }, ct).ConfigureAwait(false);
 
@@ -62,6 +59,7 @@ namespace EW_Assistant.Services
                     ErrorMessage = string.IsNullOrWhiteSpace(brainResult.ErrorMessage)
                         ? "Brain workflow 调用失败。"
                         : brainResult.ErrorMessage,
+                    BrainDryRunEnabled = request.BrainDryRunEnabled,
                     CompletedAtLocal = DateTime.Now
                 };
                 UiTaskRouteTraceWriter.Write(routeResult);
@@ -82,6 +80,7 @@ namespace EW_Assistant.Services
                             : "当前需要人工补充信息。"),
                     Succeeded = string.Equals(brainResult.Decision, "reply_direct", StringComparison.OrdinalIgnoreCase),
                     ErrorMessage = string.Empty,
+                    BrainDryRunEnabled = request.BrainDryRunEnabled,
                     CompletedAtLocal = DateTime.Now
                 };
                 UiTaskRouteTraceWriter.Write(routeResult);
@@ -89,7 +88,7 @@ namespace EW_Assistant.Services
             }
 
             var descriptor = _executorRegistryService.Resolve(brainResult.ExecutorKey);
-            if (descriptor == null || string.IsNullOrWhiteSpace(descriptor.WorkflowId))
+            if (descriptor == null)
             {
                 routeResult = new UiTaskRouteResult
                 {
@@ -98,7 +97,8 @@ namespace EW_Assistant.Services
                     FinalDecision = "need_human",
                     FinalReply = "主脑已选中执行器，但本地未找到可用的 executor 映射。",
                     Succeeded = false,
-                    ErrorMessage = "未找到 executor_key=" + AgentControlValueHelper.SafeValue(brainResult.ExecutorKey) + " 对应的 workflowId。",
+                    ErrorMessage = "未找到 executor_key=" + AgentControlValueHelper.SafeValue(brainResult.ExecutorKey) + " 对应的本地执行器映射。",
+                    BrainDryRunEnabled = request.BrainDryRunEnabled,
                     CompletedAtLocal = DateTime.Now
                 };
                 UiTaskRouteTraceWriter.Write(routeResult);
@@ -112,8 +112,32 @@ namespace EW_Assistant.Services
                 commandCatalogMode = "grounded_light_compact";
 
             MainWindow.PostProgramInfo(
-                "[UiTaskRoute] Brain 已选中 executor，key=" + descriptor.Key + "，workflowId=" + descriptor.WorkflowId + "。",
+                "[UiTaskRoute] Brain 已选中 executor，key=" + descriptor.Key + "。",
                 "info");
+
+            if (request.BrainDryRunEnabled)
+            {
+                routeResult = new UiTaskRouteResult
+                {
+                    RouteTraceId = routeTraceId,
+                    BrainResult = brainResult,
+                    ExecutorDescriptor = descriptor,
+                    ResolvedCommandCatalogMode = commandCatalogMode,
+                    FinalDecision = "run_executor",
+                    FinalReply = AgentControlValueHelper.FirstNonEmpty(brainResult.UserReply, "主脑已完成路由，本次未实际启动 executor。"),
+                    Succeeded = true,
+                    ErrorMessage = string.Empty,
+                    BrainDryRunEnabled = true,
+                    ExecutorSkipped = true,
+                    ExecutorSkipReason = "Brain Dry Run 已开启：已验证主脑路由与本地 executor 映射，但未实际启动 executor。",
+                    CompletedAtLocal = DateTime.Now
+                };
+                MainWindow.PostProgramInfo(
+                    "[UiTaskRoute] Brain Dry Run 已开启，已验证 executor 路由但未实际启动 executor。",
+                    "info");
+                UiTaskRouteTraceWriter.Write(routeResult);
+                return routeResult;
+            }
 
             if (onDispatch != null)
             {
@@ -121,7 +145,6 @@ namespace EW_Assistant.Services
                 {
                     RouteTraceId = routeTraceId,
                     ExecutorKey = descriptor.Key,
-                    ExecutorWorkflowId = descriptor.WorkflowId,
                     ExecutorApiKey = descriptor.ApiKey,
                     ExecutorGoal = brainResult.ExecutorGoal,
                     CommandCatalogMode = commandCatalogMode
@@ -140,7 +163,6 @@ namespace EW_Assistant.Services
                 new UiCoarseVisionWorkflowRequest
                 {
                     Goal = brainResult.ExecutorGoal,
-                    WorkflowId = descriptor.WorkflowId,
                     CommandCatalogMode = commandCatalogMode,
                     ApiKeyOverride = descriptor.ApiKey,
                     ExtraInputs = executorExtraInputs
@@ -154,12 +176,14 @@ namespace EW_Assistant.Services
                 BrainResult = brainResult,
                 ExecutorDescriptor = descriptor,
                 ExecutorResult = executorResult,
+                ResolvedCommandCatalogMode = commandCatalogMode,
                 FinalDecision = "run_executor",
                 FinalReply = AgentControlValueHelper.FirstNonEmpty(brainResult.UserReply, "已交给执行器继续处理。"),
                 Succeeded = executorResult?.Succeeded == true,
                 ErrorMessage = executorResult?.Succeeded == true
                     ? string.Empty
                     : AgentControlValueHelper.FirstNonEmpty(executorResult?.ErrorMessage, "Executor workflow 调用失败。"),
+                BrainDryRunEnabled = false,
                 CompletedAtLocal = DateTime.Now
             };
             UiTaskRouteTraceWriter.Write(routeResult);

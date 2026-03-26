@@ -24,10 +24,9 @@ namespace EW_Assistant.Diagnostics
             return $"auto-{DateTime.Now:yyyyMMddHHmmssfff}-{Guid.NewGuid():N}".Substring(0, 37);
         }
 
-        public static void StartAutoTrace(string traceId, string errorCode, string prompt, string machineCode, string workflowId)
+        public static void StartAutoTrace(string traceId, string errorCode, string prompt, string machineCode)
         {
             _ = machineCode;
-            _ = workflowId;
 
             if (string.IsNullOrWhiteSpace(traceId))
             {

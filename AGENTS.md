@@ -89,7 +89,7 @@
   - `McpServer` 当前固定为 `x64` 输出；`PaddleOCRSharp` 运行时依赖为 AMD64，工控机需使用 64 位 Windows 环境。
 - 本地 HTTP 协议（`WorkHttpServer`）：
   - 仅接受 `POST`
-  - 请求体支持 lowerCamel/Pascal 双命名：`errorCode|ErrorCode`、`prompt|ErrorDesc`、`machineCode|MachineCode`、`workflowId|WorkflowId`、`onlyMajorNodes`
+  - 请求体支持 lowerCamel/Pascal 双命名：`errorCode|ErrorCode`、`prompt|ErrorDesc`、`machineCode|MachineCode`、`onlyMajorNodes`
   - `machineCode|MachineCode` 字段仅用于兼容保留，AUTO 执行时实际机台编码统一读取 `AppConfig.MachineCode`
   - Dify 请求体中的 `user` 字段统一读取 `AppConfig.User`，不再使用代码硬编码常量
   - 每次 AUTO 受理前会生成内部 `traceId`，用于跨进程串联“发给 AI 的内容 / AI 最终回复 / 是否调用 `ClearMachineAlarms`”
@@ -189,7 +189,7 @@
   - 调用 `MachineCommandBaseUrl` 指定的统一命令接口，所有操作先确认再执行。
   - `ClearMachineAlarms` 的实际执行受 `ClearMachineAlarmsShadowMode` 控制；影子模式开启时仅记录调用，不向命令网关下发真实清除报警请求。
 - **UiRuntimeView**：
-  - 页面不再暴露手工 `observe / execute / verify` 控件；当前固定作为“多轮任务流入口”，保留 goal/workflowId 输入、实时执行信息面板与右侧日志区。
+  - 页面不再暴露手工 `observe / execute / verify` 控件；当前固定作为“多轮任务流入口”，保留 `goal` 输入、`Brain Dry Run` 开关、实时执行信息面板与右侧日志区。
   - 页面点击发送后不再执行本地首帧截图，也不再上传 `picture`；本地仅触发 workflow，并支持单独的延时触发。
   - 页面右下角当前同时提供“启动多轮任务流”与“停止循环任务”按钮；停止按钮会优先尝试调用 Dify `POST /workflows/tasks/{taskId}/stop`，先等待平台收尾，若 2 秒内仍未结束再中断本地等待/流式连接。
   - 页面发送到独立 Dify Workflow 时固定携带 `goal` 与源码内置 `command_catalog`；当前多轮任务流入口默认使用 `grounded_light_compact`，围绕轻量 observe 决策上下文工作。

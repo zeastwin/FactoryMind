@@ -107,10 +107,9 @@ namespace EW_Assistant.Net
                 string prompt = (string)(jo["prompt"] ?? jo["ErrorDesc"] ?? "");
                 var configuredMachine = EW_Assistant.Services.ConfigService.Current?.MachineCode;
                 string machine = string.IsNullOrWhiteSpace(configuredMachine) ? string.Empty : configuredMachine.Trim();
-                string workflowId = (string)(jo["workflowId"] ?? jo["WorkflowId"] ?? null);
                 bool onlyMajor = (bool?)(jo["onlyMajorNodes"] ?? true) ?? true;
                 traceId = AutoClearAlarmAudit.CreateTraceId();
-                AutoClearAlarmAudit.StartAutoTrace(traceId, errCode, prompt, machine, workflowId);
+                AutoClearAlarmAudit.StartAutoTrace(traceId, errCode, prompt, machine);
 
                 // 没有 UI 也要能跑：取全局实例作为结果接收器（可为空，则仅写日志）
                 var sink = EW_Assistant.Views.AIAssistantView.GlobalInstance;
@@ -121,7 +120,6 @@ namespace EW_Assistant.Net
                     errorCode: errCode,
                     prompt: prompt,
                     machineCode: machine,
-                    workflowId: workflowId,
                     onlyMajorNodes: onlyMajor,
                     autoTraceId: traceId
                 );

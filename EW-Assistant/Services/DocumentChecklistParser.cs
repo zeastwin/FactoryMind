@@ -20,9 +20,9 @@ namespace EW_Assistant.Services
 
         private const string DefaultPrompt = "";
 
-        public DocumentChecklistParser(string workflowId = null, string promptOverride = null)
+        public DocumentChecklistParser(string promptOverride = null)
         {
-            _workflowService = new MindmapService(workflowId);
+            _workflowService = new MindmapService();
             _prompt = string.IsNullOrWhiteSpace(promptOverride) ? DefaultPrompt : promptOverride;
         }
 

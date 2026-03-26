@@ -18,8 +18,6 @@ namespace EW_Assistant.Services
                 throw new ArgumentNullException(nameof(request));
             if (string.IsNullOrWhiteSpace(request.Goal))
                 throw new InvalidOperationException("请先填写目标。");
-            if (string.IsNullOrWhiteSpace(request.BrainWorkflowId))
-                throw new InvalidOperationException("请先填写 Brain WorkflowId。");
 
             var cfg = ConfigService.Current ?? throw new InvalidOperationException("配置尚未加载。");
             if (string.IsNullOrWhiteSpace(cfg.URL))
@@ -51,8 +49,7 @@ namespace EW_Assistant.Services
             using (var client = new FileWorkflowClient(new FileWorkflowClientOptions
             {
                 BaseUrl = cfg.URL,
-                ApiKey = brainApiKey,
-                WorkflowId = request.BrainWorkflowId.Trim()
+                ApiKey = brainApiKey
             }))
             {
                 workflowResult = await client.RunAsync(new FileWorkflowRequest
@@ -134,7 +131,6 @@ namespace EW_Assistant.Services
             return new BrainWorkflowResult
             {
                 Succeeded = workflowResult.Succeeded,
-                WorkflowId = request.BrainWorkflowId.Trim(),
                 WorkflowRunId = workflowResult.WorkflowRunId ?? string.Empty,
                 TaskId = workflowResult.TaskId ?? string.Empty,
                 Decision = decision,

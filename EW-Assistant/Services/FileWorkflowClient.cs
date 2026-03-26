@@ -17,7 +17,6 @@ namespace EW_Assistant.Services
     {
         private readonly HttpClient _httpClient;
         private readonly string _baseUrl;
-        private readonly string _workflowId;
         /// <summary>HTTP 超时时间（秒），默认 300；设为 0 或负数则表示无限制。</summary>
         public int TimeoutSeconds { get; set; } = 300;
 
@@ -30,7 +29,6 @@ namespace EW_Assistant.Services
                 throw new ArgumentNullException(nameof(options.ApiKey));
 
             _baseUrl = options.BaseUrl.TrimEnd('/');
-            _workflowId = options.WorkflowId != null ? options.WorkflowId.Trim() : null;
 
             _httpClient = new HttpClient();
             _httpClient.DefaultRequestHeaders.Authorization =
@@ -56,9 +54,7 @@ namespace EW_Assistant.Services
             {
                 var fileId = await UploadFileIfNeededAsync(request, ct).ConfigureAwait(false);
                 var payload = BuildPayloadJson(request, fileId, "blocking");
-                var url = string.IsNullOrWhiteSpace(_workflowId)
-                    ? $"{_baseUrl}/workflows/run"
-                    : $"{_baseUrl}/workflows/{_workflowId}/run";
+                var url = $"{_baseUrl}/workflows/run";
 
                 using var content = new StringContent(payload, Encoding.UTF8, "application/json");
                 using var response = await _httpClient.PostAsync(url, content, ct).ConfigureAwait(false);
@@ -114,9 +110,7 @@ namespace EW_Assistant.Services
 
                 var fileId = await UploadFileIfNeededAsync(request, ct).ConfigureAwait(false);
                 var payload = BuildPayloadJson(request, fileId, "streaming");
-                var url = string.IsNullOrWhiteSpace(_workflowId)
-                    ? $"{_baseUrl}/workflows/run"
-                    : $"{_baseUrl}/workflows/{_workflowId}/run";
+                var url = $"{_baseUrl}/workflows/run";
 
                 using var httpRequest = new HttpRequestMessage(HttpMethod.Post, url);
                 httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
@@ -436,7 +430,6 @@ namespace EW_Assistant.Services
     {
         public string BaseUrl { get; set; }
         public string ApiKey { get; set; }
-        public string WorkflowId { get; set; }
     }
 
     public sealed class FileWorkflowRequest
@@ -478,7 +471,7 @@ namespace EW_Assistant.Services
     {
         private readonly FileWorkflowClientOptions _options;
 
-        public MindmapService(string workflowId = null)
+        public MindmapService()
         {
             var cfg = ConfigService.Current ?? throw new InvalidOperationException("ConfigService 尚未初始化。");
             if (string.IsNullOrWhiteSpace(cfg.URL))
@@ -489,8 +482,7 @@ namespace EW_Assistant.Services
             _options = new FileWorkflowClientOptions
             {
                 BaseUrl = cfg.URL,
-                ApiKey = cfg.DocumentKey,
-                WorkflowId = workflowId
+                ApiKey = cfg.DocumentKey
             };
         }
 
