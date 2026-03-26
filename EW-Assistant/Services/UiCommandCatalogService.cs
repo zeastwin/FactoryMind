@@ -156,8 +156,8 @@ namespace EW_Assistant.Services
                     "当目标是输入框、搜索框、地址栏或编辑区域，且位置已明确或可先聚焦时，优先使用 keyboard.type_text、keyboard.key_press 或 keyboard.hotkey。",
                     "当使用 keyboard.type_text、keyboard.key_press 或 keyboard.hotkey，且已知目标程序或窗口标题时，应同时传 targetWindowTitleContains，让系统先激活目标窗口，再执行输入或按键。",
                     "不要仅凭截图看起来光标在输入区，就省略 targetWindowTitleContains；尤其是启动程序后立即输入文本时，更应显式指定窗口标题。",
-                    "当已知或高度怀疑目标窗口已经存在，只是不在前台、被遮挡、被最小化或在后台时，优先使用 window.activate、window.find_best_match、window.wait_appear、window.wait_disappear。",
-                    "当目标是打开已知路径、已知程序或已知网址，且无需先做视觉定位时，优先使用 shell.open_path、shell.launch_app、shell.open_url。",
+                    "当已知或高度怀疑目标窗口已经存在，只是不在前台、被遮挡、被最小化或在后台时，优先使用 window.activate、window.find_best_match、window.wait_appear、window.wait_disappear；window.activate 默认会尽量最大化目标窗口。",
+                    "当目标是打开已知路径、已知程序或已知网址，且无需先做视觉定位时，优先使用 shell.open_path、shell.launch_app、shell.open_url；这些打开类命令默认会尽量最大化新窗口。",
                     "shell.open_path 的 commandLine 必须是现有文件路径、目录路径或 shell: 路径，例如 D:\\\\、D:\\\\DataAI、shell:Downloads；不要写 explorer D:、start D: 这类命令行。",
                     "shell.launch_app 的 commandLine 只填写程序名、exe 路径或可直接启动的应用标识，例如 explorer.exe、notepad.exe；不要在里面混入打开路径参数。",
                     "shell.open_url 的 commandLine 只填写 http/https 绝对网址，不要在前面拼接浏览器命令。",
@@ -364,13 +364,13 @@ namespace EW_Assistant.Services
                     {
                         ["name"] = "shell",
                         ["enabled"] = true,
-                        ["description"] = "低风险 Shell 打开类命令。open_path 打开现有路径，不执行命令行；launch_app 启动程序本体；open_url 打开明确网址。",
-                        ["operationSelectionHint"] = "路径本体用 open_path；程序本体用 launch_app；网址本体用 open_url。不要把 explorer D:\\\\ 这类命令行塞进 open_path 或 launch_app。",
+                        ["description"] = "低风险 Shell 打开类命令。open_path 打开现有路径，不执行命令行；launch_app 启动程序本体；open_url 打开明确网址；默认尽量最大化新窗口。",
+                        ["operationSelectionHint"] = "路径本体用 open_path；程序本体用 launch_app；网址本体用 open_url。默认尽量最大化新窗口。不要把 explorer D:\\\\ 这类命令行塞进 open_path 或 launch_app。",
                         ["operations"] = new JArray
                         {
                             BuildOperation(
                                 "open_path",
-                                "打开已知文件、目录或 shell: 路径；不是命令行执行器。",
+                                "打开已知文件、目录或 shell: 路径；不是命令行执行器；默认尽量最大化新窗口。",
                                 new[]
                                 {
                                     "适用于已知 D:\\、某目录路径或某个文件路径时直接打开。",
@@ -388,7 +388,7 @@ namespace EW_Assistant.Services
                                 new[] { "workingDirectory", "lane" }),
                             BuildOperation(
                                 "launch_app",
-                                "启动已知程序或可执行文件。",
+                                "启动已知程序或可执行文件；默认尽量最大化新窗口。",
                                 new[]
                                 {
                                     "适用于启动 explorer.exe、notepad.exe 等已知程序。",
@@ -404,7 +404,7 @@ namespace EW_Assistant.Services
                                 new[] { "workingDirectory", "lane" }),
                             BuildOperation(
                                 "open_url",
-                                "打开已知 http/https 网址。",
+                                "打开已知 http/https 网址；默认尽量最大化浏览器窗口。",
                                 new[]
                                 {
                                     "适用于在默认浏览器中打开明确网址。",
@@ -442,8 +442,8 @@ namespace EW_Assistant.Services
                 ["source"] = "code",
                 ["selectionRules"] = new JArray
                 {
-                    "已知路径、程序或网址且无需视觉定位时优先 shell。",
-                    "已知窗口标题且需要聚焦或等待时优先 window。",
+                    "已知路径、程序或网址且无需视觉定位时优先 shell；打开类命令默认尽量最大化新窗口。",
+                    "已知窗口标题且需要聚焦或等待时优先 window；其中 window.activate 默认尽量最大化目标窗口。",
                     "输入文本、确认键、方向键或快捷键时优先 keyboard。",
                     "使用 keyboard 时，如果已知目标窗口标题，优先同时传 targetWindowTitleContains，不要只凭视觉猜焦点。",
                     "shell.open_path 的 commandLine 只能是路径本体或 shell: 路径，不要写 explorer D: 或 start D:。",
@@ -461,22 +461,22 @@ namespace EW_Assistant.Services
                     new JObject
                     {
                         ["name"] = "shell",
-                        ["operationSelectionHint"] = "路径本体 open_path；程序本体 launch_app；网址本体 open_url。不要把 explorer D:\\\\ 这类命令行塞进 shell。",
+                        ["operationSelectionHint"] = "路径本体 open_path；程序本体 launch_app；网址本体 open_url。默认尽量最大化新窗口。不要把 explorer D:\\\\ 这类命令行塞进 shell。",
                         ["operations"] = new JArray
                         {
                             BuildCompactOperation(
                                 "open_path",
-                                "commandLine 直接填现有路径或 shell: 路径，例如 D:\\\\、D:\\\\DataAI、shell:Downloads；不要写 explorer D:。",
+                                "commandLine 直接填现有路径或 shell: 路径，例如 D:\\\\、D:\\\\DataAI、shell:Downloads；默认尽量最大化新窗口；不要写 explorer D:。",
                                 new[] { "commandLine" },
                                 new[] { "workingDirectory", "lane" }),
                             BuildCompactOperation(
                                 "launch_app",
-                                "commandLine 直接填程序名或 exe 路径，例如 explorer.exe、notepad.exe；不要混入参数。",
+                                "commandLine 直接填程序名或 exe 路径，例如 explorer.exe、notepad.exe；默认尽量最大化新窗口；不要混入参数。",
                                 new[] { "commandLine" },
                                 new[] { "workingDirectory", "lane" }),
                             BuildCompactOperation(
                                 "open_url",
-                                "commandLine 直接填 http/https 绝对网址，不要拼浏览器命令。",
+                                "commandLine 直接填 http/https 绝对网址；默认尽量最大化浏览器窗口；不要拼浏览器命令。",
                                 new[] { "commandLine" },
                                 new[] { "lane" })
                         }
@@ -484,7 +484,7 @@ namespace EW_Assistant.Services
                     new JObject
                     {
                         ["name"] = "window",
-                        ["operationSelectionHint"] = "已知窗口已存在但不在前台时用 activate；等待出现/消失 wait_appear/wait_disappear；关闭 close；先确认现有窗口是否存在用 list 或 find_best_match。",
+                        ["operationSelectionHint"] = "已知窗口已存在但不在前台时用 activate；activate 默认尽量最大化目标窗口；等待出现/消失 wait_appear/wait_disappear；关闭 close；先确认现有窗口是否存在用 list 或 find_best_match。",
                         ["operations"] = new JArray
                         {
                             BuildMinimalOperation("activate", new[] { "targetWindowTitleContains" }),
@@ -903,7 +903,7 @@ namespace EW_Assistant.Services
                 {
                     "默认先 observe(decision_light)，仅在排障或连续失败时升 full。",
                     "先看 decisionContext、candidateBriefs、candidates；长 OCR 只作辅助证据。",
-                    "已有稳定候选或可见入口时优先 execute；已知路径/程序/网址且无需视觉定位时才用 shell。",
+                    "已有稳定候选或可见入口时优先 execute；已知路径/程序/网址且无需视觉定位时才用 shell；shell/window.activate/app/browser/explorer 这类显式打开或切窗命令默认会尽量最大化窗口。",
                     "execute.targetId 必须来自 observe.candidates；优先 stableTarget=true 且 availableActions 包含当前 operation。",
                     "输入框优先 execute.set_text；无可写控件时退回 window.activate/wait_appear + keyboard.focus_type_text。",
                     "只有在既没有可见入口也没有稳定窗口线索时，才用 app.open_or_activate；查窗失败一次不等于未运行。",
@@ -952,12 +952,12 @@ namespace EW_Assistant.Services
                     SlimCompactCommandType(new JObject
                     {
                         ["name"] = "window",
-                        ["operationSelectionHint"] = "已知窗口已存在但不在前台时用 activate；等待出现/消失用 wait_appear、wait_disappear；关闭窗口用 close；先确认现有窗口是否存在用 list 或 find_best_match。",
+                        ["operationSelectionHint"] = "已知窗口已存在但不在前台时用 activate；activate 默认尽量最大化目标窗口；等待出现/消失用 wait_appear、wait_disappear；关闭窗口用 close；先确认现有窗口是否存在用 list 或 find_best_match。",
                         ["operations"] = new JArray
                         {
                             BuildCompactOperation(
                                 "activate",
-                                "targetWindowTitleContains 填已知窗口标题关键字，用于把已存在但不在前台的目标窗口切到前台。",
+                                "targetWindowTitleContains 填已知窗口标题关键字，用于把已存在但不在前台的目标窗口切到前台，并默认尽量最大化。",
                                 new[] { "targetWindowTitleContains" },
                                 new[] { "timeoutMs", "pollMs", "lane" }),
                             BuildCompactOperation(
@@ -1018,22 +1018,22 @@ namespace EW_Assistant.Services
                     SlimCompactCommandType(new JObject
                     {
                         ["name"] = "shell",
-                        ["operationSelectionHint"] = "路径本体 open_path；程序本体 launch_app；网址本体 open_url。",
+                        ["operationSelectionHint"] = "路径本体 open_path；程序本体 launch_app；网址本体 open_url；默认尽量最大化新窗口。",
                         ["operations"] = new JArray
                         {
                             BuildCompactOperation(
                                 "open_path",
-                                "commandLine 直接填路径本体或 shell: 路径，不要写 explorer D:。",
+                                "commandLine 直接填路径本体或 shell: 路径；默认尽量最大化新窗口；不要写 explorer D:。",
                                 new[] { "commandLine" },
                                 new[] { "workingDirectory", "lane" }),
                             BuildCompactOperation(
                                 "launch_app",
-                                "commandLine 直接填程序名或 exe 路径，例如 notepad.exe；不要混入参数。",
+                                "commandLine 直接填程序名或 exe 路径，例如 notepad.exe；默认尽量最大化新窗口；不要混入参数。",
                                 new[] { "commandLine" },
                                 new[] { "workingDirectory", "lane" }),
                             BuildCompactOperation(
                                 "open_url",
-                                "commandLine 直接填 http/https 绝对网址，不要拼浏览器命令。",
+                                "commandLine 直接填 http/https 绝对网址；默认尽量最大化浏览器窗口；不要拼浏览器命令。",
                                 new[] { "commandLine" },
                                 new[] { "lane" })
                         }
@@ -1098,7 +1098,7 @@ namespace EW_Assistant.Services
                 ["name"] = "app",
                 ["enabled"] = true,
                 ["description"] = compact ? null : "应用发现与冷启动兜底命令。用于枚举已安装应用、解析应用路径，以及在没有可见入口或稳定窗口线索时按应用名打开或激活应用。",
-                ["operationSelectionHint"] = "只有在需要冷启动，或当前既没有可见入口也没有稳定窗口线索时，才用 open_or_activate；不确定程序名时先 list_installed 或 resolve。",
+                ["operationSelectionHint"] = "只有在需要冷启动，或当前既没有可见入口也没有稳定窗口线索时，才用 open_or_activate；打开或激活后默认尽量最大化窗口；不确定程序名时先 list_installed 或 resolve。",
                 ["operations"] = new JArray
                 {
                     compact
@@ -1144,7 +1144,7 @@ namespace EW_Assistant.Services
                     compact
                         ? BuildCompactOperation(
                             "open_or_activate",
-                            "按 appName 打开或激活应用；仅在没有可见入口或稳定窗口线索时使用；已运行则优先激活，未运行才尝试启动。",
+                            "按 appName 打开或激活应用；仅在没有可见入口或稳定窗口线索时使用；已运行则优先激活，未运行才尝试启动；默认尽量最大化窗口。",
                             new[] { "appName" },
                             new[] { "workingDirectory", "timeoutMs", "pollMs", "lane" })
                         : BuildOperation(
@@ -1153,8 +1153,8 @@ namespace EW_Assistant.Services
                             new[]
                             {
                                 "仅当需要冷启动，或当前没有任务栏按钮、托盘入口、桌面快捷方式、窗口缩略图及其他可直接操作入口时使用。",
-                                "若应用窗口已存在则优先激活现有窗口。",
-                                "若应用未运行则先解析路径再启动。"
+                                "若应用窗口已存在则优先激活现有窗口，并尽量最大化。",
+                                "若应用未运行则先解析路径再启动，并尽量最大化主窗口。"
                             },
                             new[]
                             {
@@ -1174,13 +1174,13 @@ namespace EW_Assistant.Services
                 ["name"] = "browser",
                 ["enabled"] = true,
                 ["description"] = compact ? null : "浏览器语义命令。用于指定浏览器激活、打开网址、在新标签页打开或执行网页搜索。",
-                ["operationSelectionHint"] = "切换浏览器用 open_or_activate；已知网址用 open_url 或 open_url_in_tab；已知关键词用 search_web 或 search_site；需要指定浏览器时传 browserName。",
+                ["operationSelectionHint"] = "切换浏览器用 open_or_activate；已知网址用 open_url 或 open_url_in_tab；已知关键词用 search_web 或 search_site；这些浏览器命令默认尽量最大化窗口；需要指定浏览器时传 browserName。",
                 ["operations"] = new JArray
                 {
                     compact
                         ? BuildCompactOperation(
                             "open_or_activate",
-                            "打开或激活指定浏览器；browserName 必填。",
+                            "打开或激活指定浏览器；browserName 必填；默认尽量最大化窗口。",
                             new[] { "browserName" },
                             new[] { "timeoutMs", "pollMs", "lane" })
                         : BuildOperation(
@@ -1188,7 +1188,7 @@ namespace EW_Assistant.Services
                             "打开或激活指定浏览器。",
                             new[]
                             {
-                                "如果浏览器已经在运行，优先激活现有窗口。",
+                                "如果浏览器已经在运行，优先激活现有窗口，并尽量最大化。",
                                 "适用于后续还要继续在该浏览器中操作的场景。"
                             },
                             new[]
@@ -1200,7 +1200,7 @@ namespace EW_Assistant.Services
                     compact
                         ? BuildCompactOperation(
                             "open_url",
-                            "用指定浏览器打开 url；browserName 为空时退回系统默认浏览器。",
+                            "用指定浏览器打开 url；browserName 为空时退回系统默认浏览器；默认尽量最大化窗口。",
                             new[] { "url" },
                             new[] { "browserName", "timeoutMs", "pollMs", "lane" })
                         : BuildOperation(
@@ -1209,6 +1209,7 @@ namespace EW_Assistant.Services
                             new[]
                             {
                                 "browserName 可空；为空时使用系统默认浏览器。",
+                                "打开后默认尽量最大化浏览器窗口。",
                                 "若已知必须使用某个浏览器，例如 360浏览器，应显式传 browserName。"
                             },
                             new[]
@@ -1220,7 +1221,7 @@ namespace EW_Assistant.Services
                     compact
                         ? BuildCompactOperation(
                             "open_url_in_tab",
-                            "用指定浏览器在新标签页倾向打开 url；browserName 为空时退回默认浏览器。",
+                            "用指定浏览器在新标签页倾向打开 url；browserName 为空时退回默认浏览器；默认尽量最大化窗口。",
                             new[] { "url" },
                             new[] { "browserName", "timeoutMs", "pollMs", "lane" })
                         : BuildOperation(
@@ -1229,6 +1230,7 @@ namespace EW_Assistant.Services
                             new[]
                             {
                                 "底层会尽量复用已运行浏览器实例；多数浏览器会在现有实例中新开标签页。",
+                                "打开后默认尽量最大化浏览器窗口。",
                                 "若 browserName 为空，则退回系统默认浏览器处理。"
                             },
                             new[]
@@ -1240,7 +1242,7 @@ namespace EW_Assistant.Services
                     compact
                         ? BuildCompactOperation(
                             "search_web",
-                            "用指定浏览器搜索 query；可选 site 限定站点。",
+                            "用指定浏览器搜索 query；可选 site 限定站点；默认尽量最大化窗口。",
                             new[] { "query" },
                             new[] { "browserName", "site", "timeoutMs", "pollMs", "lane" })
                         : BuildOperation(
@@ -1249,6 +1251,7 @@ namespace EW_Assistant.Services
                             new[]
                             {
                                 "适用于“用某浏览器搜索某关键词”这类常见任务。",
+                                "搜索结果窗口默认尽量最大化。",
                                 "site 可填域名或站点名，用于缩小搜索范围。"
                             },
                             new[]
@@ -1261,7 +1264,7 @@ namespace EW_Assistant.Services
                     compact
                         ? BuildCompactOperation(
                             "search_site",
-                            "用指定浏览器搜索 query，并要求 site 必填。",
+                            "用指定浏览器搜索 query，并要求 site 必填；默认尽量最大化窗口。",
                             new[] { "query", "site" },
                             new[] { "browserName", "timeoutMs", "pollMs", "lane" })
                         : BuildOperation(
@@ -1270,6 +1273,7 @@ namespace EW_Assistant.Services
                             new[]
                             {
                                 "与 search_web 不同，search_site 要求 site 必填，适合强约束到特定站点。",
+                                "搜索结果窗口默认尽量最大化。",
                                 "site 可填域名或站点名。"
                             },
                             new[]
@@ -1420,13 +1424,13 @@ namespace EW_Assistant.Services
                 ["name"] = "explorer",
                 ["enabled"] = true,
                 ["description"] = compact ? null : "资源管理器语义命令。用于打开路径、等待资源管理器到位或直接选中文件。",
-                ["operationSelectionHint"] = "打开目录并等待用 open_path_and_wait；打开后直接定位并选中文件用 open_path_and_select。",
+                ["operationSelectionHint"] = "打开目录并等待用 open_path_and_wait；打开后直接定位并选中文件用 open_path_and_select；默认尽量最大化资源管理器窗口。",
                 ["operations"] = new JArray
                 {
                     compact
                         ? BuildCompactOperation(
                             "open_path_and_wait",
-                            "打开路径并等待资源管理器窗口到位。",
+                            "打开路径并等待资源管理器窗口到位；默认尽量最大化资源管理器窗口。",
                             new[] { "commandLine" },
                             new[] { "timeoutMs", "pollMs", "lane" })
                         : BuildOperation(
@@ -1435,7 +1439,8 @@ namespace EW_Assistant.Services
                             new[]
                             {
                                 "commandLine 填现有文件、目录或 shell: 路径。",
-                                "适用于进入目录、打开磁盘或拉起资源管理器后再继续后续操作。"
+                                "适用于进入目录、打开磁盘或拉起资源管理器后再继续后续操作。",
+                                "打开后默认尽量最大化资源管理器窗口。"
                             },
                             new[]
                             {
@@ -1446,12 +1451,12 @@ namespace EW_Assistant.Services
                     compact
                         ? BuildCompactOperation(
                             "open_path_and_select",
-                            "打开目录后直接选中文件；目录路径时 fileName 必填。",
+                            "打开目录后直接选中文件；目录路径时 fileName 必填；默认尽量最大化资源管理器窗口。",
                             new[] { "commandLine" },
                             new[] { "fileName", "timeoutMs", "pollMs", "lane" })
                         : BuildOperation(
                             "open_path_and_select",
-                            "打开目录后直接选中文件或目录。",
+                            "打开目录后直接选中文件或目录；默认尽量最大化资源管理器窗口。",
                             new[]
                             {
                                 "如果 commandLine 本身就是文件路径，则直接按该路径选中。",

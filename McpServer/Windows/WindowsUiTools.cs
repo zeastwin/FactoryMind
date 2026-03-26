@@ -27,6 +27,7 @@ namespace EW_Assistant.McpTools
         private const uint KEYEVENTF_KEYUP = 0x0002;
         private const uint KEYEVENTF_UNICODE = 0x0004;
         private const uint INPUT_KEYBOARD = 1;
+        private const int SW_SHOWMAXIMIZED = 3;
         private const int SW_RESTORE = 9;
         private const string ModuleDisabledMessage = "智能体控制模块已冻结。";
         private static readonly TimeSpan TopWindowCacheTtl = TimeSpan.FromMilliseconds(400);
@@ -888,7 +889,7 @@ namespace EW_Assistant.McpTools
 
                 if (TryFindWindowByTitle(query, out var titleMatchedWindow))
                 {
-                    var activated = ActivateWindow(titleMatchedWindow, timeoutMs, pollMs, out var activateMessage);
+                    var activated = ActivateWindow(titleMatchedWindow, timeoutMs, pollMs, out var activateMessage, maximizeWindow: true);
                     var payload = JsonConvert.SerializeObject(new
                     {
                         type = "ui.command",
@@ -900,7 +901,7 @@ namespace EW_Assistant.McpTools
                         hwnd = titleMatchedWindow.Hwnd,
                         title = titleMatchedWindow.Title,
                         processName = titleMatchedWindow.ProcessName,
-                        message = activated ? "已激活现有应用窗口。" : activateMessage
+                        message = activateMessage
                     });
                     ToolCallLogger.Log(nameof(UiCommand), new
                     {
@@ -915,7 +916,7 @@ namespace EW_Assistant.McpTools
                 // 托盘常驻应用的窗口标题可能不稳定，再按进程名/别名做一次激活尝试。
                 if (TryFindWindowByProcessOrTitle(query, query, out var processOrTitleMatchedWindow))
                 {
-                    var activated = ActivateWindow(processOrTitleMatchedWindow, timeoutMs, pollMs, out var activateMessage);
+                    var activated = ActivateWindow(processOrTitleMatchedWindow, timeoutMs, pollMs, out var activateMessage, maximizeWindow: true);
                     var payload = JsonConvert.SerializeObject(new
                     {
                         type = "ui.command",
@@ -927,7 +928,7 @@ namespace EW_Assistant.McpTools
                         hwnd = processOrTitleMatchedWindow.Hwnd,
                         title = processOrTitleMatchedWindow.Title,
                         processName = processOrTitleMatchedWindow.ProcessName,
-                        message = activated ? "已按进程名或标题激活现有应用窗口。" : activateMessage
+                        message = activateMessage
                     });
                     ToolCallLogger.Log(nameof(UiCommand), new
                     {
@@ -1040,7 +1041,7 @@ namespace EW_Assistant.McpTools
 
                     if (TryFindWindowByProcessOrTitle(trimmedBrowserName, trimmedBrowserName, out var existingWindow))
                     {
-                        var activated = ActivateWindow(existingWindow, timeoutMs, pollMs, out var activateMessage);
+                        var activated = ActivateWindow(existingWindow, timeoutMs, pollMs, out var activateMessage, maximizeWindow: true);
                         var payload = JsonConvert.SerializeObject(new
                         {
                             type = "ui.command",
@@ -1052,7 +1053,7 @@ namespace EW_Assistant.McpTools
                             hwnd = existingWindow.Hwnd,
                             title = existingWindow.Title,
                             processName = existingWindow.ProcessName,
-                            message = activated ? "已激活现有浏览器窗口。" : activateMessage
+                            message = activateMessage
                         });
                         ToolCallLogger.Log(nameof(UiCommand), new
                         {
@@ -2201,7 +2202,7 @@ namespace EW_Assistant.McpTools
 
                 if (normalizedOperation == "activate")
                 {
-                    var ok = ActivateWindow(targetWindow, timeout, poll, out var message);
+                    var ok = ActivateWindow(targetWindow, timeout, poll, out var message, maximizeWindow: true);
                     var result = JsonConvert.SerializeObject(new
                     {
                         type = "ui.command",
@@ -2339,7 +2340,8 @@ namespace EW_Assistant.McpTools
                             {
                                 FileName = trimmedCommand,
                                 WorkingDirectory = NormalizeWorkingDirectory(workingDirectory),
-                                UseShellExecute = true
+                                UseShellExecute = true,
+                                WindowStyle = ProcessWindowStyle.Maximized
                             });
                             break;
                         case "open_url":
@@ -2361,7 +2363,8 @@ namespace EW_Assistant.McpTools
                             process = Process.Start(new ProcessStartInfo
                             {
                                 FileName = trimmedCommand,
-                                UseShellExecute = true
+                                UseShellExecute = true,
+                                WindowStyle = ProcessWindowStyle.Maximized
                             });
                             break;
                         default:
@@ -2369,7 +2372,8 @@ namespace EW_Assistant.McpTools
                             {
                                 FileName = trimmedCommand,
                                 WorkingDirectory = NormalizeWorkingDirectory(workingDirectory),
-                                UseShellExecute = true
+                                UseShellExecute = true,
+                                WindowStyle = ProcessWindowStyle.Maximized
                             });
                             break;
                     }
@@ -2387,7 +2391,8 @@ namespace EW_Assistant.McpTools
                             poll,
                             out activatedHwnd,
                             out activatedTitle,
-                            out activateMessage);
+                            out activateMessage,
+                            maximizeWindow: true);
                     }
 
                     var ok = true;
@@ -2407,7 +2412,7 @@ namespace EW_Assistant.McpTools
                         activatedTitle,
                         activateMessage,
                         message = processReturned
-                            ? (activatedWindow ? "命令已启动，并已尝试激活新窗口。" : "命令已启动。")
+                            ? (activatedWindow ? $"命令已启动，{activateMessage}" : "命令已启动。")
                             : "系统已受理打开请求，未返回进程句柄。"
                     });
                     ToolCallLogger.Log(nameof(UiCommand), new
@@ -2479,7 +2484,8 @@ namespace EW_Assistant.McpTools
                         {
                             FileName = trimmedCommand,
                             WorkingDirectory = NormalizeWorkingDirectory(workingDirectory),
-                            UseShellExecute = true
+                            UseShellExecute = true,
+                            WindowStyle = ProcessWindowStyle.Maximized
                         });
                         break;
                     case "open_url":
@@ -2493,7 +2499,8 @@ namespace EW_Assistant.McpTools
                         process = Process.Start(new ProcessStartInfo
                         {
                             FileName = trimmedCommand,
-                            UseShellExecute = true
+                            UseShellExecute = true,
+                            WindowStyle = ProcessWindowStyle.Maximized
                         });
                         break;
                     default:
@@ -2501,7 +2508,8 @@ namespace EW_Assistant.McpTools
                         {
                             FileName = trimmedCommand,
                             WorkingDirectory = NormalizeWorkingDirectory(workingDirectory),
-                            UseShellExecute = true
+                            UseShellExecute = true,
+                            WindowStyle = ProcessWindowStyle.Maximized
                         });
                         break;
                 }
@@ -2519,7 +2527,8 @@ namespace EW_Assistant.McpTools
                         poll,
                         out activatedHwnd,
                         out activatedTitle,
-                        out activateMessage);
+                        out activateMessage,
+                        maximizeWindow: true);
                 }
 
                 return JsonConvert.SerializeObject(new
@@ -2538,7 +2547,7 @@ namespace EW_Assistant.McpTools
                     activatedTitle,
                     activateMessage,
                     message = processReturned
-                        ? (activatedWindow ? "命令已启动，并已尝试激活新窗口。" : "命令已启动。")
+                        ? (activatedWindow ? $"命令已启动，{activateMessage}" : "命令已启动。")
                         : "系统已受理打开请求，未返回进程句柄。"
                 });
             }
@@ -2573,7 +2582,8 @@ namespace EW_Assistant.McpTools
                 {
                     FileName = executablePath,
                     WorkingDirectory = NormalizeWorkingDirectory(workingDirectory),
-                    UseShellExecute = true
+                    UseShellExecute = true,
+                    WindowStyle = ProcessWindowStyle.Maximized
                 };
                 if (!string.IsNullOrWhiteSpace(arguments))
                     psi.Arguments = arguments;
@@ -2595,13 +2605,14 @@ namespace EW_Assistant.McpTools
                         poll,
                         out activatedHwnd,
                         out activatedTitle,
-                        out activateMessage);
+                        out activateMessage,
+                        maximizeWindow: true);
                 }
 
                 if (!activatedWindow &&
                     TryFindWindowByProcessOrTitle(processQuery, titleQuery, out var fallbackWindow))
                 {
-                    activatedWindow = ActivateWindow(fallbackWindow, timeout, poll, out activateMessage);
+                    activatedWindow = ActivateWindow(fallbackWindow, timeout, poll, out activateMessage, maximizeWindow: true);
                     activatedHwnd = fallbackWindow.Hwnd;
                     activatedTitle = fallbackWindow.Title;
                 }
@@ -2624,7 +2635,7 @@ namespace EW_Assistant.McpTools
                     activateMessage,
                     metadata,
                     message = processReturned
-                        ? (activatedWindow ? "命令已启动，并已尝试激活窗口。" : "命令已启动。")
+                        ? (activatedWindow ? $"命令已启动，{activateMessage}" : "命令已启动。")
                         : "系统已受理打开请求，未返回进程句柄。"
                 });
             }
@@ -3699,7 +3710,7 @@ namespace EW_Assistant.McpTools
             return window != null;
         }
 
-        private static bool ActivateWindow(WindowNode targetWindow, int timeoutMs, int pollMs, out string message)
+        private static bool ActivateWindow(WindowNode targetWindow, int timeoutMs, int pollMs, out string message, bool maximizeWindow = false)
         {
             message = string.Empty;
             if (targetWindow == null)
@@ -3715,18 +3726,18 @@ namespace EW_Assistant.McpTools
                 return false;
             }
 
-            var ok = ActivateWindowHandle(handle, targetWindow.Title, timeoutMs, pollMs, out var activateMessage);
+            var ok = ActivateWindowHandle(handle, targetWindow.Title, timeoutMs, pollMs, out var activateMessage, maximizeWindow);
             if (!ok)
             {
                 Thread.Sleep(Math.Min(120, pollMs));
-                ok = ActivateWindowHandle(handle, targetWindow.Title, timeoutMs, pollMs, out activateMessage);
+                ok = ActivateWindowHandle(handle, targetWindow.Title, timeoutMs, pollMs, out activateMessage, maximizeWindow);
             }
 
-            message = ok ? "目标窗口已激活。" : activateMessage;
+            message = activateMessage;
             return ok;
         }
 
-        private static bool ActivateWindowHandle(IntPtr handle, string verifyTitleContains, int timeoutMs, int pollMs, out string message)
+        private static bool ActivateWindowHandle(IntPtr handle, string verifyTitleContains, int timeoutMs, int pollMs, out string message, bool maximizeWindow = false)
         {
             message = string.Empty;
             if (handle == IntPtr.Zero || !IsWindow(handle))
@@ -3735,7 +3746,7 @@ namespace EW_Assistant.McpTools
                 return false;
             }
 
-            TryRequestForeground(handle);
+            TryRequestForeground(handle, maximizeWindow);
             var ok = WaitUntil(() =>
             {
                 var fg = GetForegroundWindow();
@@ -3747,11 +3758,27 @@ namespace EW_Assistant.McpTools
                 return ContainsIgnoreCase(currentTitle, verifyTitleContains);
             }, timeoutMs, pollMs);
 
-            message = ok ? "目标窗口已激活。" : "已发送窗口激活请求，但未通过验收。";
-            return ok;
+            if (!ok)
+            {
+                message = "已发送窗口激活请求，但未通过验收。";
+                return false;
+            }
+
+            if (maximizeWindow)
+            {
+                TryApplyWindowDisplayMode(handle, maximizeWindow: true);
+                var maximized = WaitUntil(() => IsZoomed(handle), Math.Min(timeoutMs, 1200), Math.Max(50, Math.Min(pollMs, 200)));
+                message = maximized
+                    ? "目标窗口已激活，并已最大化。"
+                    : "目标窗口已激活，并已请求最大化。";
+                return true;
+            }
+
+            message = "目标窗口已激活。";
+            return true;
         }
 
-        private static void TryRequestForeground(IntPtr handle)
+        private static void TryRequestForeground(IntPtr handle, bool maximizeWindow = false)
         {
             if (handle == IntPtr.Zero || !IsWindow(handle))
                 return;
@@ -3781,11 +3808,13 @@ namespace EW_Assistant.McpTools
                     attachedThreadIds.Add(targetThreadId);
                 }
 
-                _ = ShowWindow(handle, SW_RESTORE);
+                TryApplyWindowDisplayMode(handle, maximizeWindow);
                 _ = BringWindowToTop(handle);
                 _ = SetActiveWindow(handle);
                 _ = SetForegroundWindow(handle);
                 _ = SetFocus(handle);
+                if (maximizeWindow)
+                    TryApplyWindowDisplayMode(handle, maximizeWindow);
             }
             catch
             {
@@ -3802,6 +3831,20 @@ namespace EW_Assistant.McpTools
                     {
                     }
                 }
+            }
+        }
+
+        private static void TryApplyWindowDisplayMode(IntPtr handle, bool maximizeWindow)
+        {
+            if (handle == IntPtr.Zero || !IsWindow(handle))
+                return;
+
+            try
+            {
+                _ = ShowWindow(handle, maximizeWindow ? SW_SHOWMAXIMIZED : SW_RESTORE);
+            }
+            catch
+            {
             }
         }
 
@@ -3966,7 +4009,8 @@ namespace EW_Assistant.McpTools
             int pollMs,
             out long activatedHwnd,
             out string activatedTitle,
-            out string message)
+            out string message,
+            bool maximizeWindow = false)
         {
             activatedHwnd = 0;
             activatedTitle = string.Empty;
@@ -4016,7 +4060,7 @@ namespace EW_Assistant.McpTools
 
             activatedHwnd = foundHwnd;
             activatedTitle = foundTitle;
-            var activated = ActivateWindowHandle(handle, activatedTitle, Math.Min(timeoutMs, 5000), pollMs, out var activateMessage);
+            var activated = ActivateWindowHandle(handle, activatedTitle, Math.Min(timeoutMs, 5000), pollMs, out var activateMessage, maximizeWindow);
             activatedHwnd = ToHwndLong(handle);
             activatedTitle = GetWindowTitle(handle);
             message = activateMessage;
@@ -5107,6 +5151,9 @@ namespace EW_Assistant.McpTools
 
         [DllImport("user32.dll")]
         private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsZoomed(IntPtr hWnd);
 
         [DllImport("user32.dll")]
         private static extern bool BringWindowToTop(IntPtr hWnd);

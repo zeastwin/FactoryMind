@@ -113,6 +113,7 @@
     - `file`：`create_text_file`、`save_as`、`rename`
     - `verify`：`window_ready`、`text_visible`、`chat_message_sent`
     - 请求体支持 `text/keys/modifiers/commandLine/workingDirectory/fileName/appName/browserName/url/query/site/maxResults/targetWindowTitleContains/expectedTextContains/requireTargetVisible/includeChildren/maxChildren/confirmed/timeoutMs/pollMs` 等字段
+    - 当前 `window.activate` 以及 `shell/app/browser/explorer` 的打开或显式激活路径默认会尽量最大化窗口；`keyboard/clipboard` 这类仅为输入聚焦的激活不会顺带最大化。
 
 ## 日志与本地数据
 - WPF 日志目录：
