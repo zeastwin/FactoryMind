@@ -190,11 +190,19 @@
     <Compile Include="Services\DifyWorkflowStreaming.cs" />
     <Compile Include="Services\AgentMcpBridgeClient.cs" />
     <Compile Include="Services\AgentAutomationService.cs" />
+    <Compile Include="Services\AgentControlPaths.cs" />
     <Compile Include="Services\AgentControlValueHelper.cs" />
+    <Compile Include="Services\AgentWorkspaceDefaults.cs" />
+    <Compile Include="Services\AgentWorkspaceService.cs" />
+    <Compile Include="Services\BrainWorkflowService.cs" />
+    <Compile Include="Services\ConfigService.cs" />
     <Compile Include="Services\DocumentMindMapParser.cs" />
     <Compile Include="Services\DocumentChecklistParser.cs" />
+    <Compile Include="Services\ExecutorRegistryService.cs" />
     <Compile Include="Services\FileWorkflowClient.cs" />
     <Compile Include="Services\UiTaskRouterService.cs" />
+    <Compile Include="Services\UiTaskRouteTraceWriter.cs" />
+    <Compile Include="Services\UiTaskRouterModels.cs" />
     <Compile Include="Services\UiCommandCatalogService.cs" />
     <Compile Include="Services\UiCoarseVisionWorkflowService.cs" />
     <Compile Include="Services\UiWorkflowTraceFormatter.cs" />
@@ -261,6 +269,7 @@
     <Compile Include="ViewModels\ReportsCenterViewModel.cs" />
     <Compile Include="ViewModels\Inventory\InventoryViewModel.cs" />
     <Compile Include="ViewModels\Performance\PerformanceMonitorViewModel.cs" />
+    <Compile Include="Settings\AppConfig.cs" />
     <Compile Include="Views\AlarmView.xaml.cs">
       <DependentUpon>AlarmView.xaml</DependentUpon>
     </Compile>

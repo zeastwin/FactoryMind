@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 namespace EW_Assistant.Services
 {
     /// <summary>
-    /// 手动触发的 Dify 多轮任务流 Workflow 通道。
+    /// Executor workflow 调用通道，负责请求组装、流式事件收集与执行日志落地。
     /// </summary>
     public sealed class UiCoarseVisionWorkflowService
     {
@@ -249,11 +249,10 @@ namespace EW_Assistant.Services
             if (string.IsNullOrWhiteSpace(imageBase64))
                 return string.Empty;
 
-            var rootDir = Path.Combine(@"D:\", "Data", "AiLog", "UiCoarseVision");
-            Directory.CreateDirectory(rootDir);
+            Directory.CreateDirectory(AgentControlPaths.ExecutorLogRoot);
 
             var timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmssfff");
-            var imagePath = Path.Combine(rootDir, "coarse-" + timestamp + ".png");
+            var imagePath = Path.Combine(AgentControlPaths.ExecutorLogRoot, "coarse-" + timestamp + ".png");
             File.WriteAllBytes(imagePath, Convert.FromBase64String(imageBase64));
             return imagePath;
         }
@@ -273,12 +272,11 @@ namespace EW_Assistant.Services
         {
             try
             {
-                var rootDir = Path.Combine(@"D:\", "Data", "AiLog", "UiCoarseVision");
-                Directory.CreateDirectory(rootDir);
+                Directory.CreateDirectory(AgentControlPaths.ExecutorLogRoot);
 
                 var now = result?.CompletedAtLocal ?? DateTime.Now;
-                var summaryLogPath = Path.Combine(rootDir, now.ToString("yyyy-MM-dd-HH") + ".log");
-                var detailLogPath = BuildDetailLogPath(rootDir, result);
+                var summaryLogPath = Path.Combine(AgentControlPaths.ExecutorLogRoot, now.ToString("yyyy-MM-dd-HH") + ".log");
+                var detailLogPath = BuildDetailLogPath(AgentControlPaths.ExecutorLogRoot, result);
                 var summaryText = BuildTraceOutput(result, detailLogPath);
                 var detailText = BuildDetailedTraceOutput(result, detailLogPath);
 

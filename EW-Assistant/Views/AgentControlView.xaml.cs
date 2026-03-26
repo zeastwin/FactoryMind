@@ -16,7 +16,7 @@ using System.Windows.Threading;
 namespace EW_Assistant.Views
 {
     /// <summary>
-    /// 智能体控制最小闭环验证页：聚焦整屏截图、Dify 多轮任务流与执行回传。
+    /// 智能体控制入口页：聚焦 Brain 路由、Executor 执行与日志排障。
     /// </summary>
     public partial class AgentControlView : UserControl, INotifyPropertyChanged
     {
@@ -204,12 +204,12 @@ namespace EW_Assistant.Views
 
         private void BtnOpenRouteLogs_Click(object sender, RoutedEventArgs e)
         {
-            OpenLatestLogOrFolder(Path.Combine(@"D:\", "Data", "AiLog", "UiAgentRouter"), "路由日志");
+            OpenLatestLogOrFolder(AgentControlPaths.RouterLogRoot, "路由日志");
         }
 
         private void BtnOpenExecutorLogs_Click(object sender, RoutedEventArgs e)
         {
-            OpenLatestLogOrFolder(Path.Combine(@"D:\", "Data", "AiLog", "UiCoarseVision"), "执行日志");
+            OpenLatestLogOrFolder(AgentControlPaths.ExecutorLogRoot, "执行日志");
         }
 
         private static void OpenLatestLogOrFolder(string rootPath, string label)

@@ -54,7 +54,7 @@
                                  MinHeight="88"
                                  Padding="10"
                                  AcceptsReturn="True"
-                                 Text="{Binding DifyGoal, UpdateSourceTrigger=PropertyChanged}"
+                                 Text="{Binding TaskGoal, UpdateSourceTrigger=PropertyChanged}"
                                  TextWrapping="Wrap"
                                  VerticalScrollBarVisibility="Auto"/>
                     </Grid>
@@ -69,7 +69,7 @@
                                    Foreground="#374151"/>
                         <TextBox Grid.Column="1"
                                  Height="30"
-                                 Text="{Binding DifyWorkflowId, UpdateSourceTrigger=PropertyChanged}"/>
+                                 Text="{Binding BrainWorkflowId, UpdateSourceTrigger=PropertyChanged}"/>
                     </Grid>
 
                     <Grid Grid.Row="3" Margin="0,10,0,0">
@@ -84,7 +84,7 @@
                                     Orientation="Horizontal">
                             <TextBox Width="72"
                                      Height="30"
-                                     Text="{Binding DifyVisionDelaySecondsText, UpdateSourceTrigger=PropertyChanged}"/>
+                                     Text="{Binding StartDelaySecondsText, UpdateSourceTrigger=PropertyChanged}"/>
                             <TextBlock Margin="8,0,0,0"
                                        VerticalAlignment="Center"
                                        Text="秒"
@@ -164,25 +164,25 @@
                         <Button Width="150"
                                 Height="34"
                                 Content="启动"
-                                IsEnabled="{Binding CanStartDifyWorkflow}"
-                                Click="BtnRunDifyCoarseVision_Click"/>
+                                IsEnabled="{Binding CanStartTask}"
+                                Click="BtnStartTask_Click"/>
                         <Button Width="150"
                                 Height="34"
                                 Margin="10,0,0,0"
                                 Content="停止"
-                                IsEnabled="{Binding CanStopDifyWorkflow}"
+                                IsEnabled="{Binding CanStopTask}"
                                 Background="#FEE2E2"
                                 BorderBrush="#FCA5A5"
                                 Foreground="#B91C1C"
-                                Click="BtnStopDifyCoarseVision_Click"/>
+                                Click="BtnStopTask_Click"/>
                     </StackPanel>
 
                     <StackPanel Grid.Row="12" Margin="0,12,0,0">
-                        <TextBlock Text="{Binding DifyVisionStatus}"
+                        <TextBlock Text="{Binding TaskStatus}"
                                    Foreground="#0F766E"
                                    TextWrapping="Wrap"/>
                         <TextBlock Margin="0,6,0,0"
-                                   Text="{Binding VisionPointStatus}"
+                                   Text="{Binding ActivityStatus}"
                                    Foreground="#1D4ED8"
                                    TextWrapping="Wrap"/>
                     </StackPanel>
