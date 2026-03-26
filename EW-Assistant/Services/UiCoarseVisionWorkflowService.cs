@@ -385,6 +385,7 @@ namespace EW_Assistant.Services
             AppendJsonSection(sb, "Workflow 最终结果 JSON", result?.ResultJson);
 
             var events = result?.StreamEvents ?? new List<UiCoarseVisionWorkflowStreamEvent>();
+            AppendKeyValue(sb, "节点事件数", events.Count.ToString(), showIfEmpty: true);
             sb.AppendLine();
             sb.AppendLine("节点明细");
             sb.AppendLine("----------------------------------------");
@@ -399,7 +400,9 @@ namespace EW_Assistant.Services
                     AppendEventDetail(sb, evt);
             }
 
-            AppendJsonSection(sb, "Workflow 原始 SSE 事件", result?.RawResponse);
+            if (events.Count == 0)
+                AppendJsonSection(sb, "Workflow 原始 SSE 事件", result?.RawResponse);
+
             return sb.ToString().TrimEnd();
         }
 
@@ -417,30 +420,30 @@ namespace EW_Assistant.Services
             sb.AppendLine($"[{SafeText(time)}] {SafeText(eventName)} | title={SafeText(title)} | type={SafeText(nodeType)} | status={SafeText(status)}");
 
             var data = evt.Data;
+            var appendedStructuredSection = false;
             if (data != null)
             {
-                AppendJsonSection(sb, "输入", data["inputs"]);
-                AppendJsonSection(sb, "数据处理", data["process_data"]);
-                AppendJsonSection(sb, "输出", data["outputs"]);
-                AppendJsonSection(sb, "执行元数据", data["execution_metadata"]);
-                AppendJsonSection(sb, "错误", data["error"]);
-                AppendJsonSection(sb, "节点 data", data);
+                appendedStructuredSection |= AppendJsonSection(sb, "输入", data["inputs"]);
+                appendedStructuredSection |= AppendJsonSection(sb, "数据处理", data["process_data"]);
+                appendedStructuredSection |= AppendJsonSection(sb, "输出", data["outputs"]);
+                appendedStructuredSection |= AppendJsonSection(sb, "执行元数据", data["execution_metadata"]);
+                appendedStructuredSection |= AppendJsonSection(sb, "错误", data["error"]);
             }
 
-            if (!string.IsNullOrWhiteSpace(evt.RawJson))
+            if (!appendedStructuredSection && !string.IsNullOrWhiteSpace(evt.RawJson))
                 AppendJsonSection(sb, "原始事件 JSON", evt.RawJson);
 
             sb.AppendLine();
         }
 
-        private static void AppendJsonSection(StringBuilder sb, string title, object content)
+        private static bool AppendJsonSection(StringBuilder sb, string title, object content)
         {
             if (sb == null || string.IsNullOrWhiteSpace(title) || content == null)
-                return;
+                return false;
 
             var token = ConvertToLogToken(content);
             if (token == null || token.Type == JTokenType.Null)
-                return;
+                return false;
 
             var printed = token.Type == JTokenType.String
                 ? token.Value<string>()
@@ -448,10 +451,11 @@ namespace EW_Assistant.Services
 
             printed = NormalizeMultiline(printed);
             if (string.IsNullOrWhiteSpace(printed))
-                return;
+                return false;
 
             sb.AppendLine(title + "：");
             sb.AppendLine(printed);
+            return true;
         }
 
         private static JToken ConvertToLogToken(object content)
