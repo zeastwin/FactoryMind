@@ -17,12 +17,21 @@ namespace EW_Assistant.Diagnostics
     {
         private const string LogRoot = @"D:\Data\AiLog\AutoClearAlarm";
         private const string StateRoot = @"D:\DataAI";
-        private const string StateFileName = "auto_clear_alarm_state.json";
+        private const string StateSnapshotFileName = "auto_clear_alarm_state.json";
+        private const string StateTraceDirName = "auto_clear_alarm_states";
         private const string AuditMutexName = @"Global\EWAssistant_AutoClearAlarmAudit";
         private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
         private static readonly TimeSpan ActiveTraceWindow = TimeSpan.FromMinutes(30);
         private static readonly TimeSpan CompletedTraceAttachWindow = TimeSpan.FromSeconds(15);
+        private static readonly TimeSpan StateRetentionWindow = TimeSpan.FromDays(7);
         private const int MaxToolCallEntries = 200;
+        private const string TraceStatusPending = "pending";
+        private const string TraceStatusAccepted = "accepted";
+        private const string TraceStatusRunning = "running";
+        private const string TraceStatusRejected = "rejected";
+        private const string TraceStatusDispatchFailed = "dispatch_failed";
+        private const string TraceStatusSucceeded = "succeeded";
+        private const string TraceStatusFailed = "failed";
 
         public static string CreateTraceId()
         {
@@ -47,9 +56,11 @@ namespace EW_Assistant.Diagnostics
                     InputMessage = BuildInputText(errorCode, prompt),
                     StartedAt = now,
                     LastUpdatedAt = now,
+                    Status = TraceStatusPending,
                     ClearMachineAlarmsCalled = false,
                     FinalReply = string.Empty
                 });
+                CleanupStateFilesUnsafe(now);
             });
         }
 
@@ -60,19 +71,23 @@ namespace EW_Assistant.Diagnostics
 
         public static void MarkAutoRejected(string traceId, string reason)
         {
-            FinalizeTrace(traceId, reason);
+            FinalizeTrace(traceId, reason, TraceStatusRejected);
         }
 
         public static void MarkWorkflowStarted(string traceId, string workflowRunId, string taskId)
         {
-            _ = workflowRunId;
-            _ = taskId;
-            TouchTrace(traceId);
+            UpdateTrace(traceId, (state, now) =>
+            {
+                state.WorkflowRunId = TrimPlainText(workflowRunId, 128);
+                state.TaskId = TrimPlainText(taskId, 128);
+                state.Status = TraceStatusRunning;
+                state.LastUpdatedAt = now;
+            });
         }
 
         public static void MarkWorkflowDispatchFailed(string traceId, string message)
         {
-            FinalizeTrace(traceId, message);
+            FinalizeTrace(traceId, message, TraceStatusDispatchFailed);
         }
 
         public static void MarkClearMachineAlarmsDetectedInWorkflow(string traceId, string source, string detail)
@@ -94,7 +109,7 @@ namespace EW_Assistant.Diagnostics
             ExecuteLocked(() =>
             {
                 var now = DateTime.Now;
-                var state = ReadStateUnsafe();
+                var state = FindAttachableTraceUnsafe(now);
                 if (!CanAttachToActiveTrace(state, now))
                 {
                     return;
@@ -117,7 +132,7 @@ namespace EW_Assistant.Diagnostics
             ExecuteLocked(() =>
             {
                 var now = DateTime.Now;
-                var state = ReadStateUnsafe();
+                var state = FindAttachableTraceUnsafe(now);
                 if (!CanAttachToActiveTrace(state, now))
                 {
                     return;
@@ -147,31 +162,23 @@ namespace EW_Assistant.Diagnostics
 
         public static void MarkWorkflowFinished(string traceId, bool succeeded, string finalText)
         {
-            _ = succeeded;
-            FinalizeTrace(traceId, finalText);
+            FinalizeTrace(traceId, finalText, succeeded ? TraceStatusSucceeded : TraceStatusFailed);
         }
 
         private static void TouchTrace(string traceId)
         {
-            if (string.IsNullOrWhiteSpace(traceId))
+            UpdateTrace(traceId, (state, now) =>
             {
-                return;
-            }
-
-            ExecuteLocked(() =>
-            {
-                var state = ReadStateUnsafe();
-                if (!IsSameTrace(state, traceId))
+                if (string.IsNullOrWhiteSpace(state.Status) || string.Equals(state.Status, TraceStatusPending, StringComparison.OrdinalIgnoreCase))
                 {
-                    return;
+                    state.Status = TraceStatusAccepted;
                 }
 
-                state.LastUpdatedAt = DateTime.Now;
-                WriteStateUnsafe(state);
+                state.LastUpdatedAt = now;
             });
         }
 
-        private static void FinalizeTrace(string traceId, string finalReply = null)
+        private static void FinalizeTrace(string traceId, string finalReply, string finalStatus)
         {
             if (string.IsNullOrWhiteSpace(traceId))
             {
@@ -180,7 +187,7 @@ namespace EW_Assistant.Diagnostics
 
             ExecuteLocked(() =>
             {
-                var state = ReadStateUnsafe();
+                var state = ReadTraceStateUnsafe(traceId);
                 if (!IsSameTrace(state, traceId))
                 {
                     return;
@@ -193,8 +200,30 @@ namespace EW_Assistant.Diagnostics
 
                 state.FinalizedAt = DateTime.Now;
                 state.LastUpdatedAt = state.FinalizedAt;
+                state.Status = string.IsNullOrWhiteSpace(finalStatus) ? state.Status : finalStatus;
                 WriteStateUnsafe(state);
                 AppendSummaryLogUnsafe(state);
+            });
+        }
+
+        private static void UpdateTrace(string traceId, Action<AutoClearAlarmState, DateTime> update)
+        {
+            if (string.IsNullOrWhiteSpace(traceId) || update == null)
+            {
+                return;
+            }
+
+            ExecuteLocked(() =>
+            {
+                var state = ReadTraceStateUnsafe(traceId);
+                if (!IsSameTrace(state, traceId))
+                {
+                    return;
+                }
+
+                var now = DateTime.Now;
+                update(state, now);
+                WriteStateUnsafe(state);
             });
         }
 
@@ -233,12 +262,21 @@ namespace EW_Assistant.Diagnostics
             }
         }
 
-        private static AutoClearAlarmState ReadStateUnsafe()
+        private static AutoClearAlarmState ReadTraceStateUnsafe(string traceId)
+        {
+            if (string.IsNullOrWhiteSpace(traceId))
+            {
+                return new AutoClearAlarmState();
+            }
+
+            return ReadStateFileUnsafe(GetTraceStatePath(traceId));
+        }
+
+        private static AutoClearAlarmState ReadStateFileUnsafe(string path)
         {
             try
             {
-                var path = GetStatePath();
-                if (!File.Exists(path))
+                if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
                 {
                     return new AutoClearAlarmState();
                 }
@@ -261,25 +299,22 @@ namespace EW_Assistant.Diagnostics
 
         private static void WriteStateUnsafe(AutoClearAlarmState state)
         {
-            EnsureDir(StateRoot);
-            var path = GetStatePath();
-            var json = JsonConvert.SerializeObject(state ?? new AutoClearAlarmState(), Formatting.Indented);
-            File.WriteAllText(path, json, Utf8NoBom);
-        }
+            if (state == null || string.IsNullOrWhiteSpace(state.TraceId))
+            {
+                return;
+            }
 
-        private static void DeleteStateUnsafe()
-        {
+            EnsureDir(GetTraceStateRoot());
+            var json = JsonConvert.SerializeObject(state, Formatting.Indented);
+            File.WriteAllText(GetTraceStatePath(state.TraceId), json, Utf8NoBom);
+
             try
             {
-                var path = GetStatePath();
-                if (File.Exists(path))
-                {
-                    File.Delete(path);
-                }
+                File.WriteAllText(GetStateSnapshotPath(), json, Utf8NoBom);
             }
             catch
             {
-                // 状态删除失败忽略
+                // 最新快照写入失败忽略，不影响主流程
             }
         }
 
@@ -420,19 +455,25 @@ namespace EW_Assistant.Diagnostics
             var args = ParseJsonToken(call?.Args) as JObject;
             var result = ParseJsonToken(call?.Result) as JObject;
 
-            var ioName = GetTokenText(args?["ioName"]) ?? GetTokenText(result?["io"]);
-            var op = GetTokenText(args?["op"]) ?? GetTokenText(result?["intent"]);
+            var ioName = GetTokenText(args?["ioName"]) ?? GetTokenText(result?["ioName"]) ?? GetTokenText(result?["io"]);
+            var op = GetTokenText(args?["op"]) ?? GetTokenText(result?["actionCode"]) ?? GetTokenText(result?["intent"]);
+            var actionText = GetTokenText(result?["actionText"]);
             var address = GetTokenText(args?["address"]) ?? GetTokenText(result?["address"]);
-            var status = GetTokenText(result?["status"]);
-            var expected = GetTokenText(result?["expected"]);
-            var actual = GetTokenText(result?["actual"]);
+            var verificationStatus = GetTokenText(result?["verificationStatus"]) ?? GetTokenText(result?["status"]);
+            var verificationText = GetTokenText(result?["verificationText"]);
+            var success = GetTokenText(result?["success"]) ?? GetTokenText(result?["ok"]);
+            var resultText = GetTokenText(result?["resultText"]);
 
             if (!string.IsNullOrWhiteSpace(ioName))
             {
                 lines.Add($"对象：{ioName}");
             }
 
-            if (!string.IsNullOrWhiteSpace(op))
+            if (!string.IsNullOrWhiteSpace(actionText))
+            {
+                lines.Add($"动作：{actionText}");
+            }
+            else if (!string.IsNullOrWhiteSpace(op))
             {
                 lines.Add($"动作：{FormatIoIntent(op)}");
             }
@@ -448,10 +489,10 @@ namespace EW_Assistant.Diagnostics
             }
             else
             {
-                lines.Add($"执行结果：{FormatIoCommandResult(status)}");
+                lines.Add($"执行结果：{FormatIoCommandResult(success, verificationStatus, resultText)}");
             }
 
-            var verificationSummary = BuildIoCommandVerificationSummary(status, op, expected, actual);
+            var verificationSummary = BuildIoCommandVerificationSummary(op, verificationStatus, verificationText);
             if (!string.IsNullOrWhiteSpace(verificationSummary))
             {
                 lines.Add($"状态校验：{verificationSummary}");
@@ -614,9 +655,129 @@ namespace EW_Assistant.Diagnostics
             return Math.Abs((left.Timestamp - right.Timestamp).TotalSeconds) <= 2;
         }
 
-        private static string GetStatePath()
+        private static AutoClearAlarmState FindAttachableTraceUnsafe(DateTime now)
         {
-            return Path.Combine(StateRoot, StateFileName);
+            var states = ReadAllStatesUnsafe();
+            if (states.Count == 0)
+            {
+                return new AutoClearAlarmState();
+            }
+
+            var active = states
+                .Where(state => IsActiveStatus(state?.Status) && CanAttachToActiveTrace(state, now))
+                .OrderByDescending(GetAttachPriorityTimestamp)
+                .FirstOrDefault();
+
+            if (active != null)
+            {
+                return active;
+            }
+
+            return states
+                .Where(state => state != null
+                                && state.FinalizedAt != default
+                                && CanAttachToActiveTrace(state, now))
+                .OrderByDescending(state => state.FinalizedAt)
+                .ThenByDescending(GetAttachPriorityTimestamp)
+                .FirstOrDefault()
+                   ?? new AutoClearAlarmState();
+        }
+
+        private static List<AutoClearAlarmState> ReadAllStatesUnsafe()
+        {
+            var root = GetTraceStateRoot();
+            if (!Directory.Exists(root))
+            {
+                return new List<AutoClearAlarmState>();
+            }
+
+            var list = new List<AutoClearAlarmState>();
+            foreach (var path in Directory.GetFiles(root, "*.json", SearchOption.TopDirectoryOnly))
+            {
+                var state = ReadStateFileUnsafe(path);
+                if (!string.IsNullOrWhiteSpace(state?.TraceId))
+                {
+                    list.Add(state);
+                }
+            }
+
+            return list;
+        }
+
+        private static string GetStateSnapshotPath()
+        {
+            return Path.Combine(StateRoot, StateSnapshotFileName);
+        }
+
+        private static string GetTraceStateRoot()
+        {
+            return Path.Combine(StateRoot, StateTraceDirName);
+        }
+
+        private static string GetTraceStatePath(string traceId)
+        {
+            return Path.Combine(GetTraceStateRoot(), traceId + ".json");
+        }
+
+        private static bool IsActiveStatus(string status)
+        {
+            var value = (status ?? string.Empty).Trim();
+            return string.Equals(value, TraceStatusAccepted, StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(value, TraceStatusRunning, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static DateTime GetAttachPriorityTimestamp(AutoClearAlarmState state)
+        {
+            if (state == null)
+            {
+                return DateTime.MinValue;
+            }
+
+            if (state.LastUpdatedAt != default)
+            {
+                return state.LastUpdatedAt;
+            }
+
+            if (state.FinalizedAt != default)
+            {
+                return state.FinalizedAt;
+            }
+
+            return state.StartedAt;
+        }
+
+        private static void CleanupStateFilesUnsafe(DateTime now)
+        {
+            var root = GetTraceStateRoot();
+            if (!Directory.Exists(root))
+            {
+                return;
+            }
+
+            foreach (var path in Directory.GetFiles(root, "*.json", SearchOption.TopDirectoryOnly))
+            {
+                try
+                {
+                    var state = ReadStateFileUnsafe(path);
+                    var referenceTime = state?.FinalizedAt != default
+                        ? state.FinalizedAt
+                        : (state?.LastUpdatedAt != default ? state.LastUpdatedAt : state?.StartedAt ?? default);
+
+                    if (referenceTime == default)
+                    {
+                        referenceTime = File.GetLastWriteTime(path);
+                    }
+
+                    if (referenceTime != default && now - referenceTime > StateRetentionWindow)
+                    {
+                        File.Delete(path);
+                    }
+                }
+                catch
+                {
+                    // 清理失败忽略
+                }
+            }
         }
 
         private static bool IsSameTrace(AutoClearAlarmState state, string traceId)
@@ -740,42 +901,50 @@ namespace EW_Assistant.Diagnostics
             };
         }
 
-        private static string FormatIoCommandResult(string status)
+        private static string FormatIoCommandResult(string success, string verificationStatus, string resultText)
         {
-            return (status ?? string.Empty).Trim().ToLowerInvariant() switch
+            if (!string.IsNullOrWhiteSpace(resultText))
             {
+                var normalizedStatus = (verificationStatus ?? string.Empty).Trim().ToLowerInvariant();
+                if (normalizedStatus == "passed" || normalizedStatus == "failed" || normalizedStatus == "unavailable")
+                {
+                    return string.Equals((success ?? string.Empty).Trim(), "true", StringComparison.OrdinalIgnoreCase)
+                        ? "成功"
+                        : "已执行";
+                }
+            }
+
+            return (verificationStatus ?? string.Empty).Trim().ToLowerInvariant() switch
+            {
+                "passed" => "成功",
+                "failed" => "已执行，但状态与预期不一致",
+                "unavailable" => "已执行，但无法完成状态校验",
+                "timeout" => "失败（超时/无响应）",
                 "ok" => "成功",
                 "readback_unexpected" => "已执行，但状态与预期不一致",
                 "readback_unavailable" => "已执行，但无法完成状态校验",
-                "timeout" => "失败（超时/无响应）",
-                _ => string.IsNullOrWhiteSpace(status) ? "已执行" : FormatCompactText(status)
+                _ => string.IsNullOrWhiteSpace(verificationStatus) ? "已执行" : FormatCompactText(verificationStatus)
             };
         }
 
-        private static string BuildIoCommandVerificationSummary(string status, string op, string expected, string actual)
+        private static string BuildIoCommandVerificationSummary(string op, string verificationStatus, string verificationText)
         {
-            var action = FormatIoIntent(op);
-            return (status ?? string.Empty).Trim().ToLowerInvariant() switch
+            if (!string.IsNullOrWhiteSpace(verificationText))
             {
+                return FormatCompactText(verificationText).TrimEnd('。');
+            }
+
+            var action = FormatIoIntent(op);
+            return (verificationStatus ?? string.Empty).Trim().ToLowerInvariant() switch
+            {
+                "passed" => string.IsNullOrWhiteSpace(action) ? "动作已到位" : $"{action}动作已到位",
+                "failed" => string.IsNullOrWhiteSpace(action) ? "执行后状态与预期不一致" : $"{action}后状态与预期不一致",
+                "unavailable" => "未获取到可用读回结果",
+                "timeout" => "执行超时，未完成状态校验",
                 "ok" => string.IsNullOrWhiteSpace(action) ? "动作已到位" : $"{action}动作已到位",
                 "readback_unexpected" => string.IsNullOrWhiteSpace(action) ? "执行后状态与预期不一致" : $"{action}后状态与预期不一致",
                 "readback_unavailable" => "未获取到可用读回结果",
-                "timeout" => "执行超时，未完成状态校验",
-                _ when !string.IsNullOrWhiteSpace(expected) || !string.IsNullOrWhiteSpace(actual)
-                    => $"读回结果：期望={FormatLogicValue(expected)}，实际={FormatLogicValue(actual)}",
                 _ => null
-            };
-        }
-
-        private static string FormatLogicValue(string value)
-        {
-            return (value ?? string.Empty).Trim().ToLowerInvariant() switch
-            {
-                "true" => "true",
-                "false" => "false",
-                "error" => "读取失败",
-                "" => "空",
-                _ => FormatCompactText(value)
             };
         }
 
@@ -896,6 +1065,9 @@ namespace EW_Assistant.Diagnostics
         private sealed class AutoClearAlarmState
         {
             public string TraceId { get; set; }
+            public string Status { get; set; }
+            public string WorkflowRunId { get; set; }
+            public string TaskId { get; set; }
             public string InputMessage { get; set; }
             public string FinalReply { get; set; }
             public DateTime StartedAt { get; set; }

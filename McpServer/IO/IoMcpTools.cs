@@ -127,13 +127,59 @@ namespace EW_Assistant.McpTools
             return (false, "无法识别是打开还是关闭，请明确指定：open / close（或中文：打开 / 关闭）。");
         }
 
+        private static string ToBusinessActionText(string intent)
+        {
+            return string.Equals(intent, "open", StringComparison.OrdinalIgnoreCase) ? "打开"
+                 : string.Equals(intent, "close", StringComparison.OrdinalIgnoreCase) ? "关闭"
+                 : (intent ?? string.Empty).Trim();
+        }
+
+        private static string BuildIoCommandVerificationText(string intent, string verdict)
+        {
+            var actionText = ToBusinessActionText(intent);
+            return (verdict ?? string.Empty).Trim().ToLowerInvariant() switch
+            {
+                "ok" => string.IsNullOrWhiteSpace(actionText) ? "动作已到位。" : $"{actionText}动作已到位。",
+                "readback_unexpected" => string.IsNullOrWhiteSpace(actionText) ? "执行后状态与预期不一致。" : $"{actionText}后状态与预期不一致。",
+                "readback_unavailable" => "未获取到可用读回结果，无法完成状态校验。",
+                "timeout" => "执行超时，未完成状态校验。",
+                _ => "状态校验结果未知。"
+            };
+        }
+
+        private static string BuildIoCommandResultText(string ioName, string intent, string verdict)
+        {
+            var safeName = string.IsNullOrWhiteSpace(ioName) ? "目标IO" : ioName.Trim();
+            var actionText = ToBusinessActionText(intent);
+
+            return (verdict ?? string.Empty).Trim().ToLowerInvariant() switch
+            {
+                "ok" => $"已对 {safeName} 执行{actionText}，读回校验通过。",
+                "readback_unexpected" => $"已对 {safeName} 执行{actionText}，但读回校验与预期不一致。",
+                "readback_unavailable" => $"已对 {safeName} 执行{actionText}，但无法完成读回校验。",
+                "timeout" => $"对 {safeName} 执行{actionText}超时，未获取到有效响应。",
+                _ => $"已对 {safeName} 执行{actionText}。"
+            };
+        }
+
+        private static string ToBusinessVerificationStatus(string verdict)
+        {
+            return (verdict ?? string.Empty).Trim().ToLowerInvariant() switch
+            {
+                "ok" => "passed",
+                "readback_unexpected" => "failed",
+                "readback_unavailable" => "unavailable",
+                "timeout" => "timeout",
+                _ => "unknown"
+            };
+        }
+
         /// <summary>
         /// 写 IO 并对“本次写动作的读回位”做一次校验。
         /// 注意：
         /// 1. 该工具不是“写完后再读取当前业务态”的接口。
-        /// 2. 返回里的 expected/actual 表示校验位是否符合本次 open/close 的预期，
-        ///    不是气缸/电磁阀当前“原位/动位”的业务语义。
-        /// 3. 若要判断某个 IO 当前业务状态，应调用 IoQueryStatus，而不是解读 IoCommand.actual。
+        /// 2. 对外返回以业务表述为主，不再暴露易误解的校验位 expected/actual。
+        /// 3. 工具返回描述的是“本次动作执行与校验结果”，不是设备当前业务态。
         /// </summary>
         [McpServerTool, Description(
      "控制现场设备 IO 点位（如气缸、电磁阀、继电器）的打开/关闭。\n" +
@@ -275,15 +321,20 @@ namespace EW_Assistant.McpTools
             if (writeRaw.Contains("超时", StringComparison.OrdinalIgnoreCase) ||
                 writeRaw.Contains("timeout", StringComparison.OrdinalIgnoreCase))
             {
+                var verificationText = BuildIoCommandVerificationText(intent, "timeout");
+                var resultText = BuildIoCommandResultText(entry.Name, intent, "timeout");
                 var resTimeout = JsonConvert.SerializeObject(new
                 {
                     type = "io.command",
-                    ok = false,
-                    status = "timeout",
-                    io = entry.Name,
-                    intent,
+                    success = false,
+                    ioName = entry.Name,
+                    actionCode = intent,
+                    actionText = ToBusinessActionText(intent),
+                    verificationStatus = ToBusinessVerificationStatus("timeout"),
+                    verificationText,
+                    resultText,
                     address = targetAddress,
-                    reason = "request timeout/no response"
+                    errorText = "request timeout/no response"
                 });
                 LogIoTrace(new
                 {
@@ -324,16 +375,20 @@ namespace EW_Assistant.McpTools
                 (statusWord is null || bitValue is null) ? "readback_unavailable" :
                 (bitValue == expected) ? "ok" : "readback_unexpected";
 
+            var verificationSummary = BuildIoCommandVerificationText(intent, verdict);
+            var resultSummary = BuildIoCommandResultText(entry.Name, intent, verdict);
+
             var res = JsonConvert.SerializeObject(
                 new
                 {
                     type = "io.command",
-                    ok = verdict == "ok",
-                    status = verdict,          // ok / readback_unexpected / readback_unavailable
-                    io = entry.Name,
-                    intent,                    // open / close
-                    expected,                  // 本次动作的校验位预期值，不是当前业务态
-                    actual = bitValue,         // 本次动作的校验位实际值，不是当前业务态
+                    success = verdict == "ok",
+                    ioName = entry.Name,
+                    actionCode = intent,
+                    actionText = ToBusinessActionText(intent),
+                    verificationStatus = ToBusinessVerificationStatus(verdict),
+                    verificationText = verificationSummary,
+                    resultText = resultSummary,
                     address = targetAddress
                 },
                 new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }

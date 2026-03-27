@@ -46,6 +46,7 @@
 ## 仓库总览
 - `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口当前显示 12 个导航入口：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、性能监控、报表中心、预警中心、机台控制、智能体控制、库存管理、设置；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
 - `McpServer`：.NET 8 `net8.0-windows` 可执行 + 托盘程序，使用 MCP HTTP Transport 暴露工具（产能、报警、融合分析、IO、机台命令）。
+- `Tools/AutoWorkflowStabilityTool`：.NET 8 控制台测试工具，按当前本地 `WorkHttpServer` 入口连续触发 AUTO 流程并等待 `AutoClearAlarm` 本地日志落盘，用于做 20 次稳定性回归。
 - 核心后台流程：
   - WPF 启动时会初始化库存模块、按配置启动性能监控与性能自动分析。
   - 主窗体启动 `WorkHttpServer`（读取 `WorkHttpServerPrefix`，默认 `http://127.0.0.1:8091/`）、托管同目录 `McpServer\McpServer.exe`、预创建 AI 助手与预警中心页面、初始化报表并每 30 分钟补齐基础报表。
@@ -124,6 +125,7 @@
   - 聊天：`D:\Data\AiLog\Chat\yyyy-MM-dd.txt`
   - 自动分析：`D:\Data\AiLog\Auto\yyyy-MM-dd.txt`
   - AUTO 清除报警审计：`D:\Data\AiLog\AutoClearAlarm\yyyy-MM-dd.log`，每条固定输出 3 个模块：`1. 异常触发`、`2. 调用的McpTool`、`3. 最终回答`；其中 McpTool 模块按时间顺序输出面向客户的中文摘要，如对象、动作、结果、失败项
+  - AUTO 稳定性测试：`D:\Data\AiLog\AutoStability\auto-stability-yyyy-MM-dd-HHmmss.log`，记录批量回归的每次受理响应、抓取到的 `AutoClearAlarm` 原始块以及最终稳定性汇总
   - 文档 AI：`D:\Data\AiLog\DocumentAI\yyyy-MM-dd.txt`
   - 预警 AI：`D:\Data\AiLog\WarningAI\yyyy-MM-dd.log`
   - 性能 AI：`D:\Data\AiLog\PerformanceAI\yyyy-MM-dd.log`
@@ -136,7 +138,9 @@
   - 工具调用总日志：`D:\Data\AiLog\McpTools\yyyy-MM-dd.txt`
   - IO 细粒度日志：`D:\Data\AiLog\McpTools\io-command-yyyy-MM-dd.log`（D 盘不可写时回落到运行目录 `AiLog/McpTools`）
 - 本地业务数据目录：`D:\DataAI`
-  - AUTO 清除报警状态：`auto_clear_alarm_state.json`
+  - AUTO 清除报警状态：
+    - 最新快照：`auto_clear_alarm_state.json`
+    - 分 trace 状态目录：`auto_clear_alarm_states\{traceId}.json`
   - 库存：`inventory_spareparts.json`、`inventory_transactions.json`
   - 报表：`Reports/{ReportType}/...md`
   - 预警：`warning_tickets.json`、`WarningAnalysisCache.json`
@@ -300,8 +304,10 @@
   - `IoQueryStatus`：批量查询 IO 当前状态
   - `IoCommand` 在执行 open 且读回地址前缀为 `3010` 时，会将读回地址切换为对应 `3012x` 做状态核验
   - `IoCommand` 回读位语义按地址角色判定：`3010x` 的 bit=1 表示 close，`3012x` 的 bit=1 表示 open；其他地址按兼容默认语义判定
-  - `IoCommand` 回读校验状态：`ok`、`readback_unexpected`、`readback_unavailable`、`timeout`
-  - `IoCommand` 返回中的 `expected/actual` 仅表示“本次写动作的校验位预期/实际值”，不等于当前业务态；要判断某个 IO 当前是否为 true/false，应以 `IoQueryStatus` 结果为准
+  - `IoCommand` 内部回读校验仍使用 `ok`、`readback_unexpected`、`readback_unavailable`、`timeout` 这套判定
+  - `IoCommand` 对外返回已改为业务字段：`success`、`ioName`、`actionCode`、`actionText`、`verificationStatus`、`verificationText`、`resultText`、`address`
+  - `verificationStatus` 对外统一为：`passed`、`failed`、`unavailable`、`timeout`
+  - `IoCommand` 对外返回不再暴露 `expected/actual` 这类易误解的校验位字段
 - `WindowsUiTools`（Windows UI 自动化）：
   - `UiSnapshot`：采集可见窗口与目标窗口子控件，返回 `snapshotId` 与 `ref` 映射。
   - `UiActByRef`：按 `snapshotId + refId` 执行动作（`activate/click/set_text/close`），支持验收与重试。
