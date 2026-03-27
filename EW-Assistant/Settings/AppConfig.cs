@@ -213,6 +213,13 @@ namespace EW_Assistant.Settings
 
         public static AppConfig CreateDefault() => new AppConfig();
 
+        public AppConfig Clone()
+        {
+            var clone = new AppConfig();
+            clone.CopyFrom(this);
+            return clone;
+        }
+
         public void CopyFrom(AppConfig source)
         {
             if (source == null)
@@ -242,7 +249,7 @@ namespace EW_Assistant.Settings
             ClearMachineAlarmsShadowMode = source.ClearMachineAlarmsShadowMode;
             FlatFileLayout = source.FlatFileLayout;
             UseOkNgSplitTables = source.UseOkNgSplitTables;
-            WarningOptions = source.WarningOptions ?? WarningRuleOptions.CreateDefault();
+            WarningOptions = source.WarningOptions?.Clone() ?? WarningRuleOptions.CreateDefault();
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
