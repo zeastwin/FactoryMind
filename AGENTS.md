@@ -123,7 +123,7 @@
   - 主窗体右侧“AI运行信息”列表支持复制：可多选后点击“复制选中”、右键菜单复制、或使用 `Ctrl+C`。
   - 聊天：`D:\Data\AiLog\Chat\yyyy-MM-dd.txt`
   - 自动分析：`D:\Data\AiLog\Auto\yyyy-MM-dd.txt`
-  - AUTO 清除报警审计：`D:\Data\AiLog\AutoClearAlarm\yyyy-MM-dd.log`，每条以多行块记录“发送给AI / AI最终回复 / 调用ClearMachineAlarms”
+  - AUTO 清除报警审计：`D:\Data\AiLog\AutoClearAlarm\yyyy-MM-dd.log`，每条固定输出 3 个模块：`1. 异常触发`、`2. 调用的McpTool`、`3. 最终回答`；其中 McpTool 模块按时间顺序输出面向客户的中文摘要，如对象、动作、结果、失败项
   - 文档 AI：`D:\Data\AiLog\DocumentAI\yyyy-MM-dd.txt`
   - 预警 AI：`D:\Data\AiLog\WarningAI\yyyy-MM-dd.log`
   - 性能 AI：`D:\Data\AiLog\PerformanceAI\yyyy-MM-dd.log`
@@ -301,6 +301,7 @@
   - `IoCommand` 在执行 open 且读回地址前缀为 `3010` 时，会将读回地址切换为对应 `3012x` 做状态核验
   - `IoCommand` 回读位语义按地址角色判定：`3010x` 的 bit=1 表示 close，`3012x` 的 bit=1 表示 open；其他地址按兼容默认语义判定
   - `IoCommand` 回读校验状态：`ok`、`readback_unexpected`、`readback_unavailable`、`timeout`
+  - `IoCommand` 返回中的 `expected/actual` 仅表示“本次写动作的校验位预期/实际值”，不等于当前业务态；要判断某个 IO 当前是否为 true/false，应以 `IoQueryStatus` 结果为准
 - `WindowsUiTools`（Windows UI 自动化）：
   - `UiSnapshot`：采集可见窗口与目标窗口子控件，返回 `snapshotId` 与 `ref` 映射。
   - `UiActByRef`：按 `snapshotId + refId` 执行动作（`activate/click/set_text/close`），支持验收与重试。
@@ -361,7 +362,7 @@
   - 当前客户端仅保留人工多轮任务流入口，不再包含 UI 自动执行队列；AUTO 工作流完成后不会自动驱动本地界面，属于预期行为。
   - 如需恢复自动执行链路，需要重新设计独立入口与执行协议，而不是直接复用当前联调页。
 - AUTO 是否命中过清除报警：
-  - 直接看 `D:\Data\AiLog\AutoClearAlarm\yyyy-MM-dd.log` 的最终多行块；其中会分行写出“发送给AI”“AI最终回复”“调用ClearMachineAlarms: 是/否”。
+  - 直接看 `D:\Data\AiLog\AutoClearAlarm\yyyy-MM-dd.log` 的最终多行块；其中固定按 `1. 异常触发 / 2. 调用的McpTool / 3. 最终回答` 展示；若命中过 `ClearMachineAlarms`，会直接体现在 `2. 调用的McpTool` 模块里。
 - 报警知识库未生效：
   - `MainWindow_Loaded` 会按 `IoMapCsvPath` 同目录加载 `报警知识库IO.xlsx`。
   - 入口日志：UI 信息流关键字“报警知识库”。

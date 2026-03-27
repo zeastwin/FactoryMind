@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace EW_Assistant.Diagnostics
 {
@@ -18,6 +21,8 @@ namespace EW_Assistant.Diagnostics
         private const string AuditMutexName = @"Global\EWAssistant_AutoClearAlarmAudit";
         private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
         private static readonly TimeSpan ActiveTraceWindow = TimeSpan.FromMinutes(30);
+        private static readonly TimeSpan CompletedTraceAttachWindow = TimeSpan.FromSeconds(15);
+        private const int MaxToolCallEntries = 200;
 
         public static string CreateTraceId()
         {
@@ -96,8 +101,47 @@ namespace EW_Assistant.Diagnostics
                 }
 
                 state.ClearMachineAlarmsCalled = true;
+                state.ClearMachineAlarmsCalledAt = now;
                 state.LastUpdatedAt = now;
                 WriteStateUnsafe(state);
+            });
+        }
+
+        public static void RecordMcpToolCall(string toolName, object args, string result, string error = null, string source = null)
+        {
+            if (string.IsNullOrWhiteSpace(toolName))
+            {
+                return;
+            }
+
+            ExecuteLocked(() =>
+            {
+                var now = DateTime.Now;
+                var state = ReadStateUnsafe();
+                if (!CanAttachToActiveTrace(state, now))
+                {
+                    return;
+                }
+
+                var added = AddToolCallUnsafe(
+                    state,
+                    new AutoMcpToolCallEntry
+                    {
+                        Timestamp = now,
+                        ToolName = TrimPlainText(toolName, 128),
+                        Source = TrimPlainText(source, 128),
+                        Args = TrimMultilineText(SafeSerialize(args), 4000),
+                        Result = TrimMultilineText(result, 4000),
+                        Error = TrimMultilineText(error, 4000)
+                    });
+
+                state.LastUpdatedAt = now;
+                WriteStateUnsafe(state);
+
+                if (added && state.FinalizedAt != default)
+                {
+                    AppendLateToolCallLogUnsafe(state.TraceId, state.FinalizedAt, state.FinalReply, state.McpToolCalls.LastOrDefault());
+                }
             });
         }
 
@@ -147,8 +191,10 @@ namespace EW_Assistant.Diagnostics
                     state.FinalReply = TrimMultilineText(finalReply, 4000);
                 }
 
+                state.FinalizedAt = DateTime.Now;
+                state.LastUpdatedAt = state.FinalizedAt;
+                WriteStateUnsafe(state);
                 AppendSummaryLogUnsafe(state);
-                DeleteStateUnsafe();
             });
         }
 
@@ -243,13 +289,329 @@ namespace EW_Assistant.Diagnostics
             var path = Path.Combine(LogRoot, $"{DateTime.Now:yyyy-MM-dd}.log");
             var sb = new StringBuilder();
             sb.AppendLine($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}]");
-            sb.AppendLine("发送给AI:");
-            sb.AppendLine(FormatLogValue(state?.InputMessage));
-            sb.AppendLine("AI最终回复:");
-            sb.AppendLine(FormatLogValue(state?.FinalReply));
-            sb.AppendLine($"调用ClearMachineAlarms: {(state?.ClearMachineAlarmsCalled == true ? "是" : "否")}");
+            sb.AppendLine($"追踪编号：{FormatLogValue(state?.TraceId)}");
+            sb.AppendLine();
+            AppendTriggerSection(sb, state);
+            sb.AppendLine();
+            AppendToolCalls(sb, state?.McpToolCalls);
+            sb.AppendLine();
+            AppendFinalReplySection(sb, state?.FinalReply);
             sb.AppendLine(new string('-', 72));
             File.AppendAllText(path, sb.ToString(), Utf8NoBom);
+        }
+
+        private static void AppendLateToolCallLogUnsafe(string traceId, DateTime finalizedAt, string finalReply, AutoMcpToolCallEntry call)
+        {
+            if (call == null)
+            {
+                return;
+            }
+
+            EnsureDir(LogRoot);
+            var path = Path.Combine(LogRoot, $"{DateTime.Now:yyyy-MM-dd}.log");
+            var sb = new StringBuilder();
+            sb.AppendLine($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}]");
+            sb.AppendLine($"TraceId: {FormatLogValue(traceId)}");
+            sb.AppendLine($"补记原因: MCP工具日志晚于 workflow_finished（{finalizedAt:yyyy-MM-dd HH:mm:ss.fff}）");
+            AppendFinalReplySection(sb, finalReply);
+            sb.AppendLine();
+            sb.AppendLine("2. 调用的McpTool（补记）");
+            AppendReadableToolCall(sb, call, 1);
+            sb.AppendLine(new string('-', 72));
+            File.AppendAllText(path, sb.ToString(), Utf8NoBom);
+        }
+
+        private static void AppendTriggerSection(StringBuilder sb, AutoClearAlarmState state)
+        {
+            sb.AppendLine("1. 异常触发");
+            if (state?.StartedAt != default)
+            {
+                sb.AppendLine($"触发时间：{state.StartedAt:yyyy-MM-dd HH:mm:ss.fff}");
+            }
+
+            sb.AppendLine("触发内容：");
+            sb.AppendLine(IndentMultiline(FormatLogValue(state?.InputMessage), "  "));
+        }
+
+        private static void AppendToolCalls(StringBuilder sb, IReadOnlyList<AutoMcpToolCallEntry> calls)
+        {
+            sb.AppendLine("2. 调用的McpTool");
+
+            if (calls == null || calls.Count == 0)
+            {
+                sb.AppendLine("无");
+                return;
+            }
+
+            var index = 1;
+            foreach (var call in calls)
+            {
+                if (call == null)
+                {
+                    continue;
+                }
+
+                AppendReadableToolCall(sb, call, index++);
+            }
+        }
+
+        private static void AppendFinalReplySection(StringBuilder sb, string finalReply)
+        {
+            sb.AppendLine("3. 最终回答");
+            sb.AppendLine(FormatLogValue(finalReply));
+        }
+
+        private static void AppendReadableToolCall(StringBuilder sb, AutoMcpToolCallEntry call, int index)
+        {
+            var title = BuildToolCallTitle(call);
+            sb.AppendLine($"{index}. [{call.Timestamp:yyyy-MM-dd HH:mm:ss.fff}] {title}");
+
+            foreach (var line in BuildToolCallDetails(call))
+            {
+                sb.AppendLine($"   {line}");
+            }
+        }
+
+        private static List<string> BuildToolCallDetails(AutoMcpToolCallEntry call)
+        {
+            var toolName = call?.ToolName?.Trim();
+            if (string.Equals(toolName, "IoCommand", StringComparison.OrdinalIgnoreCase))
+            {
+                return BuildIoCommandDetails(call);
+            }
+
+            if (string.Equals(toolName, "IoQueryStatus", StringComparison.OrdinalIgnoreCase))
+            {
+                return BuildIoQueryDetails(call);
+            }
+
+            if (string.Equals(toolName, "ClearMachineAlarms", StringComparison.OrdinalIgnoreCase))
+            {
+                return BuildClearAlarmDetails(call);
+            }
+
+            return BuildGenericToolDetails(call);
+        }
+
+        private static string BuildToolCallTitle(AutoMcpToolCallEntry call)
+        {
+            var toolName = call?.ToolName?.Trim();
+            if (string.Equals(toolName, "IoCommand", StringComparison.OrdinalIgnoreCase))
+            {
+                return "执行 IO 操作";
+            }
+
+            if (string.Equals(toolName, "IoQueryStatus", StringComparison.OrdinalIgnoreCase))
+            {
+                return "读取 IO 状态";
+            }
+
+            if (string.Equals(toolName, "ClearMachineAlarms", StringComparison.OrdinalIgnoreCase))
+            {
+                return "执行机台报警消除";
+            }
+
+            return $"调用 {FormatLogValue(toolName)}";
+        }
+
+        private static List<string> BuildIoCommandDetails(AutoMcpToolCallEntry call)
+        {
+            var lines = new List<string>();
+            var args = ParseJsonToken(call?.Args) as JObject;
+            var result = ParseJsonToken(call?.Result) as JObject;
+
+            var ioName = GetTokenText(args?["ioName"]) ?? GetTokenText(result?["io"]);
+            var op = GetTokenText(args?["op"]) ?? GetTokenText(result?["intent"]);
+            var address = GetTokenText(args?["address"]) ?? GetTokenText(result?["address"]);
+            var status = GetTokenText(result?["status"]);
+            var expected = GetTokenText(result?["expected"]);
+            var actual = GetTokenText(result?["actual"]);
+
+            if (!string.IsNullOrWhiteSpace(ioName))
+            {
+                lines.Add($"对象：{ioName}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(op))
+            {
+                lines.Add($"动作：{FormatIoIntent(op)}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(address))
+            {
+                lines.Add($"地址：{address}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(call?.Error))
+            {
+                lines.Add($"执行结果：失败（{call.Error}）");
+            }
+            else
+            {
+                lines.Add($"执行结果：{FormatIoCommandResult(status)}");
+            }
+
+            var verificationSummary = BuildIoCommandVerificationSummary(status, op, expected, actual);
+            if (!string.IsNullOrWhiteSpace(verificationSummary))
+            {
+                lines.Add($"状态校验：{verificationSummary}");
+            }
+
+            if (lines.Count == 0)
+            {
+                lines.Add($"结果：{FormatCompactText(call?.Result)}");
+            }
+
+            return lines;
+        }
+
+        private static List<string> BuildIoQueryDetails(AutoMcpToolCallEntry call)
+        {
+            var lines = new List<string>();
+            var args = ParseJsonToken(call?.Args) as JObject;
+            var result = ParseJsonToken(call?.Result) as JObject;
+
+            var ioNames = GetTokenText(args?["ioNames"]);
+            if (!string.IsNullOrWhiteSpace(ioNames))
+            {
+                lines.Add($"读取对象：{ioNames}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(call?.Error))
+            {
+                lines.Add($"执行结果：失败（{call.Error}）");
+            }
+
+            var results = result?["results"] as JObject;
+            if (results != null && results.Properties().Any())
+            {
+                var items = new List<string>();
+                var errors = new List<string>();
+                foreach (var property in results.Properties())
+                {
+                    var value = GetTokenText(property.Value);
+                    items.Add($"{property.Name}={FormatIoQueryValue(value)}");
+                    if (string.Equals(value, "error", StringComparison.OrdinalIgnoreCase))
+                    {
+                        errors.Add(property.Name);
+                    }
+                }
+
+                lines.Add("读取结果：" + string.Join("；", items));
+                if (errors.Count > 0)
+                {
+                    lines.Add("读取失败项：" + string.Join("、", errors));
+                }
+            }
+            else if (string.IsNullOrWhiteSpace(call?.Error))
+            {
+                lines.Add($"结果：{FormatCompactText(call?.Result)}");
+            }
+
+            return lines;
+        }
+
+        private static List<string> BuildClearAlarmDetails(AutoMcpToolCallEntry call)
+        {
+            var lines = new List<string>();
+            var args = ParseJsonToken(call?.Args) as JObject;
+            var shadowMode = GetNullableBool(args?["shadowMode"]);
+            if (shadowMode.HasValue)
+            {
+                lines.Add($"执行方式：{(shadowMode.Value ? "影子模式（仅记录，未真实执行）" : "真实执行")}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(call?.Error))
+            {
+                lines.Add($"执行结果：失败（{call.Error}）");
+            }
+            else
+            {
+                lines.Add($"执行结果：{FormatClearAlarmResult(call?.Result, shadowMode)}");
+            }
+
+            return lines;
+        }
+
+        private static List<string> BuildGenericToolDetails(AutoMcpToolCallEntry call)
+        {
+            var lines = new List<string>();
+
+            if (!string.IsNullOrWhiteSpace(call?.Args))
+            {
+                lines.Add($"输入：{FormatCompactText(call.Args)}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(call?.Error))
+            {
+                lines.Add($"执行结果：失败（{FormatCompactText(call.Error)}）");
+            }
+            else
+            {
+                lines.Add($"执行结果：{FormatCompactText(call?.Result)}");
+            }
+
+            return lines;
+        }
+
+        private static bool AddToolCallUnsafe(AutoClearAlarmState state, AutoMcpToolCallEntry entry)
+        {
+            if (state == null || entry == null || string.IsNullOrWhiteSpace(entry.ToolName))
+            {
+                return false;
+            }
+
+            state.McpToolCalls ??= new List<AutoMcpToolCallEntry>();
+            var last = state.McpToolCalls.LastOrDefault();
+            if (IsSameToolCall(last, entry))
+            {
+                return false;
+            }
+
+            state.McpToolCalls.Add(entry);
+            if (state.McpToolCalls.Count > MaxToolCallEntries)
+            {
+                state.McpToolCalls = state.McpToolCalls
+                    .Skip(Math.Max(0, state.McpToolCalls.Count - MaxToolCallEntries))
+                    .ToList();
+            }
+
+            return true;
+        }
+
+        private static bool IsSameToolCall(AutoMcpToolCallEntry left, AutoMcpToolCallEntry right)
+        {
+            if (left == null || right == null)
+            {
+                return false;
+            }
+
+            if (!string.Equals(left.ToolName, right.ToolName, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (!string.Equals(left.Source ?? string.Empty, right.Source ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (!string.Equals(left.Args ?? string.Empty, right.Args ?? string.Empty, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (!string.Equals(left.Result ?? string.Empty, right.Result ?? string.Empty, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (!string.Equals(left.Error ?? string.Empty, right.Error ?? string.Empty, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            return Math.Abs((left.Timestamp - right.Timestamp).TotalSeconds) <= 2;
         }
 
         private static string GetStatePath()
@@ -277,6 +639,11 @@ namespace EW_Assistant.Diagnostics
                 return false;
             }
 
+            if (state.FinalizedAt != default)
+            {
+                return now - state.FinalizedAt <= CompletedTraceAttachWindow;
+            }
+
             return now - activeAt <= ActiveTraceWindow;
         }
 
@@ -296,6 +663,158 @@ namespace EW_Assistant.Diagnostics
             }
 
             return string.IsNullOrWhiteSpace(code) ? "空" : code;
+        }
+
+        private static JToken ParseJsonToken(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            try
+            {
+                return JToken.Parse(text);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static string GetTokenText(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null || token.Type == JTokenType.Undefined)
+            {
+                return null;
+            }
+
+            if (token.Type == JTokenType.Array)
+            {
+                var values = token
+                    .Children()
+                    .Select(GetTokenText)
+                    .Where(v => !string.IsNullOrWhiteSpace(v))
+                    .ToList();
+                return values.Count == 0 ? null : string.Join("、", values);
+            }
+
+            if (token.Type == JTokenType.Boolean)
+            {
+                return token.Value<bool>() ? "true" : "false";
+            }
+
+            return token.Type == JTokenType.String
+                ? token.Value<string>()?.Trim()
+                : token.ToString(Formatting.None);
+        }
+
+        private static bool? GetNullableBool(JToken token)
+        {
+            var text = GetTokenText(token);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            if (bool.TryParse(text, out var boolValue))
+            {
+                return boolValue;
+            }
+
+            return text switch
+            {
+                "1" => true,
+                "0" => false,
+                _ => null
+            };
+        }
+
+        private static string FormatIoIntent(string op)
+        {
+            return (op ?? string.Empty).Trim().ToLowerInvariant() switch
+            {
+                "open" => "打开",
+                "close" => "关闭",
+                _ => FormatCompactText(op)
+            };
+        }
+
+        private static string FormatIoCommandResult(string status)
+        {
+            return (status ?? string.Empty).Trim().ToLowerInvariant() switch
+            {
+                "ok" => "成功",
+                "readback_unexpected" => "已执行，但状态与预期不一致",
+                "readback_unavailable" => "已执行，但无法完成状态校验",
+                "timeout" => "失败（超时/无响应）",
+                _ => string.IsNullOrWhiteSpace(status) ? "已执行" : FormatCompactText(status)
+            };
+        }
+
+        private static string BuildIoCommandVerificationSummary(string status, string op, string expected, string actual)
+        {
+            var action = FormatIoIntent(op);
+            return (status ?? string.Empty).Trim().ToLowerInvariant() switch
+            {
+                "ok" => string.IsNullOrWhiteSpace(action) ? "动作已到位" : $"{action}动作已到位",
+                "readback_unexpected" => string.IsNullOrWhiteSpace(action) ? "执行后状态与预期不一致" : $"{action}后状态与预期不一致",
+                "readback_unavailable" => "未获取到可用读回结果",
+                "timeout" => "执行超时，未完成状态校验",
+                _ when !string.IsNullOrWhiteSpace(expected) || !string.IsNullOrWhiteSpace(actual)
+                    => $"读回结果：期望={FormatLogicValue(expected)}，实际={FormatLogicValue(actual)}",
+                _ => null
+            };
+        }
+
+        private static string FormatLogicValue(string value)
+        {
+            return (value ?? string.Empty).Trim().ToLowerInvariant() switch
+            {
+                "true" => "true",
+                "false" => "false",
+                "error" => "读取失败",
+                "" => "空",
+                _ => FormatCompactText(value)
+            };
+        }
+
+        private static string FormatIoQueryValue(string value)
+        {
+            return (value ?? string.Empty).Trim().ToLowerInvariant() switch
+            {
+                "true" => "true（原始IO值）",
+                "false" => "false（原始IO值）",
+                "error" => "读取失败",
+                "" => "空",
+                _ => FormatCompactText(value)
+            };
+        }
+
+        private static string FormatClearAlarmResult(string result, bool? shadowMode)
+        {
+            if (shadowMode == true)
+            {
+                return "已记录调用，未真实执行";
+            }
+
+            var text = (result ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return "空";
+            }
+
+            return FormatCompactText(text);
+        }
+
+        private static string FormatCompactText(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return "空";
+            }
+
+            return TrimPlainText(text, 500);
         }
 
         private static string TrimPlainText(string text, int max)
@@ -340,6 +859,32 @@ namespace EW_Assistant.Diagnostics
             return string.IsNullOrWhiteSpace(value) ? "空" : value;
         }
 
+        private static string IndentMultiline(string text, string indent)
+        {
+            var normalized = FormatLogValue(text)
+                .Replace("\r\n", "\n")
+                .Replace('\r', '\n')
+                .Replace("\n", Environment.NewLine);
+            return indent + normalized.Replace(Environment.NewLine, Environment.NewLine + indent);
+        }
+
+        private static string SafeSerialize(object value)
+        {
+            if (value == null)
+            {
+                return string.Empty;
+            }
+
+            try
+            {
+                return JsonConvert.SerializeObject(value);
+            }
+            catch
+            {
+                return value.ToString() ?? string.Empty;
+            }
+        }
+
         private static void EnsureDir(string path)
         {
             if (!Directory.Exists(path))
@@ -355,7 +900,20 @@ namespace EW_Assistant.Diagnostics
             public string FinalReply { get; set; }
             public DateTime StartedAt { get; set; }
             public DateTime LastUpdatedAt { get; set; }
+            public DateTime FinalizedAt { get; set; }
             public bool ClearMachineAlarmsCalled { get; set; }
+            public DateTime ClearMachineAlarmsCalledAt { get; set; }
+            public List<AutoMcpToolCallEntry> McpToolCalls { get; set; } = new List<AutoMcpToolCallEntry>();
+        }
+
+        private sealed class AutoMcpToolCallEntry
+        {
+            public DateTime Timestamp { get; set; }
+            public string ToolName { get; set; }
+            public string Source { get; set; }
+            public string Args { get; set; }
+            public string Result { get; set; }
+            public string Error { get; set; }
         }
     }
 }

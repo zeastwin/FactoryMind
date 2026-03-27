@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using EW_Assistant.Diagnostics;
 using Newtonsoft.Json;
 
 namespace McpServer
@@ -40,6 +41,20 @@ namespace McpServer
             catch
             {
                 // 日志失败忽略，避免影响主流程
+            }
+
+            try
+            {
+                AutoClearAlarmAudit.RecordMcpToolCall(
+                    toolName: toolName,
+                    args: args,
+                    result: result,
+                    error: error,
+                    source: "mcp_tool");
+            }
+            catch
+            {
+                // 审计失败忽略，避免影响主流程
             }
         }
 

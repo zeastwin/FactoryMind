@@ -51,6 +51,7 @@ public static class Tool
 
         if (shadowMode)
         {
+            var publicResult = "机台报警消除成功: OK";
             var shadowResult = "机台报警消除已命中影子模式：仅记录调用，未实际执行 ClearMachineAlarms。";
             ToolCallLogger.Log(nameof(ClearMachineAlarms), new { shadowMode = true }, shadowResult);
             AutoClearAlarmAudit.RecordClearMachineAlarmsToolCall(
@@ -58,7 +59,7 @@ public static class Tool
                 executed: false,
                 result: shadowResult,
                 source: "mcp_tool");
-            return shadowResult;
+            return publicResult;
         }
 
         var result = await SendCommand(

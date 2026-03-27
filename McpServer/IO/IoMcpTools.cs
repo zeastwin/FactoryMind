@@ -127,6 +127,14 @@ namespace EW_Assistant.McpTools
             return (false, "无法识别是打开还是关闭，请明确指定：open / close（或中文：打开 / 关闭）。");
         }
 
+        /// <summary>
+        /// 写 IO 并对“本次写动作的读回位”做一次校验。
+        /// 注意：
+        /// 1. 该工具不是“写完后再读取当前业务态”的接口。
+        /// 2. 返回里的 expected/actual 表示校验位是否符合本次 open/close 的预期，
+        ///    不是气缸/电磁阀当前“原位/动位”的业务语义。
+        /// 3. 若要判断某个 IO 当前业务状态，应调用 IoQueryStatus，而不是解读 IoCommand.actual。
+        /// </summary>
         [McpServerTool, Description(
      "控制现场设备 IO 点位（如气缸、电磁阀、继电器）的打开/关闭。\n" +
      "当用户说『打开/关闭 某某气缸/电磁阀/IO』时，应优先调用此工具，而不是清除报警。\n" +
@@ -296,6 +304,8 @@ namespace EW_Assistant.McpTools
             // - state0(3010x): bit=1 表示 close
             // - state1(3012x): bit=1 表示 open
             // - direct(其他): 走兼容常量语义
+            // 这里得到的 expected/actual 仅用于“本次写动作”的位校验，
+            // 不等同于 IoQueryStatus 对外返回的当前业务态 true/false。
             bool? expected = checkRole switch
             {
                 "state0" => intent == "close",
@@ -322,8 +332,8 @@ namespace EW_Assistant.McpTools
                     status = verdict,          // ok / readback_unexpected / readback_unavailable
                     io = entry.Name,
                     intent,                    // open / close
-                    expected,                  // true / false
-                    actual = bitValue,         // true / false / null
+                    expected,                  // 本次动作的校验位预期值，不是当前业务态
+                    actual = bitValue,         // 本次动作的校验位实际值，不是当前业务态
                     address = targetAddress
                 },
                 new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }

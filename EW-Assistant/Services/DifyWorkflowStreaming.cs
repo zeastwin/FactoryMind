@@ -282,12 +282,12 @@ namespace EW_Assistant.Net
                         case "node_finished":
                             {
                                 TryMarkClearMachineAlarmsNode(autoTraceId, "node_finished", d);
-                                // 仅在 LLM / 输出 节点上尝试抓取文本
+                                // 仅把明确的输出节点当作候选最终文本，避免中间 LLM 节点抢占最终结果。
                                 var nodeType = d?["node_type"]?.ToString()?.ToLowerInvariant() ?? "";
                                 var title = d?["title"]?.ToString() ?? "";
 
-                                var isTextNode = nodeType is "llm" or "output"
-                                                 || title.Contains("LLM")
+                                var isTextNode = nodeType is "output" or "end"
+                                                 || title.Contains("结束")
                                                  || title.Contains("输出");
 
                                 if (isTextNode && string.IsNullOrEmpty(finalText))
@@ -306,12 +306,13 @@ namespace EW_Assistant.Net
                                 var status = d?["status"]?.ToString() ?? "succeeded";
                                 handle.Succeeded = string.Equals(status, "succeeded", StringComparison.OrdinalIgnoreCase);
 
-                                if (string.IsNullOrWhiteSpace(finalText))
+                                var outputs = d?["outputs"];
+                                // workflow_finished 的 outputs 才是最终事实来源；若存在有效输出，应覆盖前面缓存。
+                                var workflowFinalText = outputs?["text"]?.ToString()
+                                                     ?? ExtractText(outputs, textOnly: false);
+                                if (!string.IsNullOrWhiteSpace(workflowFinalText))
                                 {
-                                    var outputs = d?["outputs"];
-                                    // 先拿 outputs.text，再用宽松模式兜底（允许数字/JSON拼成字符串）
-                                    finalText = outputs?["text"]?.ToString()
-                                                ?? ExtractText(outputs, textOnly: false);
+                                    finalText = workflowFinalText;
                                 }
 
                                 handle.FinalText = finalText ?? string.Empty;
