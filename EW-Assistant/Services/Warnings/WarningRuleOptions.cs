@@ -26,7 +26,6 @@ namespace EW_Assistant.Warnings
         public const int DefaultTrendMinTriggers = 4;
         public const string DefaultBaselineOutlierMode = "P10P90";
         public const double DefaultSuppressionHours = 2d;
-        public const int DefaultIgnoreMinutes = 60;
         public const int DefaultResolveGraceMinutes = 120;
 
         private int _lookbackDays = DefaultLookbackDays;
@@ -46,7 +45,6 @@ namespace EW_Assistant.Warnings
         private bool _baselineExcludeDowntime;
         private string _baselineOutlierMode = DefaultBaselineOutlierMode;
         private double _suppressionHours = DefaultSuppressionHours;
-        private int _ignoreMinutes = DefaultIgnoreMinutes;
         private int _resolveGraceMinutes = DefaultResolveGraceMinutes;
 
         [JsonProperty("lookbackDays")]
@@ -176,13 +174,6 @@ namespace EW_Assistant.Warnings
             set { if (Math.Abs(_suppressionHours - value) > double.Epsilon) { _suppressionHours = value; OnPropertyChanged(); } }
         }
 
-        [JsonProperty("ignoreMinutes")]
-        public int IgnoreMinutes
-        {
-            get => _ignoreMinutes;
-            set { if (_ignoreMinutes != value) { _ignoreMinutes = value; OnPropertyChanged(); } }
-        }
-
         [JsonProperty("resolveGraceMinutes")]
         public int ResolveGraceMinutes
         {
@@ -212,7 +203,6 @@ namespace EW_Assistant.Warnings
                 BaselineExcludeDowntime = false,
                 BaselineOutlierMode = DefaultBaselineOutlierMode,
                 SuppressionHours = DefaultSuppressionHours,
-                IgnoreMinutes = DefaultIgnoreMinutes,
                 ResolveGraceMinutes = DefaultResolveGraceMinutes
             };
         }
@@ -236,7 +226,6 @@ namespace EW_Assistant.Warnings
             if (opt.TrendWindowHours <= 0) opt.TrendWindowHours = DefaultTrendWindowHours;
             if (opt.TrendMinTriggers <= 0) opt.TrendMinTriggers = DefaultTrendMinTriggers;
             if (opt.SuppressionHours < 0) opt.SuppressionHours = DefaultSuppressionHours;
-            if (opt.IgnoreMinutes <= 0) opt.IgnoreMinutes = DefaultIgnoreMinutes;
             if (opt.ResolveGraceMinutes <= 0) opt.ResolveGraceMinutes = DefaultResolveGraceMinutes;
             opt.BaselineOutlierMode = NormalizeOutlierMode(opt.BaselineOutlierMode);
 
@@ -264,7 +253,6 @@ namespace EW_Assistant.Warnings
                 BaselineExcludeDowntime = BaselineExcludeDowntime,
                 BaselineOutlierMode = BaselineOutlierMode,
                 SuppressionHours = SuppressionHours,
-                IgnoreMinutes = IgnoreMinutes,
                 ResolveGraceMinutes = ResolveGraceMinutes
             };
         }

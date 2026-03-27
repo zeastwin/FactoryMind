@@ -27,7 +27,6 @@ namespace EW_Assistant.ViewModels
         private readonly IWarningTicketStore _ticketStore;
         private bool _isAnalyzingWarnings;
         private readonly List<WarningTicketRecord> _allTickets = new List<WarningTicketRecord>();
-        private readonly int _ignoreMinutes;
         private string _filterStatus = "Pending";
         private readonly WarningRuleOptions _options;
         private readonly HashSet<string> _aiAttemptedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -94,7 +93,6 @@ namespace EW_Assistant.ViewModels
             _aiService = new AiWarningAnalysisService();
             _ticketStore = new JsonWarningTicketStore(null);
             _options = WarningRuleOptions.Normalize(ConfigService.Current?.WarningOptions);
-            _ignoreMinutes = _options.IgnoreMinutes > 0 ? _options.IgnoreMinutes : WarningRuleOptions.DefaultIgnoreMinutes;
 
             LoadWarningsFromCsv();
             ApplyCachedAnalysis();
