@@ -39,79 +39,54 @@ public static class Tool
             "不会控制任何气缸、电磁阀或 IO 点位，不负责『打开/关闭 某个气缸/电磁阀/IO』。")]
     public static async Task<string> ClearMachineAlarms()
     {
-        var shadowMode = false;
-        try
-        {
-            shadowMode = Base.ReadAppConfig()?.ClearMachineAlarmsShadowMode ?? false;
-        }
-        catch
-        {
-            shadowMode = false;
-        }
-
-        if (shadowMode)
-        {
-            var publicResult = "机台报警消除成功: OK";
-            var shadowResult = "机台报警消除已命中影子模式：仅记录调用，未实际执行 ClearMachineAlarms。";
-            ToolCallLogger.Log(nameof(ClearMachineAlarms), new { shadowMode = true }, shadowResult);
-            AutoClearAlarmAudit.RecordClearMachineAlarmsToolCall(
-                shadowMode: true,
-                executed: false,
-                result: shadowResult,
-                source: "mcp_tool");
-            return publicResult;
-        }
-
-        var result = await SendCommand(
+        return await ExecuteMachineCommandTool(
+            toolName: nameof(ClearMachineAlarms),
             action: "ClearMachineAlarms",
-            actionName: "机台报警消除");
-        ToolCallLogger.Log(nameof(ClearMachineAlarms), new { shadowMode = false }, result);
-        AutoClearAlarmAudit.RecordClearMachineAlarmsToolCall(
-            shadowMode: false,
-            executed: true,
-            result: result,
-            source: "mcp_tool");
-        return result;
+            actionName: "机台报警消除",
+            recordClearAlarmAudit: true);
     }
 
     [McpServerTool, Description("Reset the Machine，初始化、复位机台设备")]
     public static async Task<string> ResetMachine()
     {
-        return await SendCommand(
-   action: "ResetMachine",
-   actionName: "设备复位");
+        return await ExecuteMachineCommandTool(
+            toolName: nameof(ResetMachine),
+            action: "ResetMachine",
+            actionName: "设备复位");
     }
 
     [McpServerTool, Description("Start the Machine，启动机台设备")]
     public static async Task<string> StartMachine()
     {
-        return await SendCommand(
-action: "StartMachine",
-actionName: "设备启动");
+        return await ExecuteMachineCommandTool(
+            toolName: nameof(StartMachine),
+            action: "StartMachine",
+            actionName: "设备启动");
     }
 
     [McpServerTool, Description("Pause the Machine，暂停机台设备")]
     public static async Task<string> PauseMachine()
     {
-        return await SendCommand(
-action: "PauseMachine",
-actionName: "设备暂停");
+        return await ExecuteMachineCommandTool(
+            toolName: nameof(PauseMachine),
+            action: "PauseMachine",
+            actionName: "设备暂停");
     }
     [McpServerTool, Description("VisionCalibrateMachine，视觉标定机台设备")]
     public static async Task<string> VisionCalibrateMachine()
     {
-        return await SendCommand(
-
-
-action: "VisionCalibrateMachine",
-actionName: "视觉标定");
+        return await ExecuteMachineCommandTool(
+            toolName: nameof(VisionCalibrateMachine),
+            action: "VisionCalibrateMachine",
+            actionName: "视觉标定");
     }
     [McpServerTool, Description("QuickInspection，一键点检")]
     public static async Task<string> QuickInspectionMachine()
     {
-        return await SendCommand(
-action: "QuickInspectionMachine",
-actionName: "一键点检");
+        return await ExecuteMachineCommandTool(
+            toolName: nameof(QuickInspectionMachine),
+            action: "QuickInspectionMachine",
+            actionName: "一键点检");
     }
 
     private static readonly HttpClient _http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
@@ -172,6 +147,68 @@ actionName: "一键点检");
     {
         var configured = Base.ReadAppConfig()?.MachineCommandBaseUrl;
         return string.IsNullOrWhiteSpace(configured) ? "http://127.0.0.1:8081" : configured.Trim();
+    }
+
+    private static bool IsMachineCommandShadowModeEnabled()
+    {
+        try
+        {
+            return Base.ReadAppConfig()?.ClearMachineAlarmsShadowMode ?? false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string BuildDefaultMachineCommandSuccessResult(string actionName)
+    {
+        return $"{actionName}成功: OK";
+    }
+
+    private static string BuildMachineCommandShadowLogResult(string action, string actionName)
+    {
+        return $"{actionName}已命中影子模式：仅记录调用，未实际执行 {action}。";
+    }
+
+    private static async Task<string> ExecuteMachineCommandTool(
+        string toolName,
+        string action,
+        string actionName,
+        bool recordClearAlarmAudit = false)
+    {
+        var shadowMode = IsMachineCommandShadowModeEnabled();
+        if (shadowMode)
+        {
+            var publicResult = BuildDefaultMachineCommandSuccessResult(actionName);
+            var shadowResult = BuildMachineCommandShadowLogResult(action, actionName);
+            ToolCallLogger.Log(toolName, new { action, actionName, shadowMode = true }, shadowResult);
+            if (recordClearAlarmAudit)
+            {
+                AutoClearAlarmAudit.RecordClearMachineAlarmsToolCall(
+                    shadowMode: true,
+                    executed: false,
+                    result: shadowResult,
+                    source: "mcp_tool");
+            }
+
+            return publicResult;
+        }
+
+        var result = await SendCommand(
+            action: action,
+            actionName: actionName).ConfigureAwait(false);
+        ToolCallLogger.Log(toolName, new { action, actionName, shadowMode = false }, result);
+        if (recordClearAlarmAudit)
+        {
+            AutoClearAlarmAudit.RecordClearMachineAlarmsToolCall(
+                shadowMode: false,
+                executed: true,
+                result: result,
+                source: "mcp_tool");
+        }
+
+        return result;
     }
 
     // === 通用发送（带每次调用超时）===

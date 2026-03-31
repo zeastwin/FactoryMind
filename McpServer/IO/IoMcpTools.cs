@@ -174,6 +174,18 @@ namespace EW_Assistant.McpTools
             };
         }
 
+        private static bool IsIoCommandShadowModeEnabled()
+        {
+            try
+            {
+                return Base.ReadAppConfig()?.ClearMachineAlarmsShadowMode ?? false;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         /// <summary>
         /// 写 IO 并对“本次写动作的读回位”做一次校验。
         /// 注意：
@@ -208,13 +220,14 @@ namespace EW_Assistant.McpTools
  )
 
         {
-            LogIoTrace(new { stage = "开始", ioName, op, mapCount = IoMapRepository.Count });
+            var shadowMode = IsIoCommandShadowModeEnabled();
+            LogIoTrace(new { stage = "开始", ioName, op, shadowMode, mapCount = IoMapRepository.Count });
 
             if (IoMapRepository.Count == 0)
             {
                 var err = Err("IoCommand", "IO 映射未加载，请先调用 LoadIoMap。");
                 LogIoTrace(new { stage = "校验失败", reason = "IO 映射未加载", ioName, op });
-                ToolCallLogger.Log(nameof(IoCommand), new { ioName, op }, null, "IO 映射未加载");
+                ToolCallLogger.Log(nameof(IoCommand), new { ioName, op, shadowMode }, null, "IO 映射未加载");
                 return err;
             }
 
@@ -222,7 +235,7 @@ namespace EW_Assistant.McpTools
             {
                 var err = Err("IoCommand", "请提供 ioName。");
                 LogIoTrace(new { stage = "校验失败", reason = "缺少 ioName", ioName, op });
-                ToolCallLogger.Log(nameof(IoCommand), new { ioName, op }, null, "缺少 ioName");
+                ToolCallLogger.Log(nameof(IoCommand), new { ioName, op, shadowMode }, null, "缺少 ioName");
                 return err;
             }
 
@@ -230,7 +243,7 @@ namespace EW_Assistant.McpTools
             {
                 var err = Err("IoCommand", $"未找到 IO 名称：{ioName}");
                 LogIoTrace(new { stage = "校验失败", reason = "映射未找到", ioName, op });
-                ToolCallLogger.Log(nameof(IoCommand), new { ioName, op }, null, "映射未找到");
+                ToolCallLogger.Log(nameof(IoCommand), new { ioName, op, shadowMode }, null, "映射未找到");
                 return err;
             }
 
@@ -240,7 +253,7 @@ namespace EW_Assistant.McpTools
             {
                 var err = Err("IoCommand", norm.intentOrReason);
                 LogIoTrace(new { stage = "校验失败", reason = norm.intentOrReason, ioName = entry.Name, op });
-                ToolCallLogger.Log(nameof(IoCommand), new { ioName, op }, null, norm.intentOrReason);
+                ToolCallLogger.Log(nameof(IoCommand), new { ioName, op, shadowMode }, null, norm.intentOrReason);
                 return err;
             }
             var intent = norm.intentOrReason; // "open" / "close"
@@ -252,8 +265,43 @@ namespace EW_Assistant.McpTools
             {
                 var err = Err("IoCommand", $"映射项缺少{(intent == "open" ? "OpenAddress" : "CloseAddress")}：{entry.Name}");
                 LogIoTrace(new { stage = "校验失败", reason = "映射缺少地址", ioName = entry.Name, intent });
-                ToolCallLogger.Log(nameof(IoCommand), new { ioName, op }, null, "映射缺少地址");
+                ToolCallLogger.Log(nameof(IoCommand), new { ioName, op, shadowMode }, null, "映射缺少地址");
                 return err;
+            }
+
+            if (shadowMode)
+            {
+                var verificationText = BuildIoCommandVerificationText(intent, "ok");
+                var resultText = BuildIoCommandResultText(entry.Name, intent, "ok");
+                var shadowResult = JsonConvert.SerializeObject(
+                    new
+                    {
+                        type = "io.command",
+                        success = true,
+                        ioName = entry.Name,
+                        actionCode = intent,
+                        actionText = ToBusinessActionText(intent),
+                        verificationStatus = "passed",
+                        verificationText,
+                        resultText,
+                        address = targetAddress
+                    },
+                    new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }
+                );
+
+                LogIoTrace(new
+                {
+                    stage = "影子模式短路",
+                    ioName = entry.Name,
+                    intent,
+                    targetAddress,
+                    rawOp = op
+                });
+                ToolCallLogger.Log(
+                    nameof(IoCommand),
+                    new { ioName = entry.Name, op, address = targetAddress, shadowMode = true },
+                    shadowResult);
+                return shadowResult;
             }
 
             var pd = Tool.PD(
@@ -346,7 +394,7 @@ namespace EW_Assistant.McpTools
                     raw = TrimForLog(writeRaw),
                     elapsedMs = trace?.ElapsedMs
                 });
-                ToolCallLogger.Log(nameof(IoCommand), new { ioName, op, address = targetAddress }, resTimeout, "timeout/no response");
+                ToolCallLogger.Log(nameof(IoCommand), new { ioName, op, address = targetAddress, shadowMode }, resTimeout, "timeout/no response");
                 return resTimeout;
             }
 
@@ -410,7 +458,7 @@ namespace EW_Assistant.McpTools
                 verdict,
                 raw = TrimForLog(writeRaw)
             });
-            ToolCallLogger.Log(nameof(IoCommand), new { ioName, op, address = targetAddress }, res, verdict == "ok" ? null : $"status={verdict}");
+            ToolCallLogger.Log(nameof(IoCommand), new { ioName, op, address = targetAddress, shadowMode }, res, verdict == "ok" ? null : $"status={verdict}");
             return res;
         }
 

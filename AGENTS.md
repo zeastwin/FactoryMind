@@ -191,7 +191,7 @@
   - 页面每 10 秒检查产能/报警文件写入时间，变更后重算并异步补齐 AI 分析。
 - **MachineControl**：
   - 调用 `MachineCommandBaseUrl` 指定的统一命令接口，所有操作先确认再执行。
-  - `ClearMachineAlarms` 的实际执行受 `ClearMachineAlarmsShadowMode` 控制；影子模式开启时仅记录调用，不向命令网关下发真实清除报警请求。
+  - MCP 侧 `ClearMachineAlarms`、`ResetMachine`、`StartMachine`、`PauseMachine`、`VisionCalibrateMachine`、`QuickInspectionMachine` 与 `IoCommand` 写入动作统一受 `ClearMachineAlarmsShadowMode` 控制；影子模式开启时仅记录调用，对 LLM 仍返回正常成功结果，但不向命令网关下发真实设备动作。
 - **UiRuntimeView**：
   - 页面不再暴露手工 `observe / execute / verify` 控件；当前固定作为“多轮任务流入口”，保留 `goal` 输入、`Brain Dry Run` 开关、实时执行信息面板与右侧日志区。
   - 页面点击发送后不再执行本地首帧截图，也不再上传 `picture`；本地仅触发 workflow，并支持单独的延时触发。
@@ -215,7 +215,7 @@
   - `MachineCommandBaseUrl` 供机台控制页与 McpServer 机台命令工具共用；`WorkHttpServerPrefix` 供主窗体本地 `WorkHttpServer` 监听使用，这两项保存后需重启程序生效。
   - `MachineCode` 作为 AUTO 分析统一机台编码来源，也作为智能体控制独立链路的默认机台标识来源；`User` 作为 Dify 调用统一用户标识来源。
   - `BrainKey` 当前用于 `UiRuntimeView` 的 Brain workflow 通道，`ExecutorKey` 用于本地路由后的 executor workflow 通道。
-  - `ClearMachineAlarmsShadowMode` 用于控制 `McpServer.ClearMachineAlarms` 是否只记录审计、不实际下发命令。
+  - `ClearMachineAlarmsShadowMode` 用于控制 `McpServer` 侧设备动作类 MCP tool（机台命令与 `IoCommand` 写入）是否只记录审计、不实际下发命令；对 LLM 侧仍保持正常成功返回。
   - `EnableAgentControlModule=false` 时，设置页会隐藏左侧“智能体控制”入口，并同步停用多轮任务流入口与 McpServer 本地 UI 运行时接口。
   - 多轮任务流 Workflow 输入固定为：`inputs.goal` 与 `inputs.command_catalog`；其中 `command_catalog` 固定由源码服务 `UiCommandCatalogService` 生成，并以 JSON 字符串形式传入 Dify，不落地到 `AppConfig.json`。当前页面默认使用通用 compact catalog（mouse/keyboard/window/shell）。
 
@@ -286,7 +286,7 @@
   - 基础样例：`GetCurrentTime`、`OpenThisPC`
   - 机台命令：`ClearMachineAlarms`、`ResetMachine`、`StartMachine`、`PauseMachine`、`VisionCalibrateMachine`、`QuickInspectionMachine`
   - 命令网关读取 `MachineCommandBaseUrl`，请求 JSON `{action,target,params}`
-  - `ClearMachineAlarms` 实际被调用时，会把当前 AUTO 审计状态标记为“已调用”；当 `ClearMachineAlarmsShadowMode=true` 时仍记为已调用，但不实际调用命令网关
+  - 上述机台命令在 `ClearMachineAlarmsShadowMode=true` 时统一只记录调用，对 LLM 仍返回成功结果，但不实际调用命令网关；其中 `ClearMachineAlarms` 仍会把当前 AUTO 审计状态标记为“已调用”
 - `ProdCsvTools`（产能）：
   - `GetProductionSummary`、`GetWeeklyProductionSummary`、`GetHourlyStats`、`QuickQueryWindow`、`GetSummaryLastHours`、`GetProductionRangeSummary`
   - 支持单表与 OK/NG 分表；最近 N 小时按整点对齐；缺文件返回 warnings 并补齐结构

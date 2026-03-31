@@ -425,6 +425,11 @@ namespace EW_Assistant.Diagnostics
                 return BuildClearAlarmDetails(call);
             }
 
+            if (IsMachineCommandTool(toolName))
+            {
+                return BuildMachineCommandDetails(call);
+            }
+
             return BuildGenericToolDetails(call);
         }
 
@@ -446,7 +451,41 @@ namespace EW_Assistant.Diagnostics
                 return "执行机台报警消除";
             }
 
+            if (string.Equals(toolName, "ResetMachine", StringComparison.OrdinalIgnoreCase))
+            {
+                return "执行设备复位";
+            }
+
+            if (string.Equals(toolName, "StartMachine", StringComparison.OrdinalIgnoreCase))
+            {
+                return "执行设备启动";
+            }
+
+            if (string.Equals(toolName, "PauseMachine", StringComparison.OrdinalIgnoreCase))
+            {
+                return "执行设备暂停";
+            }
+
+            if (string.Equals(toolName, "VisionCalibrateMachine", StringComparison.OrdinalIgnoreCase))
+            {
+                return "执行视觉标定";
+            }
+
+            if (string.Equals(toolName, "QuickInspectionMachine", StringComparison.OrdinalIgnoreCase))
+            {
+                return "执行一键点检";
+            }
+
             return $"调用 {FormatLogValue(toolName)}";
+        }
+
+        private static bool IsMachineCommandTool(string toolName)
+        {
+            return string.Equals(toolName, "ResetMachine", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(toolName, "StartMachine", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(toolName, "PauseMachine", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(toolName, "VisionCalibrateMachine", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(toolName, "QuickInspectionMachine", StringComparison.OrdinalIgnoreCase);
         }
 
         private static List<string> BuildIoCommandDetails(AutoMcpToolCallEntry call)
@@ -454,6 +493,7 @@ namespace EW_Assistant.Diagnostics
             var lines = new List<string>();
             var args = ParseJsonToken(call?.Args) as JObject;
             var result = ParseJsonToken(call?.Result) as JObject;
+            var shadowMode = GetNullableBool(args?["shadowMode"]) ?? GetNullableBool(result?["shadowMode"]);
 
             var ioName = GetTokenText(args?["ioName"]) ?? GetTokenText(result?["ioName"]) ?? GetTokenText(result?["io"]);
             var op = GetTokenText(args?["op"]) ?? GetTokenText(result?["actionCode"]) ?? GetTokenText(result?["intent"]);
@@ -481,6 +521,11 @@ namespace EW_Assistant.Diagnostics
             if (!string.IsNullOrWhiteSpace(address))
             {
                 lines.Add($"地址：{address}");
+            }
+
+            if (shadowMode.HasValue)
+            {
+                lines.Add($"执行方式：{(shadowMode.Value ? "影子模式（默认返回 OK，未真实执行）" : "真实执行")}");
             }
 
             if (!string.IsNullOrWhiteSpace(call?.Error))
@@ -569,6 +614,35 @@ namespace EW_Assistant.Diagnostics
             else
             {
                 lines.Add($"执行结果：{FormatClearAlarmResult(call?.Result, shadowMode)}");
+            }
+
+            return lines;
+        }
+
+        private static List<string> BuildMachineCommandDetails(AutoMcpToolCallEntry call)
+        {
+            var lines = new List<string>();
+            var args = ParseJsonToken(call?.Args) as JObject;
+            var shadowMode = GetNullableBool(args?["shadowMode"]);
+            var actionName = GetTokenText(args?["actionName"]);
+
+            if (!string.IsNullOrWhiteSpace(actionName))
+            {
+                lines.Add($"动作：{actionName}");
+            }
+
+            if (shadowMode.HasValue)
+            {
+                lines.Add($"执行方式：{(shadowMode.Value ? "影子模式（默认返回 OK，未真实执行）" : "真实执行")}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(call?.Error))
+            {
+                lines.Add($"执行结果：失败（{FormatCompactText(call.Error)}）");
+            }
+            else
+            {
+                lines.Add($"执行结果：{FormatCompactText(call?.Result)}");
             }
 
             return lines;
