@@ -25,6 +25,7 @@ using System.Windows.Interop;
 using EW_Assistant.Services.Reports;
 using EW_Assistant.Warnings;
 using System.Windows.Threading;
+using EW_Assistant.Diagnostics;
 
 namespace EW_Assistant
 {
@@ -285,8 +286,9 @@ namespace EW_Assistant
             ["库存管理"] = () => new InventoryView(),
             ["设置"] = () => new ConfigView(),
         };
-        // 缓存已创建的页面，避免反复 new
-        private readonly Dictionary<string, UIElement> _viewCache = new Dictionary<string, UIElement>();
+        // 弱引用缓存页面：可复用最近页面，但不再把打开过的页面永久钉在进程里。
+        private readonly Dictionary<string, WeakReference<UIElement>> _viewCache =
+            new Dictionary<string, WeakReference<UIElement>>();
         private CancellationTokenSource _serverCts;
         private readonly Services.McpServerProcessHost _mcpHost = Services.McpServerProcessHost.Instance;
         private readonly ReportStorageService _reportStorage = new ReportStorageService();
@@ -329,18 +331,11 @@ namespace EW_Assistant
             };
 
             // 预创建 AI 助手页以提前初始化全局实例，避免首次打开时延迟
-            if (!_viewCache.ContainsKey("AI助手"))
+            if (!TryGetCachedView("AI助手", out _))
             {
                 var ai = new EW_Assistant.Views.AIAssistantView();  // 这一步会设置 GlobalInstance
-                _viewCache["AI助手"] = ai;
+                CacheView("AI助手", ai);
             }
-            // 预创建预警中心，使预警引擎启动时即加载，不必等待用户点击
-            if (!_viewCache.ContainsKey("预警中心"))
-            {
-                var warning = new WarningCenterView();
-                _viewCache["预警中心"] = warning;
-            }
-
             NavigateByContent("总览");
             Loaded += MainWindow_Loaded;
         }
@@ -1446,19 +1441,80 @@ namespace EW_Assistant
                 return;
             }
 
-            if (!_viewCache.TryGetValue(label, out var view))
-            {
-                if (_routes.TryGetValue(label, out var factory))
-                    view = factory();
-                else
-                    view = new TextBlock { Text = $"未实现视图：{label}", Margin = new Thickness(24), FontSize = 18 };
+            PruneDeadViews();
 
-                _viewCache[label] = view;
+            if (!TryGetCachedView(label, out var view))
+            {
+                view = CreateView(label);
+                CacheView(label, view);
             }
             RightHost.Children.Clear();
             RightHost.Children.Add(view);
 
             UpdateNavTitle(label);
+        }
+
+        private UIElement CreateView(string label)
+        {
+            if (string.Equals(label, "AI助手", StringComparison.Ordinal))
+            {
+                return AIAssistantView.GlobalInstance ?? new AIAssistantView();
+            }
+
+            if (_routes.TryGetValue(label, out var factory))
+                return factory();
+
+            return new TextBlock { Text = $"未实现视图：{label}", Margin = new Thickness(24), FontSize = 18 };
+        }
+
+        private bool TryGetCachedView(string label, out UIElement view)
+        {
+            view = null;
+            if (string.IsNullOrWhiteSpace(label))
+                return false;
+
+            if (!_viewCache.TryGetValue(label, out var weakRef) || weakRef == null)
+                return false;
+
+            if (weakRef.TryGetTarget(out view) && view != null)
+                return true;
+
+            _viewCache.Remove(label);
+            return false;
+        }
+
+        private void CacheView(string label, UIElement view)
+        {
+            if (string.IsNullOrWhiteSpace(label) || view == null)
+                return;
+
+            _viewCache[label] = new WeakReference<UIElement>(view);
+        }
+
+        private void PruneDeadViews()
+        {
+            if (_viewCache.Count == 0)
+                return;
+
+            var staleKeys = new List<string>();
+            foreach (var pair in _viewCache)
+            {
+                if (pair.Value == null)
+                {
+                    staleKeys.Add(pair.Key);
+                    continue;
+                }
+
+                if (!pair.Value.TryGetTarget(out var view) || view == null)
+                {
+                    staleKeys.Add(pair.Key);
+                }
+            }
+
+            for (int i = 0; i < staleKeys.Count; i++)
+            {
+                _viewCache.Remove(staleKeys[i]);
+            }
         }
 
         private void UpdateNavTitle(string label)
@@ -1525,6 +1581,12 @@ namespace EW_Assistant
                 {
                     File.AppendAllText(filePath, line + Environment.NewLine, Encoding.UTF8);
                 }
+
+                LogRetentionPolicy.TryCleanupFiles(
+                    ProgramLogRoot,
+                    "*.log",
+                    SearchOption.TopDirectoryOnly,
+                    TimeSpan.FromDays(30));
             }
             catch (Exception ex)
             {

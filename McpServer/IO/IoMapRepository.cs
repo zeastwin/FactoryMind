@@ -92,7 +92,6 @@ namespace EW_Assistant.Io
                     };
 
                     _byName[name] = entry;
-                     Console.WriteLine($"{entry.Name} | idx={entry.Index} | close={entry.CloseAddress} | open={entry.OpenAddress} | chkAddr={entry.CheckAddress} | chkIdx={entry.CheckIndex}");
                 }
             }
         }

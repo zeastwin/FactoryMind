@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 
@@ -31,7 +32,10 @@ namespace EW_Assistant.Warnings
     /// </summary>
     public class WarningAnalysisCache
     {
+        private const int MaxRecordCount = 500;
+        private static readonly TimeSpan RetentionWindow = TimeSpan.FromDays(7);
         private readonly string _filePath;
+        private readonly object _lock = new object();
         private readonly Dictionary<string, WarningAnalysisRecord> _records =
             new Dictionary<string, WarningAnalysisRecord>(StringComparer.OrdinalIgnoreCase);
 
@@ -58,36 +62,44 @@ namespace EW_Assistant.Warnings
         /// </summary>
         public void Load()
         {
-            _records.Clear();
-
-            try
+            lock (_lock)
             {
-                EnsureDirectory();
-                if (!File.Exists(_filePath))
-                {
-                    return;
-                }
+                _records.Clear();
 
-                var json = File.ReadAllText(_filePath, Encoding.UTF8);
-                if (string.IsNullOrWhiteSpace(json))
+                try
                 {
-                    return;
-                }
-
-                var items = JsonSerializer.Deserialize<List<WarningAnalysisRecord>>(json, s_jsonOptions);
-                if (items == null) return;
-
-                foreach (var item in items)
-                {
-                    if (item != null && !string.IsNullOrWhiteSpace(item.Key))
+                    EnsureDirectory();
+                    if (!File.Exists(_filePath))
                     {
-                        _records[item.Key] = item;
+                        return;
+                    }
+
+                    var json = File.ReadAllText(_filePath, Encoding.UTF8);
+                    if (string.IsNullOrWhiteSpace(json))
+                    {
+                        return;
+                    }
+
+                    var items = JsonSerializer.Deserialize<List<WarningAnalysisRecord>>(json, s_jsonOptions);
+                    if (items == null) return;
+
+                    foreach (var item in items)
+                    {
+                        if (item != null && !string.IsNullOrWhiteSpace(item.Key))
+                        {
+                            _records[item.Key] = item;
+                        }
+                    }
+
+                    if (PruneUnsafe(DateTime.Now))
+                    {
+                        SaveUnsafe();
                     }
                 }
-            }
-            catch
-            {
-                // 读取失败不抛出，避免影响 UI。
+                catch
+                {
+                    // 读取失败不抛出，避免影响 UI。
+                }
             }
         }
 
@@ -96,15 +108,9 @@ namespace EW_Assistant.Warnings
         /// </summary>
         public void Save()
         {
-            try
+            lock (_lock)
             {
-                EnsureDirectory();
-                var json = JsonSerializer.Serialize(_records.Values, s_jsonOptions);
-                File.WriteAllText(_filePath, json, Encoding.UTF8);
-            }
-            catch
-            {
-                // 写入失败静默处理，避免干扰主流程。
+                SaveUnsafe();
             }
         }
 
@@ -117,7 +123,10 @@ namespace EW_Assistant.Warnings
                 return false;
             }
 
-            return _records.TryGetValue(key, out record);
+            lock (_lock)
+            {
+                return _records.TryGetValue(key, out record);
+            }
         }
 
         /// <summary>
@@ -130,24 +139,29 @@ namespace EW_Assistant.Warnings
                 return;
             }
 
-            if (_records.TryGetValue(record.Key, out var existing))
+            lock (_lock)
             {
-                if (record.CreatedAt == default(DateTime))
+                if (_records.TryGetValue(record.Key, out var existing))
                 {
-                    record.CreatedAt = existing.CreatedAt;
+                    if (record.CreatedAt == default(DateTime))
+                    {
+                        record.CreatedAt = existing.CreatedAt;
+                    }
                 }
-            }
-            else
-            {
-                if (record.CreatedAt == default(DateTime))
+                else
                 {
-                    record.CreatedAt = DateTime.Now;
+                    if (record.CreatedAt == default(DateTime))
+                    {
+                        record.CreatedAt = DateTime.Now;
+                    }
                 }
-            }
 
-            record.UpdatedAt = DateTime.Now;
-            _records[record.Key] = record;
-            Save();
+                var now = DateTime.Now;
+                record.UpdatedAt = now;
+                _records[record.Key] = record;
+                PruneUnsafe(now);
+                SaveUnsafe();
+            }
         }
 
         private void EnsureDirectory()
@@ -157,6 +171,84 @@ namespace EW_Assistant.Warnings
             {
                 Directory.CreateDirectory(dir);
             }
+        }
+
+        private void SaveUnsafe()
+        {
+            try
+            {
+                EnsureDirectory();
+                var ordered = _records.Values
+                    .OrderByDescending(GetReferenceTime)
+                    .ToList();
+                var json = JsonSerializer.Serialize(ordered, s_jsonOptions);
+                var temp = _filePath + ".tmp";
+                File.WriteAllText(temp, json, Encoding.UTF8);
+                File.Copy(temp, _filePath, true);
+                File.Delete(temp);
+            }
+            catch
+            {
+                // 写入失败静默处理，避免干扰主流程。
+            }
+        }
+
+        private bool PruneUnsafe(DateTime now)
+        {
+            var changed = false;
+            var cutoff = now - RetentionWindow;
+            var keysToRemove = new List<string>();
+            foreach (var pair in _records)
+            {
+                var record = pair.Value;
+                if (record == null || string.IsNullOrWhiteSpace(pair.Key))
+                {
+                    keysToRemove.Add(pair.Key);
+                    continue;
+                }
+
+                var referenceTime = GetReferenceTime(record);
+                if (referenceTime != default(DateTime) && referenceTime < cutoff)
+                {
+                    keysToRemove.Add(pair.Key);
+                }
+            }
+
+            for (int i = 0; i < keysToRemove.Count; i++)
+            {
+                changed = _records.Remove(keysToRemove[i]) || changed;
+            }
+
+            if (_records.Count > MaxRecordCount)
+            {
+                var overflowKeys = _records.Values
+                    .OrderByDescending(GetReferenceTime)
+                    .Skip(MaxRecordCount)
+                    .Select(record => record.Key)
+                    .Where(key => !string.IsNullOrWhiteSpace(key))
+                    .ToList();
+
+                for (int i = 0; i < overflowKeys.Count; i++)
+                {
+                    changed = _records.Remove(overflowKeys[i]) || changed;
+                }
+            }
+
+            return changed;
+        }
+
+        private static DateTime GetReferenceTime(WarningAnalysisRecord record)
+        {
+            if (record == null)
+                return DateTime.MinValue;
+
+            if (record.UpdatedAt != default(DateTime))
+                return record.UpdatedAt;
+            if (record.CreatedAt != default(DateTime))
+                return record.CreatedAt;
+            if (record.EndTime != default(DateTime))
+                return record.EndTime;
+            return record.StartTime;
         }
     }
 }

@@ -10,6 +10,8 @@ namespace EW_Assistant.ViewModels
     public sealed class PerformanceMonitorViewModel : ViewModelBase, IDisposable
     {
         private const int MaxAiHistory = 200;
+        private const int MaxEvents = 500;
+        private static readonly TimeSpan EventRetention = TimeSpan.FromDays(7);
         private readonly Dispatcher _dispatcher;
         private readonly PerformanceMonitorService _monitorService;
         private readonly PerformanceAutoAnalysisService _autoAnalysisService;
@@ -236,6 +238,8 @@ namespace EW_Assistant.ViewModels
             {
                 Events.Add(evt);
             }
+
+            TrimEvents(DateTime.Now);
         }
 
         private void OnAutoAnalysisCompleted(object sender, AiAnalysisCompletedEventArgs e)
@@ -297,6 +301,12 @@ namespace EW_Assistant.ViewModels
                 {
                     Events.Add(evt);
                 }
+
+                TrimEvents(DateTime.Now);
+            }
+            else
+            {
+                Events.Clear();
             }
         }
 
@@ -381,6 +391,30 @@ namespace EW_Assistant.ViewModels
             {
                 if (AiHistory[i].Timestamp < cutoff)
                     AiHistory.RemoveAt(i);
+            }
+        }
+
+        private void TrimEvents(DateTime now)
+        {
+            var cutoff = now - EventRetention;
+            for (int i = Events.Count - 1; i >= 0; i--)
+            {
+                var evt = Events[i];
+                if (evt == null)
+                {
+                    Events.RemoveAt(i);
+                    continue;
+                }
+
+                if (evt.StartTime != default && evt.StartTime < cutoff)
+                {
+                    Events.RemoveAt(i);
+                }
+            }
+
+            while (Events.Count > MaxEvents)
+            {
+                Events.RemoveAt(0);
             }
         }
 

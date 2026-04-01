@@ -384,6 +384,12 @@ namespace EW_Assistant.Net
                     writer.WriteLine(line);
                     writer.Flush();
                 }
+
+                LogRetentionPolicy.TryCleanupFiles(
+                    folderPath,
+                    "*.txt",
+                    SearchOption.TopDirectoryOnly,
+                    TimeSpan.FromDays(30));
             }
             catch (Exception ex)
             {

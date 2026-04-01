@@ -8,6 +8,8 @@ namespace EW_Assistant.Services
     public sealed class PerformanceRuleEngine
     {
         private const float HighCpuThreshold = 80f;
+        private const int MaxStoredEvents = 500;
+        private static readonly TimeSpan EventRetention = TimeSpan.FromDays(7);
 
         private readonly object _syncRoot = new object();
         private readonly List<PerformanceEvent> _events = new List<PerformanceEvent>();
@@ -19,6 +21,7 @@ namespace EW_Assistant.Services
         {
             lock (_syncRoot)
             {
+                TrimExpiredEventsUnsafe(DateTime.Now);
                 return _events.ToList();
             }
         }
@@ -36,6 +39,8 @@ namespace EW_Assistant.Services
                     if (evt != null)
                         _events.Add(evt);
                 }
+
+                TrimExpiredEventsUnsafe(DateTime.Now);
             }
         }
 
@@ -51,7 +56,10 @@ namespace EW_Assistant.Services
                 EvaluateHighCpu(snapshot, newEvents);
 
                 if (newEvents.Count > 0)
+                {
                     _events.AddRange(newEvents);
+                    TrimExpiredEventsUnsafe(snapshot.Timestamp == default ? DateTime.Now : snapshot.Timestamp);
+                }
             }
 
             return newEvents;
@@ -127,6 +135,30 @@ namespace EW_Assistant.Services
             }
 
             return sb.ToString();
+        }
+
+        private void TrimExpiredEventsUnsafe(DateTime now)
+        {
+            var cutoff = now - EventRetention;
+            for (int i = _events.Count - 1; i >= 0; i--)
+            {
+                var evt = _events[i];
+                if (evt == null)
+                {
+                    _events.RemoveAt(i);
+                    continue;
+                }
+
+                if (evt.StartTime != default && evt.StartTime < cutoff)
+                {
+                    _events.RemoveAt(i);
+                }
+            }
+
+            if (_events.Count > MaxStoredEvents)
+            {
+                _events.RemoveRange(0, _events.Count - MaxStoredEvents);
+            }
         }
     }
 }

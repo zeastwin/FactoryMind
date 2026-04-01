@@ -9,6 +9,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
+using EW_Assistant.Diagnostics;
 
 namespace EW_Assistant.Services
 {
@@ -204,6 +205,12 @@ namespace EW_Assistant.Services
                         }
                     }
                 }
+
+                LogRetentionPolicy.TryCleanupFiles(
+                    @"D:\Data\AiLog\Chat",
+                    "*.txt",
+                    SearchOption.TopDirectoryOnly,
+                    TimeSpan.FromDays(30));
             }
             catch (Exception ex)
             {

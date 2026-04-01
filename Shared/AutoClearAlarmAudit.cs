@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -18,6 +20,7 @@ namespace EW_Assistant.Diagnostics
         private const string LogRoot = @"D:\Data\AiLog\AutoClearAlarm";
         private const string CsvRoot = @"D:\Data\AiLog\AutoClearAlarmCsv";
         private const string StateRoot = @"D:\DataAI";
+        private const string CsvPendingDirName = "_pending";
         private const string StateSnapshotFileName = "auto_clear_alarm_state.json";
         private const string StateTraceDirName = "auto_clear_alarm_states";
         private const string AuditMutexName = @"Global\EWAssistant_AutoClearAlarmAudit";
@@ -32,6 +35,8 @@ namespace EW_Assistant.Diagnostics
             "MCP调用",
             "人工对策"
         };
+        private static readonly ConcurrentDictionary<string, byte> PendingCsvFlushPaths =
+            new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
         private static readonly TimeSpan ActiveTraceWindow = TimeSpan.FromMinutes(30);
         private static readonly TimeSpan CompletedTraceAttachWindow = TimeSpan.FromSeconds(15);
         private static readonly TimeSpan StateRetentionWindow = TimeSpan.FromDays(7);
@@ -369,6 +374,8 @@ namespace EW_Assistant.Diagnostics
             sb.AppendLine(new string('-', 72));
             File.AppendAllText(path, sb.ToString(), Utf8NoBom);
             TryUpsertSummaryCsvUnsafe(state);
+            LogRetentionPolicy.TryCleanupFiles(LogRoot, "*.log", SearchOption.TopDirectoryOnly, TimeSpan.FromDays(30));
+            LogRetentionPolicy.TryCleanupFiles(CsvRoot, "*.csv", SearchOption.TopDirectoryOnly, TimeSpan.FromDays(30));
         }
 
         private static void AppendLateToolCallLogUnsafe(string traceId, DateTime finalizedAt, string finalReply, AutoMcpToolCallEntry call)
@@ -390,6 +397,7 @@ namespace EW_Assistant.Diagnostics
             AppendReadableToolCall(sb, call, 1);
             sb.AppendLine(new string('-', 72));
             File.AppendAllText(path, sb.ToString(), Utf8NoBom);
+            LogRetentionPolicy.TryCleanupFiles(LogRoot, "*.log", SearchOption.TopDirectoryOnly, TimeSpan.FromDays(30));
         }
 
         private static void TryUpsertSummaryCsvUnsafe(AutoClearAlarmState state)
@@ -406,29 +414,55 @@ namespace EW_Assistant.Diagnostics
 
         private static void UpsertSummaryCsvUnsafe(AutoClearAlarmState state)
         {
-            if (state == null)
+            if (state == null || string.IsNullOrWhiteSpace(state.TraceId))
             {
                 return;
             }
 
             EnsureDir(CsvRoot);
             var path = GetSummaryCsvPath(state);
-            var rows = ReadCsvRowsUnsafe(path);
-            EnsureSummaryCsvHeader(rows);
-
             var newRow = BuildSummaryCsvRow(state);
-            var existingIndex = FindSummaryCsvRowIndex(rows, newRow);
-            if (existingIndex >= 0)
+            var fingerprint = BuildSummaryCsvFingerprint(path, newRow);
+
+            TryFlushPendingSummaryCsvUnsafe(path);
+
+            if (state.CsvSyncedAt != default
+                && string.Equals(state.CsvFingerprint ?? string.Empty, fingerprint, StringComparison.Ordinal))
             {
-                newRow[5] = GetLastCsvCell(rows[existingIndex]);
-                rows[existingIndex] = newRow;
-            }
-            else
-            {
-                rows.Add(newRow);
+                DeletePendingSummaryCsvUnsafe(state.TraceId);
+                return;
             }
 
-            WriteCsvRowsUnsafe(path, rows);
+            if (state.CsvSyncedAt == default && TryAppendSummaryCsvRowUnsafe(path, newRow))
+            {
+                MarkSummaryCsvSyncedUnsafe(state, fingerprint);
+                TryFlushPendingSummaryCsvUnsafe(path);
+                return;
+            }
+
+            QueuePendingSummaryCsvUnsafe(state.TraceId, path, fingerprint, newRow);
+            TryFlushPendingSummaryCsvUnsafe(path);
+        }
+
+        private static string BuildSummaryCsvFingerprint(string path, IReadOnlyList<string> row)
+        {
+            var csvPath = path ?? string.Empty;
+            var joined = row == null
+                ? string.Empty
+                : string.Join("\u001f", row.Select(value => NormalizeCsvCell(value)));
+            return csvPath + "\u001e" + joined;
+        }
+
+        private static void TryFlushPendingSummaryCsvUnsafe(string path)
+        {
+            try
+            {
+                FlushPendingSummaryCsvUnsafe(path);
+            }
+            catch
+            {
+                // 待补写合并失败忽略，后续有新的 AUTO 记录时再继续尝试。
+            }
         }
 
         private static string GetSummaryCsvPath(AutoClearAlarmState state)
@@ -683,6 +717,299 @@ namespace EW_Assistant.Diagnostics
             }
 
             File.WriteAllText(path, sb.ToString(), Utf8Bom);
+        }
+
+        private static bool TryAppendSummaryCsvRowUnsafe(string path, IReadOnlyList<string> row)
+        {
+            try
+            {
+                using var fs = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+                var isEmpty = fs.Length == 0;
+                var needsLeadingNewLine = !isEmpty && !EndsWithNewLine(fs);
+                fs.Seek(0, SeekOrigin.End);
+
+                using var writer = new StreamWriter(fs, Utf8Bom, 1024, true);
+                if (needsLeadingNewLine)
+                {
+                    writer.WriteLine();
+                }
+
+                if (isEmpty)
+                {
+                    writer.WriteLine(BuildCsvLine(SummaryCsvHeaders));
+                }
+
+                writer.WriteLine(BuildCsvLine(row));
+                writer.Flush();
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void FlushPendingSummaryCsvUnsafe(string path)
+        {
+            var pendingEntries = ReadPendingSummaryEntriesUnsafe(path);
+            if (pendingEntries.Count == 0)
+            {
+                return;
+            }
+
+            var rows = ReadCsvRowsUnsafe(path);
+            EnsureSummaryCsvHeader(rows);
+
+            foreach (var entry in pendingEntries.OrderBy(item => item.QueuedAt).ThenBy(item => item.TraceId, StringComparer.OrdinalIgnoreCase))
+            {
+                var newRow = NormalizePendingCsvRow(entry?.Row);
+                if (newRow.Count == 0)
+                {
+                    continue;
+                }
+
+                var existingIndex = FindSummaryCsvRowIndex(rows, newRow);
+                if (existingIndex >= 0)
+                {
+                    newRow[5] = GetLastCsvCell(rows[existingIndex]);
+                    rows[existingIndex] = newRow;
+                }
+                else
+                {
+                    rows.Add(newRow);
+                }
+            }
+
+            WriteCsvRowsUnsafe(path, rows);
+
+            foreach (var entry in pendingEntries)
+            {
+                MarkSummaryCsvSyncedByPendingEntryUnsafe(entry);
+                DeletePendingSummaryCsvUnsafe(entry?.TraceId);
+            }
+        }
+
+        private static List<string> NormalizePendingCsvRow(IReadOnlyList<string> row)
+        {
+            var normalized = new List<string>();
+            if (row != null)
+            {
+                foreach (var value in row)
+                {
+                    normalized.Add(NormalizeCsvCell(value));
+                }
+            }
+
+            while (normalized.Count < SummaryCsvHeaders.Length)
+            {
+                normalized.Add(string.Empty);
+            }
+
+            return normalized;
+        }
+
+        private static List<SummaryCsvPendingEntry> ReadPendingSummaryEntriesUnsafe(string path)
+        {
+            var root = GetSummaryCsvPendingRoot();
+            if (!Directory.Exists(root))
+            {
+                return new List<SummaryCsvPendingEntry>();
+            }
+
+            var normalizedPath = path ?? string.Empty;
+            var list = new List<SummaryCsvPendingEntry>();
+            foreach (var pendingPath in Directory.GetFiles(root, "*.json", SearchOption.TopDirectoryOnly))
+            {
+                try
+                {
+                    var json = File.ReadAllText(pendingPath, Utf8NoBom);
+                    var entry = JsonConvert.DeserializeObject<SummaryCsvPendingEntry>(json);
+                    if (entry == null)
+                    {
+                        continue;
+                    }
+
+                    if (!string.Equals(entry.CsvPath ?? string.Empty, normalizedPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    list.Add(entry);
+                }
+                catch
+                {
+                    // 单个待补写条目损坏时忽略，避免阻断后续有效条目。
+                }
+            }
+
+            return list;
+        }
+
+        private static void QueuePendingSummaryCsvUnsafe(string traceId, string path, string fingerprint, IReadOnlyList<string> row)
+        {
+            if (string.IsNullOrWhiteSpace(traceId))
+            {
+                return;
+            }
+
+            EnsureDir(GetSummaryCsvPendingRoot());
+            var entry = new SummaryCsvPendingEntry
+            {
+                TraceId = traceId,
+                CsvPath = path,
+                Fingerprint = fingerprint,
+                QueuedAt = DateTime.Now,
+                Row = NormalizePendingCsvRow(row)
+            };
+
+            var json = JsonConvert.SerializeObject(entry, Formatting.Indented);
+            File.WriteAllText(GetPendingSummaryCsvPath(traceId), json, Utf8NoBom);
+            SchedulePendingSummaryCsvFlush(path);
+        }
+
+        private static void MarkSummaryCsvSyncedUnsafe(AutoClearAlarmState state, string fingerprint)
+        {
+            if (state == null || string.IsNullOrWhiteSpace(state.TraceId))
+            {
+                return;
+            }
+
+            state.CsvSyncedAt = DateTime.Now;
+            state.CsvFingerprint = fingerprint ?? string.Empty;
+            WriteStateUnsafe(state);
+            DeletePendingSummaryCsvUnsafe(state.TraceId);
+        }
+
+        private static void MarkSummaryCsvSyncedByPendingEntryUnsafe(SummaryCsvPendingEntry entry)
+        {
+            if (entry == null || string.IsNullOrWhiteSpace(entry.TraceId))
+            {
+                return;
+            }
+
+            var state = ReadTraceStateUnsafe(entry.TraceId);
+            if (!IsSameTrace(state, entry.TraceId))
+            {
+                return;
+            }
+
+            state.CsvSyncedAt = DateTime.Now;
+            state.CsvFingerprint = entry.Fingerprint ?? string.Empty;
+            WriteStateUnsafe(state);
+        }
+
+        private static void DeletePendingSummaryCsvUnsafe(string traceId)
+        {
+            if (string.IsNullOrWhiteSpace(traceId))
+            {
+                return;
+            }
+
+            try
+            {
+                var path = GetPendingSummaryCsvPath(traceId);
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+            catch
+            {
+                // 删除失败忽略，下次再尝试。
+            }
+        }
+
+        private static string GetSummaryCsvPendingRoot()
+        {
+            return Path.Combine(CsvRoot, CsvPendingDirName);
+        }
+
+        private static string GetPendingSummaryCsvPath(string traceId)
+        {
+            return Path.Combine(GetSummaryCsvPendingRoot(), traceId + ".json");
+        }
+
+        private static void SchedulePendingSummaryCsvFlush(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            if (!PendingCsvFlushPaths.TryAdd(path, 0))
+            {
+                return;
+            }
+
+            Task.Run(async () =>
+            {
+                try
+                {
+                    for (var attempt = 0; attempt < 30; attempt++)
+                    {
+                        await Task.Delay(attempt == 0 ? 1000 : 2000).ConfigureAwait(false);
+
+                        var pendingCleared = false;
+                        ExecuteLocked(() =>
+                        {
+                            try
+                            {
+                                FlushPendingSummaryCsvUnsafe(path);
+                            }
+                            catch
+                            {
+                                // 文件仍被占用时继续等待下一轮。
+                            }
+
+                            pendingCleared = ReadPendingSummaryEntriesUnsafe(path).Count == 0;
+                        });
+
+                        if (pendingCleared)
+                        {
+                            break;
+                        }
+                    }
+                }
+                catch
+                {
+                    // 后台补写失败忽略，下次有新的写入时继续尝试。
+                }
+                finally
+                {
+                    PendingCsvFlushPaths.TryRemove(path, out _);
+                }
+            });
+        }
+
+        private static bool EndsWithNewLine(FileStream stream)
+        {
+            if (stream == null || stream.Length == 0)
+            {
+                return true;
+            }
+
+            var originalPosition = stream.Position;
+            try
+            {
+                stream.Seek(-1, SeekOrigin.End);
+                var last = stream.ReadByte();
+                return last == '\n' || last == '\r';
+            }
+            finally
+            {
+                stream.Position = originalPosition;
+            }
+        }
+
+        private static string BuildCsvLine(IReadOnlyList<string> row)
+        {
+            if (row == null || row.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            var cells = row.Select(EscapeCsvCell);
+            return string.Join(",", cells);
         }
 
         private static string EscapeCsvCell(string value)
@@ -1193,6 +1520,7 @@ namespace EW_Assistant.Diagnostics
 
                     if (referenceTime != default && now - referenceTime > StateRetentionWindow)
                     {
+                        DeletePendingSummaryCsvUnsafe(state?.TraceId);
                         File.Delete(path);
                     }
                 }
@@ -1525,8 +1853,10 @@ namespace EW_Assistant.Diagnostics
             public DateTime StartedAt { get; set; }
             public DateTime LastUpdatedAt { get; set; }
             public DateTime FinalizedAt { get; set; }
+            public DateTime CsvSyncedAt { get; set; }
             public bool ClearMachineAlarmsCalled { get; set; }
             public DateTime ClearMachineAlarmsCalledAt { get; set; }
+            public string CsvFingerprint { get; set; }
             public List<AutoMcpToolCallEntry> McpToolCalls { get; set; } = new List<AutoMcpToolCallEntry>();
         }
 
@@ -1538,6 +1868,15 @@ namespace EW_Assistant.Diagnostics
             public string Args { get; set; }
             public string Result { get; set; }
             public string Error { get; set; }
+        }
+
+        private sealed class SummaryCsvPendingEntry
+        {
+            public string TraceId { get; set; }
+            public string CsvPath { get; set; }
+            public string Fingerprint { get; set; }
+            public DateTime QueuedAt { get; set; }
+            public List<string> Row { get; set; } = new List<string>();
         }
     }
 }

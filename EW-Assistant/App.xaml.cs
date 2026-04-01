@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Threading;
 using EW_Assistant.Infrastructure.Inventory;
 using EW_Assistant.Services;
+using EW_Assistant.Services.Warnings;
 using EW_Assistant.Settings;
 
 namespace EW_Assistant
@@ -34,11 +35,13 @@ namespace EW_Assistant
             try
             {
                 AiAnalysisHistoryStore.Instance.Initialize();
+                WarningMonitorService.Instance.Start();
                 UpdatePerformanceMonitorState(ConfigService.Current);
                 ConfigService.ConfigChanged += OnConfigChanged;
                 Exit += (_, __) =>
                 {
                     ConfigService.ConfigChanged -= OnConfigChanged;
+                    try { WarningMonitorService.Instance.Stop(); } catch { }
                     try { PerformanceAutoAnalysisService.Instance.Stop(); } catch { }
                     try { PerformanceMonitorService.Instance.Stop(); } catch { }
                 };

@@ -44,6 +44,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\AutoClearAlarmAudit.cs" Link="Shared\AutoClearAlarmAudit.cs" />
+    <Compile Include="..\Shared\LogRetentionPolicy.cs" Link="Shared\LogRetentionPolicy.cs" />
   </ItemGroup>
 
   <ItemGroup>

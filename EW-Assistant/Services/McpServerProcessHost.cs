@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading.Tasks;
 
 namespace EW_Assistant.Services
 {
@@ -17,6 +18,9 @@ namespace EW_Assistant.Services
         private readonly string _exePath;
         private readonly object _syncRoot = new();
         private Process _process;
+        private bool _stopRequested;
+        private bool _restartScheduled;
+        private int _restartAttempts;
 
         private McpServerProcessHost()
         {
@@ -30,6 +34,8 @@ namespace EW_Assistant.Services
         {
             lock (_syncRoot)
             {
+                _stopRequested = false;
+
                 if (_process != null && _process.HasExited)
                 {
                     _process.Dispose();
@@ -38,6 +44,7 @@ namespace EW_Assistant.Services
 
                 if (_process != null && !_process.HasExited)
                 {
+                    _restartAttempts = 0;
                     logger?.Invoke("MCP Server 已在运行，无需重复启动。", "info");
                     return true;
                 }
@@ -75,6 +82,8 @@ namespace EW_Assistant.Services
                     }
 
                     WatchProcess(process, logger);
+                    _restartAttempts = 0;
+                    _restartScheduled = false;
                     logger?.Invoke($"MCP Server 已启动（PID={process.Id}）。", "ok");
                     return true;
                 }
@@ -94,6 +103,9 @@ namespace EW_Assistant.Services
         {
             lock (_syncRoot)
             {
+                _stopRequested = true;
+                _restartScheduled = false;
+
                 if (_process == null)
                     return;
 
@@ -209,15 +221,101 @@ namespace EW_Assistant.Services
             process.EnableRaisingEvents = true;
             process.Exited += (_, __) =>
             {
-                logger?.Invoke("MCP Server 进程已退出。", "warn");
+                var exitCodeText = "unknown";
+                try
+                {
+                    exitCodeText = process.ExitCode.ToString();
+                }
+                catch
+                {
+                    // ignore
+                }
+
+                logger?.Invoke($"MCP Server 进程已退出（ExitCode={exitCodeText}）。", "warn");
                 lock (_syncRoot)
                 {
-                    _process?.Dispose();
-                    _process = null;
+                    if (ReferenceEquals(_process, process))
+                    {
+                        _process = null;
+                    }
                 }
+
+                try
+                {
+                    process.Dispose();
+                }
+                catch
+                {
+                    // ignore
+                }
+
+                ScheduleRestartIfNeeded(logger, exitCodeText);
             };
 
             _process = process;
+        }
+
+        private void ScheduleRestartIfNeeded(Action<string, string> logger, string exitCodeText)
+        {
+            int attempt;
+            TimeSpan delay;
+            lock (_syncRoot)
+            {
+                if (_stopRequested || _restartScheduled)
+                    return;
+
+                _restartScheduled = true;
+                _restartAttempts++;
+                attempt = _restartAttempts;
+                delay = TimeSpan.FromSeconds(Math.Min(5 * attempt, 60));
+            }
+
+            _ = Task.Run(async () =>
+            {
+                logger?.Invoke(
+                    $"MCP Server 异常退出（ExitCode={exitCodeText}），将在 {delay.TotalSeconds:0} 秒后尝试第 {attempt} 次自动重启。",
+                    "warn");
+
+                try
+                {
+                    await Task.Delay(delay).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // ignore
+                }
+
+                lock (_syncRoot)
+                {
+                    if (_stopRequested)
+                    {
+                        _restartScheduled = false;
+                        return;
+                    }
+                }
+
+                var started = StartIfNeeded(logger);
+                lock (_syncRoot)
+                {
+                    _restartScheduled = false;
+                    if (_stopRequested)
+                        return;
+
+                    if (started)
+                    {
+                        _restartAttempts = 0;
+                    }
+                }
+
+                if (started)
+                {
+                    logger?.Invoke("MCP Server 已自动恢复。", "ok");
+                    return;
+                }
+
+                logger?.Invoke("MCP Server 自动重启失败，稍后继续重试。", "warn");
+                ScheduleRestartIfNeeded(logger, exitCodeText);
+            });
         }
     }
 }

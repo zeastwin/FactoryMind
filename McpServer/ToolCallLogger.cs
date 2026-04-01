@@ -37,6 +37,12 @@ namespace McpServer
                 {
                     File.AppendAllText(path, txt, new UTF8Encoding(false));
                 }
+
+                LogRetentionPolicy.TryCleanupFiles(
+                    dir,
+                    "*.txt",
+                    SearchOption.TopDirectoryOnly,
+                    TimeSpan.FromDays(30));
             }
             catch
             {

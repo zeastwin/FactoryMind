@@ -1,37 +1,35 @@
-using EW_Assistant.Services;
 using EW_Assistant.Services.Warnings;
 using EW_Assistant.Warnings;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
+using System.Windows;
 
 namespace EW_Assistant.ViewModels
 {
     /// <summary>
-    /// 预警中心视图模型，负责加载并映射预警数据。
+    /// 预警中心视图模型，负责将后台快照映射到 UI。
     /// </summary>
     public class WarningCenterViewModel : INotifyPropertyChanged
-    { 
+    {
         private WarningItemViewModel _selected;
         private string _aiAnalysisText = "当前还未接入 AI 分析，下面仅展示预警基本信息。";
         private string _lastUpdatedText = string.Empty;
-        private readonly Dictionary<string, WarningItem> _warningMap = new Dictionary<string, WarningItem>(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, WarningTicketRecord> _ticketMap = new Dictionary<string, WarningTicketRecord>(StringComparer.OrdinalIgnoreCase);
-        private readonly WarningAnalysisCache _analysisCache;
-        private readonly AiWarningAnalysisService _aiService;
-        private readonly IWarningTicketStore _ticketStore;
-        private bool _isAnalyzingWarnings;
+        private readonly Dictionary<string, WarningTicketRecord> _ticketMap =
+            new Dictionary<string, WarningTicketRecord>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _analysisMap =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly List<WarningTicketRecord> _allTickets = new List<WarningTicketRecord>();
+        private readonly WarningMonitorService _service;
         private string _filterStatus = "Pending";
-        private readonly WarningRuleOptions _options;
-        private readonly HashSet<string> _aiAttemptedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private bool _isAttached;
 
         public ObservableCollection<WarningItemViewModel> Warnings { get; } = new ObservableCollection<WarningItemViewModel>();
+
         public WarningItemViewModel SelectedWarning
         {
             get => _selected;
@@ -48,7 +46,7 @@ namespace EW_Assistant.ViewModels
 
         public string AiAnalysisText
         {
-            get { return _aiAnalysisText; }
+            get => _aiAnalysisText;
             set
             {
                 if (_aiAnalysisText != value)
@@ -61,7 +59,7 @@ namespace EW_Assistant.ViewModels
 
         public string LastUpdatedText
         {
-            get { return _lastUpdatedText; }
+            get => _lastUpdatedText;
             set
             {
                 if (_lastUpdatedText != value)
@@ -74,178 +72,124 @@ namespace EW_Assistant.ViewModels
 
         public string FilterStatus
         {
-            get { return _filterStatus; }
+            get => _filterStatus;
             set
             {
                 if (_filterStatus != value)
                 {
                     _filterStatus = value;
                     OnPropertyChanged();
-                    ApplyFilterAndRender();
+                    ApplyFilterAndRender(SelectedWarning?.Key);
                 }
             }
         }
 
         public WarningCenterViewModel()
         {
-            _analysisCache = new WarningAnalysisCache(null);
-            _analysisCache.Load();
-            _aiService = new AiWarningAnalysisService();
-            _ticketStore = new JsonWarningTicketStore(null);
-            _options = WarningRuleOptions.Normalize(ConfigService.Current?.WarningOptions);
-
-            LoadWarningsFromCsv();
-            ApplyCachedAnalysis();
+            _service = WarningMonitorService.Instance;
+            RefreshFromSnapshot(_service.GetSnapshot());
             UpdateAnalysisText();
         }
 
-        /// <summary>
-        /// 从 CSV 读取最近 24 小时预警并映射到 UI。
-        /// </summary>
-        public void LoadWarningsFromCsv()
+        public void Attach()
         {
-            Warnings.Clear();
-            _warningMap.Clear();
-            _ticketMap.Clear();
-            try
+            if (_isAttached)
             {
-                var prodReader = new ProductionCsvReader(LocalDataConfig.ProductionCsvRoot);
-                var alarmReader = new AlarmCsvReader(LocalDataConfig.AlarmCsvRoot);
-                var engine = new WarningRuleEngine(prodReader, alarmReader);
-
-                var now = DateTime.Now;
-                var items = engine.BuildWarnings(now) ?? new List<WarningItem>();
-
-                foreach (var item in items)
-                {
-                    if (string.IsNullOrWhiteSpace(item.Key)) continue;
-                    var fp = BuildFingerprint(item);
-                    item.Key = fp;
-                    _warningMap[fp] = item;
-                }
-
-                var newTickets = MergeTickets(items, now);
-                ApplyFilterAndRender();
-                BroadcastNewTickets(newTickets);
-            }
-            catch (Exception ex)
-            {
-                SelectedWarning = null;
-                AiAnalysisText = "加载预警数据时发生错误：" + ex.Message;
-                LastUpdatedText = "上次更新：" + DateTime.Now.ToString("HH:mm:ss");
                 return;
             }
 
-            LastUpdatedText = "上次更新：" + DateTime.Now.ToString("HH:mm:ss");
-            UpdateAnalysisText();
+            _service.SnapshotUpdated += WarningMonitorService_SnapshotUpdated;
+            _isAttached = true;
+            RefreshFromSnapshot(_service.GetSnapshot());
+        }
+
+        public void Detach()
+        {
+            if (!_isAttached)
+            {
+                return;
+            }
+
+            _service.SnapshotUpdated -= WarningMonitorService_SnapshotUpdated;
+            _isAttached = false;
         }
 
         /// <summary>
-        /// 异步生成缺失的 AI 分析，不阻塞 UI。
+        /// 兼容旧调用，触发一次后台强制刷新。
         /// </summary>
-        public async Task AnalyzeMissingWarningsAsync()
+        public void LoadWarningsFromCsv()
         {
-            if (_isAnalyzingWarnings) return;
-            _isAnalyzingWarnings = true;
+            var _ = _service.RefreshNowAsync(true);
+        }
 
-            try
-            {
-                foreach (var w in Warnings.ToList())
-                {
-                    if (w == null || w.HasAiMarkdown) continue;
-                    if (_aiAttemptedKeys.Contains(w.Key ?? string.Empty)) continue;
-                    if (TryApplyCacheForVm(w)) continue;
-                    WarningItem item;
-                    if (!_warningMap.TryGetValue(w.Key ?? string.Empty, out item) || item == null)
-                    {
-                        var fallback = GetTicketByFingerprint(w.Key ?? string.Empty);
-                        if (fallback != null)
-                        {
-                            item = BuildWarningFromTicket(fallback);
-                        }
-                    }
-                    if (item == null) continue;
-
-                    // 保证 Key 与工单指纹一致，避免缓存键不匹配
-                    item.Key = w.Key;
-
-                    var md = await _aiService.AnalyzeAsync(item);
-                    _aiAttemptedKeys.Add(w.Key ?? string.Empty);
-
-                    if (!string.IsNullOrWhiteSpace(md))
-                    {
-                        w.AiMarkdown = md;
-                        w.HasAiMarkdown = true;
-
-                        var record = new WarningAnalysisRecord
-                        {
-                            Key = w.Key,
-                            RuleId = item.RuleId,
-                            RuleName = item.RuleName,
-                            Level = item.Level,
-                            Type = item.Type,
-                            StartTime = item.StartTime,
-                            EndTime = item.EndTime,
-                            AiMarkdown = md,
-                            EngineVersion = string.Empty
-                        };
-                        _analysisCache.Upsert(record);
-
-                        if (w == SelectedWarning)
-                        {
-                            UpdateAnalysisText();
-                        }
-                    }
-                    else
-                    {
-                        // 本次未获得有效结果，标记为已尝试，避免本次会话重复占用；不写入缓存，重启后可重试
-                        w.AiMarkdown = "AI 分析暂未生成结果，本次会话不再重复请求。";
-                        w.HasAiMarkdown = true;
-                        if (w == SelectedWarning)
-                        {
-                            UpdateAnalysisText();
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                AiAnalysisText = "AI 分析出错：" + ex.Message;
-            }
-            finally
-            {
-                _isAnalyzingWarnings = false;
-            }
+        /// <summary>
+        /// 兼容旧调用，触发后台补齐缺失 AI 分析。
+        /// </summary>
+        public Task AnalyzeMissingWarningsAsync()
+        {
+            return _service.AnalyzeMissingWarningsAsync();
         }
 
         public void MarkProcessedSelected()
         {
-            if (SelectedWarning == null) return;
-            var ticket = GetTicketByFingerprint(SelectedWarning.Key);
-            if (ticket == null) return;
-            ticket.Status = "Processed";
-            ticket.ProcessedAt = DateTime.Now;
-            ticket.LastSeen = DateTime.Now;
-            ticket.UpdatedAt = DateTime.Now;
-            SaveTickets();
-            ApplyFilterAndRender();
+            if (SelectedWarning == null || string.IsNullOrWhiteSpace(SelectedWarning.Key))
+            {
+                return;
+            }
+
+            _service.MarkProcessed(SelectedWarning.Key);
         }
 
-        private void ApplyCachedAnalysis()
+        private void WarningMonitorService_SnapshotUpdated(object sender, WarningMonitorSnapshotEventArgs e)
         {
-            foreach (var w in Warnings)
+            var snapshot = e?.Snapshot ?? WarningMonitorSnapshot.Empty;
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.CheckAccess())
             {
-                if (w == null || string.IsNullOrWhiteSpace(w.Key)) continue;
-                WarningAnalysisRecord record;
-                if (_analysisCache != null && _analysisCache.TryGet(w.Key, out record) && record != null)
-                {
-                    if (!string.IsNullOrWhiteSpace(record.AiMarkdown))
-                    {
-                        w.AiMarkdown = record.AiMarkdown;
-                        w.HasAiMarkdown = true;
-                    }
-                }
+                RefreshFromSnapshot(snapshot);
+                return;
             }
+
+            dispatcher.BeginInvoke(new Action(() => RefreshFromSnapshot(snapshot)));
+        }
+
+        private void RefreshFromSnapshot(WarningMonitorSnapshot snapshot)
+        {
+            snapshot = snapshot ?? WarningMonitorSnapshot.Empty;
+            var selectedKey = SelectedWarning?.Key;
+
+            _ticketMap.Clear();
+            _analysisMap.Clear();
+            _allTickets.Clear();
+
+            foreach (var ticket in snapshot.Tickets ?? new List<WarningTicketRecord>())
+            {
+                if (ticket == null || string.IsNullOrWhiteSpace(ticket.Fingerprint))
+                {
+                    continue;
+                }
+
+                _ticketMap[ticket.Fingerprint] = ticket;
+                _allTickets.Add(ticket);
+            }
+
+            foreach (var pair in snapshot.Analyses ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase))
+            {
+                if (string.IsNullOrWhiteSpace(pair.Key) || string.IsNullOrWhiteSpace(pair.Value))
+                {
+                    continue;
+                }
+
+                _analysisMap[pair.Key] = pair.Value;
+            }
+
+            LastUpdatedText = !string.IsNullOrWhiteSpace(snapshot.LastUpdatedText)
+                ? snapshot.LastUpdatedText
+                : (snapshot.UpdatedAt == default(DateTime)
+                    ? string.Empty
+                    : "上次更新：" + snapshot.UpdatedAt.ToString("HH:mm:ss"));
+
+            ApplyFilterAndRender(selectedKey);
         }
 
         private void UpdateAnalysisText()
@@ -308,138 +252,7 @@ namespace EW_Assistant.ViewModels
             }
         }
 
-        private string BuildFingerprint(WarningItem item)
-        {
-            var dimension = string.IsNullOrWhiteSpace(item.MetricName) ? "default" : item.MetricName.Trim();
-            return string.Format(CultureInfo.InvariantCulture, "{0}|{1}|{2:yyyyMMddHH}|{3}",
-                item.RuleId ?? "UNKNOWN",
-                item.Type ?? "Other",
-                item.StartTime,
-                dimension);
-        }
-
-        private IList<WarningTicketRecord> MergeTickets(IList<WarningItem> items, DateTime now)
-        {
-            var existing = _ticketStore.LoadAll() ?? new List<WarningTicketRecord>();
-            _ticketMap.Clear();
-            var newTickets = new List<WarningTicketRecord>();
-            foreach (var t in existing)
-            {
-                if (t == null || string.IsNullOrWhiteSpace(t.Fingerprint)) continue;
-                var status = (t.Status ?? string.Empty).Trim();
-                if (t.LastSeen == default(DateTime))
-                {
-                    t.LastSeen = t.CreatedAt == default(DateTime) ? DateTime.Now : t.CreatedAt;
-                }
-                if (t.LastSeen != default(DateTime))
-                {
-                    var minutesSinceSeen = (now - t.LastSeen).TotalMinutes;
-                    if (minutesSinceSeen > _options.ResolveGraceMinutes
-                        && !string.Equals(status, "Resolved", StringComparison.OrdinalIgnoreCase)
-                        && !string.Equals(status, "Processed", StringComparison.OrdinalIgnoreCase))
-                    {
-                        t.Status = "Resolved";
-                        t.UpdatedAt = now;
-                        status = t.Status;
-                    }
-                }
-                _ticketMap[t.Fingerprint] = t;
-            }
-
-            foreach (var item in items ?? new List<WarningItem>())
-            {
-                var fp = BuildFingerprint(item);
-                WarningTicketRecord ticket;
-                if (!_ticketMap.TryGetValue(fp, out ticket))
-                {
-                    ticket = new WarningTicketRecord
-                    {
-                        Fingerprint = fp,
-                        RuleId = item.RuleId,
-                        RuleName = item.RuleName,
-                        Level = item.Level,
-                        Type = item.Type,
-                        StartTime = item.StartTime,
-                        EndTime = item.EndTime,
-                        Summary = item.Summary,
-                        MetricName = item.MetricName,
-                        CurrentValue = item.CurrentValue,
-                        BaselineValue = item.BaselineValue,
-                        ThresholdValue = item.ThresholdValue,
-                        Status = "Active",
-                        CreatedAt = now,
-                        UpdatedAt = now,
-                        FirstSeen = item.StartTime,
-                        LastSeen = now,
-                        OccurrenceCount = 1
-                    };
-                    _ticketMap[fp] = ticket;
-                    newTickets.Add(ticket);
-                }
-                else
-                {
-                    ticket.RuleId = item.RuleId;
-                    ticket.RuleName = item.RuleName;
-                    ticket.Level = item.Level;
-                    ticket.Type = item.Type;
-                    ticket.StartTime = item.StartTime;
-                    ticket.EndTime = item.EndTime;
-                    ticket.Summary = item.Summary;
-                    ticket.MetricName = item.MetricName;
-                    ticket.CurrentValue = item.CurrentValue;
-                    ticket.BaselineValue = item.BaselineValue;
-                    ticket.ThresholdValue = item.ThresholdValue;
-                    ticket.LastSeen = now;
-                    ticket.UpdatedAt = now;
-                    ticket.OccurrenceCount = ticket.OccurrenceCount <= 0 ? 1 : ticket.OccurrenceCount + 1;
-
-                    var status = (ticket.Status ?? string.Empty).Trim();
-                    if (string.Equals(status, "Resolved", StringComparison.OrdinalIgnoreCase))
-                    {
-                        ticket.Status = "Active";
-                    }
-                    else if (string.Equals(status, "Ignored", StringComparison.OrdinalIgnoreCase)
-                        && ticket.IgnoredUntil.HasValue && ticket.IgnoredUntil.Value < now)
-                    {
-                        ticket.Status = "Active";
-                        ticket.IgnoredUntil = null;
-                    }
-                    else if (string.Equals(status, "Processed", StringComparison.OrdinalIgnoreCase))
-                    {
-                        // 保持已处理状态，避免同一指纹在重启后重新回到待处理
-                        ticket.Status = "Processed";
-                    }
-                }
-            }
-
-            _allTickets.Clear();
-            foreach (var kv in _ticketMap)
-            {
-                _allTickets.Add(kv.Value);
-            }
-
-            SaveTickets();
-            return newTickets;
-        }
-
-        private void BroadcastNewTickets(IList<WarningTicketRecord> tickets)
-        {
-            if (tickets == null || tickets.Count == 0) return;
-            foreach (var t in tickets)
-            {
-                if (t == null) continue;
-                var level = MapLevelDisplay(t.Level);
-                var type = MapTypeDisplay(t.Type);
-                var title = string.IsNullOrEmpty(t.RuleName) ? "预警" : t.RuleName;
-                var time = t.StartTime.ToString("MM-dd HH:mm");
-                var summary = BuildDisplaySummary(t);
-                var metric = string.IsNullOrEmpty(t.MetricName) ? string.Empty : ("，指标：" + t.MetricName);
-                var message = string.Format("【预警触发】[{0}/{1}] {2} @ {3}{4}。{5}", level, type, title, time, metric, summary);
-                MainWindow.PostProgramInfo(message, "warn");
-            }
-        }
-
-        private void ApplyFilterAndRender()
+        private void ApplyFilterAndRender(string preferredKey = null)
         {
             Warnings.Clear();
             var filtered = FilterTickets(_allTickets, _filterStatus)
@@ -447,78 +260,97 @@ namespace EW_Assistant.ViewModels
                 .ThenByDescending(t => t.LastSeen)
                 .ToList();
 
-            foreach (var t in filtered)
+            foreach (var ticket in filtered)
             {
-                var item = ConvertToViewModel(t);
+                var item = ConvertToViewModel(ticket);
                 if (item != null)
                 {
-                    TryApplyCacheForVm(item);
                     Warnings.Add(item);
                 }
             }
 
-            if (Warnings.Count > 0)
-            {
-                SelectedWarning = Warnings[0];
-            }
-            else
+            if (Warnings.Count == 0)
             {
                 SelectedWarning = null;
+                UpdateAnalysisText();
+                return;
             }
 
-            ApplyCachedAnalysis();
+            WarningItemViewModel matched = null;
+            if (!string.IsNullOrWhiteSpace(preferredKey))
+            {
+                matched = Warnings.FirstOrDefault(w =>
+                    string.Equals(w.Key, preferredKey, StringComparison.OrdinalIgnoreCase));
+            }
+
+            SelectedWarning = matched ?? Warnings[0];
             UpdateAnalysisText();
         }
 
         private static IEnumerable<WarningTicketRecord> FilterTickets(IEnumerable<WarningTicketRecord> tickets, string filter)
         {
             var list = new List<WarningTicketRecord>();
-            if (tickets == null) return list;
+            if (tickets == null)
+            {
+                return list;
+            }
 
             var f = (filter ?? string.Empty).Trim().ToLowerInvariant();
-            foreach (var t in tickets)
+            foreach (var ticket in tickets)
             {
-                if (t == null) continue;
-                var status = (t.Status ?? string.Empty).Trim().ToLowerInvariant();
-                if (status == "ignored" && t.IgnoredUntil.HasValue && t.IgnoredUntil.Value > DateTime.Now)
+                if (ticket == null)
                 {
-                    // 忽略窗口未到期，直接跳过展示
                     continue;
                 }
+
+                var status = (ticket.Status ?? string.Empty).Trim().ToLowerInvariant();
+                if (status == "ignored" && ticket.IgnoredUntil.HasValue && ticket.IgnoredUntil.Value > DateTime.Now)
+                {
+                    continue;
+                }
+
                 if (f == "all")
                 {
-                    list.Add(t);
+                    list.Add(ticket);
                     continue;
                 }
+
                 if (f == "pending")
                 {
                     if (status == "active" || status == "acknowledged")
-                        list.Add(t);
+                    {
+                        list.Add(ticket);
+                    }
                     continue;
                 }
+
                 if (f == "active" && status == "active")
                 {
-                    list.Add(t);
+                    list.Add(ticket);
                     continue;
                 }
+
                 if (f == "acknowledged" && status == "acknowledged")
                 {
-                    list.Add(t);
+                    list.Add(ticket);
                     continue;
                 }
+
                 if (f == "ignored" && status == "ignored")
                 {
-                    list.Add(t);
+                    list.Add(ticket);
                     continue;
                 }
+
                 if (f == "processed" && status == "processed")
                 {
-                    list.Add(t);
+                    list.Add(ticket);
                     continue;
                 }
+
                 if (f == "resolved" && status == "resolved")
                 {
-                    list.Add(t);
+                    list.Add(ticket);
                     continue;
                 }
             }
@@ -528,13 +360,16 @@ namespace EW_Assistant.ViewModels
 
         private WarningItemViewModel ConvertToViewModel(WarningTicketRecord ticket)
         {
-            if (ticket == null) return null;
-            var timeRange = ticket.StartTime.ToString("HH:mm") + " - " + ticket.EndTime.ToString("HH:mm");
+            if (ticket == null)
+            {
+                return null;
+            }
 
-            string title = ticket.RuleName;
+            var timeRange = ticket.StartTime.ToString("HH:mm") + " - " + ticket.EndTime.ToString("HH:mm");
+            var title = ticket.RuleName;
             var isYieldMetric = string.Equals(ticket.Type ?? string.Empty, "yield", StringComparison.OrdinalIgnoreCase)
                 || (!string.IsNullOrEmpty(ticket.MetricName) && ticket.MetricName.Contains("良率"));
-            Func<double, string> formatMetric = v => isYieldMetric ? (v * 100).ToString("F1") : v.ToString("F1");
+            Func<double, string> formatMetric = value => isYieldMetric ? (value * 100).ToString("F1") : value.ToString("F1");
 
             string metricText = string.Empty;
             if (ticket.ThresholdValue.HasValue)
@@ -550,9 +385,10 @@ namespace EW_Assistant.ViewModels
                     + " 当前 " + formatMetric(ticket.CurrentValue);
             }
 
-            var displayStatus = MapTicketStatusDisplay(ticket.Status);
-
             var displaySummary = BuildDisplaySummary(ticket);
+            var displayStatus = MapTicketStatusDisplay(ticket.Status);
+            var aiMarkdown = string.Empty;
+            _analysisMap.TryGetValue(ticket.Fingerprint ?? string.Empty, out aiMarkdown);
 
             return new WarningItemViewModel
             {
@@ -572,8 +408,8 @@ namespace EW_Assistant.ViewModels
                 BaselineValue = ticket.BaselineValue.HasValue ? formatMetric(ticket.BaselineValue.Value) : string.Empty,
                 ThresholdValue = ticket.ThresholdValue.HasValue ? formatMetric(ticket.ThresholdValue.Value) : string.Empty,
                 Status = displayStatus,
-                AiMarkdown = string.Empty,
-                HasAiMarkdown = false,
+                AiMarkdown = aiMarkdown ?? string.Empty,
+                HasAiMarkdown = !string.IsNullOrWhiteSpace(aiMarkdown),
                 SortTime = ticket.LastSeen,
                 LastDetected = ticket.LastSeen,
                 OccurrenceCount = ticket.OccurrenceCount
@@ -602,6 +438,7 @@ namespace EW_Assistant.ViewModels
             {
                 text = text.Substring(0, maxLen) + "...";
             }
+
             return text;
         }
 
@@ -617,62 +454,6 @@ namespace EW_Assistant.ViewModels
                 case "resolved": return "已关闭";
                 default: return string.IsNullOrEmpty(status) ? "待处理" : status;
             }
-        }
-
-        private WarningTicketRecord GetTicketByFingerprint(string fingerprint)
-        {
-            if (string.IsNullOrWhiteSpace(fingerprint)) return null;
-            WarningTicketRecord ticket;
-            if (_ticketMap.TryGetValue(fingerprint, out ticket))
-            {
-                return ticket;
-            }
-            return null;
-        }
-
-        private void SaveTickets()
-        {
-            _ticketStore.SaveAll(_allTickets);
-        }
-
-        private WarningItem BuildWarningFromTicket(WarningTicketRecord t)
-        {
-            if (t == null) return null;
-            return new WarningItem
-            {
-                Key = t.Fingerprint,
-                RuleId = t.RuleId,
-                RuleName = t.RuleName,
-                Level = t.Level,
-                Type = t.Type,
-                StartTime = t.StartTime,
-                EndTime = t.EndTime,
-                FirstDetected = t.FirstSeen,
-                LastDetected = t.LastSeen,
-                MetricName = t.MetricName,
-                CurrentValue = t.CurrentValue,
-                BaselineValue = t.BaselineValue,
-                ThresholdValue = t.ThresholdValue,
-                Status = t.Status,
-                Summary = t.Summary
-            };
-        }
-
-        private bool TryApplyCacheForVm(WarningItemViewModel vm)
-        {
-            if (vm == null || _analysisCache == null || string.IsNullOrWhiteSpace(vm.Key)) return false;
-            WarningAnalysisRecord record;
-            if (_analysisCache.TryGet(vm.Key, out record) && record != null)
-            {
-                if (!string.IsNullOrWhiteSpace(record.AiMarkdown))
-                {
-                    vm.AiMarkdown = record.AiMarkdown;
-                    vm.HasAiMarkdown = true;
-                    return true;
-                }
-                // 空/失败内容不标记缓存命中，让后续重试
-            }
-            return false;
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
@@ -727,7 +508,7 @@ namespace EW_Assistant.ViewModels
 
         public string AiMarkdown
         {
-            get { return _aiMarkdown; }
+            get => _aiMarkdown;
             set
             {
                 if (_aiMarkdown != value)
@@ -740,7 +521,7 @@ namespace EW_Assistant.ViewModels
 
         public bool HasAiMarkdown
         {
-            get { return _hasAiMarkdown; }
+            get => _hasAiMarkdown;
             set
             {
                 if (_hasAiMarkdown != value)
@@ -753,6 +534,7 @@ namespace EW_Assistant.ViewModels
 
         public DateTime SortTime { get; set; }
         public DateTime LastDetected { get; set; }
+
         public int OccurrenceCount
         {
             get => _occurrenceCount;

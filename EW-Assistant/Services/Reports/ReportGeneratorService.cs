@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using EW_Assistant.Domain.Reports;
 using EW_Assistant;
+using EW_Assistant.Diagnostics;
 
 namespace EW_Assistant.Services.Reports
 {
@@ -390,6 +391,12 @@ namespace EW_Assistant.Services.Reports
                     sw.WriteLine(sb.ToString());
                     sw.Flush();
                 }
+
+                LogRetentionPolicy.TryCleanupFiles(
+                    dir,
+                    "*.log",
+                    SearchOption.TopDirectoryOnly,
+                    TimeSpan.FromDays(30));
             }
             catch
             {

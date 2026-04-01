@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace EW_Assistant.Services
@@ -23,7 +24,8 @@ namespace EW_Assistant.Services
             new Lazy<PerformanceAutoAnalysisService>(() => new PerformanceAutoAnalysisService());
 
         private static readonly TimeSpan AutoAnalysisCooldown = TimeSpan.FromHours(2);
-        private static readonly TimeSpan TriggerHistoryRetention = TimeSpan.FromMinutes(30);
+        private static readonly TimeSpan TriggerHistoryRetention = AutoAnalysisCooldown;
+        private const int MaxTrackedTriggerCount = 64;
 
         private readonly object _syncRoot = new object();
         private readonly PerformanceMonitorService _monitorService;
@@ -127,6 +129,7 @@ namespace EW_Assistant.Services
                     continue;
 
                 _lastTriggerTimes[key] = now;
+                TrimTrackedTriggerCount();
                 return true;
             }
 
@@ -148,6 +151,22 @@ namespace EW_Assistant.Services
 
             for (int i = 0; i < toRemove.Count; i++)
                 _lastTriggerTimes.Remove(toRemove[i]);
+        }
+
+        private void TrimTrackedTriggerCount()
+        {
+            if (_lastTriggerTimes.Count <= MaxTrackedTriggerCount)
+                return;
+
+            var ordered = _lastTriggerTimes
+                .OrderBy(pair => pair.Value)
+                .ToList();
+
+            var removeCount = _lastTriggerTimes.Count - MaxTrackedTriggerCount;
+            for (int i = 0; i < removeCount && i < ordered.Count; i++)
+            {
+                _lastTriggerTimes.Remove(ordered[i].Key);
+            }
         }
 
         private AiAnalysisContext BuildContext()

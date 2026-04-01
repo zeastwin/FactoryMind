@@ -177,6 +177,9 @@
     <Compile Include="..\Shared\AutoClearAlarmAudit.cs">
       <Link>Shared\AutoClearAlarmAudit.cs</Link>
     </Compile>
+    <Compile Include="..\Shared\LogRetentionPolicy.cs">
+      <Link>Shared\LogRetentionPolicy.cs</Link>
+    </Compile>
     <Compile Include="Component\MindMap\MindMapDepthToBrushConverter.cs" />
     <Compile Include="Component\MindMap\MindMapLayoutEngine.cs" />
     <Compile Include="Component\MindMap\MindMapNode.cs" />
@@ -237,6 +240,7 @@
     <Compile Include="Services\Warnings\AlarmIoKnowledgeRepository.cs" />
     <Compile Include="Services\Warnings\CsvEncoding.cs" />
     <Compile Include="Services\Warnings\WarningAnalysisCache.cs" />
+    <Compile Include="Services\Warnings\WarningMonitorService.cs" />
     <Compile Include="ViewModels\WarningCenterViewModel.cs" />
     <Compile Include="Services\Warnings\AlarmCsvReader.cs" />
     <Compile Include="Services\Warnings\LocalDataConfig.cs" />

@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using EW_Assistant.Diagnostics;
 
 namespace EW_Assistant.Services
 {
@@ -222,6 +223,11 @@ namespace EW_Assistant.Services
                 sb.AppendLine();
 
                 File.AppendAllText(path, sb.ToString(), new UTF8Encoding(false));
+                LogRetentionPolicy.TryCleanupFiles(
+                    dir,
+                    "*.log",
+                    SearchOption.TopDirectoryOnly,
+                    TimeSpan.FromDays(30));
             }
             catch
             {

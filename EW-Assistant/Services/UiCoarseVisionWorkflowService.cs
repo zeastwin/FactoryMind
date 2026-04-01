@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using EW_Assistant.Diagnostics;
 
 namespace EW_Assistant.Services
 {
@@ -283,6 +284,13 @@ namespace EW_Assistant.Services
                     File.WriteAllText(detailLogPath, detailText, new UTF8Encoding(false));
                     File.AppendAllText(summaryLogPath, summaryText + Environment.NewLine + new string('-', 64) + Environment.NewLine, new UTF8Encoding(false));
                 }
+
+                LogRetentionPolicy.TryCleanupFiles(
+                    AgentControlPaths.ExecutorLogRoot,
+                    "*.log",
+                    SearchOption.AllDirectories,
+                    TimeSpan.FromDays(14),
+                    deleteEmptyDirectories: true);
             }
             catch
             {

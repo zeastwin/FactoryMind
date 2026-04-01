@@ -4,8 +4,16 @@ namespace EW_Assistant.McpTools
 {
     internal static class UiLaneScheduler
     {
+        private sealed class LaneGateEntry
+        {
+            public SemaphoreSlim Gate { get; } = new(1, 1);
+            public object SyncRoot { get; } = new object();
+            public int ActiveUsers { get; set; }
+            public bool IsRetired { get; set; }
+        }
+
         private static readonly SemaphoreSlim s_globalGate = new(2, 2);
-        private static readonly ConcurrentDictionary<string, SemaphoreSlim> s_laneGates =
+        private static readonly ConcurrentDictionary<string, LaneGateEntry> s_laneGates =
             new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
@@ -17,9 +25,9 @@ namespace EW_Assistant.McpTools
                 throw new ArgumentNullException(nameof(work));
 
             var laneKey = NormalizeLane(lane);
-            var laneGate = s_laneGates.GetOrAdd(laneKey, _ => new SemaphoreSlim(1, 1));
+            var laneEntry = AcquireLaneEntry(laneKey);
 
-            await laneGate.WaitAsync().ConfigureAwait(false);
+            await laneEntry.Gate.WaitAsync().ConfigureAwait(false);
             await s_globalGate.WaitAsync().ConfigureAwait(false);
             try
             {
@@ -28,7 +36,8 @@ namespace EW_Assistant.McpTools
             finally
             {
                 s_globalGate.Release();
-                laneGate.Release();
+                laneEntry.Gate.Release();
+                ReleaseLaneEntry(laneKey, laneEntry);
             }
         }
 
@@ -37,6 +46,64 @@ namespace EW_Assistant.McpTools
             if (string.IsNullOrWhiteSpace(lane))
                 return "default";
             return lane.Trim();
+        }
+
+        private static LaneGateEntry AcquireLaneEntry(string laneKey)
+        {
+            while (true)
+            {
+                var entry = s_laneGates.GetOrAdd(laneKey, _ => new LaneGateEntry());
+                lock (entry.SyncRoot)
+                {
+                    if (entry.IsRetired)
+                        continue;
+
+                    entry.ActiveUsers++;
+                    return entry;
+                }
+            }
+        }
+
+        private static void ReleaseLaneEntry(string laneKey, LaneGateEntry entry)
+        {
+            LaneGateEntry? retiredEntry = null;
+            lock (entry.SyncRoot)
+            {
+                if (entry.ActiveUsers > 0)
+                {
+                    entry.ActiveUsers--;
+                }
+
+                if (entry.ActiveUsers != 0 || !ShouldRetireLane(laneKey))
+                    return;
+
+                if (s_laneGates.TryGetValue(laneKey, out var current) && ReferenceEquals(current, entry))
+                {
+                    entry.IsRetired = true;
+                    if (s_laneGates.TryRemove(laneKey, out var removedEntry))
+                    {
+                        retiredEntry = removedEntry;
+                        // 交给锁外释放，避免在临界区内做重操作。
+                    }
+                }
+            }
+
+            if (retiredEntry != null)
+            {
+                try
+                {
+                    retiredEntry.Gate.Dispose();
+                }
+                catch
+                {
+                    // ignore
+                }
+            }
+        }
+
+        private static bool ShouldRetireLane(string laneKey)
+        {
+            return !string.Equals(laneKey, "default", StringComparison.OrdinalIgnoreCase);
         }
     }
 

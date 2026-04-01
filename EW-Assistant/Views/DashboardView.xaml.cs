@@ -124,6 +124,7 @@ namespace EW_Assistant
                 RefreshAlarmFromCache();
                 LoadAlarmHourlyFromCacheOrFile();
                 LoadAlarmDurationShareFromCacheOrFile();
+                RefreshTrackedWriteTimes();
                 StartAnimation();
 
                 if (AutoRefreshEnabled) StartAutoRefresh();
@@ -184,6 +185,8 @@ namespace EW_Assistant
 
         private readonly DispatcherTimer _refreshTimer = new DispatcherTimer();
         private bool _isRefreshing = false; // 防抖
+        private DateTime _lastAlarmWriteTime = DateTime.MinValue;
+        private DateTime _lastProductionWriteTime = DateTime.MinValue;
 
 
         private void StartAutoRefresh()
@@ -204,45 +207,13 @@ namespace EW_Assistant
         }
         private async void RefreshTimer_Tick(object? sender, EventArgs e)
         {
-            if (_isRefreshing) return;
-            _isRefreshing = true;
-            try
-            {
-                var snap = await Task.Run(() =>
-                {
-                    AlarmLogCache.LoadRecent(ConfigService.Current.AlarmLogPath, days: 7);
-                    // 组装需要的计算结果到一个快照对象（省略具体类型）
-                    return true;
-                });
-                ReloadWeek(forceCacheReload: true);
-                ReloadTodayHours();
-                RefreshAlarmFromCache();
-                LoadAlarmHourlyFromCacheOrFile();   // 优先缓存，失败回落 CSV
-                LoadAlarmDurationShareFromCacheOrFile();
-                // 若不想每次动画，就手动刷新；想要动画就用 StartAnimation()
-                SkChart?.InvalidateVisual();
-                SkHour?.InvalidateVisual();
-                SkYield?.InvalidateVisual();
-                SkAlarm?.InvalidateVisual();
-                SkAlarmHour?.InvalidateVisual();
-                SkAlarmPie?.InvalidateVisual();
-
-                // 或者：StartAnimation();
-            }
-            catch (Exception ex)
-            {
-                MainWindow.PostProgramInfo($"自动刷新失败：{ex.Message}", "warn");
-            }
-            finally
-            {
-                _isRefreshing = false;
-            }
+            await RefreshDashboardAsync(forceRefresh: false);
         }
 
         // 可选：手动暴露一个强制刷新方法给外部调用
         public void ForceRefresh()
         {
-            RefreshTimer_Tick(this, EventArgs.Empty);
+            _ = RefreshDashboardAsync(forceRefresh: true);
         }
 
         private static void OnProductionPathChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -254,9 +225,134 @@ namespace EW_Assistant
                 v.RefreshAlarmFromCache();
                 v.LoadAlarmHourlyFromCacheOrFile();
                 v.LoadAlarmDurationShareFromCacheOrFile();
+                v.RefreshTrackedWriteTimes();
                 v.StartAnimation();
 
             }
+        }
+
+        private async Task RefreshDashboardAsync(bool forceRefresh)
+        {
+            if (_isRefreshing) return;
+            _isRefreshing = true;
+            try
+            {
+                var latestAlarm = GetLatestAlarmWriteTime();
+                var latestProduction = GetLatestProductionWriteTime();
+
+                if (!forceRefresh
+                    && latestAlarm <= _lastAlarmWriteTime
+                    && latestProduction <= _lastProductionWriteTime)
+                {
+                    return;
+                }
+
+                await Task.Run(() =>
+                {
+                    AlarmLogCache.LoadRecent(ConfigService.Current.AlarmLogPath, days: 7);
+                    return true;
+                });
+
+                ReloadWeek(forceCacheReload: true);
+                ReloadTodayHours();
+                RefreshAlarmFromCache();
+                LoadAlarmHourlyFromCacheOrFile();
+                LoadAlarmDurationShareFromCacheOrFile();
+                SkChart?.InvalidateVisual();
+                SkHour?.InvalidateVisual();
+                SkYield?.InvalidateVisual();
+                SkAlarm?.InvalidateVisual();
+                SkAlarmHour?.InvalidateVisual();
+                SkAlarmPie?.InvalidateVisual();
+                _lastAlarmWriteTime = latestAlarm;
+                _lastProductionWriteTime = latestProduction;
+            }
+            catch (Exception ex)
+            {
+                MainWindow.PostProgramInfo($"自动刷新失败：{ex.Message}", "warn");
+            }
+            finally
+            {
+                _isRefreshing = false;
+            }
+        }
+
+        private void RefreshTrackedWriteTimes()
+        {
+            _lastAlarmWriteTime = GetLatestAlarmWriteTime();
+            _lastProductionWriteTime = GetLatestProductionWriteTime();
+        }
+
+        private DateTime GetLatestAlarmWriteTime()
+        {
+            try
+            {
+                var root = LocalDataConfig.AlarmCsvRoot;
+                var watchMode = LocalDataConfig.WatchMode;
+                if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+                    return _lastAlarmWriteTime;
+
+                return watchMode
+                    ? GetLatestWatchModeWriteTime(root)
+                    : GetLatestFlatWriteTime(root);
+            }
+            catch
+            {
+                return _lastAlarmWriteTime;
+            }
+        }
+
+        private DateTime GetLatestProductionWriteTime()
+        {
+            try
+            {
+                var root = LocalDataConfig.ProductionCsvRoot;
+                var watchMode = LocalDataConfig.WatchMode;
+                if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+                    return _lastProductionWriteTime;
+
+                return watchMode
+                    ? GetLatestWatchModeWriteTime(root)
+                    : GetLatestFlatWriteTime(root);
+            }
+            catch
+            {
+                return _lastProductionWriteTime;
+            }
+        }
+
+        private static DateTime GetLatestFlatWriteTime(string root)
+        {
+            var max = DateTime.MinValue;
+            var files = Directory.GetFiles(root, "*.csv", SearchOption.TopDirectoryOnly);
+            foreach (var path in files)
+            {
+                var t = File.GetLastWriteTime(path);
+                if (t > max) max = t;
+            }
+
+            return max;
+        }
+
+        private static DateTime GetLatestWatchModeWriteTime(string root)
+        {
+            var max = DateTime.MinValue;
+            var dirs = Directory.GetDirectories(root, "*", SearchOption.TopDirectoryOnly);
+            foreach (var dir in dirs)
+            {
+                var name = Path.GetFileName(dir);
+                if (!DateTime.TryParseExact(name, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+                    continue;
+
+                var files = Directory.GetFiles(dir, "*.csv", SearchOption.TopDirectoryOnly);
+                foreach (var path in files)
+                {
+                    var t = File.GetLastWriteTime(path);
+                    if (t > max) max = t;
+                }
+            }
+
+            return max;
         }
 
         private void StartAnimation()
