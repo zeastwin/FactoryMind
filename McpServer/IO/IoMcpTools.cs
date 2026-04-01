@@ -12,6 +12,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using McpServer;
+using EW_Assistant.Diagnostics;
 
 namespace EW_Assistant.McpTools
 {
@@ -54,6 +55,12 @@ namespace EW_Assistant.McpTools
                 {
                     File.AppendAllText(path, line, new UTF8Encoding(false));
                 }
+
+                LogRetentionPolicy.TryCleanupFiles(
+                    dir,
+                    "io-command-*.log",
+                    SearchOption.TopDirectoryOnly,
+                    TimeSpan.FromDays(30));
             }
             catch
             {

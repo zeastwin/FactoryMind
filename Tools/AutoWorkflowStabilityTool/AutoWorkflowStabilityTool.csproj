@@ -6,4 +6,8 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Shared\LogRetentionPolicy.cs" Link="Shared\LogRetentionPolicy.cs" />
+  </ItemGroup>
 </Project>

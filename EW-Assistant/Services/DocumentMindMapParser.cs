@@ -1,4 +1,5 @@
 ﻿using EW_Assistant.Component.MindMap;
+using EW_Assistant.Diagnostics;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
@@ -160,6 +161,12 @@ namespace EW_Assistant.Services
                 {
                     File.AppendAllText(logPath, sb.ToString(), new UTF8Encoding(false));
                 }
+
+                LogRetentionPolicy.TryCleanupFiles(
+                    dir,
+                    "*.txt",
+                    SearchOption.TopDirectoryOnly,
+                    TimeSpan.FromDays(30));
             }
             catch
             {

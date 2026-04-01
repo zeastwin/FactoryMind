@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using EW_Assistant.Diagnostics;
 
 internal static partial class Program
 {
@@ -34,6 +35,11 @@ internal static partial class Program
 
         Directory.CreateDirectory(StabilityLogRoot);
         var logPath = Path.Combine(StabilityLogRoot, $"auto-stability-{DateTime.Now:yyyy-MM-dd-HHmmss}.log");
+        LogRetentionPolicy.TryCleanupFiles(
+            StabilityLogRoot,
+            "*.log",
+            SearchOption.TopDirectoryOnly,
+            TimeSpan.FromDays(30));
 
         using var logger = new FileLogger(logPath);
         logger.WriteLine($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] AUTO 稳定性测试开始");

@@ -4,6 +4,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
+using EW_Assistant.Diagnostics;
 
 namespace EW_Assistant.Services
 {
@@ -32,6 +33,13 @@ namespace EW_Assistant.Services
                     File.WriteAllText(detailLogPath, detailText, new UTF8Encoding(false));
                     File.AppendAllText(summaryLogPath, summaryText + Environment.NewLine + new string('-', 64) + Environment.NewLine, new UTF8Encoding(false));
                 }
+
+                LogRetentionPolicy.TryCleanupFiles(
+                    AgentControlPaths.RouterLogRoot,
+                    "*.log",
+                    SearchOption.AllDirectories,
+                    TimeSpan.FromDays(14),
+                    deleteEmptyDirectories: true);
             }
             catch
             {
