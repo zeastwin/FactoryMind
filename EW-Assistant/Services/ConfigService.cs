@@ -9,6 +9,9 @@ namespace EW_Assistant.Services
 {
     public static class ConfigService
     {
+        private static readonly object SyncRoot = new object();
+        private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
+
         public static string FilePath => AgentControlPaths.AppConfigFilePath;
 
         private static AppConfig _current;
@@ -18,54 +21,119 @@ namespace EW_Assistant.Services
 
         public static AppConfig Load()
         {
-            try
+            AppConfig published;
+            lock (SyncRoot)
             {
-                if (File.Exists(FilePath))
+                if (TryLoadFromDisk(out var loaded))
                 {
-                    var json = File.ReadAllText(FilePath, new UTF8Encoding(false));
-                    var cfg = JsonConvert.DeserializeObject<AppConfig>(json);
-                    if (cfg != null)
-                    {
-                        EnsureMcpFields(cfg);
-                        _current = cfg;
-                        ConfigChanged?.Invoke(null, _current);
-                        return _current;
-                    }
+                    _current = loaded;
+                    published = _current;
+                }
+                else
+                {
+                    // 读盘失败时仅回退到内存配置/默认配置，不反写磁盘，避免把损坏或临时异常的配置覆盖掉。
+                    published = _current?.Clone() ?? AppConfig.CreateDefault();
+                    EnsureMcpFields(published);
+                    _current = published;
                 }
             }
-            catch
-            {
-                // 忽略，走默认
-            }
 
-            _current = AppConfig.CreateDefault();
-            EnsureMcpFields(_current);
-            Save(_current);
-            ConfigChanged?.Invoke(null, _current);
-            return _current;
+            ConfigChanged?.Invoke(null, published);
+            return published;
         }
 
         public static void Save(AppConfig cfg)
         {
-            var dir = Path.GetDirectoryName(FilePath);
-            if (!string.IsNullOrEmpty(dir))
-                Directory.CreateDirectory(dir);
-
-            EnsureMcpFields(cfg);
-
-            var json = JsonConvert.SerializeObject(cfg, Formatting.Indented);
-            File.WriteAllText(FilePath, json, new UTF8Encoding(false));
-
-            if (_current == null)
+            AppConfig published;
+            lock (SyncRoot)
             {
-                _current = cfg;
-            }
-            else
-            {
-                _current.CopyFrom(cfg);
+                var dir = Path.GetDirectoryName(FilePath);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
+
+                EnsureMcpFields(cfg);
+
+                var json = JsonConvert.SerializeObject(cfg, Formatting.Indented);
+                WriteFileAtomically(FilePath, json, Utf8NoBom);
+
+                if (_current == null)
+                {
+                    _current = cfg.Clone();
+                }
+                else
+                {
+                    _current.CopyFrom(cfg);
+                }
+
+                published = _current;
             }
 
-            ConfigChanged?.Invoke(null, _current);
+            ConfigChanged?.Invoke(null, published);
+        }
+
+        private static bool TryLoadFromDisk(out AppConfig cfg)
+        {
+            cfg = null;
+
+            try
+            {
+                if (!File.Exists(FilePath))
+                    return false;
+
+                var json = File.ReadAllText(FilePath, Utf8NoBom);
+                var loaded = JsonConvert.DeserializeObject<AppConfig>(json);
+                if (loaded == null)
+                    return false;
+
+                EnsureMcpFields(loaded);
+                cfg = loaded;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void WriteFileAtomically(string path, string content, Encoding encoding)
+        {
+            var directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+
+            var tempPath = Path.Combine(
+                string.IsNullOrEmpty(directory) ? AppDomain.CurrentDomain.BaseDirectory : directory,
+                Path.GetFileName(path) + ".tmp." + Guid.NewGuid().ToString("N"));
+
+            try
+            {
+                using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (var writer = new StreamWriter(fs, encoding))
+                {
+                    writer.Write(content ?? string.Empty);
+                    writer.Flush();
+                    fs.Flush(true);
+                }
+
+                if (File.Exists(path))
+                    File.Replace(tempPath, path, null, true);
+                else
+                    File.Move(tempPath, path);
+            }
+            catch
+            {
+                try
+                {
+                    if (File.Exists(tempPath))
+                        File.Delete(tempPath);
+                }
+                catch
+                {
+                    // 临时文件清理失败不覆盖原始保存异常。
+                }
+
+                throw;
+            }
         }
 
         private static void EnsureMcpFields(AppConfig cfg)
