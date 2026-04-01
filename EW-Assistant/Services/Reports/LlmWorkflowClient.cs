@@ -16,11 +16,12 @@ namespace EW_Assistant.Services.Reports
     /// </summary>
     public class LlmWorkflowClient
     {
+        private static readonly TimeSpan WorkflowTimeout = TimeSpan.FromMinutes(3);
         private readonly HttpClient _http;
 
         public LlmWorkflowClient(HttpClient http = null)
         {
-            _http = http ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+            _http = http ?? new HttpClient { Timeout = WorkflowTimeout };
         }
 
         /// <summary>
@@ -55,16 +56,23 @@ namespace EW_Assistant.Services.Reports
                 req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", cfg.ReportKey);
                 req.Content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
 
-                using (var resp = await _http.SendAsync(req, token).ConfigureAwait(false))
+                try
                 {
-                    var text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-                    if (!resp.IsSuccessStatusCode)
+                    using (var resp = await _http.SendAsync(req, token).ConfigureAwait(false))
                     {
-                        throw new InvalidOperationException("Workflow 调用失败：HTTP " + (int)resp.StatusCode + "，" + text);
-                    }
+                        var text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                        if (!resp.IsSuccessStatusCode)
+                        {
+                            throw new InvalidOperationException("Workflow 调用失败：HTTP " + (int)resp.StatusCode + "，" + text);
+                        }
 
-                    var md = ExtractAnswer(text);
-                    return NormalizeMarkdown(md);
+                        var md = ExtractAnswer(text);
+                        return NormalizeMarkdown(md);
+                    }
+                }
+                catch (TaskCanceledException ex) when (!token.IsCancellationRequested)
+                {
+                    throw new InvalidOperationException("Workflow 调用超时。", ex);
                 }
             }
         }

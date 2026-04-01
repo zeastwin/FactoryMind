@@ -76,6 +76,7 @@ namespace EW_Assistant.Services.Warnings
         private int _isStarted;
         private int _isRefreshing;
         private int _isAnalyzing;
+        private bool _ticketsLoaded;
         private bool _disposed;
 
         public static WarningMonitorService Instance { get; } = new WarningMonitorService();
@@ -104,6 +105,7 @@ namespace EW_Assistant.Services.Warnings
                 _analysisCache.Load();
                 _options = WarningRuleOptions.Normalize(ConfigService.Current?.WarningOptions);
                 _aiService = new AiWarningAnalysisService();
+                LoadTicketsUnsafe(DateTime.Now);
             }
 
             ConfigService.ConfigChanged += OnConfigChanged;
@@ -158,6 +160,7 @@ namespace EW_Assistant.Services.Warnings
             try
             {
                 List<WarningItem> pendingItems;
+                var anyAnalysisSaved = false;
                 lock (_lock)
                 {
                     pendingItems = _warningMap.Values
@@ -179,7 +182,7 @@ namespace EW_Assistant.Services.Warnings
                         continue;
                     }
 
-                    var markdown = await _aiService.AnalyzeAsync(item).ConfigureAwait(false);
+                    var result = await _aiService.AnalyzeAsync(item).ConfigureAwait(false);
                     WarningMonitorSnapshot snapshotToPublish = null;
 
                     lock (_lock)
@@ -187,9 +190,9 @@ namespace EW_Assistant.Services.Warnings
                         _aiAttemptedKeys.Add(item.Key);
                         PruneAttemptedKeysUnsafe();
 
-                        if (!string.IsNullOrWhiteSpace(markdown))
+                        if (result != null && result.IsSuccess && !string.IsNullOrWhiteSpace(result.Markdown))
                         {
-                            _analysisCache.Upsert(new WarningAnalysisRecord
+                            anyAnalysisSaved = _analysisCache.Upsert(new WarningAnalysisRecord
                             {
                                 Key = item.Key,
                                 RuleId = item.RuleId,
@@ -198,9 +201,9 @@ namespace EW_Assistant.Services.Warnings
                                 Type = item.Type,
                                 StartTime = item.StartTime,
                                 EndTime = item.EndTime,
-                                AiMarkdown = markdown,
+                                AiMarkdown = result.Markdown,
                                 EngineVersion = string.Empty
-                            });
+                            }, saveImmediately: false) || anyAnalysisSaved;
 
                             snapshotToPublish = BuildSnapshotUnsafe(DateTime.Now);
                             _snapshot = snapshotToPublish;
@@ -211,6 +214,11 @@ namespace EW_Assistant.Services.Warnings
                     {
                         PublishSnapshot(snapshotToPublish);
                     }
+                }
+
+                if (anyAnalysisSaved)
+                {
+                    _analysisCache.Save();
                 }
             }
             catch (Exception ex)
@@ -279,6 +287,7 @@ namespace EW_Assistant.Services.Warnings
                 _aiAttemptedKeys.Clear();
                 _lastAlarmWriteTime = DateTime.MinValue;
                 _lastProdWriteTime = DateTime.MinValue;
+                LoadTicketsUnsafe(DateTime.Now);
             }
 
             var _ = RefreshNowAsync(true);
@@ -328,6 +337,11 @@ namespace EW_Assistant.Services.Warnings
 
                 lock (_lock)
                 {
+                    if (!_ticketsLoaded)
+                    {
+                        LoadTicketsUnsafe(now);
+                    }
+
                     var warnings = BuildWarningsUnsafe(now);
                     newTickets = MergeTicketsUnsafe(warnings, now);
                     PruneAttemptedKeysUnsafe();
@@ -383,36 +397,12 @@ namespace EW_Assistant.Services.Warnings
 
         private IList<WarningTicketRecord> MergeTicketsUnsafe(IList<WarningItem> items, DateTime now)
         {
-            var existing = _ticketStore.LoadAll() ?? new List<WarningTicketRecord>();
-            _ticketMap.Clear();
             var newTickets = new List<WarningTicketRecord>();
+            var ticketsChanged = false;
 
-            foreach (var ticket in existing)
+            foreach (var ticket in _ticketMap.Values)
             {
-                if (ticket == null || string.IsNullOrWhiteSpace(ticket.Fingerprint))
-                {
-                    continue;
-                }
-
-                var status = (ticket.Status ?? string.Empty).Trim();
-                if (ticket.LastSeen == default(DateTime))
-                {
-                    ticket.LastSeen = ticket.CreatedAt == default(DateTime) ? DateTime.Now : ticket.CreatedAt;
-                }
-
-                if (ticket.LastSeen != default(DateTime))
-                {
-                    var minutesSinceSeen = (now - ticket.LastSeen).TotalMinutes;
-                    if (minutesSinceSeen > _options.ResolveGraceMinutes
-                        && !string.Equals(status, "Resolved", StringComparison.OrdinalIgnoreCase)
-                        && !string.Equals(status, "Processed", StringComparison.OrdinalIgnoreCase))
-                    {
-                        ticket.Status = "Resolved";
-                        ticket.UpdatedAt = now;
-                    }
-                }
-
-                _ticketMap[ticket.Fingerprint] = ticket;
+                ticketsChanged = NormalizeExistingTicketUnsafe(ticket, now) || ticketsChanged;
             }
 
             foreach (var item in items ?? new List<WarningItem>())
@@ -448,9 +438,11 @@ namespace EW_Assistant.Services.Warnings
                     };
                     _ticketMap[item.Key] = ticket;
                     newTickets.Add(CloneTicket(ticket));
+                    ticketsChanged = true;
                 }
                 else
                 {
+                    ticketsChanged = true;
                     ticket.RuleId = item.RuleId;
                     ticket.RuleName = item.RuleName;
                     ticket.Level = item.Level;
@@ -485,16 +477,13 @@ namespace EW_Assistant.Services.Warnings
                 }
             }
 
-            _allTickets.Clear();
-            foreach (var pair in _ticketMap)
+            RebuildAllTicketsUnsafe();
+
+            if (ticketsChanged)
             {
-                if (pair.Value != null)
-                {
-                    _allTickets.Add(pair.Value);
-                }
+                SaveTicketsUnsafe();
             }
 
-            SaveTicketsUnsafe();
             return newTickets;
         }
 
@@ -578,6 +567,76 @@ namespace EW_Assistant.Services.Warnings
         private void SaveTicketsUnsafe()
         {
             _ticketStore.SaveAll(_allTickets);
+        }
+
+        private void LoadTicketsUnsafe(DateTime now)
+        {
+            _ticketMap.Clear();
+            _allTickets.Clear();
+
+            var existing = _ticketStore.LoadAll() ?? new List<WarningTicketRecord>();
+            var changed = false;
+            foreach (var ticket in existing)
+            {
+                if (ticket == null || string.IsNullOrWhiteSpace(ticket.Fingerprint))
+                {
+                    continue;
+                }
+
+                changed = NormalizeExistingTicketUnsafe(ticket, now) || changed;
+                _ticketMap[ticket.Fingerprint] = ticket;
+            }
+
+            RebuildAllTicketsUnsafe();
+            _ticketsLoaded = true;
+
+            if (changed)
+            {
+                SaveTicketsUnsafe();
+            }
+        }
+
+        private bool NormalizeExistingTicketUnsafe(WarningTicketRecord ticket, DateTime now)
+        {
+            if (ticket == null)
+            {
+                return false;
+            }
+
+            var changed = false;
+            var status = (ticket.Status ?? string.Empty).Trim();
+            if (ticket.LastSeen == default(DateTime))
+            {
+                ticket.LastSeen = ticket.CreatedAt == default(DateTime) ? now : ticket.CreatedAt;
+                changed = true;
+            }
+
+            if (ticket.LastSeen != default(DateTime))
+            {
+                var minutesSinceSeen = (now - ticket.LastSeen).TotalMinutes;
+                if (minutesSinceSeen > _options.ResolveGraceMinutes
+                    && !string.Equals(status, "Resolved", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(status, "Processed", StringComparison.OrdinalIgnoreCase))
+                {
+                    ticket.Status = "Resolved";
+                    ticket.UpdatedAt = now;
+                    changed = true;
+                }
+            }
+
+            return changed;
+        }
+
+        private void RebuildAllTicketsUnsafe()
+        {
+            _allTickets.Clear();
+            foreach (var pair in _ticketMap)
+            {
+                if (pair.Value != null)
+                {
+                    _allTickets.Add(pair.Value);
+                }
+            }
         }
 
         private void PruneAttemptedKeysUnsafe()

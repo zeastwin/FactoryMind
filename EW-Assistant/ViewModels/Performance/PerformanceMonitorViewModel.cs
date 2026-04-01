@@ -2,6 +2,7 @@ using EW_Assistant.Services;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 
@@ -330,8 +331,17 @@ namespace EW_Assistant.ViewModels
             SetAiAnalyzing(true);
             try
             {
-                var result = await _aiService.AnalyzeAsync(context).ConfigureAwait(false);
+                using var timeoutCts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+                var result = await _aiService.AnalyzeAsync(context, timeoutCts.Token).ConfigureAwait(false);
                 AppendAiRecord(result, DateTime.Now);
+            }
+            catch (OperationCanceledException)
+            {
+                AppendAiRecord("性能 AI 分析超时，已在 2 分钟后中止。", DateTime.Now);
+            }
+            catch (Exception ex)
+            {
+                AppendAiRecord("调用 AI 分析出错：" + ex.Message, DateTime.Now);
             }
             finally
             {

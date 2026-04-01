@@ -15,18 +15,27 @@ using System.Threading.Tasks;
 
 namespace EW_Assistant.Services.Warnings
 {
+    public sealed class WarningAnalysisResult
+    {
+        public bool IsSuccess { get; set; }
+        public string Markdown { get; set; }
+        public string ErrorMessage { get; set; }
+        public bool IsTerminalFailure { get; set; }
+    }
+
     /// <summary>
     /// 预警文本的 AI 分析服务（调用 LLM 返回 Markdown）。
     /// </summary>
     public class AiWarningAnalysisService
     {
+        private static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(2);
         private readonly HttpClient _http;
         private readonly string _baseUrl;
         private readonly string _apiKey;
 
         public AiWarningAnalysisService(HttpClient httpClient = null)
         {
-            _http = httpClient ?? new HttpClient();
+            _http = httpClient ?? new HttpClient { Timeout = RequestTimeout };
             var cfg = ConfigService.Current;
             _baseUrl = cfg != null && !string.IsNullOrWhiteSpace(cfg.URL) ? cfg.URL.TrimEnd('/') : string.Empty;
             if (cfg != null)
@@ -42,12 +51,17 @@ namespace EW_Assistant.Services.Warnings
         /// <summary>
         /// 调用 Dify Workflow 对单条预警进行分析，返回 Markdown 文本。
         /// </summary>
-        public async Task<string> AnalyzeAsync(WarningItem warning)
+        public async Task<WarningAnalysisResult> AnalyzeAsync(WarningItem warning)
         {
-            if (warning == null) return string.Empty;
+            if (warning == null)
+            {
+                return Failure("预警内容为空，无法生成分析。");
+            }
 
             if (string.IsNullOrWhiteSpace(_baseUrl) || string.IsNullOrWhiteSpace(_apiKey))
-                return "未配置 AI 接口或密钥，无法生成分析。";
+            {
+                return Failure("未配置 AI 接口或密钥，无法生成分析。", isTerminalFailure: true);
+            }
 
             try
             {
@@ -93,19 +107,34 @@ namespace EW_Assistant.Services.Warnings
                         AppendLog("Response", url, BuildFriendlyResponseLog(resp, preview, body));
 
                         if (!resp.IsSuccessStatusCode)
-                            return "调用 AI 接口失败：" + resp.StatusCode;
+                        {
+                            return Failure("调用 AI 接口失败：" + resp.StatusCode, IsTerminalHttpStatus(resp.StatusCode));
+                        }
 
                         var answer = TryExtractAnswer(body);
-                        if (!string.IsNullOrWhiteSpace(answer)) return answer;
+                        if (!string.IsNullOrWhiteSpace(answer))
+                        {
+                            return Success(answer);
+                        }
 
-                        return string.IsNullOrWhiteSpace(body) ? string.Empty : body;
+                        if (!string.IsNullOrWhiteSpace(body))
+                        {
+                            return Success(body);
+                        }
+
+                        return Failure("AI 未返回有效分析结果。");
                     }
                 }
+            }
+            catch (TaskCanceledException)
+            {
+                AppendLog("Exception", _baseUrl.TrimEnd('/') + "/workflows/run", "预警 AI 请求超时。");
+                return Failure("预警 AI 请求超时。");
             }
             catch (Exception ex)
             {
                 AppendLog("Exception", _baseUrl.TrimEnd('/') + "/workflows/run", ex.ToString());
-                return "调用 AI 分析出错：" + ex.Message;
+                return Failure("调用 AI 分析出错：" + ex.Message);
             }
         }
 
@@ -235,6 +264,36 @@ namespace EW_Assistant.Services.Warnings
                 return f.ToString(null, CultureInfo.InvariantCulture);
             }
             return value.ToString();
+        }
+
+        private static WarningAnalysisResult Success(string markdown)
+        {
+            return new WarningAnalysisResult
+            {
+                IsSuccess = !string.IsNullOrWhiteSpace(markdown),
+                Markdown = markdown ?? string.Empty,
+                ErrorMessage = string.Empty,
+                IsTerminalFailure = false
+            };
+        }
+
+        private static WarningAnalysisResult Failure(string errorMessage, bool isTerminalFailure = false)
+        {
+            return new WarningAnalysisResult
+            {
+                IsSuccess = false,
+                Markdown = string.Empty,
+                ErrorMessage = errorMessage ?? string.Empty,
+                IsTerminalFailure = isTerminalFailure
+            };
+        }
+
+        private static bool IsTerminalHttpStatus(System.Net.HttpStatusCode statusCode)
+        {
+            return statusCode == System.Net.HttpStatusCode.BadRequest
+                   || statusCode == System.Net.HttpStatusCode.Unauthorized
+                   || statusCode == System.Net.HttpStatusCode.Forbidden
+                   || statusCode == System.Net.HttpStatusCode.NotFound;
         }
     }
 }

@@ -83,6 +83,7 @@ namespace EW_Assistant.ViewModels
             if (IsBusy) return;
 
             IsBusy = true;
+            using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             try
             {
                 ReportInfo generated = null;
@@ -90,17 +91,17 @@ namespace EW_Assistant.ViewModels
                 {
                     var date = info.Date ?? DateTime.Today;
                     if (info.Type == ReportType.DailyProd)
-                        generated = await _generator.GenerateDailyProdAsync(date, CancellationToken.None, true);
+                        generated = await _generator.GenerateDailyProdAsync(date, cts.Token, true);
                     else
-                        generated = await _generator.GenerateDailyAlarmAsync(date, CancellationToken.None, true);
+                        generated = await _generator.GenerateDailyAlarmAsync(date, cts.Token, true);
                 }
                 else if (info.Type == ReportType.WeeklyProd || info.Type == ReportType.WeeklyAlarm)
                 {
                     var start = info.StartDate ?? DateTime.Today.AddDays(-6);
                     var end = info.EndDate ?? DateTime.Today;
                     generated = info.Type == ReportType.WeeklyProd
-                        ? await _generator.GenerateWeeklyProdAsync(end, CancellationToken.None, true)
-                        : await _generator.GenerateWeeklyAlarmAsync(end, CancellationToken.None, true);
+                        ? await _generator.GenerateWeeklyProdAsync(end, cts.Token, true)
+                        : await _generator.GenerateWeeklyAlarmAsync(end, cts.Token, true);
                 }
 
                 LoadReports(info.Type);
@@ -112,6 +113,18 @@ namespace EW_Assistant.ViewModels
                         SelectedReport = target;
                     }
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                PreviewMarkdown = BuildPlaceholderMarkdown("重生成超时或已取消。");
+            }
+            catch (ReportGenerationException ex)
+            {
+                PreviewMarkdown = BuildPlaceholderMarkdown(ex.Message);
+            }
+            catch (Exception ex)
+            {
+                PreviewMarkdown = BuildPlaceholderMarkdown("重生成报表失败：" + ex.Message);
             }
             finally
             {

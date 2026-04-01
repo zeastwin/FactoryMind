@@ -33,11 +33,14 @@ namespace EW_Assistant.Warnings
     public class WarningAnalysisCache
     {
         private const int MaxRecordCount = 500;
+        private static readonly TimeSpan ErrorReportInterval = TimeSpan.FromMinutes(5);
         private static readonly TimeSpan RetentionWindow = TimeSpan.FromDays(7);
         private readonly string _filePath;
         private readonly object _lock = new object();
         private readonly Dictionary<string, WarningAnalysisRecord> _records =
             new Dictionary<string, WarningAnalysisRecord>(StringComparer.OrdinalIgnoreCase);
+        private DateTime _lastLoadErrorReportedAt = DateTime.MinValue;
+        private DateTime _lastSaveErrorReportedAt = DateTime.MinValue;
 
         private static readonly JsonSerializerOptions s_jsonOptions = new JsonSerializerOptions
         {
@@ -96,9 +99,9 @@ namespace EW_Assistant.Warnings
                         SaveUnsafe();
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // 读取失败不抛出，避免影响 UI。
+                    ReportPersistenceIssue(ref _lastLoadErrorReportedAt, "预警 AI 缓存读取失败：" + _filePath, ex);
                 }
             }
         }
@@ -132,11 +135,11 @@ namespace EW_Assistant.Warnings
         /// <summary>
         /// 插入或更新缓存，并立即持久化。
         /// </summary>
-        public void Upsert(WarningAnalysisRecord record)
+        public bool Upsert(WarningAnalysisRecord record, bool saveImmediately = true)
         {
             if (record == null || string.IsNullOrWhiteSpace(record.Key))
             {
-                return;
+                return false;
             }
 
             lock (_lock)
@@ -160,7 +163,12 @@ namespace EW_Assistant.Warnings
                 record.UpdatedAt = now;
                 _records[record.Key] = record;
                 PruneUnsafe(now);
-                SaveUnsafe();
+                if (saveImmediately)
+                {
+                    SaveUnsafe();
+                }
+
+                return true;
             }
         }
 
@@ -187,9 +195,9 @@ namespace EW_Assistant.Warnings
                 File.Copy(temp, _filePath, true);
                 File.Delete(temp);
             }
-            catch
+            catch (Exception ex)
             {
-                // 写入失败静默处理，避免干扰主流程。
+                ReportPersistenceIssue(ref _lastSaveErrorReportedAt, "预警 AI 缓存写入失败：" + _filePath, ex);
             }
         }
 
@@ -249,6 +257,25 @@ namespace EW_Assistant.Warnings
             if (record.EndTime != default(DateTime))
                 return record.EndTime;
             return record.StartTime;
+        }
+
+        private void ReportPersistenceIssue(ref DateTime lastReportedAt, string message, Exception ex)
+        {
+            var now = DateTime.Now;
+            if (lastReportedAt != DateTime.MinValue && now - lastReportedAt < ErrorReportInterval)
+            {
+                return;
+            }
+
+            lastReportedAt = now;
+            try
+            {
+                EW_Assistant.MainWindow.PostProgramInfo(message + "，" + ex.Message, "warn");
+            }
+            catch
+            {
+                // 避免在异常路径中再抛出 UI 相关错误
+            }
         }
     }
 }

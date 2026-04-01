@@ -11,9 +11,11 @@ namespace EW_Assistant.Services.Reports
     /// </summary>
     public class ReportScheduler
     {
+        private static readonly TimeSpan AutoGenerationRetryCooldown = TimeSpan.FromMinutes(30);
         private readonly ReportStorageService _storage;
         private readonly ReportGeneratorService _generator;
         private volatile bool _autoGenerationSuspended;
+        private DateTime _autoGenerationSuspendedAt = DateTime.MinValue;
 
         public ReportScheduler(ReportStorageService storage = null, ReportGeneratorService generator = null)
         {
@@ -40,6 +42,7 @@ namespace EW_Assistant.Services.Reports
             }
 
             _autoGenerationSuspended = false;
+            _autoGenerationSuspendedAt = DateTime.MinValue;
             Log("报表模块状态已重置，下一轮自动补齐将重新尝试。", "info");
         }
 
@@ -50,7 +53,14 @@ namespace EW_Assistant.Services.Reports
         {
             if (_autoGenerationSuspended)
             {
-                return;
+                if (DateTime.Now - _autoGenerationSuspendedAt < AutoGenerationRetryCooldown)
+                {
+                    return;
+                }
+
+                _autoGenerationSuspended = false;
+                _autoGenerationSuspendedAt = DateTime.MinValue;
+                Log("报表模块暂停冷却已结束，开始自动重试。", "info");
             }
 
             var today = DateTime.Today;
@@ -180,13 +190,14 @@ namespace EW_Assistant.Services.Reports
             }
 
             _autoGenerationSuspended = true;
+            _autoGenerationSuspendedAt = DateTime.Now;
             var displayName = _storage.GetTypeDisplayName(type);
             var scope = endDate.HasValue
                 ? string.Format("{0} {1:yyyy-MM-dd}~{2:yyyy-MM-dd}", displayName, startDate, endDate.Value)
                 : string.Format("{0} {1:yyyy-MM-dd}", displayName, startDate);
 
             Log(
-                "检测到报表模块未就绪，已停止后续自动生成。命中任务：" + scope + "；原因：Workflow 返回 HTTP 401（Access token is invalid / unauthorized）。修正 URL 或 ReportKey 并重新保存配置后会自动恢复。",
+                "检测到报表模块未就绪，已停止后续自动生成。命中任务：" + scope + "；原因：Workflow 返回 HTTP 401（Access token is invalid / unauthorized）。修正 URL 或 ReportKey 并重新保存配置后会立即恢复；若未人工处理，系统将在 30 分钟后自动重试。",
                 "warn");
             return true;
         }

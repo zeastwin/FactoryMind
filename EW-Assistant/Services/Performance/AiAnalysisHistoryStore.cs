@@ -13,6 +13,7 @@ namespace EW_Assistant.Services
     {
         private const int MaxHistoryCount = 200;
         private const int RetentionDays = 7;
+        private static readonly TimeSpan ErrorReportInterval = TimeSpan.FromMinutes(5);
         private static readonly Lazy<AiAnalysisHistoryStore> InstanceLazy =
             new Lazy<AiAnalysisHistoryStore>(() => new AiAnalysisHistoryStore());
 
@@ -20,6 +21,8 @@ namespace EW_Assistant.Services
         private readonly string _filePath;
         private List<AiAnalysisRecord> _records = new List<AiAnalysisRecord>();
         private bool _loaded;
+        private DateTime _lastLoadErrorReportedAt = DateTime.MinValue;
+        private DateTime _lastSaveErrorReportedAt = DateTime.MinValue;
 
         private AiAnalysisHistoryStore()
         {
@@ -86,9 +89,9 @@ namespace EW_Assistant.Services
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // 读取失败时回退为空
+                ReportPersistenceIssue(ref _lastLoadErrorReportedAt, "性能 AI 历史读取失败：" + _filePath, ex);
             }
 
             return new List<AiAnalysisRecord>();
@@ -110,9 +113,9 @@ namespace EW_Assistant.Services
                 var json = JsonConvert.SerializeObject(records, Formatting.Indented);
                 File.WriteAllText(_filePath, json, new UTF8Encoding(false));
             }
-            catch
+            catch (Exception ex)
             {
-                // 记录失败不影响主流程
+                ReportPersistenceIssue(ref _lastSaveErrorReportedAt, "性能 AI 历史写入失败：" + _filePath, ex);
             }
         }
 
@@ -150,6 +153,25 @@ namespace EW_Assistant.Services
                 ? Path.Combine("D:\\", "DataAI")
                 : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DataAI");
             return Path.Combine(baseDir, "performance_ai_history.json");
+        }
+
+        private void ReportPersistenceIssue(ref DateTime lastReportedAt, string message, Exception ex)
+        {
+            var now = DateTime.Now;
+            if (lastReportedAt != DateTime.MinValue && now - lastReportedAt < ErrorReportInterval)
+            {
+                return;
+            }
+
+            lastReportedAt = now;
+            try
+            {
+                EW_Assistant.MainWindow.PostProgramInfo(message + "，" + ex.Message, "warn");
+            }
+            catch
+            {
+                // 避免在异常路径中再抛出 UI 相关错误
+            }
         }
     }
 }

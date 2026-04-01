@@ -12,8 +12,11 @@ namespace EW_Assistant.Warnings
     public class JsonWarningTicketStore : IWarningTicketStore
     {
         private const int TicketRetentionDays = 7;
+        private static readonly TimeSpan ErrorReportInterval = TimeSpan.FromMinutes(5);
         private readonly string _filePath;
         private readonly object _lock = new object();
+        private DateTime _lastLoadErrorReportedAt = DateTime.MinValue;
+        private DateTime _lastSaveErrorReportedAt = DateTime.MinValue;
 
         public JsonWarningTicketStore(string filePath = null)
         {
@@ -47,8 +50,9 @@ namespace EW_Assistant.Warnings
                         return RemoveExpired(records);
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
+                    ReportPersistenceIssue(ref _lastLoadErrorReportedAt, "预警工单读取失败：" + _filePath, ex);
                     return new List<WarningTicketRecord>();
                 }
             }
@@ -74,9 +78,9 @@ namespace EW_Assistant.Warnings
                     File.Copy(temp, _filePath, true);
                     File.Delete(temp);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // 写入失败静默处理，避免影响主流程
+                    ReportPersistenceIssue(ref _lastSaveErrorReportedAt, "预警工单写入失败：" + _filePath, ex);
                 }
             }
         }
@@ -120,6 +124,25 @@ namespace EW_Assistant.Warnings
             }
 
             return list;
+        }
+
+        private void ReportPersistenceIssue(ref DateTime lastReportedAt, string message, Exception ex)
+        {
+            var now = DateTime.Now;
+            if (lastReportedAt != DateTime.MinValue && now - lastReportedAt < ErrorReportInterval)
+            {
+                return;
+            }
+
+            lastReportedAt = now;
+            try
+            {
+                EW_Assistant.MainWindow.PostProgramInfo(message + "，" + ex.Message, "warn");
+            }
+            catch
+            {
+                // 避免在异常路径中再抛出 UI 相关错误
+            }
         }
     }
 }

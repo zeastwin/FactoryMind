@@ -21,13 +21,14 @@ namespace EW_Assistant.Services
         private const int MaxContextProcesses = 3;
         private const int MaxContextEvents = 5;
         private const int MaxEventDescriptionLength = 120;
+        private static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(2);
         private readonly HttpClient _http;
         private readonly string _baseUrl;
         private readonly string _apiKey;
 
         public AiPerformanceAnalysisService(HttpClient httpClient = null)
         {
-            _http = httpClient ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+            _http = httpClient ?? new HttpClient { Timeout = RequestTimeout };
             var cfg = ConfigService.Current;
             _baseUrl = cfg != null && !string.IsNullOrWhiteSpace(cfg.URL) ? cfg.URL.TrimEnd('/') : string.Empty;
             _apiKey = cfg != null ? cfg.PerformanceKey : string.Empty;
@@ -76,6 +77,11 @@ namespace EW_Assistant.Services
                         return string.IsNullOrWhiteSpace(body) ? string.Empty : body;
                     }
                 }
+            }
+            catch (TaskCanceledException)
+            {
+                AppendLog("Exception", url, "性能 AI 请求超时。");
+                return "性能 AI 请求超时。";
             }
             catch (Exception ex)
             {

@@ -22,6 +22,7 @@ namespace EW_Assistant.Views
 {
     public partial class AIAssistantView : UserControl, INotifyPropertyChanged
     {
+        private static readonly TimeSpan ChatHardTimeout = TimeSpan.FromMinutes(5);
         // 全局可用的接收器实例（程序启动时就创建，不随页面切换而销毁）
         public static AIAssistantView GlobalInstance { get; internal set; }
 
@@ -187,13 +188,29 @@ namespace EW_Assistant.Views
                     onEvent: HandleDifyEvent   // ⬅️ 关键：驱动可视化
                 );
             }
-            catch (TaskCanceledException) { /* 用户中断 */ }
+            catch (TaskCanceledException)
+            {
+                if (e.TimeoutCancellationToken.IsCancellationRequested
+                    && !e.UserCancellationToken.IsCancellationRequested)
+                {
+                    e.AppendToken($"\n\n> ⚠️ 对话超时，已在 {ChatHardTimeout.TotalMinutes:0} 分钟后自动停止。\n");
+                    e.Complete?.Invoke();
+                    AddOrUpdateStep("超时", running: false, done: false, asError: true);
+                    CurrentRunningTitle = string.Empty;
+                    ProgressDoneAndHideSoon();
+                    _ = _dify?.TryStopAsync();
+                }
+            }
             catch (Exception ex)
             {
                 e.AppendToken($"\n\n> ❌ 调用失败：{ex.Message}\n");
                 e.Complete?.Invoke();
                 AddOrUpdateStep("错误", running: false, done: false, asError: true);
                 ProgressDoneAndHideSoon();
+            }
+            finally
+            {
+                e.Dispose();
             }
         }
 
@@ -345,12 +362,18 @@ namespace EW_Assistant.Views
 
             _cts?.Cancel();
             _cts = new CancellationTokenSource();
+            var timeoutCts = new CancellationTokenSource(ChatHardTimeout);
+            var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, timeoutCts.Token);
             var args = new StreamRequestEventArgs(
                 input: text,
-                ct: _cts.Token,
+                ct: linkedCts.Token,
+                userCt: _cts.Token,
+                timeoutCt: timeoutCts.Token,
                 appendToken: token => AppendAssistantToken(bot, token),
                 replaceAll: md => ReplaceAssistantMarkdown(bot, md),
-                complete: () => Dispatcher.BeginInvoke(new Action(() => CompleteAssistantMessage(bot)), DispatcherPriority.Background)
+                complete: () => Dispatcher.BeginInvoke(new Action(() => CompleteAssistantMessage(bot)), DispatcherPriority.Background),
+                linkedCts: linkedCts,
+                timeoutCts: timeoutCts
             );
 
             if (StreamRequested == null)
@@ -995,22 +1018,37 @@ namespace EW_Assistant.Views
     }
 
     // ====== 事件参数：外部对接推流 ======
-    public class StreamRequestEventArgs : EventArgs
+    public class StreamRequestEventArgs : EventArgs, IDisposable
     {
         public string Input { get; }
         public CancellationToken CancellationToken { get; }
+        public CancellationToken UserCancellationToken { get; }
+        public CancellationToken TimeoutCancellationToken { get; }
         public Action<string> AppendToken { get; }
         public Action<string> ReplaceAll { get; }
         public Action Complete { get; }
+        private readonly CancellationTokenSource _linkedCts;
+        private readonly CancellationTokenSource _timeoutCts;
 
-        public StreamRequestEventArgs(string input, CancellationToken ct,
-            Action<string> appendToken, Action<string> replaceAll, Action complete)
+        public StreamRequestEventArgs(string input, CancellationToken ct, CancellationToken userCt, CancellationToken timeoutCt,
+            Action<string> appendToken, Action<string> replaceAll, Action complete,
+            CancellationTokenSource linkedCts, CancellationTokenSource timeoutCts)
         {
             Input = input;
             CancellationToken = ct;
+            UserCancellationToken = userCt;
+            TimeoutCancellationToken = timeoutCt;
             AppendToken = appendToken;
             ReplaceAll = replaceAll;
             Complete = complete;
+            _linkedCts = linkedCts;
+            _timeoutCts = timeoutCts;
+        }
+
+        public void Dispose()
+        {
+            try { _linkedCts?.Dispose(); } catch { }
+            try { _timeoutCts?.Dispose(); } catch { }
         }
     }
 

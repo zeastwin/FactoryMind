@@ -25,6 +25,7 @@ namespace EW_Assistant.Net
     public static class DifyWorkflowClient
     {
         // ====== 并发闸门（一次只跑一个问答）======
+        private static readonly TimeSpan AutoWorkflowHardTimeout = TimeSpan.FromMinutes(5);
         private static readonly SemaphoreSlim _gate = new(1, 1);
         private static volatile bool _isBusy = false;
         private static string _currentTaskId = null;
@@ -70,6 +71,8 @@ namespace EW_Assistant.Net
             _isBusy = true;
             try
             {
+                using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                linkedCts.CancelAfter(AutoWorkflowHardTimeout);
                 var handle = await RunWorkflowStreamingAsync(
                     baseUrl: cfg.URL + "/workflows/run",
                     apiKey: cfg.AutoKey,
@@ -79,7 +82,7 @@ namespace EW_Assistant.Net
                     aiView: aiView,
                     onlyMajorNodes: onlyMajorNodes,
                     autoTraceId: autoTraceId,
-                    ct: ct
+                    ct: linkedCts.Token
                 ).ConfigureAwait(false);
 
                 return handle;
@@ -123,6 +126,7 @@ namespace EW_Assistant.Net
             // 后台跑（不阻塞调用方）
             Task.Run(async () =>
             {
+                using var timeoutCts = new CancellationTokenSource(AutoWorkflowHardTimeout);
                 try
                 {
                     await RunWorkflowStreamingAsync(
@@ -134,8 +138,16 @@ namespace EW_Assistant.Net
                         aiView: aiView,                 // 可为 null，内部已判空
                         onlyMajorNodes: onlyMajorNodes,
                         autoTraceId: autoTraceId,
-                        ct: CancellationToken.None
+                        ct: timeoutCts.Token
                     ).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    var timeoutMessage = "AUTO 分析超时，已在 " + FormatElapsed(AutoWorkflowHardTimeout) + " 后中止。";
+                    AutoClearAlarmAudit.MarkWorkflowDispatchFailed(autoTraceId, timeoutMessage);
+                    MainWindow.NotifyAutoDispatchFailed(autoTraceId, timeoutMessage);
+                    Post(timeoutMessage, "warn");
+                    WriteLog(timeoutMessage);
                 }
                 catch (Exception ex)
                 {
@@ -175,188 +187,209 @@ namespace EW_Assistant.Net
             var handle = new RunHandle();
             var stopwatch = Stopwatch.StartNew();
 
-            WriteLog(prompt);
-
-            var ioInput = string.Empty;
-            var alarmContext = string.Empty;
-            BuildAlarmContext(prompt, out ioInput, out alarmContext);
-            var triggerLog = BuildAutoTriggerLog(effectiveMachineCode, prompt);
-            if (!string.IsNullOrWhiteSpace(triggerLog))
+            try
             {
-                Post(triggerLog, "error");
-            }
+                WriteLog(prompt);
 
-            var body = new
-            {
-                inputs = new
+                var ioInput = string.Empty;
+                var alarmContext = string.Empty;
+                BuildAlarmContext(prompt, out ioInput, out alarmContext);
+                var triggerLog = BuildAutoTriggerLog(effectiveMachineCode, prompt);
+                if (!string.IsNullOrWhiteSpace(triggerLog))
                 {
-                    ErrorCode = errorCode,
-                    ErrorDesc = prompt,
-                    machineCode = effectiveMachineCode,
-                    IOInput = ioInput,
-                    alarm_context = alarmContext
-                },
-                response_mode = "streaming",
-                user = ResolveUser()
-            };
-            var json = JsonConvert.SerializeObject(body);
-
-            using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-            var req = new HttpRequestMessage(HttpMethod.Post, baseUrl);
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-            req.Content = new StringContent(json, Encoding.UTF8, "application/json");
-
-            using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-            if (!resp.IsSuccessStatusCode)
-            {
-                var err = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-                handle.FinalText = $"HTTP {(int)resp.StatusCode}: {err}";
-                AutoClearAlarmAudit.MarkWorkflowDispatchFailed(autoTraceId, handle.FinalText);
-                MainWindow.NotifyAutoDispatchFailed(autoTraceId, handle.FinalText);
-                Post(string.IsNullOrWhiteSpace(handle.FinalText) ? "执行失败" : handle.FinalText, "error");
-                return handle;
-            }
-
-            string runId = null;
-            string taskId = null;
-            string finalText = null;
-
-            using var stream = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false);
-            using var reader = new StreamReader(stream, Encoding.UTF8);
-
-            var evtBuf = new StringBuilder();
-
-            while (!reader.EndOfStream)
-            {
-                ct.ThrowIfCancellationRequested();
-
-                var line = await reader.ReadLineAsync().ConfigureAwait(false);
-                if (line == null) break;
-
-                // 仅处理以 data: 开头的行，其他忽略
-                if (line.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
-                {
-                    evtBuf.Append(line.Substring(5).TrimStart());
+                    Post(triggerLog, "error");
                 }
-                else if (string.IsNullOrWhiteSpace(line))
+
+                var body = new
                 {
-                    // 一个事件结束
-                    if (evtBuf.Length == 0) continue;
-
-                    var one = evtBuf.ToString();
-                    evtBuf.Clear();
-
-                    JObject evt;
-                    try { evt = JObject.Parse(one); }
-                    catch { continue; }
-
-                    var type = (string)evt["event"];
-                    var d = evt["data"] as JObject;
-
-                    switch (type)
+                    inputs = new
                     {
-                        case "workflow_started":
-                        {
-                            runId = d?["id"]?.ToString();
-                            handle.WorkflowRunId = evt.Value<string>("workflow_run_id") ?? runId;
-                            taskId = evt.Value<string>("task_id");
-                            handle.TaskId = taskId;
-                            _currentRunId = handle.WorkflowRunId;
-                            _currentTaskId = handle.TaskId;
-                            AutoClearAlarmAudit.MarkWorkflowStarted(autoTraceId, handle.WorkflowRunId, handle.TaskId);
-                            MainWindow.NotifyAutoWorkflowStarted(autoTraceId, handle.WorkflowRunId, handle.TaskId);
-                            break;
-                        }
+                        ErrorCode = errorCode,
+                        ErrorDesc = prompt,
+                        machineCode = effectiveMachineCode,
+                        IOInput = ioInput,
+                        alarm_context = alarmContext
+                    },
+                    response_mode = "streaming",
+                    user = ResolveUser()
+                };
+                var json = JsonConvert.SerializeObject(body);
 
-                        case "node_started":
+                using var client = new HttpClient { Timeout = AutoWorkflowHardTimeout };
+                var req = new HttpRequestMessage(HttpMethod.Post, baseUrl);
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+                req.Content = new StringContent(json, Encoding.UTF8, "application/json");
+
+                using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode)
+                {
+                    var err = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    handle.FinalText = $"HTTP {(int)resp.StatusCode}: {err}";
+                    AutoClearAlarmAudit.MarkWorkflowDispatchFailed(autoTraceId, handle.FinalText);
+                    MainWindow.NotifyAutoDispatchFailed(autoTraceId, handle.FinalText);
+                    Post(string.IsNullOrWhiteSpace(handle.FinalText) ? "执行失败" : handle.FinalText, "error");
+                    return handle;
+                }
+
+                string runId = null;
+                string taskId = null;
+                string finalText = null;
+
+                using var stream = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+
+                var evtBuf = new StringBuilder();
+
+                while (!reader.EndOfStream)
+                {
+                    ct.ThrowIfCancellationRequested();
+
+                    var line = await reader.ReadLineAsync().ConfigureAwait(false);
+                    if (line == null) break;
+
+                    // 仅处理以 data: 开头的行，其他忽略
+                    if (line.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        evtBuf.Append(line.Substring(5).TrimStart());
+                    }
+                    else if (string.IsNullOrWhiteSpace(line))
+                    {
+                        // 一个事件结束
+                        if (evtBuf.Length == 0) continue;
+
+                        var one = evtBuf.ToString();
+                        evtBuf.Clear();
+
+                        JObject evt;
+                        try { evt = JObject.Parse(one); }
+                        catch { continue; }
+
+                        var type = (string)evt["event"];
+                        var d = evt["data"] as JObject;
+
+                        switch (type)
+                        {
+                            case "workflow_started":
                             {
-                                TryMarkClearMachineAlarmsNode(autoTraceId, "node_started", d);
-                                if (!ShouldReportNode(d, onlyMajorNodes)) break;
-                                var title = d?["title"]?.ToString() ?? "未命名节点";
-                                var nodeType = d?["node_type"]?.ToString() ?? string.Empty;
-                                MainWindow.NotifyAutoNodeStarted(autoTraceId, title, nodeType);
+                                runId = d?["id"]?.ToString();
+                                handle.WorkflowRunId = evt.Value<string>("workflow_run_id") ?? runId;
+                                taskId = evt.Value<string>("task_id");
+                                handle.TaskId = taskId;
+                                _currentRunId = handle.WorkflowRunId;
+                                _currentTaskId = handle.TaskId;
+                                AutoClearAlarmAudit.MarkWorkflowStarted(autoTraceId, handle.WorkflowRunId, handle.TaskId);
+                                MainWindow.NotifyAutoWorkflowStarted(autoTraceId, handle.WorkflowRunId, handle.TaskId);
                                 break;
                             }
 
-                        case "text_chunk":
-                        case "text_delta":
-                            // 你不需要中途显示文本，所以这里不处理
-                            break;
-
-                        case "node_finished":
-                            {
-                                TryMarkClearMachineAlarmsNode(autoTraceId, "node_finished", d);
-                                // 仅把明确的输出节点当作候选最终文本，避免中间 LLM 节点抢占最终结果。
-                                var nodeType = d?["node_type"]?.ToString()?.ToLowerInvariant() ?? "";
-                                var title = d?["title"]?.ToString() ?? "";
-                                double? elapsedSeconds = null;
-                                if (double.TryParse(d?["elapsed_time"]?.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var parsedElapsed))
+                            case "node_started":
                                 {
-                                    elapsedSeconds = parsedElapsed;
+                                    TryMarkClearMachineAlarmsNode(autoTraceId, "node_started", d);
+                                    if (!ShouldReportNode(d, onlyMajorNodes)) break;
+                                    var title = d?["title"]?.ToString() ?? "未命名节点";
+                                    var nodeType = d?["node_type"]?.ToString() ?? string.Empty;
+                                    MainWindow.NotifyAutoNodeStarted(autoTraceId, title, nodeType);
+                                    break;
                                 }
 
-                                var isTextNode = nodeType is "output" or "end"
-                                                 || title.Contains("结束")
-                                                 || title.Contains("输出");
-                                var previewText = isTextNode ? ExtractText(d?["outputs"], textOnly: true) : null;
+                            case "text_chunk":
+                            case "text_delta":
+                                // 你不需要中途显示文本，所以这里不处理
+                                break;
 
-                                if (isTextNode && string.IsNullOrEmpty(finalText))
+                            case "node_finished":
                                 {
-                                    var outText = previewText;
-                                    // 过滤掉过短/无意义内容（如 "0"）
-                                    if (!string.IsNullOrWhiteSpace(outText) && outText.Trim().Length >= 2)
-                                        finalText = outText;
-                                }
+                                    TryMarkClearMachineAlarmsNode(autoTraceId, "node_finished", d);
+                                    // 仅把明确的输出节点当作候选最终文本，避免中间 LLM 节点抢占最终结果。
+                                    var nodeType = d?["node_type"]?.ToString()?.ToLowerInvariant() ?? "";
+                                    var title = d?["title"]?.ToString() ?? "";
+                                    double? elapsedSeconds = null;
+                                    if (double.TryParse(d?["elapsed_time"]?.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var parsedElapsed))
+                                    {
+                                        elapsedSeconds = parsedElapsed;
+                                    }
 
-                                if (ShouldReportNode(d, onlyMajorNodes))
+                                    var isTextNode = nodeType is "output" or "end"
+                                                     || title.Contains("结束")
+                                                     || title.Contains("输出");
+                                    var previewText = isTextNode ? ExtractText(d?["outputs"], textOnly: true) : null;
+
+                                    if (isTextNode && string.IsNullOrEmpty(finalText))
+                                    {
+                                        var outText = previewText;
+                                        // 过滤掉过短/无意义内容（如 "0"）
+                                        if (!string.IsNullOrWhiteSpace(outText) && outText.Trim().Length >= 2)
+                                            finalText = outText;
+                                    }
+
+                                    if (ShouldReportNode(d, onlyMajorNodes))
+                                    {
+                                        MainWindow.NotifyAutoNodeFinished(autoTraceId, title, nodeType, elapsedSeconds, previewText);
+                                    }
+                                }
+                                break;
+
+                            case "workflow_finished":
                                 {
-                                    MainWindow.NotifyAutoNodeFinished(autoTraceId, title, nodeType, elapsedSeconds, previewText);
+                                    var status = d?["status"]?.ToString() ?? "succeeded";
+                                    handle.Succeeded = string.Equals(status, "succeeded", StringComparison.OrdinalIgnoreCase);
+
+                                    var outputs = d?["outputs"];
+                                    // workflow_finished 的 outputs 才是最终事实来源；若存在有效输出，应覆盖前面缓存。
+                                    var workflowFinalText = outputs?["text"]?.ToString()
+                                                         ?? ExtractText(outputs, textOnly: false);
+                                    if (!string.IsNullOrWhiteSpace(workflowFinalText))
+                                    {
+                                        finalText = workflowFinalText;
+                                    }
+
+                                    handle.FinalText = finalText ?? string.Empty;
+
+                                    if (aiView != null)
+                                        Ui(() => aiView.AddBotMarkdownFinal(string.IsNullOrWhiteSpace(handle.FinalText)
+                                            ? "*（无文本输出）*" : handle.FinalText));
+
+                                    Post(handle.Succeeded
+                                            ? "结果已返回"
+                                            : (string.IsNullOrWhiteSpace(handle.FinalText) ? "执行失败" : handle.FinalText),
+                                        handle.Succeeded ? "ok" : "warn");
+                                    WriteLog(handle.FinalText);
+                                    AutoClearAlarmAudit.MarkWorkflowFinished(autoTraceId, handle.Succeeded, handle.FinalText);
+                                    MainWindow.NotifyAutoWorkflowFinished(autoTraceId, handle.Succeeded, handle.FinalText);
                                 }
-                            }
-                            break;
+                                break;
 
-                        case "workflow_finished":
-                            {
-                                var status = d?["status"]?.ToString() ?? "succeeded";
-                                handle.Succeeded = string.Equals(status, "succeeded", StringComparison.OrdinalIgnoreCase);
-
-                                var outputs = d?["outputs"];
-                                // workflow_finished 的 outputs 才是最终事实来源；若存在有效输出，应覆盖前面缓存。
-                                var workflowFinalText = outputs?["text"]?.ToString()
-                                                     ?? ExtractText(outputs, textOnly: false);
-                                if (!string.IsNullOrWhiteSpace(workflowFinalText))
-                                {
-                                    finalText = workflowFinalText;
-                                }
-
-                                handle.FinalText = finalText ?? string.Empty;
-
-                                if (aiView != null)
-                                    Ui(() => aiView.AddBotMarkdownFinal(string.IsNullOrWhiteSpace(handle.FinalText)
-                                        ? "*（无文本输出）*" : handle.FinalText));
-
-                                Post(handle.Succeeded
-                                        ? "结果已返回"
-                                        : (string.IsNullOrWhiteSpace(handle.FinalText) ? "执行失败" : handle.FinalText),
-                                    handle.Succeeded ? "ok" : "warn");
-                                WriteLog(handle.FinalText);
-                                AutoClearAlarmAudit.MarkWorkflowFinished(autoTraceId, handle.Succeeded, handle.FinalText);
-                                MainWindow.NotifyAutoWorkflowFinished(autoTraceId, handle.Succeeded, handle.FinalText);
-                            }
-                            break;
-
-                        case "tts_message":
-                        case "tts_message_end":
-                        case "ping":
-                        default:
-                            // 忽略
-                            break;
+                            case "tts_message":
+                            case "tts_message_end":
+                            case "ping":
+                            default:
+                                // 忽略
+                                break;
+                        }
                     }
                 }
-            }
 
-            return handle;
+                return handle;
+            }
+            catch (TaskCanceledException) when (!ct.IsCancellationRequested || stopwatch.Elapsed >= AutoWorkflowHardTimeout - TimeSpan.FromSeconds(1))
+            {
+                handle.FinalText = "AUTO 分析超时，已在 " + FormatElapsed(AutoWorkflowHardTimeout) + " 后中止。";
+                AutoClearAlarmAudit.MarkWorkflowDispatchFailed(autoTraceId, handle.FinalText);
+                MainWindow.NotifyAutoDispatchFailed(autoTraceId, handle.FinalText);
+                Post(handle.FinalText, "warn");
+                WriteLog(handle.FinalText);
+                return handle;
+            }
+            catch (OperationCanceledException)
+            {
+                handle.FinalText = "AUTO 分析已取消。";
+                AutoClearAlarmAudit.MarkWorkflowDispatchFailed(autoTraceId, handle.FinalText);
+                MainWindow.NotifyAutoDispatchFailed(autoTraceId, handle.FinalText);
+                Post(handle.FinalText, "warn");
+                WriteLog(handle.FinalText);
+                return handle;
+            }
         }
         private static readonly object s_autoLogLock = new object();
         public static void WriteLog(string str)

@@ -49,7 +49,7 @@
 - `Tools/AutoWorkflowStabilityTool`：.NET 8 控制台测试工具，按当前本地 `WorkHttpServer` 入口连续触发 AUTO 流程并等待 `AutoClearAlarm` 本地日志落盘，用于做 20 次稳定性回归。
 - 核心后台流程：
   - WPF 启动时会初始化库存模块、按配置启动性能监控与性能自动分析。
-  - 主窗体启动 `WorkHttpServer`（读取 `WorkHttpServerPrefix`，默认 `http://127.0.0.1:8091/`）、托管同目录 `McpServer\McpServer.exe`、预创建 AI 助手与预警中心页面、初始化报表并每 30 分钟补齐基础报表。
+  - 主窗体启动 `WorkHttpServer`（读取 `WorkHttpServerPrefix`，默认 `http://127.0.0.1:8091/`）、托管同目录 `McpServer\McpServer.exe`、预创建 AI 助手页面、初始化报表并每 30 分钟补齐基础报表；预警后台监控由 `WarningMonitorService` 常驻执行，不依赖预警页是否打开。
   - `McpServerProcessHost` 拉起 MCP 前会终止机器上其他同名进程，保证使用当前目录版本。
 
 ## 运行与配置
@@ -189,7 +189,7 @@
   - 浏览/生成/重生成/导出 `DailyProd`、`DailyAlarm`、`WeeklyProd`、`WeeklyAlarm` Markdown 报表。
 - **WarningCenterView**：
   - 规则引擎 + 工单 + AI 分析。
-  - 页面每 10 秒检查产能/报警文件写入时间，变更后重算并异步补齐 AI 分析。
+  - 页面仅负责展示与人工处理；后台 `WarningMonitorService` 每 10 秒检查产能/报警文件写入时间，变更后重算并异步补齐 AI 分析。
 - **MachineControl**：
   - 调用 `MachineCommandBaseUrl` 指定的统一命令接口，所有操作先确认再执行。
   - MCP 侧 `ClearMachineAlarms`、`ResetMachine`、`StartMachine`、`PauseMachine`、`VisionCalibrateMachine`、`QuickInspectionMachine` 与 `IoCommand` 写入动作统一受 `ClearMachineAlarmsShadowMode` 控制；影子模式开启时仅记录调用，对 LLM 仍返回正常成功结果，但不向命令网关下发真实设备动作。
@@ -255,7 +255,7 @@
 - 异常策略：
   - 生成失败写 UI 信息流与 `AiLog/Reports`，不阻塞主线程
   - 自动补齐过程中若任一报表 Workflow 返回 `HTTP 401` 且响应包含 `Access token is invalid` / `unauthorized`，会判定报表模块未就绪，立即停止当前批次剩余日报/周报生成，并暂停后续自动补齐
-  - 报表模块被暂停后，需修正 `URL` 或 `ReportKey` 并重新保存配置，自动补齐状态才会重置并在下一轮重新尝试
+  - 报表模块被暂停后，修正 `URL` 或 `ReportKey` 并重新保存配置可立即恢复；若未人工处理，系统也会在 30 分钟后自动重试
 
 ## 预警中心
 - 数据源：
@@ -271,7 +271,7 @@
   - UI 的 `Pending` 过滤等价于 `Active/Acknowledged`
 - AI 分析：
   - `AiWarningAnalysisService` 调用 `URL/workflows/run` + `EarlyWarningKey`
-  - 结果缓存到 `WarningAnalysisCache.json`，同会话失败项避免重复请求
+  - 仅成功结果缓存到 `WarningAnalysisCache.json`；失败项不写长期缓存，但同会话内仍会避免对同一预警重复请求
 
 ## 库存管理
 - `InventoryModule` 启动时初始化，数据目录固定 `D:\DataAI`。
@@ -332,7 +332,7 @@
   - 查看 `D:\Data\AiLog\PerformanceAI` 与 `D:\DataAI\performance_ai_history.json`。
 - 启动后报表只跑到第一条就停止：
   - 检查 UI 信息流或 `D:\Data\AiLog\Reports\report-yyyy-MM-dd.log` 是否出现 `Workflow 调用失败：HTTP 401`、`Access token is invalid`、`unauthorized`。
-  - 命中上述鉴权失败时，自动补齐会判定报表模块未就绪并停止后续日报/周报；修正 `URL` 或 `ReportKey` 后重新保存配置即可恢复下一轮自动补齐。
+  - 命中上述鉴权失败时，自动补齐会判定报表模块未就绪并停止后续日报/周报；修正 `URL` 或 `ReportKey` 后重新保存配置可立即恢复；若未人工处理，系统会在 30 分钟后自动重试。
 - 多轮任务流 Workflow 失败：
   - 先检查 `EnableAgentControlModule` 是否被冻结；冻结时手动图像联调会直接拒绝。
   - 检查 `URL`、`BrainKey`、`ExecutorKey`、`User` 是否已保存且生效。

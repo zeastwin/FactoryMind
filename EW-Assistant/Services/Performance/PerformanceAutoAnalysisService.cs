@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace EW_Assistant.Services
@@ -25,6 +26,7 @@ namespace EW_Assistant.Services
 
         private static readonly TimeSpan AutoAnalysisCooldown = TimeSpan.FromHours(2);
         private static readonly TimeSpan TriggerHistoryRetention = AutoAnalysisCooldown;
+        private static readonly TimeSpan AnalysisTimeout = TimeSpan.FromMinutes(2);
         private const int MaxTrackedTriggerCount = 64;
 
         private readonly object _syncRoot = new object();
@@ -220,8 +222,13 @@ namespace EW_Assistant.Services
                 AiAnalysisRecord record;
                 try
                 {
-                    var result = await _aiService.AnalyzeAsync(context).ConfigureAwait(false);
+                    using var timeoutCts = new CancellationTokenSource(AnalysisTimeout);
+                    var result = await _aiService.AnalyzeAsync(context, timeoutCts.Token).ConfigureAwait(false);
                     record = AiAnalysisRecordBuilder.Build(result, DateTime.Now);
+                }
+                catch (OperationCanceledException)
+                {
+                    record = AiAnalysisRecordBuilder.Build("性能 AI 分析超时，已在 " + (int)AnalysisTimeout.TotalMinutes + " 分钟后中止。", DateTime.Now);
                 }
                 catch (Exception ex)
                 {
