@@ -24,6 +24,7 @@ namespace EW_Assistant.Services
         private const string DefaultCommandCatalogMode = "grounded_light_compact";
         private const int MaxLoggedStringLength = 4000;
         private const int MaxLoggedArrayItems = 32;
+        private const int MaxStoredStreamEventCount = 256;
 
         public static UiCoarseVisionWorkflowService Instance => s_lazy.Value;
 
@@ -74,7 +75,14 @@ namespace EW_Assistant.Services
             Func<FileWorkflowStreamEvent, Task> streamCallback = async evt =>
             {
                 var converted = CreateStreamEvent(evt);
-                streamEvents.Add(UiWorkflowTraceFormatter.CloneEvent(converted));
+                if (converted != null)
+                {
+                    if (streamEvents.Count >= MaxStoredStreamEventCount)
+                        streamEvents.RemoveAt(0);
+
+                    streamEvents.Add(converted);
+                }
+
                 if (onEvent != null)
                     await onEvent(converted).ConfigureAwait(false);
             };
@@ -151,7 +159,7 @@ namespace EW_Assistant.Services
         {
             var normalizedStreamEvents = streamEvents == null
                 ? new List<UiCoarseVisionWorkflowStreamEvent>()
-                : streamEvents.Where(x => x != null).Select(UiWorkflowTraceFormatter.CloneEvent).ToList();
+                : streamEvents.Where(x => x != null).ToList();
             var workflowRunId = !string.IsNullOrWhiteSpace(workflowResult?.WorkflowRunId)
                 ? workflowResult.WorkflowRunId
                 : ResolveWorkflowIdentifier(normalizedStreamEvents, useTaskId: false);
@@ -253,6 +261,11 @@ namespace EW_Assistant.Services
             var timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmssfff");
             var imagePath = Path.Combine(AgentControlPaths.ExecutorLogRoot, "coarse-" + timestamp + ".png");
             File.WriteAllBytes(imagePath, Convert.FromBase64String(imageBase64));
+            LogRetentionPolicy.TryCleanupFiles(
+                AgentControlPaths.ExecutorLogRoot,
+                "coarse-*.png",
+                SearchOption.TopDirectoryOnly,
+                TimeSpan.FromDays(14));
             return imagePath;
         }
 
@@ -308,8 +321,8 @@ namespace EW_Assistant.Services
                 NodeTitle = evt?.Data?.Value<string>("title") ?? string.Empty,
                 NodeType = evt?.Data?.Value<string>("node_type") ?? string.Empty,
                 Status = evt?.Data?.Value<string>("status") ?? string.Empty,
-                Data = evt?.Data,
-                RawJson = evt?.RawJson ?? string.Empty,
+                Data = evt?.Data == null ? null : SanitizeTokenForLog(evt.Data) as JObject,
+                RawJson = SanitizeStringForLog(evt?.RawJson ?? string.Empty, "raw_json"),
                 LocalTimestamp = DateTime.Now
             };
         }

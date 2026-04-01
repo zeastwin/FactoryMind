@@ -41,6 +41,13 @@ namespace EW_Assistant.Net
             public string FinalText { get; set; }
             public bool Succeeded { get; set; }
         }
+
+        public sealed class AutoStartAttemptResult
+        {
+            public bool Accepted { get; set; }
+            public string RejectReason { get; set; }
+            public string Message { get; set; }
+        }
         /// <summary>
         /// 对外入口（单通道）：使用 ConfigService.Current.AutoURL / AutoKey 调用 workflow（streaming）。
         /// 忙则直接返回 null（不排队），仅推送大节点到信息流，完整文本由 AIAssistantView 展示。
@@ -100,7 +107,7 @@ namespace EW_Assistant.Net
         /// 立刻返回：尝试启动一次后台 AI 自动分析（独占闸门）。
         /// true=已受理并在后台执行；false=繁忙或配置不完整；结果仅在 AIAssistantView 中呈现。
         /// </summary>
-        public static bool TryStartAutoAnalysisNow(
+        public static AutoStartAttemptResult TryStartAutoAnalysisNow(
             EW_Assistant.Views.AIAssistantView aiView,
             string errorCode,
             string prompt,
@@ -112,13 +119,23 @@ namespace EW_Assistant.Net
             if (cfg == null || string.IsNullOrWhiteSpace(cfg.URL) || string.IsNullOrWhiteSpace(cfg.AutoKey))
             {
                 Post("AutoURL / AutoKey 未配置。", "warn");
-                return false;
+                return new AutoStartAttemptResult
+                {
+                    Accepted = false,
+                    RejectReason = "invalid_config",
+                    Message = "AutoURL / AutoKey 未配置。"
+                };
             }
 
             // 无等待占闸门：一次只能跑一个
             if (!_gate.Wait(0))
             {
-                return false; // 繁忙
+                return new AutoStartAttemptResult
+                {
+                    Accepted = false,
+                    RejectReason = "busy_running",
+                    Message = "当前已有任务执行中。"
+                };
             }
 
             _isBusy = true;
@@ -164,7 +181,12 @@ namespace EW_Assistant.Net
                 }
             });
 
-            return true;
+            return new AutoStartAttemptResult
+            {
+                Accepted = true,
+                RejectReason = string.Empty,
+                Message = "accepted"
+            };
         }
 
         /// <summary>

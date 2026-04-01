@@ -83,6 +83,7 @@
   - `ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`、`MachineCommandBaseUrl`
   - `EnableAgentControlModule`、`FlatFileLayout`、`UseOkNgSplitTables`、`ClearMachineAlarmsShadowMode`
   - 兼容保留：`URL`、`AutoKey`、`ChatKey`、`DocumentKey`、`EarlyWarningKey`
+  - 当 `D:\AppConfig.json` 缺失、损坏或读取失败时，`McpServer` 会回退默认配置，但会按 30 分钟节流写告警日志到 `D:\Data\AiLog\McpServer\config-yyyy-MM-dd.log`；若 `D:` 不可写则回落到运行目录 `AiLog/McpServer`
 - 构建顺序：
   - 先编译 `McpServer`，其 `CopyMcpToAssistantBin` 会复制输出到 `EW-Assistant/bin/Debug/McpServer/`
   - 再启动 WPF；WPF 通过 `McpServerProcessHost` 复用/拉起该目录下的可执行文件
@@ -94,7 +95,7 @@
   - `machineCode|MachineCode` 字段仅用于兼容保留，AUTO 执行时实际机台编码统一读取 `AppConfig.MachineCode`
   - Dify 请求体中的 `user` 字段统一读取 `AppConfig.User`，不再使用代码硬编码常量
   - 每次 AUTO 受理前会生成内部 `traceId`，用于跨进程串联“发给 AI 的内容 / AI 最终回复 / 是否调用 `ClearMachineAlarms`”
-  - 返回语义：受理 `200 {ok:true}`；繁忙 `429 {ok:false,busy:true}`；内部异常 `500`
+  - 返回语义：受理 `200 {ok:true,busy:false,msg:\"accepted\"}`；繁忙 `429 {ok:false,busy:true,reason:\"busy_running\",msg:\"busy\"}`；配置未就绪 `503 {ok:false,busy:false,reason:\"invalid_config\",msg:\"service_not_ready\"}`；内部异常 `500`
   - 并发约束：单通道闸门，不排队，最多 1 个自动分析任务
 - McpServer 本地 UI 运行时接口（同 `MCPServerIP`，供 Assistant 内部页面调用，不走 MCP tool 语义）：
   - `POST /runtime/observe`：调用 `UiRuntimeService.ObserveAsync`，执行截图、结构化快照、OCR 融合。当前支持 `detailLevel=decision_light|full`：
@@ -134,6 +135,7 @@
     - 汇总日志：`D:\Data\AiLog\UiCoarseVision\yyyy-MM-dd-HH.log`，按小时追加记录每次多轮任务流的目标、runId、结果摘要、每轮判定摘要与对应详细日志路径
     - 单次详细日志：`D:\Data\AiLog\UiCoarseVision\Details\yyyy-MM-dd\yyyyMMdd-HHmmssfff-{workflowRunId|taskId|no-run-id}.log`，按次落地 `Workflow 触发输入`、`Workflow 请求体`、每个 streaming 节点的 `输入 / 数据处理 / 输出 / 执行元数据 / 错误 / 节点 data / 原始事件 JSON`
     - 仅在显式传入本地图片的兼容路径下才会额外落地 `coarse-yyyyMMdd-HHmmssfff.png`
+    - 本地 trace 仅保留最近 256 个 streaming 事件；单条 `RawJson` 与聚合 `RawResponse` 仅用于诊断，超长时会截断，但不会影响 Workflow 实际执行、节点解析或最终结果判定
   - 报表生成日志：`D:\Data\AiLog\Reports\yyyy-MM-dd.log`
 - MCP 日志目录：
   - 工具调用总日志：`D:\Data\AiLog\McpTools\yyyy-MM-dd.txt`
@@ -199,7 +201,7 @@
   - 页面右下角当前同时提供“启动多轮任务流”与“停止循环任务”按钮；停止按钮会优先尝试调用 Dify `POST /workflows/tasks/{taskId}/stop`，先等待平台收尾，若 2 秒内仍未结束再中断本地等待/流式连接。
   - 页面发送到独立 Dify Workflow 时固定携带 `goal` 与源码内置 `command_catalog`；当前多轮任务流入口默认使用 `grounded_light_compact`，围绕轻量 observe 决策上下文工作。
   - 页面通过 Dify SSE streaming 实时接收 `workflow_started/node_started/node_finished/workflow_finished` 与 loop/iteration 事件，并在页面右侧日志区实时显示。
-  - 每次触发后都会把本次 workflow 的 `goal/command_catalog` 请求输入、最终输出，以及各 streaming 节点的 `输入 / 数据处理 / 输出` 明细落到本地 `UiCoarseVision` 日志，便于脱离 Dify 页面回溯。
+  - 每次触发后都会把本次 workflow 的 `goal/command_catalog` 请求输入、最终输出，以及各 streaming 节点的 `输入 / 数据处理 / 输出` 明细落到本地 `UiCoarseVision` 日志，便于脱离 Dify 页面回溯；超长原始 SSE 文本仅做截断保留，结构化节点字段仍按当前事件顺序记录。
   - 首轮观察、执行后截图与视觉验收统一下沉到 Dify workflow 内部，通过 HTTP 节点调用本机 `/runtime/capture`、`/runtime/observe`、`/runtime/command` 完成；observe 默认应优先使用 `detailLevel=decision_light`，只有排障或需要完整现场时再切 `full`。
   - `full_screen` 观察时，OCR 在整屏识别无结果后会额外对目标窗口做一次局部放大识别；运行时 OCR 异常会回写到 `ocr.error`，不再静默吞掉。
 - **AgentControlView**：
@@ -327,6 +329,8 @@
 ## 故障排查入口
 - 自动分析接口返回 429：
   - 先看 `WorkHttpServer` 请求频率与 `DifyWorkflowClient` 单闸门状态（`IsBusy`）。
+- 自动分析接口返回 503：
+  - 当前多表示 `AutoURL / AutoKey` 未配置或配置尚未生效；先检查设置页中的 `URL`、`AutoKey`，再确认保存后程序状态是否已刷新。
 - 性能监控无数据/无 AI：
   - 检查 `EnablePerformanceMonitor`、`PerformanceKey`、`DiskUsageThresholdPercent`。
   - 查看 `D:\Data\AiLog\PerformanceAI` 与 `D:\DataAI\performance_ai_history.json`。
@@ -342,7 +346,7 @@
   - 再打开对应 `D:\Data\AiLog\UiCoarseVision\Details\yyyy-MM-dd\*.log`，重点看：
     - `Workflow 触发输入` / `Workflow 请求体`：确认本次传给 Dify 的 `goal`、`command_catalog`、`user`
     - `节点明细` 中各节点的 `输入 / 数据处理 / 输出`：用于定位 LLM 实际收到什么、数据处理节点中间产物是什么、输出节点最终吐了什么
-    - `执行元数据`、`错误`、`原始事件 JSON`：用于核对 loop 轮次、失败原因和 Dify 原始事件结构
+    - `执行元数据`、`错误`、`原始事件 JSON`：用于核对 loop 轮次、失败原因和 Dify 原始事件结构；若事件特别长，本地 `RawJson/RawResponse` 可能已截断，此时应优先结合平台节点日志确认完整原文
   - 平台节点日志可与本地 `UiCoarseVision` 详细日志对照：平台侧优先确认 Dify 实际落库的 `inputs/process_data/outputs/error`，本地侧补充 SSE streaming 顺序、请求体和运行时 HTTP 节点交互细节。
   - 查看 UI 信息流关键字 `[UiTaskFlow]`、`[FileWorkflow]` 与页面右侧日志区中的实时响应摘要。
   - 当前建议 workflow 内部默认把 `/runtime/observe.detailLevel` 设为 `decision_light`；只有动作连续失败、候选明显不足或需要人工排障时再改用 `full`。

@@ -15,6 +15,8 @@ namespace EW_Assistant.Services
     /// <summary>根据 dify api.txt 封装的 Workflow 客户端，支持可选文件上传后执行 Workflow。</summary>
     public sealed class FileWorkflowClient : IDisposable
     {
+        private const int MaxStoredRawResponseChars = 120000;
+        private const int MaxStoredRawEventChars = 12000;
         private readonly HttpClient _httpClient;
         private readonly string _baseUrl;
         /// <summary>HTTP 超时时间（秒），默认 300；设为 0 或负数则表示无限制。</summary>
@@ -77,7 +79,8 @@ namespace EW_Assistant.Services
                 {
                     Succeeded = false,
                     OutputText = null,
-                    RawResponse = ex.ToString()
+                    RawResponse = TruncateForStorage(ex.ToString(), MaxStoredRawResponseChars),
+                    ErrorMessage = reason
                 };
             }
             catch (Exception ex)
@@ -87,7 +90,8 @@ namespace EW_Assistant.Services
                 {
                     Succeeded = false,
                     OutputText = null,
-                    RawResponse = ex.ToString()
+                    RawResponse = TruncateForStorage(ex.ToString(), MaxStoredRawResponseChars),
+                    ErrorMessage = ex.Message
                 };
             }
         }
@@ -132,6 +136,7 @@ namespace EW_Assistant.Services
 
                 var evtBuf = new StringBuilder();
                 var rawResponse = new StringBuilder();
+                var rawResponseTruncated = false;
                 string workflowRunId = null;
                 string taskId = null;
                 string finalStatus = null;
@@ -157,7 +162,8 @@ namespace EW_Assistant.Services
 
                     var one = evtBuf.ToString();
                     evtBuf.Clear();
-                    rawResponse.AppendLine(one);
+                    var storedRawJson = TruncateForStorage(one, MaxStoredRawEventChars);
+                    AppendLineWithLimit(rawResponse, storedRawJson, MaxStoredRawResponseChars, ref rawResponseTruncated);
 
                     JObject evt;
                     try
@@ -203,7 +209,7 @@ namespace EW_Assistant.Services
                                 WorkflowRunId = workflowRunId ?? string.Empty,
                                 TaskId = taskId ?? string.Empty,
                                 Data = data,
-                                RawJson = one
+                                RawJson = storedRawJson
                             }).ConfigureAwait(false);
                         }
                         catch
@@ -240,7 +246,7 @@ namespace EW_Assistant.Services
                 {
                     Succeeded = false,
                     OutputText = null,
-                    RawResponse = ex.ToString(),
+                    RawResponse = TruncateForStorage(ex.ToString(), MaxStoredRawResponseChars),
                     ErrorMessage = reason
                 };
             }
@@ -251,7 +257,7 @@ namespace EW_Assistant.Services
                 {
                     Succeeded = false,
                     OutputText = null,
-                    RawResponse = ex.ToString(),
+                    RawResponse = TruncateForStorage(ex.ToString(), MaxStoredRawResponseChars),
                     ErrorMessage = ex.Message
                 };
             }
@@ -370,7 +376,7 @@ namespace EW_Assistant.Services
             return new FileWorkflowResult
             {
                 Succeeded = true,
-                RawResponse = respText,
+                RawResponse = TruncateForStorage(respText, MaxStoredRawResponseChars),
                 WorkflowRunId = data.Value<string>("workflow_run_id") ?? root.Value<string>("workflow_run_id"),
                 TaskId = data.Value<string>("task_id") ?? root.Value<string>("task_id"),
                 Outputs = outputs,
@@ -388,6 +394,49 @@ namespace EW_Assistant.Services
             if (string.IsNullOrWhiteSpace(text))
                 text = outputs.ToString(Formatting.None);
             return text;
+        }
+
+        private static string TruncateForStorage(string value, int maxChars)
+        {
+            if (string.IsNullOrEmpty(value) || maxChars <= 0 || value.Length <= maxChars)
+                return value ?? string.Empty;
+
+            return value.Substring(0, maxChars) + $"...(已截断，原始长度 {value.Length})";
+        }
+
+        private static void AppendLineWithLimit(StringBuilder builder, string value, int maxChars, ref bool truncated)
+        {
+            if (builder == null || maxChars <= 0 || truncated)
+                return;
+
+            var line = (value ?? string.Empty) + Environment.NewLine;
+            var remaining = maxChars - builder.Length;
+            if (remaining <= 0)
+            {
+                AppendTruncationNotice(builder, ref truncated);
+                return;
+            }
+
+            if (line.Length <= remaining)
+            {
+                builder.Append(line);
+                return;
+            }
+
+            builder.Append(line.Substring(0, remaining));
+            AppendTruncationNotice(builder, ref truncated);
+        }
+
+        private static void AppendTruncationNotice(StringBuilder builder, ref bool truncated)
+        {
+            if (builder == null || truncated)
+                return;
+
+            if (builder.Length > 0 && !char.IsWhiteSpace(builder[builder.Length - 1]))
+                builder.AppendLine();
+
+            builder.Append("[原始 SSE 响应已截断]");
+            truncated = true;
         }
 
         private static string GuessMimeType(string filePath)
@@ -501,6 +550,14 @@ namespace EW_Assistant.Services
             };
 
             var result = await client.RunAsync(request, token).ConfigureAwait(false);
+            if (!result.Succeeded)
+            {
+                var message = string.IsNullOrWhiteSpace(result.ErrorMessage)
+                    ? (string.IsNullOrWhiteSpace(result.RawResponse) ? "文档 Workflow 调用失败。" : result.RawResponse)
+                    : result.ErrorMessage;
+                throw new InvalidOperationException(message);
+            }
+
             return result.OutputText;
         }
     }

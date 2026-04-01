@@ -9,9 +9,27 @@ namespace EW_Assistant.Diagnostics
     /// </summary>
     internal static class LogRetentionPolicy
     {
+        private sealed class CleanupState
+        {
+            public DateTime LastCleanupAtUtc { get; set; }
+            public bool IsRunning { get; set; }
+        }
+
+        private sealed class CleanupFileCandidate
+        {
+            public CleanupFileCandidate(string path, DateTime lastWriteUtc)
+            {
+                Path = path ?? string.Empty;
+                LastWriteUtc = lastWriteUtc;
+            }
+
+            public string Path { get; }
+            public DateTime LastWriteUtc { get; }
+        }
+
         private static readonly object s_syncRoot = new object();
-        private static readonly Dictionary<string, DateTime> s_lastCleanupAtUtc =
-            new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, CleanupState> s_cleanupStates =
+            new Dictionary<string, CleanupState>(StringComparer.OrdinalIgnoreCase);
         private static readonly TimeSpan DefaultCleanupInterval = TimeSpan.FromMinutes(30);
 
         public static void TryCleanupFiles(
@@ -56,22 +74,43 @@ namespace EW_Assistant.Diagnostics
 
             var key = BuildCleanupKey(root, searchPattern, searchOption, deleteEmptyDirectories);
             var nowUtc = DateTime.UtcNow;
+            CleanupState state;
 
             lock (s_syncRoot)
             {
-                if (s_lastCleanupAtUtc.TryGetValue(key, out var lastCleanupAtUtc)
-                    && nowUtc - lastCleanupAtUtc < cleanupInterval)
+                if (!s_cleanupStates.TryGetValue(key, out state))
+                {
+                    state = new CleanupState();
+                    s_cleanupStates[key] = state;
+                }
+
+                if (state.IsRunning)
                 {
                     return;
                 }
 
-                s_lastCleanupAtUtc[key] = nowUtc;
+                if (state.LastCleanupAtUtc != default(DateTime)
+                    && nowUtc - state.LastCleanupAtUtc < cleanupInterval)
+                {
+                    return;
+                }
+
+                state.IsRunning = true;
+            }
+
+            var filesCleanupSucceeded = false;
+            try
+            {
+                CleanupFiles(root, searchPattern, searchOption, nowUtc - retention, maxDeletesPerRun);
+                filesCleanupSucceeded = true;
+            }
+            catch
+            {
+                // 清理失败不影响主流程。
             }
 
             try
             {
-                CleanupFiles(root, searchPattern, searchOption, nowUtc - retention, maxDeletesPerRun);
-
                 if (deleteEmptyDirectories)
                 {
                     CleanupEmptyDirectories(root, maxDeletesPerRun);
@@ -80,6 +119,17 @@ namespace EW_Assistant.Diagnostics
             catch
             {
                 // 清理失败不影响主流程。
+            }
+            finally
+            {
+                lock (s_syncRoot)
+                {
+                    state.IsRunning = false;
+                    if (filesCleanupSucceeded)
+                    {
+                        state.LastCleanupAtUtc = DateTime.UtcNow;
+                    }
+                }
             }
         }
 
@@ -91,16 +141,9 @@ namespace EW_Assistant.Diagnostics
             int maxDeletesPerRun)
         {
             var pattern = string.IsNullOrWhiteSpace(searchPattern) ? "*" : searchPattern;
-            var deleted = 0;
-            var files = Directory.GetFiles(root, pattern, searchOption);
-            for (int i = 0; i < files.Length; i++)
+            var candidates = new List<CleanupFileCandidate>();
+            foreach (var path in Directory.EnumerateFiles(root, pattern, searchOption))
             {
-                if (deleted >= maxDeletesPerRun)
-                {
-                    break;
-                }
-
-                var path = files[i];
                 try
                 {
                     var lastWriteUtc = File.GetLastWriteTimeUtc(path);
@@ -111,9 +154,32 @@ namespace EW_Assistant.Diagnostics
 
                     if (lastWriteUtc != DateTime.MinValue && lastWriteUtc < cutoffUtc)
                     {
-                        File.Delete(path);
-                        deleted++;
+                        candidates.Add(new CleanupFileCandidate(path, lastWriteUtc));
                     }
+                }
+                catch
+                {
+                    // 单个文件枚举或取时间失败忽略。
+                }
+            }
+
+            candidates.Sort((left, right) =>
+            {
+                var compare = left.LastWriteUtc.CompareTo(right.LastWriteUtc);
+                if (compare != 0)
+                {
+                    return compare;
+                }
+
+                return StringComparer.OrdinalIgnoreCase.Compare(left.Path, right.Path);
+            });
+
+            var deleteCount = Math.Min(maxDeletesPerRun, candidates.Count);
+            for (int i = 0; i < deleteCount; i++)
+            {
+                try
+                {
+                    File.Delete(candidates[i].Path);
                 }
                 catch
                 {

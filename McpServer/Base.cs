@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Text;
+using EW_Assistant.Diagnostics;
 using Newtonsoft.Json;
 
 namespace McpServer
@@ -29,7 +30,11 @@ namespace McpServer
 
         private const string ConfigRoot = @"D:\";
         private const string ConfigFileName = "AppConfig.json";
+        private static readonly TimeSpan ConfigIssueLogInterval = TimeSpan.FromMinutes(30);
         private static readonly object _cfgLock = new object();
+        private static readonly object _cfgIssueLogLock = new object();
+        private static DateTime _lastConfigIssueLogAtUtc = DateTime.MinValue;
+        private static string _lastConfigIssueKey = string.Empty;
 
         /// <summary>
         /// 读取配置；当文件不存在或损坏时，返回默认配置。
@@ -53,10 +58,19 @@ namespace McpServer
                             return cfg;
                         }
                     }
+                    else
+                    {
+                        TryLogConfigReadIssue(
+                            issueKey: "config_missing",
+                            message: $"未找到配置文件，已回退默认配置。文件={cfgPath}");
+                    }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // 读取失败
+                    TryLogConfigReadIssue(
+                        issueKey: "config_read_failed",
+                        message: $"读取配置失败，已回退默认配置。文件={cfgPath}",
+                        ex: ex);
                 }
 
                 var def = CreateDefault();
@@ -135,6 +149,58 @@ namespace McpServer
             }
 
             return candidate;
+        }
+
+        private static void TryLogConfigReadIssue(string issueKey, string message, Exception ex = null)
+        {
+            try
+            {
+                lock (_cfgIssueLogLock)
+                {
+                    var nowUtc = DateTime.UtcNow;
+                    var normalizedKey = string.IsNullOrWhiteSpace(issueKey) ? "config_issue" : issueKey.Trim();
+                    if (string.Equals(_lastConfigIssueKey, normalizedKey, StringComparison.OrdinalIgnoreCase)
+                        && _lastConfigIssueLogAtUtc != DateTime.MinValue
+                        && nowUtc - _lastConfigIssueLogAtUtc < ConfigIssueLogInterval)
+                    {
+                        return;
+                    }
+
+                    _lastConfigIssueKey = normalizedKey;
+                    _lastConfigIssueLogAtUtc = nowUtc;
+                }
+
+                var dir = @"D:\Data\AiLog\McpServer";
+                try
+                {
+                    Directory.CreateDirectory(dir);
+                }
+                catch
+                {
+                    dir = Path.Combine(AppContext.BaseDirectory ?? ".", "AiLog", "McpServer");
+                    Directory.CreateDirectory(dir);
+                }
+
+                var path = Path.Combine(dir, "config-" + DateTime.Now.ToString("yyyy-MM-dd") + ".log");
+                var sb = new StringBuilder();
+                sb.AppendLine($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {message}");
+                if (ex != null)
+                {
+                    sb.AppendLine(ex.ToString());
+                }
+
+                sb.AppendLine();
+                File.AppendAllText(path, sb.ToString(), new UTF8Encoding(false));
+                LogRetentionPolicy.TryCleanupFiles(
+                    dir,
+                    "*.log",
+                    SearchOption.TopDirectoryOnly,
+                    TimeSpan.FromDays(30));
+            }
+            catch
+            {
+                // 配置告警日志失败不影响主流程
+            }
         }
 
     }

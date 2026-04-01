@@ -20,6 +20,7 @@ namespace EW_Assistant.Views
         private const string DefaultTaskGoal =
             "进入D盘";
         private const int StopRequestGracePeriodMs = 2000;
+        private const int MaxWorkflowEventLogEntries = 256;
         private string _taskGoal = DefaultTaskGoal;
         private string _startDelaySecondsText = "2";
         private bool _brainDryRunEnabled;
@@ -346,6 +347,8 @@ namespace EW_Assistant.Views
                 if (snapshot != null)
                 {
                     UpdateCurrentWorkflowTracking(snapshot);
+                    if (_workflowEvents.Count >= MaxWorkflowEventLogEntries)
+                        _workflowEvents.RemoveAt(0);
                     _workflowEvents.Add(snapshot);
                     LatestResponseJson = BuildWorkflowLiveTraceOutput(_workflowEvents);
                     var statusLine = UiWorkflowTraceFormatter.BuildWorkflowStatusLine(snapshot);

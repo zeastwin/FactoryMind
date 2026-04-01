@@ -120,7 +120,7 @@ namespace EW_Assistant.Net
                 var sink = EW_Assistant.Views.AIAssistantView.GlobalInstance;
 
                 // 关键改动：不等待 AI 结果，立刻触发，马上返回“是否受理”
-                var accepted = DifyWorkflowClient.TryStartAutoAnalysisNow(
+                var startResult = DifyWorkflowClient.TryStartAutoAnalysisNow(
                     aiView: sink,
                     errorCode: errCode,
                     prompt: prompt,
@@ -129,9 +129,11 @@ namespace EW_Assistant.Net
                     autoTraceId: traceId
                 );
 
-                if (!accepted)
+                if (startResult == null || !startResult.Accepted)
                 {
-                    var rejectReason = DifyWorkflowClient.IsBusy ? "busy_running" : "invalid_config";
+                    var rejectReason = string.IsNullOrWhiteSpace(startResult?.RejectReason)
+                        ? (DifyWorkflowClient.IsBusy ? "busy_running" : "invalid_config")
+                        : startResult.RejectReason.Trim();
                     var rejectLog = string.Equals(rejectReason, "busy_running", StringComparison.OrdinalIgnoreCase)
                         ? $"AUTO 请求已丢弃：当前已有任务执行中。machineCode={safeMachine}，报警内容：{safePrompt}"
                         : $"AUTO 请求未受理：AutoURL / AutoKey 未配置。machineCode={safeMachine}，报警内容：{safePrompt}";
@@ -139,8 +141,16 @@ namespace EW_Assistant.Net
                     DifyWorkflowClient.WriteLog(rejectLog);
                     AutoClearAlarmAudit.MarkAutoRejected(traceId, rejectReason);
                     MainWindow.NotifyAutoRejected(traceId, rejectReason);
-                    context.Response.StatusCode = 429; // Too Many Requests / Busy
-                    await WriteJsonAsync(context, new { ok = false, busy = true, msg = "busy" });
+                    if (string.Equals(rejectReason, "busy_running", StringComparison.OrdinalIgnoreCase))
+                    {
+                        context.Response.StatusCode = 429; // Too Many Requests / Busy
+                        await WriteJsonAsync(context, new { ok = false, busy = true, reason = rejectReason, msg = "busy" });
+                    }
+                    else
+                    {
+                        context.Response.StatusCode = 503; // Service Unavailable / Config not ready
+                        await WriteJsonAsync(context, new { ok = false, busy = false, reason = rejectReason, msg = "service_not_ready" });
+                    }
                     return;
                 }
 
