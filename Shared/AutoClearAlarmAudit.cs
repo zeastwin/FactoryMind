@@ -16,11 +16,21 @@ namespace EW_Assistant.Diagnostics
     public static class AutoClearAlarmAudit
     {
         private const string LogRoot = @"D:\Data\AiLog\AutoClearAlarm";
+        private const string CsvRoot = @"D:\Data\AiLog\AutoClearAlarmCsv";
         private const string StateRoot = @"D:\DataAI";
         private const string StateSnapshotFileName = "auto_clear_alarm_state.json";
         private const string StateTraceDirName = "auto_clear_alarm_states";
         private const string AuditMutexName = @"Global\EWAssistant_AutoClearAlarmAudit";
         private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
+        private static readonly Encoding Utf8Bom = new UTF8Encoding(true);
+        private static readonly string[] SummaryCsvHeaders =
+        {
+            "触发时间",
+            "报警内容",
+            "AI回答",
+            "MCP调用",
+            "人工对策"
+        };
         private static readonly TimeSpan ActiveTraceWindow = TimeSpan.FromMinutes(30);
         private static readonly TimeSpan CompletedTraceAttachWindow = TimeSpan.FromSeconds(15);
         private static readonly TimeSpan StateRetentionWindow = TimeSpan.FromDays(7);
@@ -156,6 +166,7 @@ namespace EW_Assistant.Diagnostics
                 if (added && state.FinalizedAt != default)
                 {
                     AppendLateToolCallLogUnsafe(state.TraceId, state.FinalizedAt, state.FinalReply, state.McpToolCalls.LastOrDefault());
+                    TryUpsertSummaryCsvUnsafe(state);
                 }
             });
         }
@@ -333,6 +344,7 @@ namespace EW_Assistant.Diagnostics
             AppendFinalReplySection(sb, state?.FinalReply);
             sb.AppendLine(new string('-', 72));
             File.AppendAllText(path, sb.ToString(), Utf8NoBom);
+            TryUpsertSummaryCsvUnsafe(state);
         }
 
         private static void AppendLateToolCallLogUnsafe(string traceId, DateTime finalizedAt, string finalReply, AutoMcpToolCallEntry call)
@@ -354,6 +366,283 @@ namespace EW_Assistant.Diagnostics
             AppendReadableToolCall(sb, call, 1);
             sb.AppendLine(new string('-', 72));
             File.AppendAllText(path, sb.ToString(), Utf8NoBom);
+        }
+
+        private static void TryUpsertSummaryCsvUnsafe(AutoClearAlarmState state)
+        {
+            try
+            {
+                UpsertSummaryCsvUnsafe(state);
+            }
+            catch
+            {
+                // CSV 写入失败忽略，不影响主流程与原有日志
+            }
+        }
+
+        private static void UpsertSummaryCsvUnsafe(AutoClearAlarmState state)
+        {
+            if (state == null)
+            {
+                return;
+            }
+
+            EnsureDir(CsvRoot);
+            var path = GetSummaryCsvPath(state);
+            var rows = ReadCsvRowsUnsafe(path);
+            EnsureSummaryCsvHeader(rows);
+
+            var newRow = BuildSummaryCsvRow(state);
+            var existingIndex = FindSummaryCsvRowIndex(rows, newRow);
+            if (existingIndex >= 0)
+            {
+                newRow[4] = GetCsvCell(rows[existingIndex], 4);
+                rows[existingIndex] = newRow;
+            }
+            else
+            {
+                rows.Add(newRow);
+            }
+
+            WriteCsvRowsUnsafe(path, rows);
+        }
+
+        private static string GetSummaryCsvPath(AutoClearAlarmState state)
+        {
+            var day = state?.FinalizedAt != default
+                ? state.FinalizedAt.Date
+                : (state?.StartedAt != default ? state.StartedAt.Date : DateTime.Now.Date);
+
+            return Path.Combine(CsvRoot, $"{day:yyyy-MM-dd}.csv");
+        }
+
+        private static void EnsureSummaryCsvHeader(List<List<string>> rows)
+        {
+            if (rows == null)
+            {
+                return;
+            }
+
+            if (rows.Count == 0 || !IsSummaryCsvHeader(rows[0]))
+            {
+                rows.Insert(0, SummaryCsvHeaders.ToList());
+            }
+        }
+
+        private static bool IsSummaryCsvHeader(IReadOnlyList<string> row)
+        {
+            return row != null
+                   && row.Count >= SummaryCsvHeaders.Length
+                   && string.Equals(row[0], SummaryCsvHeaders[0], StringComparison.Ordinal)
+                   && string.Equals(row[1], SummaryCsvHeaders[1], StringComparison.Ordinal)
+                   && string.Equals(row[2], SummaryCsvHeaders[2], StringComparison.Ordinal)
+                   && string.Equals(row[3], SummaryCsvHeaders[3], StringComparison.Ordinal)
+                   && string.Equals(row[4], SummaryCsvHeaders[4], StringComparison.Ordinal);
+        }
+
+        private static List<string> BuildSummaryCsvRow(AutoClearAlarmState state)
+        {
+            return new List<string>
+            {
+                state?.StartedAt == default ? string.Empty : state.StartedAt.ToString("yyyy-MM-dd HH:mm:ss.fff"),
+                NormalizeCsvCell(FormatLogValue(state?.InputMessage)),
+                NormalizeCsvCell(FormatLogValue(state?.FinalReply)),
+                NormalizeCsvCell(BuildSummaryCsvToolCalls(state?.McpToolCalls)),
+                string.Empty
+            };
+        }
+
+        private static string BuildSummaryCsvToolCalls(IReadOnlyList<AutoMcpToolCallEntry> calls)
+        {
+            if (calls == null || calls.Count == 0)
+            {
+                return "无";
+            }
+
+            var entries = new List<string>();
+            var index = 1;
+            foreach (var call in calls)
+            {
+                if (call == null)
+                {
+                    continue;
+                }
+
+                entries.Add(FormatReadableToolCall(call, index++));
+            }
+
+            return entries.Count == 0 ? "无" : string.Join(Environment.NewLine, entries);
+        }
+
+        private static int FindSummaryCsvRowIndex(IReadOnlyList<List<string>> rows, IReadOnlyList<string> newRow)
+        {
+            if (rows == null || newRow == null || newRow.Count < 2)
+            {
+                return -1;
+            }
+
+            var triggerTime = NormalizeCsvKey(newRow[0]);
+            var alarmContent = NormalizeCsvKey(newRow[1]);
+            for (var i = 1; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                if (NormalizeCsvKey(GetCsvCell(row, 0)) == triggerTime
+                    && NormalizeCsvKey(GetCsvCell(row, 1)) == alarmContent)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        private static string GetCsvCell(IReadOnlyList<string> row, int index)
+        {
+            return row != null && index >= 0 && row.Count > index
+                ? row[index] ?? string.Empty
+                : string.Empty;
+        }
+
+        private static string NormalizeCsvCell(string value)
+        {
+            return (value ?? string.Empty)
+                .Replace("\r\n", "\n")
+                .Replace('\r', '\n')
+                .Trim();
+        }
+
+        private static string NormalizeCsvKey(string value)
+        {
+            return NormalizeCsvCell(value);
+        }
+
+        private static List<List<string>> ReadCsvRowsUnsafe(string path)
+        {
+            var rows = new List<List<string>>();
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                return rows;
+            }
+
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(fs, Encoding.UTF8, true);
+            var text = reader.ReadToEnd();
+            if (string.IsNullOrEmpty(text))
+            {
+                return rows;
+            }
+
+            var row = new List<string>();
+            var cell = new StringBuilder();
+            var inQuotes = false;
+
+            for (var i = 0; i < text.Length; i++)
+            {
+                var ch = text[i];
+                if (inQuotes)
+                {
+                    if (ch == '"')
+                    {
+                        if (i + 1 < text.Length && text[i + 1] == '"')
+                        {
+                            cell.Append('"');
+                            i++;
+                        }
+                        else
+                        {
+                            inQuotes = false;
+                        }
+                    }
+                    else
+                    {
+                        cell.Append(ch);
+                    }
+
+                    continue;
+                }
+
+                switch (ch)
+                {
+                    case '"':
+                        inQuotes = true;
+                        break;
+                    case ',':
+                        row.Add(cell.ToString());
+                        cell.Clear();
+                        break;
+                    case '\r':
+                        row.Add(cell.ToString());
+                        cell.Clear();
+                        rows.Add(row);
+                        row = new List<string>();
+                        if (i + 1 < text.Length && text[i + 1] == '\n')
+                        {
+                            i++;
+                        }
+                        break;
+                    case '\n':
+                        row.Add(cell.ToString());
+                        cell.Clear();
+                        rows.Add(row);
+                        row = new List<string>();
+                        break;
+                    default:
+                        cell.Append(ch);
+                        break;
+                }
+            }
+
+            if (cell.Length > 0 || row.Count > 0)
+            {
+                row.Add(cell.ToString());
+                rows.Add(row);
+            }
+
+            if (rows.Count > 0 && rows[0].Count > 0)
+            {
+                rows[0][0] = rows[0][0].TrimStart('\ufeff');
+            }
+
+            return rows
+                .Where(currentRow => currentRow != null && currentRow.Any(cellValue => !string.IsNullOrEmpty(cellValue)))
+                .ToList();
+        }
+
+        private static void WriteCsvRowsUnsafe(string path, IEnumerable<IReadOnlyList<string>> rows)
+        {
+            var sb = new StringBuilder();
+            foreach (var row in rows ?? Array.Empty<IReadOnlyList<string>>())
+            {
+                if (row == null)
+                {
+                    continue;
+                }
+
+                for (var i = 0; i < row.Count; i++)
+                {
+                    if (i > 0)
+                    {
+                        sb.Append(',');
+                    }
+
+                    sb.Append(EscapeCsvCell(row[i]));
+                }
+
+                sb.AppendLine();
+            }
+
+            File.WriteAllText(path, sb.ToString(), Utf8Bom);
+        }
+
+        private static string EscapeCsvCell(string value)
+        {
+            var text = value ?? string.Empty;
+            if (text.IndexOfAny(new[] { ',', '"', '\r', '\n' }) < 0)
+            {
+                return text;
+            }
+
+            return "\"" + text.Replace("\"", "\"\"") + "\"";
         }
 
         private static void AppendTriggerSection(StringBuilder sb, AutoClearAlarmState state)
@@ -398,13 +687,22 @@ namespace EW_Assistant.Diagnostics
 
         private static void AppendReadableToolCall(StringBuilder sb, AutoMcpToolCallEntry call, int index)
         {
+            sb.AppendLine(FormatReadableToolCall(call, index));
+        }
+
+        private static string FormatReadableToolCall(AutoMcpToolCallEntry call, int index)
+        {
+            var sb = new StringBuilder();
             var title = BuildToolCallTitle(call);
-            sb.AppendLine($"{index}. [{call.Timestamp:yyyy-MM-dd HH:mm:ss.fff}] {title}");
+            sb.Append($"{index}. [{call.Timestamp:yyyy-MM-dd HH:mm:ss.fff}] {title}");
 
             foreach (var line in BuildToolCallDetails(call))
             {
-                sb.AppendLine($"   {line}");
+                sb.AppendLine();
+                sb.Append($"   {line}");
             }
+
+            return sb.ToString();
         }
 
         private static List<string> BuildToolCallDetails(AutoMcpToolCallEntry call)
