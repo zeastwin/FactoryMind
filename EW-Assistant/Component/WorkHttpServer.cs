@@ -108,8 +108,13 @@ namespace EW_Assistant.Net
                 var configuredMachine = EW_Assistant.Services.ConfigService.Current?.MachineCode;
                 string machine = string.IsNullOrWhiteSpace(configuredMachine) ? string.Empty : configuredMachine.Trim();
                 bool onlyMajor = (bool?)(jo["onlyMajorNodes"] ?? true) ?? true;
+                var safeMachine = string.IsNullOrWhiteSpace(machine) ? "空" : machine;
+                var safePrompt = string.IsNullOrWhiteSpace(prompt)
+                    ? "空"
+                    : prompt.Replace("\r", " ").Replace("\n", " ").Trim();
                 traceId = AutoClearAlarmAudit.CreateTraceId();
                 AutoClearAlarmAudit.StartAutoTrace(traceId, errCode, prompt, machine);
+                MainWindow.NotifyAutoTriggered(traceId, machine, prompt);
 
                 // 没有 UI 也要能跑：取全局实例作为结果接收器（可为空，则仅写日志）
                 var sink = EW_Assistant.Views.AIAssistantView.GlobalInstance;
@@ -126,13 +131,21 @@ namespace EW_Assistant.Net
 
                 if (!accepted)
                 {
-                    AutoClearAlarmAudit.MarkAutoRejected(traceId, "busy_or_invalid_config");
+                    var rejectReason = DifyWorkflowClient.IsBusy ? "busy_running" : "invalid_config";
+                    var rejectLog = string.Equals(rejectReason, "busy_running", StringComparison.OrdinalIgnoreCase)
+                        ? $"AUTO 请求已丢弃：当前已有任务执行中。machineCode={safeMachine}，报警内容：{safePrompt}"
+                        : $"AUTO 请求未受理：AutoURL / AutoKey 未配置。machineCode={safeMachine}，报警内容：{safePrompt}";
+
+                    DifyWorkflowClient.WriteLog(rejectLog);
+                    AutoClearAlarmAudit.MarkAutoRejected(traceId, rejectReason);
+                    MainWindow.NotifyAutoRejected(traceId, rejectReason);
                     context.Response.StatusCode = 429; // Too Many Requests / Busy
                     await WriteJsonAsync(context, new { ok = false, busy = true, msg = "busy" });
                     return;
                 }
 
                 AutoClearAlarmAudit.MarkAutoAccepted(traceId);
+                MainWindow.NotifyAutoAccepted(traceId);
                 // 立即确认已受理；答案只在接收端 UI 呈现
                 context.Response.StatusCode = 200;
                 await WriteJsonAsync(context, new { ok = true, busy = false, msg = "accepted" });
@@ -140,7 +153,10 @@ namespace EW_Assistant.Net
             catch (Exception ex)
             {
                 if (!string.IsNullOrWhiteSpace(traceId))
+                {
                     AutoClearAlarmAudit.MarkWorkflowDispatchFailed(traceId, ex.Message);
+                    MainWindow.NotifyAutoDispatchFailed(traceId, ex.Message);
+                }
                 context.Response.StatusCode = 500;
                 await WriteJsonAsync(context, new { ok = false, error = ex.Message, body });
             }

@@ -27,6 +27,7 @@ namespace EW_Assistant.Diagnostics
         {
             "触发时间",
             "报警内容",
+            "现象",
             "AI回答",
             "MCP调用",
             "人工对策"
@@ -81,7 +82,7 @@ namespace EW_Assistant.Diagnostics
 
         public static void MarkAutoRejected(string traceId, string reason)
         {
-            FinalizeTrace(traceId, reason, TraceStatusRejected);
+            FinalizeTrace(traceId, FormatRejectedReason(reason), TraceStatusRejected);
         }
 
         public static void MarkWorkflowStarted(string traceId, string workflowRunId, string taskId)
@@ -215,6 +216,29 @@ namespace EW_Assistant.Diagnostics
                 WriteStateUnsafe(state);
                 AppendSummaryLogUnsafe(state);
             });
+        }
+
+        private static string FormatRejectedReason(string reason)
+        {
+            var normalized = (reason ?? string.Empty).Trim();
+            if (string.Equals(normalized, "busy_running", StringComparison.OrdinalIgnoreCase))
+            {
+                return "本次 AUTO 请求未受理：当前已有上一条任务正在执行，本次触发已丢弃。";
+            }
+
+            if (string.Equals(normalized, "invalid_config", StringComparison.OrdinalIgnoreCase))
+            {
+                return "本次 AUTO 请求未受理：AutoURL / AutoKey 尚未配置。";
+            }
+
+            if (string.Equals(normalized, "busy_or_invalid_config", StringComparison.OrdinalIgnoreCase))
+            {
+                return "本次 AUTO 请求未受理：当前已有任务执行中，或 AutoURL / AutoKey 尚未配置。";
+            }
+
+            return string.IsNullOrWhiteSpace(normalized)
+                ? "本次 AUTO 请求未受理。"
+                : $"本次 AUTO 请求未受理：{normalized}";
         }
 
         private static void UpdateTrace(string traceId, Action<AutoClearAlarmState, DateTime> update)
@@ -396,7 +420,7 @@ namespace EW_Assistant.Diagnostics
             var existingIndex = FindSummaryCsvRowIndex(rows, newRow);
             if (existingIndex >= 0)
             {
-                newRow[4] = GetCsvCell(rows[existingIndex], 4);
+                newRow[5] = GetLastCsvCell(rows[existingIndex]);
                 rows[existingIndex] = newRow;
             }
             else
@@ -423,29 +447,49 @@ namespace EW_Assistant.Diagnostics
                 return;
             }
 
-            if (rows.Count == 0 || !IsSummaryCsvHeader(rows[0]))
+            if (rows.Count == 0)
             {
-                rows.Insert(0, SummaryCsvHeaders.ToList());
+                rows.Add(SummaryCsvHeaders.ToList());
+                return;
+            }
+
+            if (!IsSummaryCsvHeader(rows[0]))
+            {
+                rows[0] = SummaryCsvHeaders.ToList();
             }
         }
 
         private static bool IsSummaryCsvHeader(IReadOnlyList<string> row)
         {
-            return row != null
-                   && row.Count >= SummaryCsvHeaders.Length
-                   && string.Equals(row[0], SummaryCsvHeaders[0], StringComparison.Ordinal)
-                   && string.Equals(row[1], SummaryCsvHeaders[1], StringComparison.Ordinal)
-                   && string.Equals(row[2], SummaryCsvHeaders[2], StringComparison.Ordinal)
-                   && string.Equals(row[3], SummaryCsvHeaders[3], StringComparison.Ordinal)
-                   && string.Equals(row[4], SummaryCsvHeaders[4], StringComparison.Ordinal);
+            return IsCsvHeader(row, SummaryCsvHeaders);
+        }
+
+        private static bool IsCsvHeader(IReadOnlyList<string> row, IReadOnlyList<string> headers)
+        {
+            if (row == null || headers == null || row.Count < headers.Count)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < headers.Count; i++)
+            {
+                if (!string.Equals(row[i], headers[i], StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static List<string> BuildSummaryCsvRow(AutoClearAlarmState state)
         {
+            var alarmContent = ExtractAlarmContentForCsv(state?.InputMessage);
             return new List<string>
             {
-                state?.StartedAt == default ? string.Empty : state.StartedAt.ToString("yyyy-MM-dd HH:mm:ss.fff"),
-                NormalizeCsvCell(FormatLogValue(state?.InputMessage)),
+                state?.StartedAt == default ? string.Empty : state.StartedAt.ToString("HH:mm:ss"),
+                NormalizeCsvCell(FormatLogValue(alarmContent)),
+                string.Empty,
                 NormalizeCsvCell(FormatLogValue(state?.FinalReply)),
                 NormalizeCsvCell(BuildSummaryCsvToolCalls(state?.McpToolCalls)),
                 string.Empty
@@ -482,12 +526,12 @@ namespace EW_Assistant.Diagnostics
             }
 
             var triggerTime = NormalizeCsvKey(newRow[0]);
-            var alarmContent = NormalizeCsvKey(newRow[1]);
+            var alarmContent = NormalizeCsvKey(ExtractAlarmContentForCsv(newRow[1]));
             for (var i = 1; i < rows.Count; i++)
             {
                 var row = rows[i];
                 if (NormalizeCsvKey(GetCsvCell(row, 0)) == triggerTime
-                    && NormalizeCsvKey(GetCsvCell(row, 1)) == alarmContent)
+                    && NormalizeCsvKey(ExtractAlarmContentForCsv(GetCsvCell(row, 1))) == alarmContent)
                 {
                     return i;
                 }
@@ -501,6 +545,13 @@ namespace EW_Assistant.Diagnostics
             return row != null && index >= 0 && row.Count > index
                 ? row[index] ?? string.Empty
                 : string.Empty;
+        }
+
+        private static string GetLastCsvCell(IReadOnlyList<string> row)
+        {
+            return row == null || row.Count == 0
+                ? string.Empty
+                : GetCsvCell(row, row.Count - 1);
         }
 
         private static string NormalizeCsvCell(string value)
@@ -1196,6 +1247,35 @@ namespace EW_Assistant.Diagnostics
             }
 
             return string.IsNullOrWhiteSpace(code) ? "空" : code;
+        }
+
+        private static string ExtractAlarmContentForCsv(string inputMessage)
+        {
+            var text = (inputMessage ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return string.Empty;
+            }
+
+            var lines = text
+                .Replace("\r\n", "\n")
+                .Replace('\r', '\n')
+                .Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+
+            foreach (var rawLine in lines)
+            {
+                var line = rawLine.Trim();
+                if (line.StartsWith("内容=", StringComparison.Ordinal))
+                {
+                    var value = line.Substring("内容=".Length).Trim();
+                    if (!string.IsNullOrWhiteSpace(value))
+                    {
+                        return value;
+                    }
+                }
+            }
+
+            return text;
         }
 
         private static JToken ParseJsonToken(string text)

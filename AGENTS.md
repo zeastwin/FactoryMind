@@ -125,7 +125,7 @@
   - 聊天：`D:\Data\AiLog\Chat\yyyy-MM-dd.txt`
   - 自动分析：`D:\Data\AiLog\Auto\yyyy-MM-dd.txt`
   - AUTO 清除报警审计：`D:\Data\AiLog\AutoClearAlarm\yyyy-MM-dd.log`，每条固定输出 3 个模块：`1. 异常触发`、`2. 调用的McpTool`、`3. 最终回答`；其中 McpTool 模块按时间顺序输出面向客户的中文摘要，如对象、动作、结果、失败项
-  - AUTO 清除报警 CSV：`D:\Data\AiLog\AutoClearAlarmCsv\yyyy-MM-dd.csv`，列头固定为 `触发时间 / 报警内容 / AI回答 / MCP调用 / 人工对策`；`人工对策` 初始留空，便于人工补录
+  - AUTO 清除报警 CSV：`D:\Data\AiLog\AutoClearAlarmCsv\yyyy-MM-dd.csv`，列头固定为 `触发时间 / 报警内容 / 现象 / AI回答 / MCP调用 / 人工对策`；`人工对策` 初始留空，便于人工补录
   - AUTO 稳定性测试：`D:\Data\AiLog\AutoStability\auto-stability-yyyy-MM-dd-HHmmss.log`，记录批量回归的每次受理响应、抓取到的 `AutoClearAlarm` 原始块以及最终稳定性汇总
   - 文档 AI：`D:\Data\AiLog\DocumentAI\yyyy-MM-dd.txt`
   - 预警 AI：`D:\Data\AiLog\WarningAI\yyyy-MM-dd.log`

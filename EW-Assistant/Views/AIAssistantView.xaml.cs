@@ -121,17 +121,19 @@ namespace EW_Assistant.Views
             InitializeComponent();
             DataContext = this;
             GlobalInstance = this;
-
-            var cfg = ConfigService.Current;
-            ChatUserId = string.IsNullOrWhiteSpace(cfg?.User) ? Environment.MachineName : cfg.User.Trim();
-
-            // 初始化 Dify 适配器（复用你已有的静态 HttpClient）
-            _dify = new DifyChatAdapter(s_http, ConfigService.Current.URL + "/chat-messages", ConfigService.Current.ChatKey, ChatUserId);
+            InitializeDifyAdapter();
 
             // 绑定外部流事件（把“外部实现推流”用 Dify 来实现）
             this.StreamRequested += OnStreamRequested_Dify;
             Loaded += (_, __) => ScrollToEnd(); // 首次显示时把视图滚到末尾
 
+        }
+
+        private void InitializeDifyAdapter()
+        {
+            var cfg = ConfigService.Current;
+            ChatUserId = string.IsNullOrWhiteSpace(cfg?.User) ? Environment.MachineName : cfg.User.Trim();
+            _dify = new DifyChatAdapter(s_http, (cfg?.URL ?? string.Empty) + "/chat-messages", cfg?.ChatKey, ChatUserId);
         }
 
         private void ChatList_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -304,6 +306,11 @@ namespace EW_Assistant.Views
             _cts?.Cancel();
             // 额外通知 Dify 停止当前 task（尽量非阻塞）
             _ = _dify?.TryStopAsync();
+        }
+
+        private void ClearChatBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ClearAll();
         }
 
         // ====== 发送与停止 ======
@@ -564,13 +571,22 @@ namespace EW_Assistant.Views
 
         public void ClearAll()
         {
+            try { _cts?.Cancel(); } catch { }
+            _ = _dify?.TryStopAsync();
+            _cts = null;
+
             foreach (var kv in _streamStates.Values)
             {
                 try { if (kv.Flusher != null) kv.Flusher.Dispose(); } catch { }
             }
             _streamStates.Clear();
-
+            ProgressItems.Clear();
+            _progressIndex.Clear();
+            CurrentRunningTitle = string.Empty;
+            IsProgressVisible = false;
             Messages.Clear();
+            InputText = string.Empty;
+            InitializeDifyAdapter();
         }
 
 

@@ -140,6 +140,7 @@ namespace EW_Assistant.Net
                 catch (Exception ex)
                 {
                     AutoClearAlarmAudit.MarkWorkflowDispatchFailed(autoTraceId, "后台执行异常: " + ex.Message);
+                    MainWindow.NotifyAutoDispatchFailed(autoTraceId, ex.Message);
                     Post("后台执行异常：" + ex.Message, "warn");
                 }
                 finally
@@ -212,8 +213,8 @@ namespace EW_Assistant.Net
                 var err = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
                 handle.FinalText = $"HTTP {(int)resp.StatusCode}: {err}";
                 AutoClearAlarmAudit.MarkWorkflowDispatchFailed(autoTraceId, handle.FinalText);
-                var elapsedText = FormatElapsed(stopwatch.Elapsed);
-                Post($"❌ AUTO分析失败（耗时 {elapsedText}）", "error");
+                MainWindow.NotifyAutoDispatchFailed(autoTraceId, handle.FinalText);
+                Post(string.IsNullOrWhiteSpace(handle.FinalText) ? "执行失败" : handle.FinalText, "error");
                 return handle;
             }
 
@@ -264,6 +265,7 @@ namespace EW_Assistant.Net
                             _currentRunId = handle.WorkflowRunId;
                             _currentTaskId = handle.TaskId;
                             AutoClearAlarmAudit.MarkWorkflowStarted(autoTraceId, handle.WorkflowRunId, handle.TaskId);
+                            MainWindow.NotifyAutoWorkflowStarted(autoTraceId, handle.WorkflowRunId, handle.TaskId);
                             break;
                         }
 
@@ -271,6 +273,9 @@ namespace EW_Assistant.Net
                             {
                                 TryMarkClearMachineAlarmsNode(autoTraceId, "node_started", d);
                                 if (!ShouldReportNode(d, onlyMajorNodes)) break;
+                                var title = d?["title"]?.ToString() ?? "未命名节点";
+                                var nodeType = d?["node_type"]?.ToString() ?? string.Empty;
+                                MainWindow.NotifyAutoNodeStarted(autoTraceId, title, nodeType);
                                 break;
                             }
 
@@ -285,19 +290,29 @@ namespace EW_Assistant.Net
                                 // 仅把明确的输出节点当作候选最终文本，避免中间 LLM 节点抢占最终结果。
                                 var nodeType = d?["node_type"]?.ToString()?.ToLowerInvariant() ?? "";
                                 var title = d?["title"]?.ToString() ?? "";
+                                double? elapsedSeconds = null;
+                                if (double.TryParse(d?["elapsed_time"]?.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var parsedElapsed))
+                                {
+                                    elapsedSeconds = parsedElapsed;
+                                }
 
                                 var isTextNode = nodeType is "output" or "end"
                                                  || title.Contains("结束")
                                                  || title.Contains("输出");
+                                var previewText = isTextNode ? ExtractText(d?["outputs"], textOnly: true) : null;
 
                                 if (isTextNode && string.IsNullOrEmpty(finalText))
                                 {
-                                    var outText = ExtractText(d?["outputs"], textOnly: true);
+                                    var outText = previewText;
                                     // 过滤掉过短/无意义内容（如 "0"）
                                     if (!string.IsNullOrWhiteSpace(outText) && outText.Trim().Length >= 2)
                                         finalText = outText;
                                 }
 
+                                if (ShouldReportNode(d, onlyMajorNodes))
+                                {
+                                    MainWindow.NotifyAutoNodeFinished(autoTraceId, title, nodeType, elapsedSeconds, previewText);
+                                }
                             }
                             break;
 
@@ -321,11 +336,13 @@ namespace EW_Assistant.Net
                                     Ui(() => aiView.AddBotMarkdownFinal(string.IsNullOrWhiteSpace(handle.FinalText)
                                         ? "*（无文本输出）*" : handle.FinalText));
 
-                                var elapsedText = FormatElapsed(stopwatch.Elapsed);
-                                var prefix = handle.Succeeded ? "✅" : "⚠";
-                                Post($"{prefix} AUTO分析完成（耗时 {elapsedText}）", handle.Succeeded ? "ok" : "warn");
+                                Post(handle.Succeeded
+                                        ? "结果已返回"
+                                        : (string.IsNullOrWhiteSpace(handle.FinalText) ? "执行失败" : handle.FinalText),
+                                    handle.Succeeded ? "ok" : "warn");
                                 WriteLog(handle.FinalText);
                                 AutoClearAlarmAudit.MarkWorkflowFinished(autoTraceId, handle.Succeeded, handle.FinalText);
+                                MainWindow.NotifyAutoWorkflowFinished(autoTraceId, handle.Succeeded, handle.FinalText);
                             }
                             break;
 
@@ -544,6 +561,17 @@ namespace EW_Assistant.Net
             }
 
             return string.Format(CultureInfo.InvariantCulture, "{0:0.000}秒", totalSeconds);
+        }
+
+        private static string FormatDisplayId(string value)
+        {
+            var text = value?.Trim() ?? string.Empty;
+            if (text.Length <= 12)
+            {
+                return string.IsNullOrWhiteSpace(text) ? "空" : text;
+            }
+
+            return text.Substring(0, 12) + "...";
         }
 
         private static string ResolveMachineCode(string incomingMachineCode)

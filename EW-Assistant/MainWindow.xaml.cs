@@ -2,6 +2,7 @@ using EW_Assistant.Views;
 using EW_Assistant.Views.Inventory;
 using EW_Assistant.Views.Reports;
 using EW_Assistant.Settings;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -23,6 +24,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using EW_Assistant.Services.Reports;
 using EW_Assistant.Warnings;
+using System.Windows.Threading;
 
 namespace EW_Assistant
 {
@@ -33,6 +35,174 @@ namespace EW_Assistant
 
         /// <summary>信息流列表的数据源，绑定到 UI。</summary>
         public ObservableCollection<ProgramInfoItem> InfoItems { get; } = new ObservableCollection<ProgramInfoItem>();
+        /// <summary>AUTO 演示卡阶段列表。</summary>
+        public ObservableCollection<AutoStageViewItem> AutoStageItems { get; } = new ObservableCollection<AutoStageViewItem>();
+        /// <summary>AUTO 演示卡最近进展列表。</summary>
+        public ObservableCollection<AutoFeedViewItem> AutoFeedItems { get; } = new ObservableCollection<AutoFeedViewItem>();
+
+        public bool IsAutoDemoVisible
+        {
+            get => _isAutoDemoVisible;
+            set
+            {
+                if (_isAutoDemoVisible == value)
+                    return;
+
+                _isAutoDemoVisible = value;
+                SafeNotifyPropertyChanged(nameof(IsAutoDemoVisible));
+            }
+        }
+        private bool _isAutoDemoVisible = true;
+
+        public string AutoDemoStatusText
+        {
+            get => _autoDemoStatusText;
+            set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_autoDemoStatusText, next, StringComparison.Ordinal))
+                    return;
+
+                _autoDemoStatusText = next;
+                SafeNotifyPropertyChanged(nameof(AutoDemoStatusText));
+            }
+        }
+        private string _autoDemoStatusText = "待命中";
+
+        public string AutoDemoStatusLevel
+        {
+            get => _autoDemoStatusLevel;
+            set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_autoDemoStatusLevel, next, StringComparison.Ordinal))
+                    return;
+
+                _autoDemoStatusLevel = next;
+                SafeNotifyPropertyChanged(nameof(AutoDemoStatusLevel));
+            }
+        }
+        private string _autoDemoStatusLevel = "pending";
+
+        public string AutoDemoHeadline
+        {
+            get => _autoDemoHeadline;
+            set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_autoDemoHeadline, next, StringComparison.Ordinal))
+                    return;
+
+                _autoDemoHeadline = next;
+                SafeNotifyPropertyChanged(nameof(AutoDemoHeadline));
+            }
+        }
+        private string _autoDemoHeadline = "等待报警触发";
+
+        public string AutoDemoSecondaryText
+        {
+            get => _autoDemoSecondaryText;
+            set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_autoDemoSecondaryText, next, StringComparison.Ordinal))
+                    return;
+
+                _autoDemoSecondaryText = next;
+                SafeNotifyPropertyChanged(nameof(AutoDemoSecondaryText));
+            }
+        }
+        private string _autoDemoSecondaryText = string.Empty;
+
+        public string AutoDemoMachineText
+        {
+            get => _autoDemoMachineText;
+            set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_autoDemoMachineText, next, StringComparison.Ordinal))
+                    return;
+
+                _autoDemoMachineText = next;
+                SafeNotifyPropertyChanged(nameof(AutoDemoMachineText));
+            }
+        }
+        private string _autoDemoMachineText = "-";
+
+        public string AutoDemoTraceText
+        {
+            get => _autoDemoTraceText;
+            set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_autoDemoTraceText, next, StringComparison.Ordinal))
+                    return;
+
+                _autoDemoTraceText = next;
+                SafeNotifyPropertyChanged(nameof(AutoDemoTraceText));
+            }
+        }
+        private string _autoDemoTraceText = "-";
+
+        public string AutoDemoElapsedText
+        {
+            get => _autoDemoElapsedText;
+            set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_autoDemoElapsedText, next, StringComparison.Ordinal))
+                    return;
+
+                _autoDemoElapsedText = next;
+                SafeNotifyPropertyChanged(nameof(AutoDemoElapsedText));
+            }
+        }
+        private string _autoDemoElapsedText = "0.0 秒";
+
+        public string AutoDemoToolCountText
+        {
+            get => _autoDemoToolCountText;
+            set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_autoDemoToolCountText, next, StringComparison.Ordinal))
+                    return;
+
+                _autoDemoToolCountText = next;
+                SafeNotifyPropertyChanged(nameof(AutoDemoToolCountText));
+            }
+        }
+        private string _autoDemoToolCountText = "0 次";
+
+        public string AutoDemoRunText
+        {
+            get => _autoDemoRunText;
+            set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_autoDemoRunText, next, StringComparison.Ordinal))
+                    return;
+
+                _autoDemoRunText = next;
+                SafeNotifyPropertyChanged(nameof(AutoDemoRunText));
+            }
+        }
+        private string _autoDemoRunText = "等待分配";
+
+        public string AutoDemoTaskText
+        {
+            get => _autoDemoTaskText;
+            set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_autoDemoTaskText, next, StringComparison.Ordinal))
+                    return;
+
+                _autoDemoTaskText = next;
+                SafeNotifyPropertyChanged(nameof(AutoDemoTaskText));
+            }
+        }
+        private string _autoDemoTaskText = "等待分配";
 
         /// <summary>底部状态栏文本。</summary>
         public string StatusText
@@ -75,6 +245,15 @@ namespace EW_Assistant
         }
         private string _currentPageTitle = "总览";
         private const string AgentControlPageLabel = "智能体控制";
+        private const string AutoAuditStateRoot = @"D:\DataAI";
+        private const int AutoFeedMaxItems = 3;
+        private readonly DispatcherTimer _autoDemoTimer = new DispatcherTimer();
+        private readonly List<AutoStageState> _autoStageStates = new List<AutoStageState>();
+        private readonly HashSet<string> _autoToolCallKeys = new HashSet<string>(StringComparer.Ordinal);
+        private readonly Dictionary<string, AutoPendingTrace> _autoPendingTraces = new Dictionary<string, AutoPendingTrace>(StringComparer.OrdinalIgnoreCase);
+        private string _currentAutoTraceId = string.Empty;
+        private DateTime? _currentAutoStartedAt;
+        private DateTime? _currentAutoFinishedAt;
 
         public bool IsAgentControlEntryEnabled
         {
@@ -120,6 +299,7 @@ namespace EW_Assistant
             InitializeComponent();
             Instance = this;
             DataContext = this;
+            InitializeAutoDemoCard();
             var currentConfig = Services.ConfigService.Current ?? Services.ConfigService.Load();
             ApplyHeaderTitleFromConfig(currentConfig);
             ApplyAgentControlEntryState(currentConfig, emitInfoLog: false);
@@ -142,6 +322,7 @@ namespace EW_Assistant
             {
                 try { _serverCts.Cancel(); } catch { }
                 try { _reportSchedulerCts.Cancel(); } catch { }
+                try { _autoDemoTimer.Stop(); } catch { }
                 try { Services.ConfigService.ConfigChanged -= ConfigService_ConfigChanged; } catch { }
                 Net.WorkHttpServer.Instance.Stop();
                 _mcpHost.Stop(LogMcpMessage);
@@ -299,6 +480,793 @@ namespace EW_Assistant
                     break;
                 }
             }
+        }
+
+        private void InitializeAutoDemoCard()
+        {
+            InitializeAutoStageStates();
+            RefreshAutoStageItems();
+            _autoDemoTimer.Interval = TimeSpan.FromMilliseconds(500);
+            _autoDemoTimer.Tick += AutoDemoTimer_Tick;
+            _autoDemoTimer.Start();
+        }
+
+        public static void NotifyAutoTriggered(string traceId, string machineCode, string prompt)
+        {
+            DispatchToMainWindow(window => window.HandleAutoTriggered(traceId, machineCode, prompt));
+        }
+
+        public static void NotifyAutoAccepted(string traceId)
+        {
+            DispatchToMainWindow(window => window.HandleAutoAccepted(traceId));
+        }
+
+        public static void NotifyAutoRejected(string traceId, string reason)
+        {
+            DispatchToMainWindow(window => window.HandleAutoRejected(traceId, reason));
+        }
+
+        public static void NotifyAutoDispatchFailed(string traceId, string message)
+        {
+            DispatchToMainWindow(window => window.HandleAutoDispatchFailed(traceId, message));
+        }
+
+        public static void NotifyAutoWorkflowStarted(string traceId, string workflowRunId, string taskId)
+        {
+            DispatchToMainWindow(window => window.HandleAutoWorkflowStarted(traceId, workflowRunId, taskId));
+        }
+
+        public static void NotifyAutoNodeStarted(string traceId, string title, string nodeType)
+        {
+            DispatchToMainWindow(window => window.HandleAutoNodeStarted(traceId, title, nodeType));
+        }
+
+        public static void NotifyAutoNodeFinished(string traceId, string title, string nodeType, double? elapsedSeconds = null, string previewText = null)
+        {
+            DispatchToMainWindow(window => window.HandleAutoNodeFinished(traceId, title, nodeType, elapsedSeconds, previewText));
+        }
+
+        public static void NotifyAutoWorkflowFinished(string traceId, bool succeeded, string finalText)
+        {
+            DispatchToMainWindow(window => window.HandleAutoWorkflowFinished(traceId, succeeded, finalText));
+        }
+
+        private static void DispatchToMainWindow(Action<MainWindow> action)
+        {
+            var window = Instance;
+            if (window == null || action == null)
+                return;
+
+            try
+            {
+                if (window.Dispatcher.HasShutdownStarted || window.Dispatcher.HasShutdownFinished)
+                    return;
+
+                if (window.Dispatcher.CheckAccess())
+                    action(window);
+                else
+                    window.Dispatcher.BeginInvoke(new Action(() => action(window)));
+            }
+            catch
+            {
+                // 演示卡更新失败不影响主流程
+            }
+        }
+
+        private void HandleAutoTriggered(string traceId, string machineCode, string prompt)
+        {
+            if (string.IsNullOrWhiteSpace(traceId))
+                return;
+
+            var safeTraceId = traceId.Trim();
+            var pending = new AutoPendingTrace
+            {
+                TraceId = safeTraceId,
+                MachineCode = machineCode ?? string.Empty,
+                Prompt = prompt ?? string.Empty,
+                TriggeredAt = DateTime.Now
+            };
+            _autoPendingTraces[safeTraceId] = pending;
+
+            if (!CanReplaceCurrentAutoCard(safeTraceId))
+                return;
+
+            ActivateAutoCard(pending);
+        }
+
+        private void HandleAutoAccepted(string traceId)
+        {
+            if (!IsCurrentAutoTrace(traceId))
+            {
+                if (!TryActivatePendingAutoTrace(traceId))
+                    return;
+            }
+
+            AutoDemoStatusText = "流程启动中";
+            AutoDemoStatusLevel = "running";
+            if (string.IsNullOrWhiteSpace(AutoDemoHeadline))
+                AutoDemoHeadline = "已受理";
+            AutoDemoSecondaryText = string.Empty;
+            SetAutoStageStatus("accepted", "done", "本地 WorkHttpServer 已受理请求。");
+            AddAutoFeed("本地已受理", "本地服务 accepted，等待 workflow_started。", "ok");
+            RemovePendingAutoTrace(traceId);
+        }
+
+        private void HandleAutoRejected(string traceId, string reason)
+        {
+            RemovePendingAutoTrace(traceId);
+            if (!IsCurrentAutoTrace(traceId))
+                return;
+
+            var displayReason = FormatAutoFailureReason(reason);
+            _currentAutoFinishedAt = DateTime.Now;
+            AutoDemoStatusText = "未受理";
+            AutoDemoStatusLevel = "warn";
+            AutoDemoHeadline = ShortenSingleLine(displayReason, 80);
+            AutoDemoSecondaryText = string.Empty;
+            SetAutoStageStatus("accepted", "error", displayReason);
+            SetAutoStageStatus("analysis", "pending", "workflow 未启动。");
+            SetAutoStageStatus("result", "error", "本次请求未被执行。");
+            UpdateAutoElapsedText();
+            AddAutoFeed("请求未受理", displayReason, "warn");
+        }
+
+        private void HandleAutoDispatchFailed(string traceId, string message)
+        {
+            RemovePendingAutoTrace(traceId);
+            if (!IsCurrentAutoTrace(traceId))
+                return;
+
+            var preview = ShortenSingleLine(message, 120);
+            _currentAutoFinishedAt = DateTime.Now;
+            AutoDemoStatusText = "失败";
+            AutoDemoStatusLevel = "error";
+            AutoDemoHeadline = string.IsNullOrWhiteSpace(preview) ? "启动失败" : preview;
+            AutoDemoSecondaryText = string.Empty;
+            SetAutoStageStatus("analysis", "error", preview);
+            SetAutoStageStatus("result", "error", "workflow 未返回有效结果。");
+            FinalizeAutoMcpStageIfNeeded();
+            UpdateAutoElapsedText();
+            AddAutoFeed("启动失败", preview, "error");
+        }
+
+        private void HandleAutoWorkflowStarted(string traceId, string workflowRunId, string taskId)
+        {
+            if (!IsCurrentAutoTrace(traceId))
+                return;
+
+            AutoDemoRunText = SafeAutoMetaValue(workflowRunId, "等待分配");
+            AutoDemoTaskText = SafeAutoMetaValue(taskId, "等待分配");
+            AutoDemoStatusText = "AI分析中";
+            AutoDemoStatusLevel = "running";
+            if (string.IsNullOrWhiteSpace(AutoDemoHeadline))
+                AutoDemoHeadline = "开始分析";
+            AutoDemoSecondaryText = string.Empty;
+            SetAutoStageStatus("accepted", "done", "请求已受理并完成 workflow 调度。");
+            SetAutoStageStatus("analysis", "running", "workflow_started，正在分析报警上下文。");
+            AddAutoFeed("workflow 已启动", BuildAutoRunSummary(workflowRunId, taskId), "info");
+        }
+
+        private void HandleAutoNodeStarted(string traceId, string title, string nodeType)
+        {
+            if (!IsCurrentAutoTrace(traceId))
+                return;
+
+            var friendlyTitle = FormatAutoNodeTitle(title, nodeType);
+            AutoDemoHeadline = friendlyTitle;
+            AutoDemoSecondaryText = string.Empty;
+
+            if (IsToolNode(nodeType, title))
+            {
+                AutoDemoStatusText = "动作执行中";
+                SetAutoStageStatus("mcp", "running", "正在准备执行：" + friendlyTitle);
+            }
+            else if (IsOutputNode(nodeType, title))
+            {
+                AutoDemoStatusText = "结果整理中";
+                SetAutoStageStatus("result", "running", "正在汇总最终回答。");
+            }
+            else
+            {
+                AutoDemoStatusText = "AI分析中";
+                SetAutoStageStatus("analysis", "running", "当前节点：" + friendlyTitle);
+            }
+
+            AddAutoFeed("进入 " + friendlyTitle, IsToolNode(nodeType, title) ? "动作阶段" : "分析阶段", "info");
+        }
+
+        private void HandleAutoNodeFinished(string traceId, string title, string nodeType, double? elapsedSeconds, string previewText)
+        {
+            if (!IsCurrentAutoTrace(traceId))
+                return;
+
+            var friendlyTitle = FormatAutoNodeTitle(title, nodeType);
+            var elapsedText = elapsedSeconds.HasValue ? $"（{elapsedSeconds.Value:0.##} 秒）" : string.Empty;
+            var preview = ShortenSingleLine(previewText, 80);
+
+            if (IsToolNode(nodeType, title))
+            {
+                AutoDemoStatusText = "动作执行中";
+                SetAutoStageStatus("mcp", "running", "工具节点已返回：" + friendlyTitle);
+                AutoDemoHeadline = friendlyTitle;
+            }
+            else if (IsOutputNode(nodeType, title))
+            {
+                AutoDemoStatusText = "结果整理中";
+                SetAutoStageStatus("result", "running", string.IsNullOrWhiteSpace(preview) ? "正在整理最终回答。" : preview);
+                AutoDemoHeadline = string.IsNullOrWhiteSpace(preview) ? friendlyTitle : preview;
+            }
+            else
+            {
+                AutoDemoStatusText = "AI分析中";
+                SetAutoStageStatus("analysis", "running", "最近完成：" + friendlyTitle);
+                AutoDemoHeadline = friendlyTitle;
+            }
+
+            AddAutoFeed("完成 " + friendlyTitle + elapsedText, string.IsNullOrWhiteSpace(preview) ? "节点已完成" : preview, "ok");
+        }
+
+        private void HandleAutoWorkflowFinished(string traceId, bool succeeded, string finalText)
+        {
+            RemovePendingAutoTrace(traceId);
+            if (!IsCurrentAutoTrace(traceId))
+                return;
+
+            var preview = ShortenSingleLine(finalText, 120);
+            _currentAutoFinishedAt = DateTime.Now;
+            AutoDemoStatusText = succeeded ? "完成" : "失败";
+            AutoDemoStatusLevel = succeeded ? "ok" : "error";
+            AutoDemoHeadline = succeeded
+                ? "结果已返回"
+                : (string.IsNullOrWhiteSpace(preview) ? "执行失败" : preview);
+            AutoDemoSecondaryText = string.Empty;
+            SetAutoStageStatus("analysis", succeeded ? "done" : "error", succeeded ? "AI 分析阶段已结束。" : "分析阶段异常结束。");
+            SetAutoStageStatus("result", succeeded ? "done" : "error", string.IsNullOrWhiteSpace(preview)
+                ? (succeeded ? "已生成最终回答。" : "未生成有效回答。")
+                : preview);
+            FinalizeAutoMcpStageIfNeeded();
+            UpdateAutoElapsedText();
+            AddAutoFeed(succeeded ? "结果已返回" : "流程失败", string.IsNullOrWhiteSpace(preview) ? "请查看 AI 最终回答。" : preview, succeeded ? "ok" : "error");
+        }
+
+        private void AutoDemoTimer_Tick(object sender, EventArgs e)
+        {
+            UpdateAutoElapsedText();
+            SyncAutoDemoWithAuditState();
+        }
+
+        private void SyncAutoDemoWithAuditState()
+        {
+            if (string.IsNullOrWhiteSpace(_currentAutoTraceId))
+                return;
+
+            var state = ReadAutoAuditState(_currentAutoTraceId);
+            if (state == null)
+                return;
+
+            var traceId = state.Value<string>("TraceId");
+            if (!IsCurrentAutoTrace(traceId))
+                return;
+
+            var startedAt = state.Value<DateTime?>("StartedAt");
+            if (startedAt.HasValue)
+            {
+                if (!_currentAutoStartedAt.HasValue || startedAt.Value < _currentAutoStartedAt.Value)
+                    _currentAutoStartedAt = startedAt.Value;
+            }
+
+            var finalizedAt = state.Value<DateTime?>("FinalizedAt");
+            if (finalizedAt.HasValue && finalizedAt.Value != default)
+            {
+                _currentAutoFinishedAt = finalizedAt.Value;
+            }
+
+            AutoDemoRunText = SafeAutoMetaValue(state.Value<string>("WorkflowRunId"), AutoDemoRunText);
+            AutoDemoTaskText = SafeAutoMetaValue(state.Value<string>("TaskId"), AutoDemoTaskText);
+
+            var calls = state["McpToolCalls"] as JArray;
+            var clearAlarmCalled = state.Value<bool?>("ClearMachineAlarmsCalled") ?? false;
+            ApplyAutoAuditToolCalls(calls, clearAlarmCalled);
+
+            var status = (state.Value<string>("Status") ?? string.Empty).Trim().ToLowerInvariant();
+            var finalReply = state.Value<string>("FinalReply");
+            if (!_currentAutoFinishedAt.HasValue && IsFinalAutoAuditStatus(status))
+            {
+                if (string.Equals(status, "rejected", StringComparison.OrdinalIgnoreCase))
+                {
+                    HandleAutoRejected(traceId, finalReply);
+                    return;
+                }
+
+                if (string.Equals(status, "dispatch_failed", StringComparison.OrdinalIgnoreCase))
+                {
+                    HandleAutoDispatchFailed(traceId, finalReply);
+                    return;
+                }
+
+                HandleAutoWorkflowFinished(traceId, string.Equals(status, "succeeded", StringComparison.OrdinalIgnoreCase), finalReply);
+                return;
+            }
+
+            if ((_currentAutoFinishedAt.HasValue || IsFinalAutoAuditStatus(status)) && !string.IsNullOrWhiteSpace(finalReply))
+            {
+                SetAutoStageStatus("result",
+                    string.Equals(status, "succeeded", StringComparison.OrdinalIgnoreCase) ? "done" : "error",
+                    ShortenSingleLine(finalReply, 120));
+            }
+        }
+
+        private void ApplyAutoAuditToolCalls(JArray calls, bool clearAlarmCalled)
+        {
+            var count = calls?.Count ?? 0;
+            AutoDemoToolCountText = count + " 次";
+
+            if (count == 0)
+            {
+                if (clearAlarmCalled)
+                {
+                    SetAutoStageStatus("mcp", _currentAutoFinishedAt.HasValue ? "done" : "running", "已触发 ClearMachineAlarms。");
+                }
+                else if (_currentAutoFinishedAt.HasValue && string.Equals(GetAutoStageStatus("mcp"), "pending", StringComparison.OrdinalIgnoreCase))
+                {
+                    SetAutoStageStatus("mcp", "done", "本次未触发任何 MCP 动作。");
+                }
+
+                return;
+            }
+
+            var lastTitle = string.Empty;
+            foreach (var token in calls)
+            {
+                var call = token as JObject;
+                if (call == null)
+                    continue;
+
+                var key = BuildAutoToolCallKey(call);
+                if (!_autoToolCallKeys.Add(key))
+                    continue;
+
+                var title = BuildAutoToolFeedTitle(call);
+                var detail = BuildAutoToolFeedDetail(call);
+                lastTitle = title;
+                AddAutoFeed(title, detail, HasAutoToolError(call) ? "error" : "ok");
+            }
+
+            var lastCall = calls[calls.Count - 1] as JObject;
+            if (string.IsNullOrWhiteSpace(lastTitle) && lastCall != null)
+            {
+                lastTitle = BuildAutoToolFeedTitle(lastCall);
+            }
+
+            var summary = count == 1
+                ? "已执行 1 个 MCP 动作。"
+                : $"已执行 {count} 个 MCP 动作。";
+            if (!string.IsNullOrWhiteSpace(lastTitle))
+                summary += " 最近：" + lastTitle;
+
+            SetAutoStageStatus("mcp", _currentAutoFinishedAt.HasValue ? "done" : "running", summary);
+        }
+
+        private static JObject ReadAutoAuditState(string traceId)
+        {
+            try
+            {
+                var safeTraceId = (traceId ?? string.Empty).Trim();
+                if (string.IsNullOrWhiteSpace(safeTraceId))
+                    return null;
+
+                var path = Path.Combine(AutoAuditStateRoot, "auto_clear_alarm_states", safeTraceId + ".json");
+                if (!File.Exists(path))
+                {
+                    path = Path.Combine(AutoAuditStateRoot, "auto_clear_alarm_state.json");
+                    if (!File.Exists(path))
+                        return null;
+                }
+
+                using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var reader = new StreamReader(fs, Encoding.UTF8, true);
+                var json = reader.ReadToEnd();
+                return string.IsNullOrWhiteSpace(json) ? null : JObject.Parse(json);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private void InitializeAutoStageStates()
+        {
+            _autoStageStates.Clear();
+            _autoStageStates.Add(new AutoStageState("trigger", "1", "触发"));
+            _autoStageStates.Add(new AutoStageState("accepted", "2", "受理"));
+            _autoStageStates.Add(new AutoStageState("analysis", "3", "分析"));
+            _autoStageStates.Add(new AutoStageState("mcp", "4", "执行"));
+            _autoStageStates.Add(new AutoStageState("result", "5", "完成"));
+            RefreshAutoStageItems();
+        }
+
+        private void SetAutoStageStatus(string key, string status, string summary)
+        {
+            var stage = _autoStageStates.FirstOrDefault(x => string.Equals(x.Key, key, StringComparison.OrdinalIgnoreCase));
+            if (stage == null)
+                return;
+
+            stage.Status = string.IsNullOrWhiteSpace(status) ? "pending" : status.Trim().ToLowerInvariant();
+            stage.Summary = summary ?? string.Empty;
+            RefreshAutoStageItems();
+        }
+
+        private string GetAutoStageStatus(string key)
+        {
+            var stage = _autoStageStates.FirstOrDefault(x => string.Equals(x.Key, key, StringComparison.OrdinalIgnoreCase));
+            return stage?.Status ?? "pending";
+        }
+
+        private void FinalizeAutoMcpStageIfNeeded()
+        {
+            var currentStatus = GetAutoStageStatus("mcp");
+            if (string.Equals(currentStatus, "pending", StringComparison.OrdinalIgnoreCase))
+            {
+                SetAutoStageStatus("mcp", "done", "本次未触发任何 MCP 动作。");
+                return;
+            }
+
+            if (string.Equals(currentStatus, "running", StringComparison.OrdinalIgnoreCase))
+            {
+                var stage = _autoStageStates.FirstOrDefault(x => string.Equals(x.Key, "mcp", StringComparison.OrdinalIgnoreCase));
+                SetAutoStageStatus("mcp", "done", stage?.Summary ?? "MCP 动作执行结束。");
+            }
+        }
+
+        private void ActivateAutoCard(AutoPendingTrace pending)
+        {
+            if (pending == null || string.IsNullOrWhiteSpace(pending.TraceId))
+                return;
+
+            _currentAutoTraceId = pending.TraceId;
+            _currentAutoStartedAt = pending.TriggeredAt == default(DateTime) ? DateTime.Now : pending.TriggeredAt;
+            _currentAutoFinishedAt = null;
+            _autoToolCallKeys.Clear();
+            AutoFeedItems.Clear();
+            InitializeAutoStageStates();
+            IsAutoDemoVisible = true;
+            AutoDemoStatusText = "报警处理中";
+            AutoDemoStatusLevel = "running";
+            AutoDemoMachineText = SafeAutoMetaValue(pending.MachineCode);
+            AutoDemoTraceText = _currentAutoTraceId;
+            AutoDemoRunText = "等待分配";
+            AutoDemoTaskText = "等待分配";
+            AutoDemoToolCountText = "0 次";
+            AutoDemoHeadline = BuildAutoPromptPreview(pending.Prompt);
+            AutoDemoSecondaryText = string.Empty;
+            UpdateAutoElapsedText();
+
+            SetAutoStageStatus("trigger", "done", "已捕获报警并生成 trace。");
+            SetAutoStageStatus("accepted", "running", "等待本地服务受理。");
+            SetAutoStageStatus("analysis", "pending", "尚未进入 Dify workflow。");
+            SetAutoStageStatus("mcp", "pending", "等待 AI 判断是否需要执行动作。");
+            SetAutoStageStatus("result", "pending", "等待最终回答。");
+
+            AddAutoFeed("报警触发", BuildAutoPromptPreview(pending.Prompt), "info");
+        }
+
+        private bool TryActivatePendingAutoTrace(string traceId)
+        {
+            var safeTraceId = (traceId ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(safeTraceId))
+                return false;
+
+            AutoPendingTrace pending;
+            if (!_autoPendingTraces.TryGetValue(safeTraceId, out pending))
+                return false;
+
+            ActivateAutoCard(pending);
+            return true;
+        }
+
+        private bool CanReplaceCurrentAutoCard(string nextTraceId)
+        {
+            var safeTraceId = (nextTraceId ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(_currentAutoTraceId))
+                return true;
+
+            if (string.Equals(_currentAutoTraceId, safeTraceId, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (_currentAutoFinishedAt.HasValue)
+                return true;
+
+            return !string.Equals(AutoDemoStatusLevel, "running", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void RemovePendingAutoTrace(string traceId)
+        {
+            var safeTraceId = (traceId ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(safeTraceId))
+                return;
+
+            _autoPendingTraces.Remove(safeTraceId);
+        }
+
+        private void RefreshAutoStageItems()
+        {
+            AutoStageItems.Clear();
+            foreach (var stage in _autoStageStates)
+            {
+                AutoStageItems.Add(new AutoStageViewItem
+                {
+                    IndexText = stage.IndexText,
+                    Title = stage.Title,
+                    Summary = stage.Summary,
+                    Status = stage.Status
+                });
+            }
+        }
+
+        private void AddAutoFeed(string title, string detail, string level, string extraDetail = null)
+        {
+            var normalizedTitle = ShortenSingleLine(title, 60);
+            var normalizedDetail = ShortenSingleLine(detail, 100);
+            var normalizedExtra = ShortenSingleLine(extraDetail, 100);
+            var mergedDetail = string.IsNullOrWhiteSpace(normalizedExtra)
+                ? normalizedDetail
+                : (string.IsNullOrWhiteSpace(normalizedDetail) ? normalizedExtra : normalizedDetail + " | " + normalizedExtra);
+
+            AutoFeedItems.Insert(0, new AutoFeedViewItem
+            {
+                TimeText = DateTime.Now.ToString("HH:mm:ss"),
+                Title = string.IsNullOrWhiteSpace(normalizedTitle) ? "AUTO 事件" : normalizedTitle,
+                Detail = string.IsNullOrWhiteSpace(mergedDetail) ? "-" : mergedDetail,
+                Level = string.IsNullOrWhiteSpace(level) ? "info" : level.Trim().ToLowerInvariant()
+            });
+
+            while (AutoFeedItems.Count > AutoFeedMaxItems)
+                AutoFeedItems.RemoveAt(AutoFeedItems.Count - 1);
+        }
+
+        private void UpdateAutoElapsedText()
+        {
+            if (!_currentAutoStartedAt.HasValue)
+            {
+                AutoDemoElapsedText = "0.0 秒";
+                return;
+            }
+
+            var end = _currentAutoFinishedAt ?? DateTime.Now;
+            var elapsed = end - _currentAutoStartedAt.Value;
+            if (elapsed < TimeSpan.Zero)
+                elapsed = TimeSpan.Zero;
+
+            AutoDemoElapsedText = FormatAutoElapsed(elapsed);
+        }
+
+        private bool IsCurrentAutoTrace(string traceId)
+        {
+            return !string.IsNullOrWhiteSpace(_currentAutoTraceId)
+                   && !string.IsNullOrWhiteSpace(traceId)
+                   && string.Equals(_currentAutoTraceId, traceId.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsFinalAutoAuditStatus(string status)
+        {
+            return string.Equals(status, "succeeded", StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(status, "failed", StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(status, "rejected", StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(status, "dispatch_failed", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string BuildAutoRunSummary(string workflowRunId, string taskId)
+        {
+            if (!string.IsNullOrWhiteSpace(taskId))
+                return "TaskId=" + taskId.Trim();
+
+            return "workflow_started";
+        }
+
+        private static string BuildAutoPromptPreview(string prompt)
+        {
+            var preview = ShortenSingleLine(prompt, 64);
+            return string.IsNullOrWhiteSpace(preview) ? "报警触发" : preview;
+        }
+
+        private static string FormatAutoFailureReason(string reason)
+        {
+            var normalized = (reason ?? string.Empty).Trim();
+            if (string.Equals(normalized, "busy_running", StringComparison.OrdinalIgnoreCase))
+            {
+                return "当前已有 AUTO 任务执行中，本次请求已丢弃。";
+            }
+
+            if (string.Equals(normalized, "invalid_config", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Auto URL / AutoKey 尚未配置，本次请求未被受理。";
+            }
+
+            if (string.Equals(normalized, "busy_or_invalid_config", StringComparison.OrdinalIgnoreCase))
+            {
+                return "当前已有 AUTO 任务执行中，或 Auto URL / AutoKey 尚未配置。";
+            }
+
+            return string.IsNullOrWhiteSpace(normalized) ? "请求未被系统受理。" : normalized;
+        }
+
+        private static string FormatAutoNodeTitle(string title, string nodeType)
+        {
+            var normalizedTitle = ShortenSingleLine(title, 60);
+            if (!string.IsNullOrWhiteSpace(normalizedTitle))
+                return normalizedTitle;
+
+            var normalizedType = (nodeType ?? string.Empty).Trim().ToLowerInvariant();
+            return normalizedType switch
+            {
+                "start" => "开始节点",
+                "llm" => "AI 判断节点",
+                "agent" => "Agent 节点",
+                "if_else" => "条件判断节点",
+                "tool" => "工具执行节点",
+                "output" => "输出节点",
+                "end" => "结束节点",
+                _ => "未命名节点"
+            };
+        }
+
+        private static bool IsToolNode(string nodeType, string title)
+        {
+            var type = (nodeType ?? string.Empty).Trim();
+            if (string.Equals(type, "tool", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            var normalizedTitle = (title ?? string.Empty).Trim();
+            return normalizedTitle.IndexOf("tool", StringComparison.OrdinalIgnoreCase) >= 0
+                   || normalizedTitle.IndexOf("执行", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool IsOutputNode(string nodeType, string title)
+        {
+            var type = (nodeType ?? string.Empty).Trim();
+            if (string.Equals(type, "output", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(type, "end", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            var normalizedTitle = (title ?? string.Empty).Trim();
+            return normalizedTitle.IndexOf("输出", StringComparison.OrdinalIgnoreCase) >= 0
+                   || normalizedTitle.IndexOf("结束", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static string BuildAutoToolCallKey(JObject call)
+        {
+            if (call == null)
+                return string.Empty;
+
+            return string.Join("|", new[]
+            {
+                call.Value<string>("Timestamp") ?? string.Empty,
+                call.Value<string>("ToolName") ?? string.Empty,
+                call.Value<string>("Args") ?? string.Empty,
+                call.Value<string>("Result") ?? string.Empty,
+                call.Value<string>("Error") ?? string.Empty
+            });
+        }
+
+        private static bool HasAutoToolError(JObject call)
+        {
+            return call != null && !string.IsNullOrWhiteSpace(call.Value<string>("Error"));
+        }
+
+        private static string BuildAutoToolFeedTitle(JObject call)
+        {
+            var toolName = (call?.Value<string>("ToolName") ?? string.Empty).Trim();
+            return toolName switch
+            {
+                "ClearMachineAlarms" => "MCP 已触发机台清报警",
+                "IoCommand" => "MCP 已执行 IO 动作",
+                "IoQueryStatus" => "MCP 已读取 IO 状态",
+                "ResetMachine" => "MCP 已执行设备复位",
+                "StartMachine" => "MCP 已执行设备启动",
+                "PauseMachine" => "MCP 已执行设备暂停",
+                "VisionCalibrateMachine" => "MCP 已执行视觉标定",
+                "QuickInspectionMachine" => "MCP 已执行一键点检",
+                _ => string.IsNullOrWhiteSpace(toolName) ? "MCP 已执行动作" : "MCP 已调用 " + toolName
+            };
+        }
+
+        private static string BuildAutoToolFeedDetail(JObject call)
+        {
+            if (call == null)
+                return "-";
+
+            var error = ShortenSingleLine(call.Value<string>("Error"), 90);
+            if (!string.IsNullOrWhiteSpace(error))
+                return "失败：" + error;
+
+            var args = TryParseJsonObject(call.Value<string>("Args"));
+            var result = TryParseJsonObject(call.Value<string>("Result"));
+            var toolName = (call.Value<string>("ToolName") ?? string.Empty).Trim();
+
+            if (string.Equals(toolName, "IoCommand", StringComparison.OrdinalIgnoreCase))
+            {
+                var ioName = args?.Value<string>("ioName") ?? result?.Value<string>("ioName") ?? result?.Value<string>("io");
+                var action = args?.Value<string>("op") ?? result?.Value<string>("actionText") ?? result?.Value<string>("actionCode");
+                var resultText = result?.Value<string>("resultText") ?? result?.Value<string>("verificationText");
+                return JoinAutoToolParts(ioName, action, resultText);
+            }
+
+            if (string.Equals(toolName, "ClearMachineAlarms", StringComparison.OrdinalIgnoreCase))
+            {
+                var resultText = ShortenSingleLine(call.Value<string>("Result"), 90);
+                return string.IsNullOrWhiteSpace(resultText) ? "已下发机台清报警动作。" : resultText;
+            }
+
+            if (string.Equals(toolName, "ResetMachine", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(toolName, "StartMachine", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(toolName, "PauseMachine", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(toolName, "VisionCalibrateMachine", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(toolName, "QuickInspectionMachine", StringComparison.OrdinalIgnoreCase))
+            {
+                var actionName = args?.Value<string>("actionName");
+                var resultText = ShortenSingleLine(call.Value<string>("Result"), 90);
+                return JoinAutoToolParts(actionName, resultText);
+            }
+
+            var generic = ShortenSingleLine(call.Value<string>("Result"), 90);
+            if (!string.IsNullOrWhiteSpace(generic))
+                return generic;
+
+            generic = ShortenSingleLine(call.Value<string>("Args"), 90);
+            return string.IsNullOrWhiteSpace(generic) ? "-" : generic;
+        }
+
+        private static JObject TryParseJsonObject(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return null;
+
+            try
+            {
+                return JObject.Parse(text);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static string JoinAutoToolParts(params string[] values)
+        {
+            return string.Join(" | ", values
+                .Select(value => ShortenSingleLine(value, 60))
+                .Where(value => !string.IsNullOrWhiteSpace(value)));
+        }
+
+        private static string ShortenSingleLine(string value, int maxLength)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return string.Empty;
+
+            var normalized = value
+                .Replace("\r", " ")
+                .Replace("\n", " / ")
+                .Trim();
+            if (normalized.Length <= maxLength)
+                return normalized;
+
+            if (maxLength <= 3)
+                return normalized.Substring(0, maxLength);
+
+            return normalized.Substring(0, maxLength - 3) + "...";
+        }
+
+        private static string FormatAutoElapsed(TimeSpan elapsed)
+        {
+            var totalSeconds = Math.Max(0, (int)Math.Floor(elapsed.TotalSeconds));
+            return totalSeconds + " 秒";
+        }
+
+        private static string SafeAutoMetaValue(string value, string fallback = "-")
+        {
+            return string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
         }
         // 修正无边框窗口最大化时的可用区域，保证尊重工作区（去掉任务栏）
         protected override void OnSourceInitialized(EventArgs e)
@@ -740,6 +1708,44 @@ namespace EW_Assistant
         public string Text { get; set; } = "";
         /// <summary>等级："info" | "ok" | "warn" | "error"</summary>
         public string Level { get; set; } = "info";
+    }
+    public sealed class AutoStageViewItem
+    {
+        public string IndexText { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string Summary { get; set; } = "";
+        public string Status { get; set; } = "pending";
+    }
+    public sealed class AutoFeedViewItem
+    {
+        public string TimeText { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string Detail { get; set; } = "";
+        public string Level { get; set; } = "info";
+    }
+    internal sealed class AutoPendingTrace
+    {
+        public string TraceId { get; set; } = "";
+        public string MachineCode { get; set; } = "";
+        public string Prompt { get; set; } = "";
+        public DateTime TriggeredAt { get; set; }
+    }
+    internal sealed class AutoStageState
+    {
+        public AutoStageState(string key, string indexText, string title)
+        {
+            Key = key ?? string.Empty;
+            IndexText = indexText ?? string.Empty;
+            Title = title ?? string.Empty;
+            Summary = string.Empty;
+            Status = "pending";
+        }
+
+        public string Key { get; }
+        public string IndexText { get; }
+        public string Title { get; }
+        public string Summary { get; set; }
+        public string Status { get; set; }
     }
     public class DeviceBrief
     {
