@@ -151,10 +151,14 @@ namespace EW_Assistant.Services
                 // 异常时也把当前已累积答案写入日志（不覆盖正常 complete 的日志）
                 if (!hasCompleted)
                 {
+                    var tail = IsExpectedStreamStop(ex, ct)
+                        ? "[已取消] 聊天流已在本地停止读取。"
+                        : "[异常] " + ex.Message;
+
                     WriteLog(
                         $"Q: {query}" + Environment.NewLine +
                         $"A(partial): {answerSb}" + Environment.NewLine +
-                        $"[异常] {ex.Message}"
+                        tail
                     );
                     hasCompleted = true;
                 }
@@ -313,6 +317,22 @@ namespace EW_Assistant.Services
                 return resp.IsSuccessStatusCode;
             }
             catch { return false; }
+        }
+
+        private static bool IsExpectedStreamStop(Exception ex, CancellationToken ct)
+        {
+            if (ct.IsCancellationRequested)
+                return true;
+
+            while (ex != null)
+            {
+                if (ex is OperationCanceledException)
+                    return true;
+
+                ex = ex.InnerException;
+            }
+
+            return false;
         }
 
         private string ResolveUser()

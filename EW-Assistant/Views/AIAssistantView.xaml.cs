@@ -113,6 +113,8 @@ namespace EW_Assistant.Views
         public event EventHandler<StreamRequestEventArgs> StreamRequested;
 
         private CancellationTokenSource _cts;
+        private long _nextStreamRequestId;
+        private long _activeStreamRequestId;
 
 
 
@@ -185,28 +187,32 @@ namespace EW_Assistant.Views
                     inputs: new Dictionary<string, object>(),
                     autoGenerateName: true,
                     files: null,
-                    onEvent: HandleDifyEvent   // ⬅️ 关键：驱动可视化
+                    onEvent: (evt, obj) => HandleDifyEvent(e.RequestId, evt, obj)   // ⬅️ 关键：驱动可视化
                 );
             }
             catch (TaskCanceledException)
             {
-                if (e.TimeoutCancellationToken.IsCancellationRequested
-                    && !e.UserCancellationToken.IsCancellationRequested)
-                {
-                    e.AppendToken($"\n\n> ⚠️ 对话超时，已在 {ChatHardTimeout.TotalMinutes:0} 分钟后自动停止。\n");
-                    e.Complete?.Invoke();
-                    AddOrUpdateStep("超时", running: false, done: false, asError: true);
-                    CurrentRunningTitle = string.Empty;
-                    ProgressDoneAndHideSoon();
-                    _ = _dify?.TryStopAsync();
-                }
+                if (TryHandleExpectedStreamStop(e))
+                    return;
+            }
+            catch (OperationCanceledException)
+            {
+                if (TryHandleExpectedStreamStop(e))
+                    return;
             }
             catch (Exception ex)
             {
+                if (TryHandleExpectedStreamStop(e))
+                    return;
+
                 e.AppendToken($"\n\n> ❌ 调用失败：{ex.Message}\n");
                 e.Complete?.Invoke();
-                AddOrUpdateStep("错误", running: false, done: false, asError: true);
-                ProgressDoneAndHideSoon();
+                if (IsActiveStreamRequest(e.RequestId))
+                {
+                    AddOrUpdateStep("错误", running: false, done: false, asError: true);
+                    CurrentRunningTitle = string.Empty;
+                    ProgressDoneAndHideSoon(e.RequestId);
+                }
             }
             finally
             {
@@ -224,20 +230,68 @@ namespace EW_Assistant.Views
             IsProgressVisible = true;
         }
 
-        private void ProgressDoneAndHideSoon()
+        private void ProgressDoneAndHideSoon(long requestId)
         {
             // 1～1.5s 后隐藏（避免“闪一下”）
             var _ = Task.Run(async () =>
             {
                 await Task.Delay(1200);
-                Dispatcher.Invoke(() => IsProgressVisible = false);
+                Dispatcher.Invoke(() =>
+                {
+                    if (!IsActiveStreamRequest(requestId))
+                        return;
+
+                    IsProgressVisible = false;
+                });
             });
         }
 
-        private void HandleDifyEvent(string evt, Newtonsoft.Json.Linq.JObject obj)
+        private bool TryHandleExpectedStreamStop(StreamRequestEventArgs e)
+        {
+            if (e == null)
+                return false;
+
+            if (e.TimeoutCancellationToken.IsCancellationRequested
+                && !e.UserCancellationToken.IsCancellationRequested)
+            {
+                e.AppendToken($"\n\n> ⚠️ 对话超时，已在 {ChatHardTimeout.TotalMinutes:0} 分钟后自动停止。\n");
+                e.Complete?.Invoke();
+                if (IsActiveStreamRequest(e.RequestId))
+                {
+                    AddOrUpdateStep("超时", running: false, done: false, asError: true);
+                    CurrentRunningTitle = string.Empty;
+                    ProgressDoneAndHideSoon(e.RequestId);
+                }
+
+                _ = _dify?.TryStopAsync();
+                return true;
+            }
+
+            if (e.UserCancellationToken.IsCancellationRequested || e.CancellationToken.IsCancellationRequested)
+            {
+                e.Complete?.Invoke();
+                if (IsActiveStreamRequest(e.RequestId))
+                {
+                    CurrentRunningTitle = string.Empty;
+                    ProgressDoneAndHideSoon(e.RequestId);
+                }
+
+                return true;
+            }
+
+            return false;
+        }
+
+        private bool IsActiveStreamRequest(long requestId)
+        {
+            return requestId == Interlocked.Read(ref _activeStreamRequestId);
+        }
+
+        private void HandleDifyEvent(long requestId, string evt, Newtonsoft.Json.Linq.JObject obj)
         {
             // 所有 UI 更新都走 UI 线程
-            if (!Dispatcher.CheckAccess()) { Dispatcher.Invoke(() => HandleDifyEvent(evt, obj)); return; }
+            if (!Dispatcher.CheckAccess()) { Dispatcher.Invoke(() => HandleDifyEvent(requestId, evt, obj)); return; }
+            if (!IsActiveStreamRequest(requestId)) return;
 
             switch (evt)
             {
@@ -276,7 +330,7 @@ namespace EW_Assistant.Views
 
                 case "message_end":
                     // 回复结束，1.2s 后隐藏
-                    ProgressDoneAndHideSoon();
+                    ProgressDoneAndHideSoon(requestId);
                     break;
 
                 case "error":
@@ -359,12 +413,15 @@ namespace EW_Assistant.Views
         private void StartStream(string text)
         {
             var bot = AddBotMarkdown(string.Empty);
+            var requestId = Interlocked.Increment(ref _nextStreamRequestId);
+            Interlocked.Exchange(ref _activeStreamRequestId, requestId);
 
             _cts?.Cancel();
             _cts = new CancellationTokenSource();
             var timeoutCts = new CancellationTokenSource(ChatHardTimeout);
             var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, timeoutCts.Token);
             var args = new StreamRequestEventArgs(
+                requestId: requestId,
                 input: text,
                 ct: linkedCts.Token,
                 userCt: _cts.Token,
@@ -597,6 +654,7 @@ namespace EW_Assistant.Views
             try { _cts?.Cancel(); } catch { }
             _ = _dify?.TryStopAsync();
             _cts = null;
+            Interlocked.Exchange(ref _activeStreamRequestId, 0);
 
             foreach (var kv in _streamStates.Values)
             {
@@ -1020,6 +1078,7 @@ namespace EW_Assistant.Views
     // ====== 事件参数：外部对接推流 ======
     public class StreamRequestEventArgs : EventArgs, IDisposable
     {
+        public long RequestId { get; }
         public string Input { get; }
         public CancellationToken CancellationToken { get; }
         public CancellationToken UserCancellationToken { get; }
@@ -1030,10 +1089,11 @@ namespace EW_Assistant.Views
         private readonly CancellationTokenSource _linkedCts;
         private readonly CancellationTokenSource _timeoutCts;
 
-        public StreamRequestEventArgs(string input, CancellationToken ct, CancellationToken userCt, CancellationToken timeoutCt,
+        public StreamRequestEventArgs(long requestId, string input, CancellationToken ct, CancellationToken userCt, CancellationToken timeoutCt,
             Action<string> appendToken, Action<string> replaceAll, Action complete,
             CancellationTokenSource linkedCts, CancellationTokenSource timeoutCts)
         {
+            RequestId = requestId;
             Input = input;
             CancellationToken = ct;
             UserCancellationToken = userCt;
