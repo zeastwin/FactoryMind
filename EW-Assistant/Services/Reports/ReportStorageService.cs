@@ -40,7 +40,7 @@ namespace EW_Assistant.Services.Reports
         /// </summary>
         public bool DailyReportExists(ReportType type, DateTime date)
         {
-            if (type != ReportType.DailyProd && type != ReportType.DailyAlarm)
+            if (!type.IsDaily())
             {
                 return false;
             }
@@ -62,7 +62,7 @@ namespace EW_Assistant.Services.Reports
         /// </summary>
         public bool WeeklyReportExists(ReportType type, DateTime endDate)
         {
-            if (type != ReportType.WeeklyProd && type != ReportType.WeeklyAlarm)
+            if (!type.IsWeekly())
             {
                 return false;
             }
@@ -150,13 +150,7 @@ namespace EW_Assistant.Services.Reports
         /// </summary>
         public string ReadReportAnalysisContent(ReportInfo info)
         {
-            if (info == null || string.IsNullOrWhiteSpace(info.FilePath))
-            {
-                return string.Empty;
-            }
-
-            var path = BuildArtifactPath(info.FilePath, ".analysis.md");
-            return File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : string.Empty;
+            return ReadArtifactContent(info, ".analysis.md");
         }
 
         /// <summary>
@@ -164,13 +158,7 @@ namespace EW_Assistant.Services.Reports
         /// </summary>
         public string ReadReportDataSnapshot(ReportInfo info)
         {
-            if (info == null || string.IsNullOrWhiteSpace(info.FilePath))
-            {
-                return string.Empty;
-            }
-
-            var path = BuildArtifactPath(info.FilePath, ".data.json");
-            return File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : string.Empty;
+            return ReadArtifactContent(info, ".data.json");
         }
 
         /// <summary>
@@ -178,7 +166,7 @@ namespace EW_Assistant.Services.Reports
         /// </summary>
         public string SaveReportContent(ReportType type, DateTime date, string markdown)
         {
-            if (type != ReportType.DailyProd && type != ReportType.DailyAlarm)
+            if (!type.IsDaily())
             {
                 throw new ArgumentException("日报类型不匹配，请使用周报保存重载。", "type");
             }
@@ -194,7 +182,7 @@ namespace EW_Assistant.Services.Reports
         /// </summary>
         public string SaveReportContent(ReportType type, DateTime startDate, DateTime endDate, string markdown)
         {
-            if (type != ReportType.WeeklyProd && type != ReportType.WeeklyAlarm)
+            if (!type.IsWeekly())
             {
                 throw new ArgumentException("周报类型不匹配，请使用日报保存重载。", "type");
             }
@@ -336,7 +324,7 @@ namespace EW_Assistant.Services.Reports
             DateTime? endDate = null;
 
             var suffix = TrimTypePrefix(type, nameWithoutExt);
-            if (type == ReportType.DailyProd || type == ReportType.DailyAlarm)
+            if (type.IsDaily())
             {
                 DateTime parsed;
                 if (DateTime.TryParseExact(suffix, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed))
@@ -404,7 +392,7 @@ namespace EW_Assistant.Services.Reports
         private string BuildTitle(ReportType type, DateTime? date, DateTime? startDate, DateTime? endDate, string fallbackName)
         {
             var typeName = GetTypeDisplayName(type);
-            if (type == ReportType.DailyProd || type == ReportType.DailyAlarm)
+            if (type.IsDaily())
             {
                 if (date.HasValue)
                 {
@@ -424,7 +412,7 @@ namespace EW_Assistant.Services.Reports
 
         private string BuildDateLabel(ReportType type, DateTime? date, DateTime? startDate, DateTime? endDate)
         {
-            if (type == ReportType.DailyProd || type == ReportType.DailyAlarm)
+            if (type.IsDaily())
             {
                 if (date.HasValue)
                 {
@@ -446,7 +434,7 @@ namespace EW_Assistant.Services.Reports
         {
             var dir = EnsureTypeDirectory(type);
             string fileName;
-            if (type == ReportType.DailyProd || type == ReportType.DailyAlarm)
+            if (type.IsDaily())
             {
                 fileName = string.Format(CultureInfo.InvariantCulture, "{0}_{1:yyyy-MM-dd}.md", type, startDate);
             }
@@ -466,6 +454,17 @@ namespace EW_Assistant.Services.Reports
             {
                 Directory.CreateDirectory(dir);
             }
+        }
+
+        private static string ReadArtifactContent(ReportInfo info, string artifactExtension)
+        {
+            if (info == null || string.IsNullOrWhiteSpace(info.FilePath))
+            {
+                return string.Empty;
+            }
+
+            var path = BuildArtifactPath(info.FilePath, artifactExtension);
+            return File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : string.Empty;
         }
 
         private static bool IsArtifactMarkdownFile(string path)

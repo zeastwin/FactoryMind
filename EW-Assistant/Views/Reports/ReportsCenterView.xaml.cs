@@ -1,8 +1,5 @@
 using System;
 using System.ComponentModel;
-using System.Diagnostics;
-using System.IO;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -10,7 +7,6 @@ using System.Windows.Media;
 using EW_Assistant.Services.Reports;
 using EW_Assistant.Domain.Reports;
 using EW_Assistant.ViewModels;
-using Microsoft.Win32;
 using SkiaSharp.Views.Desktop;
 
 namespace EW_Assistant.Views.Reports
@@ -46,49 +42,21 @@ namespace EW_Assistant.Views.Reports
             }
         }
 
-        private void DailyProdButton_Click(object sender, RoutedEventArgs e)
+        private void ReportTypeButton_Click(object sender, RoutedEventArgs e)
         {
-            _viewModel.SwitchReportType(ReportType.DailyProd);
-        }
-
-        private void WeeklyProdButton_Click(object sender, RoutedEventArgs e)
-        {
-            _viewModel.SwitchReportType(ReportType.WeeklyProd);
-        }
-
-        private void DailyAlarmButton_Click(object sender, RoutedEventArgs e)
-        {
-            _viewModel.SwitchReportType(ReportType.DailyAlarm);
-        }
-
-        private void WeeklyAlarmButton_Click(object sender, RoutedEventArgs e)
-        {
-            _viewModel.SwitchReportType(ReportType.WeeklyAlarm);
+            if (sender is Button button && button.Tag is ReportType reportType)
+            {
+                _viewModel.SwitchReportType(reportType);
+            }
         }
 
         private void OpenFolderButton_Click(object sender, RoutedEventArgs e)
         {
             var info = _viewModel.SelectedReport;
-            if (info == null || string.IsNullOrWhiteSpace(info.FilePath))
+            string errorMessage;
+            if (!ReportWindowHelper.TryRevealInExplorer(info?.FilePath, out errorMessage))
             {
-                MessageBox.Show("请选择有效的报表文件。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            if (!File.Exists(info.FilePath))
-            {
-                MessageBox.Show("报表文件不存在，可能已被移动或删除。", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            try
-            {
-                var args = "/select,\"" + info.FilePath + "\"";
-                Process.Start("explorer.exe", args);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("打开资源管理器失败：" + ex.Message, "提示", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(errorMessage, "提示", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
 
@@ -101,14 +69,7 @@ namespace EW_Assistant.Views.Reports
                 return;
             }
 
-            var dialog = new SaveFileDialog
-            {
-                Filter = "图文报表包 (*.zip)|*.zip|HTML 文件 (*.html)|*.html|PDF 文件 (*.pdf)|*.pdf|Markdown 文件 (*.md)|*.md",
-                FilterIndex = 1,
-                FileName = BuildDefaultExportFileName(info),
-                AddExtension = true,
-                Title = "导出报表"
-            };
+            var dialog = ReportWindowHelper.CreateExportDialog(info, "导出报表");
 
             var result = dialog.ShowDialog();
             if (result != true || string.IsNullOrWhiteSpace(dialog.FileName))
@@ -116,7 +77,7 @@ namespace EW_Assistant.Views.Reports
                 return;
             }
 
-            var format = ResolveExportFormat(dialog.FilterIndex, dialog.FileName);
+            var format = ReportWindowHelper.ResolveExportFormat(dialog.FilterIndex, dialog.FileName);
             string error;
             if (_viewModel.TryExportReport(info, format, dialog.FileName, out error))
             {
@@ -254,45 +215,5 @@ namespace EW_Assistant.Views.Reports
             return null;
         }
 
-        private static ReportExportFormat ResolveExportFormat(int filterIndex, string fileName)
-        {
-            switch (filterIndex)
-            {
-                case 1:
-                    return ReportExportFormat.Package;
-                case 2:
-                    return ReportExportFormat.Html;
-                case 3:
-                    return ReportExportFormat.Pdf;
-                case 4:
-                    return ReportExportFormat.Markdown;
-            }
-
-            var extension = Path.GetExtension(fileName) ?? string.Empty;
-            if (extension.Equals(".zip", StringComparison.OrdinalIgnoreCase))
-            {
-                return ReportExportFormat.Package;
-            }
-            if (extension.Equals(".html", StringComparison.OrdinalIgnoreCase) || extension.Equals(".htm", StringComparison.OrdinalIgnoreCase))
-            {
-                return ReportExportFormat.Html;
-            }
-            if (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase))
-            {
-                return ReportExportFormat.Pdf;
-            }
-            return ReportExportFormat.Markdown;
-        }
-
-        private static string BuildDefaultExportFileName(ReportInfo info)
-        {
-            var baseName = Path.GetFileNameWithoutExtension(info?.FileName);
-            if (string.IsNullOrWhiteSpace(baseName))
-            {
-                baseName = "report";
-            }
-
-            return baseName + ".zip";
-        }
     }
 }

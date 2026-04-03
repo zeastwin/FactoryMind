@@ -32,7 +32,6 @@ namespace EW_Assistant.ViewModels
         private string _previewMarkdown;
         private ReportInfo _selectedReport;
         private bool _isBusy;
-        private CancellationTokenSource _cts;
         private ReportChartDefinition _primaryChart;
         private ReportChartDefinition _secondaryChart;
         private ReportChartDefinition _tertiaryChart;
@@ -195,36 +194,9 @@ namespace EW_Assistant.ViewModels
             using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             try
             {
-                ReportInfo generated = null;
-                if (info.Type == ReportType.DailyProd || info.Type == ReportType.DailyAlarm)
-                {
-                    var date = info.Date ?? DateTime.Today;
-                    if (info.Type == ReportType.DailyProd)
-                        generated = await _generator.GenerateDailyProdAsync(date, cts.Token, true);
-                    else
-                        generated = await _generator.GenerateDailyAlarmAsync(date, cts.Token, true);
-                }
-                else if (info.Type == ReportType.WeeklyProd || info.Type == ReportType.WeeklyAlarm)
-                {
-                    var end = info.EndDate ?? DateTime.Today;
-                    generated = info.Type == ReportType.WeeklyProd
-                        ? await _generator.GenerateWeeklyProdAsync(end, cts.Token, true)
-                        : await _generator.GenerateWeeklyAlarmAsync(end, cts.Token, true);
-                }
-
-                LoadReports(info.Type);
-                if (generated != null)
-                {
-                    var target = FindMatchingReport(generated);
-                    if (target != null)
-                    {
-                        SelectedReport = target;
-                    }
-
-                    return ReportRegenerateOutcome.Generated;
-                }
-
-                return ReportRegenerateOutcome.Skipped;
+                var generated = await GenerateByReportInfoAsync(info, cts.Token, true);
+                ReloadReportsAndReselect(info.Type, generated);
+                return generated != null ? ReportRegenerateOutcome.Generated : ReportRegenerateOutcome.Skipped;
             }
             catch (OperationCanceledException)
             {
@@ -247,118 +219,20 @@ namespace EW_Assistant.ViewModels
             }
         }
 
-        /// <summary>
-        /// 触发生成报表并刷新列表。
-        /// </summary>
-        public async Task GenerateReportAsync(ReportType type)
-        {
-            if (IsBusy)
-            {
-                if (type != CurrentReportType)
-                {
-                    SwitchReportType(type);
-                }
-                return;
-            }
-
-            var cts = new CancellationTokenSource();
-            _cts = cts;
-            IsBusy = true;
-            CurrentReportType = type;
-
-            ReportInfo generated = null;
-            var today = DateTime.Today;
-            var prevWeekStart = GetPreviousWeekStart(today);
-            var prevWeekEnd = prevWeekStart.AddDays(6);
-
-            try
-            {
-                var needGenerate = true;
-                if (type == ReportType.DailyProd)
-                {
-                    needGenerate = !_storage.DailyReportExists(type, today);
-                    if (needGenerate)
-                        generated = await _generator.GenerateDailyProdAsync(today, cts.Token);
-                }
-                else if (type == ReportType.DailyAlarm)
-                {
-                    needGenerate = !_storage.DailyReportExists(type, today);
-                    if (needGenerate)
-                        generated = await _generator.GenerateDailyAlarmAsync(today, cts.Token);
-                }
-                else if (type == ReportType.WeeklyProd)
-                {
-                    needGenerate = !_storage.WeeklyReportExists(type, prevWeekEnd);
-                    if (needGenerate)
-                        generated = await _generator.GenerateWeeklyProdAsync(prevWeekEnd, cts.Token);
-                }
-                else if (type == ReportType.WeeklyAlarm)
-                {
-                    needGenerate = !_storage.WeeklyReportExists(type, prevWeekEnd);
-                    if (needGenerate)
-                        generated = await _generator.GenerateWeeklyAlarmAsync(prevWeekEnd, cts.Token);
-                }
-
-                LoadReports(type);
-                if (generated != null)
-                {
-                    var target = FindMatchingReport(generated);
-                    if (target != null)
-                    {
-                        SelectedReport = target;
-                    }
-                }
-                else if (!needGenerate && Reports.Count > 0)
-                {
-                    SelectedReport = Reports[0];
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                ResetPreview("生成已取消。");
-            }
-            catch (ReportGenerationException ex)
-            {
-                ResetPreview(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                ResetPreview("生成报表失败：" + ex.Message);
-            }
-            finally
-            {
-                if (_cts == cts)
-                {
-                    _cts = null;
-                    try { cts.Dispose(); } catch { }
-                }
-                IsBusy = false;
-            }
-        }
-
         private void LoadReports(ReportType type)
         {
-            IList<ReportInfo> reports = null;
-            Reports.Clear();
+            ReplaceItems(Reports, null);
             SelectedReport = null;
             ResetPreview("正在加载报表列表，请稍候...");
 
             try
             {
-                reports = _storage.GetReportsByType(type);
+                ReplaceItems(Reports, _storage.GetReportsByType(type));
             }
             catch (Exception ex)
             {
                 ResetPreview("扫描报表目录时出错：" + ex.Message);
                 return;
-            }
-
-            if (reports != null)
-            {
-                foreach (var r in reports)
-                {
-                    Reports.Add(r);
-                }
             }
 
             if (Reports.Count > 0)
@@ -393,30 +267,9 @@ namespace EW_Assistant.ViewModels
 
         private void ApplyPreview(StructuredReportPreview preview)
         {
-            PreviewKpis.Clear();
-            PreviewNotes.Clear();
-            PreviewSummaryPoints.Clear();
-
-            if (preview != null && preview.Kpis != null)
-            {
-                foreach (var item in preview.Kpis)
-                {
-                    PreviewKpis.Add(item);
-                }
-            }
-
-            if (preview != null && preview.Notes != null)
-            {
-                foreach (var note in preview.Notes.Where(x => !string.IsNullOrWhiteSpace(x)))
-                {
-                    PreviewNotes.Add(note);
-                }
-            }
-
-            foreach (var point in BuildSummaryPoints(preview))
-            {
-                PreviewSummaryPoints.Add(point);
-            }
+            ReplaceItems(PreviewKpis, preview?.Kpis);
+            ReplaceItems(PreviewNotes, preview?.Notes?.Where(x => !string.IsNullOrWhiteSpace(x)));
+            ReplaceItems(PreviewSummaryPoints, BuildSummaryPoints(preview));
 
             PreviewMarkdown = !string.IsNullOrWhiteSpace(preview?.AnalysisMarkdown)
                 ? preview.AnalysisMarkdown
@@ -433,10 +286,9 @@ namespace EW_Assistant.ViewModels
 
         private void ResetPreview(string message, string title = null)
         {
-            PreviewKpis.Clear();
-            PreviewNotes.Clear();
-            PreviewSummaryPoints.Clear();
-            PreviewSummaryPoints.Add(string.IsNullOrWhiteSpace(message) ? "暂无摘要内容。" : message);
+            ReplaceItems(PreviewKpis, null);
+            ReplaceItems(PreviewNotes, null);
+            ReplaceItems(PreviewSummaryPoints, new[] { string.IsNullOrWhiteSpace(message) ? "暂无摘要内容。" : message });
             PreviewMarkdown = BuildPlaceholderMarkdown(message, title);
             PrimaryChart = null;
             SecondaryChart = null;
@@ -498,6 +350,43 @@ namespace EW_Assistant.ViewModels
             return info == null ? null : _previewBuilder.Build(info);
         }
 
+        private async Task<ReportInfo> GenerateByReportInfoAsync(ReportInfo info, CancellationToken token, bool force)
+        {
+            if (info == null)
+            {
+                return null;
+            }
+
+            switch (info.Type)
+            {
+                case ReportType.DailyProd:
+                    return await _generator.GenerateDailyProdAsync(info.Date ?? DateTime.Today, token, force);
+                case ReportType.DailyAlarm:
+                    return await _generator.GenerateDailyAlarmAsync(info.Date ?? DateTime.Today, token, force);
+                case ReportType.WeeklyProd:
+                    return await _generator.GenerateWeeklyProdAsync(info.EndDate ?? DateTime.Today, token, force);
+                case ReportType.WeeklyAlarm:
+                    return await _generator.GenerateWeeklyAlarmAsync(info.EndDate ?? DateTime.Today, token, force);
+                default:
+                    return null;
+            }
+        }
+
+        private void ReloadReportsAndReselect(ReportType type, ReportInfo generated)
+        {
+            LoadReports(type);
+            if (generated == null)
+            {
+                return;
+            }
+
+            var target = FindMatchingReport(generated);
+            if (target != null)
+            {
+                SelectedReport = target;
+            }
+        }
+
         private ReportInfo FindMatchingReport(ReportInfo generated)
         {
             if (generated == null || Reports == null || Reports.Count == 0)
@@ -508,15 +397,6 @@ namespace EW_Assistant.ViewModels
             return Reports.FirstOrDefault(r =>
                 (!string.IsNullOrWhiteSpace(generated.Id) && string.Equals(r.Id, generated.Id, StringComparison.OrdinalIgnoreCase)) ||
                 (!string.IsNullOrWhiteSpace(generated.FilePath) && string.Equals(r.FilePath, generated.FilePath, StringComparison.OrdinalIgnoreCase)));
-        }
-
-        private DateTime GetPreviousWeekStart(DateTime referenceDate)
-        {
-            var day = referenceDate.Date;
-            int diff = (int)day.DayOfWeek - (int)DayOfWeek.Monday;
-            if (diff < 0) diff += 7;
-            var currentWeekStart = day.AddDays(-diff);
-            return currentWeekStart.AddDays(-7);
         }
 
         private string GetCurrentTypeDisplayName()
@@ -592,6 +472,25 @@ namespace EW_Assistant.ViewModels
                 {
                     break;
                 }
+            }
+        }
+
+        private static void ReplaceItems<T>(ObservableCollection<T> target, IEnumerable<T> items)
+        {
+            if (target == null)
+            {
+                return;
+            }
+
+            target.Clear();
+            if (items == null)
+            {
+                return;
+            }
+
+            foreach (var item in items)
+            {
+                target.Add(item);
             }
         }
 

@@ -31,216 +31,136 @@ namespace EW_Assistant.Services.Reports
             _weeklyAlarmCalculator = new WeeklyAlarmCalculator();
         }
 
-        public async Task<ReportInfo> GenerateDailyProdAsync(DateTime date, CancellationToken token = default(CancellationToken), bool force = false)
+        public Task<ReportInfo> GenerateDailyProdAsync(DateTime date, CancellationToken token = default(CancellationToken), bool force = false)
         {
-            string promptText = null;
-            try
-            {
-                // 如果已存在，直接返回
-                var existing = _storage.GetDailyReportInfo(ReportType.DailyProd, date.Date);
-                if (!force && existing != null)
-                {
-                    return existing;
-                }
-
-                token.ThrowIfCancellationRequested();
-
-                var data = _dailyProdCalculator.Calculate(date.Date);
-                string skipReason;
-                if (ShouldSkipDailyProd(data, out skipReason))
-                {
-                    CleanupSkippedExistingReport(existing, force);
-                    LogSkippedGeneration(ReportType.DailyProd, date.Date, null, skipReason, existing, force);
-                    return null;
-                }
-
-                var prompt = DailyProdReportPromptBuilder.BuildPayload(data);
-                if (prompt != null)
-                {
-                    if (!string.IsNullOrWhiteSpace(prompt.CombinedPrompt))
-                    {
-                        promptText = prompt.CombinedPrompt;
-                    }
-                    else
-                    {
-                        var sbPrompt = new StringBuilder();
-                        if (!string.IsNullOrWhiteSpace(prompt.ReportTask))
-                        {
-                            sbPrompt.AppendLine("【REPORT_TASK】");
-                            sbPrompt.AppendLine(prompt.ReportTask.Trim());
-                        }
-
-                        if (!string.IsNullOrWhiteSpace(prompt.ReportDataJson))
-                        {
-                            sbPrompt.AppendLine("【REPORT_DATA_JSON】");
-                            sbPrompt.AppendLine(prompt.ReportDataJson.Trim());
-                        }
-
-                        promptText = sbPrompt.Length > 0 ? sbPrompt.ToString() : null;
-                    }
-                }
-                var analysisMd = await _llm.GenerateMarkdownAsync(prompt.ReportTask, prompt.ReportDataJson, token).ConfigureAwait(false);
-                var fullMd = DailyProdReportMarkdownFormatter.Render(data, analysisMd);
-
-                var path = _storage.SaveReportContent(ReportType.DailyProd, date.Date, fullMd);
-                _storage.SaveReportArtifacts(path, analysisMd, prompt.ReportDataJson);
-                var info = _storage.GetReportInfoByPath(ReportType.DailyProd, path) ?? BuildFallbackInfo(ReportType.DailyProd, date.Date, null, path);
-                LogGeneration(ReportType.DailyProd, date.Date, null, path, true, null, fullMd, promptText);
-                return info;
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                LogGeneration(ReportType.DailyProd, date.Date, null, null, false, ex.Message, null, promptText);
-                throw new ReportGenerationException("生成日报失败：" + ex.Message, ex);
-            }
+            return GenerateDailyReportAsync(
+                ReportType.DailyProd,
+                date,
+                token,
+                force,
+                _dailyProdCalculator.Calculate,
+                GetDailyProdSkipReason,
+                DailyProdReportPromptBuilder.BuildPayload,
+                DailyProdReportMarkdownFormatter.Render,
+                "生成日报失败");
         }
 
-        public async Task<ReportInfo> GenerateDailyAlarmAsync(DateTime date, CancellationToken token = default(CancellationToken), bool force = false)
+        public Task<ReportInfo> GenerateDailyAlarmAsync(DateTime date, CancellationToken token = default(CancellationToken), bool force = false)
         {
-            string promptText = null;
-            try
-            {
-                var existing = _storage.GetDailyReportInfo(ReportType.DailyAlarm, date.Date);
-                if (!force && existing != null)
-                {
-                    return existing;
-                }
-
-                token.ThrowIfCancellationRequested();
-
-                var data = _dailyAlarmCalculator.Calculate(date.Date);
-                string skipReason;
-                if (ShouldSkipDailyAlarm(data, out skipReason))
-                {
-                    CleanupSkippedExistingReport(existing, force);
-                    LogSkippedGeneration(ReportType.DailyAlarm, date.Date, null, skipReason, existing, force);
-                    return null;
-                }
-
-                var prompt = DailyAlarmReportPromptBuilder.BuildPayload(data);
-                if (prompt != null)
-                {
-                    if (!string.IsNullOrWhiteSpace(prompt.CombinedPrompt))
-                    {
-                        promptText = prompt.CombinedPrompt;
-                    }
-                    else
-                    {
-                        var sbPrompt = new StringBuilder();
-                        if (!string.IsNullOrWhiteSpace(prompt.ReportTask))
-                        {
-                            sbPrompt.AppendLine("【REPORT_TASK】");
-                            sbPrompt.AppendLine(prompt.ReportTask.Trim());
-                        }
-
-                        if (!string.IsNullOrWhiteSpace(prompt.ReportDataJson))
-                        {
-                            sbPrompt.AppendLine("【REPORT_DATA_JSON】");
-                            sbPrompt.AppendLine(prompt.ReportDataJson.Trim());
-                        }
-
-                        promptText = sbPrompt.Length > 0 ? sbPrompt.ToString() : null;
-                    }
-                }
-                var analysisMd = await _llm.GenerateMarkdownAsync(prompt.ReportTask, prompt.ReportDataJson, token).ConfigureAwait(false);
-                var fullMd = DailyAlarmReportMarkdownFormatter.Render(data, analysisMd);
-
-                var path = _storage.SaveReportContent(ReportType.DailyAlarm, date.Date, fullMd);
-                _storage.SaveReportArtifacts(path, analysisMd, prompt.ReportDataJson);
-                var info = _storage.GetReportInfoByPath(ReportType.DailyAlarm, path) ?? BuildFallbackInfo(ReportType.DailyAlarm, date.Date, null, path);
-                LogGeneration(ReportType.DailyAlarm, date.Date, null, path, true, null, fullMd, promptText);
-                return info;
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                LogGeneration(ReportType.DailyAlarm, date.Date, null, null, false, ex.Message, null, promptText);
-                throw new ReportGenerationException("生成报警日报失败：" + ex.Message, ex);
-            }
+            return GenerateDailyReportAsync(
+                ReportType.DailyAlarm,
+                date,
+                token,
+                force,
+                _dailyAlarmCalculator.Calculate,
+                GetDailyAlarmSkipReason,
+                DailyAlarmReportPromptBuilder.BuildPayload,
+                DailyAlarmReportMarkdownFormatter.Render,
+                "生成报警日报失败");
         }
 
-        public async Task<ReportInfo> GenerateWeeklyProdAsync(DateTime endDate, CancellationToken token = default(CancellationToken), bool force = false)
+        public Task<ReportInfo> GenerateWeeklyProdAsync(DateTime endDate, CancellationToken token = default(CancellationToken), bool force = false)
         {
-            var start = endDate.Date.AddDays(-6);
-            string promptText = null;
-            try
-            {
-                var existing = _storage.GetWeeklyReportInfo(ReportType.WeeklyProd, endDate.Date);
-                if (!force && existing != null)
-                {
-                    return existing;
-                }
-
-                token.ThrowIfCancellationRequested();
-
-                var data = _weeklyProdCalculator.Calculate(start, endDate.Date);
-                string skipReason;
-                if (ShouldSkipWeeklyProd(data, out skipReason))
-                {
-                    CleanupSkippedExistingReport(existing, force);
-                    LogSkippedGeneration(ReportType.WeeklyProd, start, endDate.Date, skipReason, existing, force);
-                    return null;
-                }
-
-                var prompt = WeeklyProdReportPromptBuilder.BuildPayload(data);
-                if (prompt != null)
-                {
-                    if (!string.IsNullOrWhiteSpace(prompt.CombinedPrompt))
-                    {
-                        promptText = prompt.CombinedPrompt;
-                    }
-                    else
-                    {
-                        var sbPrompt = new StringBuilder();
-                        if (!string.IsNullOrWhiteSpace(prompt.ReportTask))
-                        {
-                            sbPrompt.AppendLine("【REPORT_TASK】");
-                            sbPrompt.AppendLine(prompt.ReportTask.Trim());
-                        }
-
-                        if (!string.IsNullOrWhiteSpace(prompt.ReportDataJson))
-                        {
-                            sbPrompt.AppendLine("【REPORT_DATA_JSON】");
-                            sbPrompt.AppendLine(prompt.ReportDataJson.Trim());
-                        }
-
-                        promptText = sbPrompt.Length > 0 ? sbPrompt.ToString() : null;
-                    }
-                }
-                var analysisMd = await _llm.GenerateMarkdownAsync(prompt.ReportTask, prompt.ReportDataJson, token).ConfigureAwait(false);
-                var fullMd = WeeklyProdReportMarkdownFormatter.Render(data, analysisMd);
-
-                var path = _storage.SaveReportContent(ReportType.WeeklyProd, start, endDate.Date, fullMd);
-                _storage.SaveReportArtifacts(path, analysisMd, prompt.ReportDataJson);
-                var info = _storage.GetReportInfoByPath(ReportType.WeeklyProd, path) ?? BuildFallbackInfo(ReportType.WeeklyProd, start, endDate.Date, path);
-                LogGeneration(ReportType.WeeklyProd, start, endDate.Date, path, true, null, fullMd, promptText);
-                return info;
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                LogGeneration(ReportType.WeeklyProd, start, endDate.Date, null, false, ex.Message, null, promptText);
-                throw new ReportGenerationException("生成产能周报失败：" + ex.Message, ex);
-            }
+            return GenerateWeeklyReportAsync(
+                ReportType.WeeklyProd,
+                endDate,
+                token,
+                force,
+                _weeklyProdCalculator.Calculate,
+                GetWeeklyProdSkipReason,
+                WeeklyProdReportPromptBuilder.BuildPayload,
+                WeeklyProdReportMarkdownFormatter.Render,
+                "生成产能周报失败");
         }
 
-        public async Task<ReportInfo> GenerateWeeklyAlarmAsync(DateTime endDate, CancellationToken token = default(CancellationToken), bool force = false)
+        public Task<ReportInfo> GenerateWeeklyAlarmAsync(DateTime endDate, CancellationToken token = default(CancellationToken), bool force = false)
         {
-            var start = endDate.Date.AddDays(-6);
+            return GenerateWeeklyReportAsync(
+                ReportType.WeeklyAlarm,
+                endDate,
+                token,
+                force,
+                _weeklyAlarmCalculator.Calculate,
+                GetWeeklyAlarmSkipReason,
+                WeeklyAlarmReportPromptBuilder.BuildPayload,
+                WeeklyAlarmReportMarkdownFormatter.Render,
+                "生成报警周报失败");
+        }
+
+        private Task<ReportInfo> GenerateDailyReportAsync<TData>(
+            ReportType type,
+            DateTime date,
+            CancellationToken token,
+            bool force,
+            Func<DateTime, TData> calculate,
+            Func<TData, string> getSkipReason,
+            Func<TData, ReportPromptPayload> buildPayload,
+            Func<TData, string, string> renderMarkdown,
+            string failureMessage)
+        {
+            var reportDate = date.Date;
+            var existing = _storage.GetDailyReportInfo(type, reportDate);
+            return GenerateReportAsync(
+                type,
+                reportDate,
+                null,
+                token,
+                force,
+                existing,
+                () => calculate(reportDate),
+                getSkipReason,
+                buildPayload,
+                renderMarkdown,
+                markdown => _storage.SaveReportContent(type, reportDate, markdown),
+                failureMessage);
+        }
+
+        private Task<ReportInfo> GenerateWeeklyReportAsync<TData>(
+            ReportType type,
+            DateTime endDate,
+            CancellationToken token,
+            bool force,
+            Func<DateTime, DateTime, TData> calculate,
+            Func<TData, string> getSkipReason,
+            Func<TData, ReportPromptPayload> buildPayload,
+            Func<TData, string, string> renderMarkdown,
+            string failureMessage)
+        {
+            var reportEnd = endDate.Date;
+            var reportStart = reportEnd.AddDays(-6);
+            var existing = _storage.GetWeeklyReportInfo(type, reportEnd);
+            return GenerateReportAsync(
+                type,
+                reportStart,
+                reportEnd,
+                token,
+                force,
+                existing,
+                () => calculate(reportStart, reportEnd),
+                getSkipReason,
+                buildPayload,
+                renderMarkdown,
+                markdown => _storage.SaveReportContent(type, reportStart, reportEnd, markdown),
+                failureMessage);
+        }
+
+        private async Task<ReportInfo> GenerateReportAsync<TData>(
+            ReportType type,
+            DateTime start,
+            DateTime? end,
+            CancellationToken token,
+            bool force,
+            ReportInfo existing,
+            Func<TData> calculate,
+            Func<TData, string> getSkipReason,
+            Func<TData, ReportPromptPayload> buildPayload,
+            Func<TData, string, string> renderMarkdown,
+            Func<string, string> saveMarkdown,
+            string failureMessage)
+        {
             string promptText = null;
             try
             {
-                var existing = _storage.GetWeeklyReportInfo(ReportType.WeeklyAlarm, endDate.Date);
                 if (!force && existing != null)
                 {
                     return existing;
@@ -248,47 +168,30 @@ namespace EW_Assistant.Services.Reports
 
                 token.ThrowIfCancellationRequested();
 
-                var data = _weeklyAlarmCalculator.Calculate(start, endDate.Date);
-                string skipReason;
-                if (ShouldSkipWeeklyAlarm(data, out skipReason))
+                var data = calculate();
+                var skipReason = getSkipReason != null ? getSkipReason(data) : null;
+                if (!string.IsNullOrWhiteSpace(skipReason))
                 {
                     CleanupSkippedExistingReport(existing, force);
-                    LogSkippedGeneration(ReportType.WeeklyAlarm, start, endDate.Date, skipReason, existing, force);
+                    LogSkippedGeneration(type, start, end, skipReason, existing, force);
                     return null;
                 }
 
-                var prompt = WeeklyAlarmReportPromptBuilder.BuildPayload(data);
-                if (prompt != null)
+                var prompt = buildPayload != null ? buildPayload(data) : null;
+                if (prompt == null)
                 {
-                    if (!string.IsNullOrWhiteSpace(prompt.CombinedPrompt))
-                    {
-                        promptText = prompt.CombinedPrompt;
-                    }
-                    else
-                    {
-                        var sbPrompt = new StringBuilder();
-                        if (!string.IsNullOrWhiteSpace(prompt.ReportTask))
-                        {
-                            sbPrompt.AppendLine("【REPORT_TASK】");
-                            sbPrompt.AppendLine(prompt.ReportTask.Trim());
-                        }
-
-                        if (!string.IsNullOrWhiteSpace(prompt.ReportDataJson))
-                        {
-                            sbPrompt.AppendLine("【REPORT_DATA_JSON】");
-                            sbPrompt.AppendLine(prompt.ReportDataJson.Trim());
-                        }
-
-                        promptText = sbPrompt.Length > 0 ? sbPrompt.ToString() : null;
-                    }
+                    throw new InvalidOperationException("未能构建报表 Prompt。");
                 }
-                var analysisMd = await _llm.GenerateMarkdownAsync(prompt.ReportTask, prompt.ReportDataJson, token).ConfigureAwait(false);
-                var fullMd = WeeklyAlarmReportMarkdownFormatter.Render(data, analysisMd);
 
-                var path = _storage.SaveReportContent(ReportType.WeeklyAlarm, start, endDate.Date, fullMd);
+                promptText = BuildPromptTraceText(prompt);
+                var analysisMd = await _llm.GenerateMarkdownAsync(prompt.ReportTask, prompt.ReportDataJson, token).ConfigureAwait(false);
+                var fullMd = renderMarkdown(data, analysisMd);
+                var path = saveMarkdown(fullMd);
+
                 _storage.SaveReportArtifacts(path, analysisMd, prompt.ReportDataJson);
-                var info = _storage.GetReportInfoByPath(ReportType.WeeklyAlarm, path) ?? BuildFallbackInfo(ReportType.WeeklyAlarm, start, endDate.Date, path);
-                LogGeneration(ReportType.WeeklyAlarm, start, endDate.Date, path, true, null, fullMd, promptText);
+
+                var info = _storage.GetReportInfoByPath(type, path) ?? BuildFallbackInfo(type, start, end, path);
+                LogGeneration(type, start, end, path, true, null, fullMd, promptText);
                 return info;
             }
             catch (OperationCanceledException)
@@ -297,8 +200,8 @@ namespace EW_Assistant.Services.Reports
             }
             catch (Exception ex)
             {
-                LogGeneration(ReportType.WeeklyAlarm, start, endDate.Date, null, false, ex.Message, null, promptText);
-                throw new ReportGenerationException("生成报警周报失败：" + ex.Message, ex);
+                LogGeneration(type, start, end, null, false, ex.Message, null, promptText);
+                throw new ReportGenerationException(failureMessage + "：" + ex.Message, ex);
             }
         }
 
@@ -307,7 +210,7 @@ namespace EW_Assistant.Services.Reports
             var display = _storage.GetTypeDisplayName(type);
             var title = display;
             var dateLabel = string.Empty;
-            if (type == ReportType.DailyProd || type == ReportType.DailyAlarm)
+            if (type.IsDaily())
             {
                 title = string.Format("{0}（{1:yyyy-MM-dd}）", display, start);
                 dateLabel = start.ToString("yyyy-MM-dd");
@@ -333,15 +236,15 @@ namespace EW_Assistant.Services.Reports
                 Id = Path.GetFileNameWithoutExtension(path),
                 Title = title,
                 DateLabel = dateLabel,
-                Date = (type == ReportType.DailyProd || type == ReportType.DailyAlarm) ? (DateTime?)start : null,
-                StartDate = (type == ReportType.WeeklyProd || type == ReportType.WeeklyAlarm) ? (DateTime?)start : null,
-                EndDate = (type == ReportType.WeeklyProd || type == ReportType.WeeklyAlarm) ? end : null,
+                Date = type.IsDaily() ? (DateTime?)start : null,
+                StartDate = type.IsWeekly() ? (DateTime?)start : null,
+                EndDate = type.IsWeekly() ? end : null,
                 FilePath = path,
                 FileName = Path.GetFileName(path),
                 GeneratedAt = DateTime.Now,
                 FileSize = size,
                 FileSizeText = FormatFileSizeForFallback(size),
-                IsToday = (type == ReportType.DailyProd || type == ReportType.DailyAlarm) && start.Date == DateTime.Now.Date
+                IsToday = type.IsDaily() && start.Date == DateTime.Now.Date
             };
         }
 
@@ -357,52 +260,60 @@ namespace EW_Assistant.Services.Reports
             return size + " B";
         }
 
-        private static bool ShouldSkipDailyProd(DailyProdData data, out string reason)
+        private static string BuildPromptTraceText(ReportPromptPayload prompt)
         {
-            if (data != null && data.DayTotal > 0)
+            if (prompt == null)
             {
-                reason = null;
-                return false;
+                return null;
             }
 
-            reason = "总产量为 0，已跳过当日产能报表生成。";
-            return true;
+            if (!string.IsNullOrWhiteSpace(prompt.CombinedPrompt))
+            {
+                return prompt.CombinedPrompt;
+            }
+
+            var sb = new StringBuilder();
+            if (!string.IsNullOrWhiteSpace(prompt.ReportTask))
+            {
+                sb.AppendLine("【REPORT_TASK】");
+                sb.AppendLine(prompt.ReportTask.Trim());
+            }
+
+            if (!string.IsNullOrWhiteSpace(prompt.ReportDataJson))
+            {
+                sb.AppendLine("【REPORT_DATA_JSON】");
+                sb.AppendLine(prompt.ReportDataJson.Trim());
+            }
+
+            return sb.Length > 0 ? sb.ToString() : null;
         }
 
-        private static bool ShouldSkipDailyAlarm(DailyAlarmData data, out string reason)
+        private static string GetDailyProdSkipReason(DailyProdData data)
         {
-            if (data != null && (data.DayAlarmCount > 0 || data.DayAlarmSeconds > 0))
-            {
-                reason = null;
-                return false;
-            }
-
-            reason = "报警条数和报警时长均为 0，已跳过当日报警报表生成。";
-            return true;
+            return data != null && data.DayTotal > 0
+                ? null
+                : "总产量为 0，已跳过当日产能报表生成。";
         }
 
-        private static bool ShouldSkipWeeklyProd(WeeklyProdData data, out string reason)
+        private static string GetDailyAlarmSkipReason(DailyAlarmData data)
         {
-            if (data != null && data.Total > 0)
-            {
-                reason = null;
-                return false;
-            }
-
-            reason = "周总产量为 0，已跳过产能周报生成。";
-            return true;
+            return data != null && (data.DayAlarmCount > 0 || data.DayAlarmSeconds > 0)
+                ? null
+                : "报警条数和报警时长均为 0，已跳过当日报警报表生成。";
         }
 
-        private static bool ShouldSkipWeeklyAlarm(WeeklyAlarmData data, out string reason)
+        private static string GetWeeklyProdSkipReason(WeeklyProdData data)
         {
-            if (data != null && (data.TotalCount > 0 || data.TotalDurationSeconds > 0))
-            {
-                reason = null;
-                return false;
-            }
+            return data != null && data.Total > 0
+                ? null
+                : "周总产量为 0，已跳过产能周报生成。";
+        }
 
-            reason = "周报警条数和总时长均为 0，已跳过报警周报生成。";
-            return true;
+        private static string GetWeeklyAlarmSkipReason(WeeklyAlarmData data)
+        {
+            return data != null && (data.TotalCount > 0 || data.TotalDurationSeconds > 0)
+                ? null
+                : "周报警条数和总时长均为 0，已跳过报警周报生成。";
         }
 
         private void CleanupSkippedExistingReport(ReportInfo existing, bool force)
@@ -422,7 +333,7 @@ namespace EW_Assistant.Services.Reports
                 var display = _storage.GetTypeDisplayName(type);
                 var sb = new StringBuilder();
                 sb.Append("[跳过生成] ").Append(display).Append(" ");
-                if (type == ReportType.DailyProd || type == ReportType.DailyAlarm)
+                if (type.IsDaily())
                 {
                     sb.Append(start.ToString("yyyy-MM-dd"));
                 }
@@ -437,7 +348,6 @@ namespace EW_Assistant.Services.Reports
                     sb.Append(" | 已清理旧空报表");
                 }
 
-                MainWindow.PostProgramInfo(sb.ToString(), "info");
                 AppendLocalReportLog(sb.ToString(), null, null);
             }
             catch
@@ -456,7 +366,7 @@ namespace EW_Assistant.Services.Reports
                 sb.Append(success ? "[生成完成] " : "[生成失败] ");
                 sb.Append(display);
 
-                if (type == ReportType.DailyProd || type == ReportType.DailyAlarm)
+                if (type.IsDaily())
                 {
                     sb.Append(" ").Append(start.ToString("yyyy-MM-dd"));
                 }

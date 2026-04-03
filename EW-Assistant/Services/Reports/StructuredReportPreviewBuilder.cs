@@ -9,88 +9,6 @@ using Newtonsoft.Json;
 
 namespace EW_Assistant.Services.Reports
 {
-    public class StructuredReportPreview
-    {
-        public StructuredReportPreview()
-        {
-            Kpis = new List<ReportPreviewKpi>();
-            Notes = new List<string>();
-        }
-
-        public IList<ReportPreviewKpi> Kpis { get; set; }
-        public ReportChartDefinition PrimaryChart { get; set; }
-        public ReportChartDefinition SecondaryChart { get; set; }
-        public ReportChartDefinition TertiaryChart { get; set; }
-        public string DetailTitle { get; set; }
-        public DataTable DetailTable { get; set; }
-        public string AnalysisMarkdown { get; set; }
-        public IList<string> Notes { get; set; }
-    }
-
-    public class ReportPreviewKpi
-    {
-        public string Title { get; set; }
-        public string Value { get; set; }
-        public string Hint { get; set; }
-        public Brush AccentBrush { get; set; }
-    }
-
-    public enum ReportChartKind
-    {
-        Bar,
-        StackedBar,
-        Line,
-        Donut
-    }
-
-    public enum ReportChartValueFormat
-    {
-        Number,
-        Percent,
-        DurationMinutes
-    }
-
-    public class ReportChartDefinition
-    {
-        public ReportChartDefinition()
-        {
-            Labels = new List<string>();
-            Series = new List<ReportChartSeriesDefinition>();
-        }
-
-        public string Title { get; set; }
-        public string Subtitle { get; set; }
-        public ReportChartKind Kind { get; set; }
-        public ReportChartValueFormat ValueFormat { get; set; }
-        public IList<string> Labels { get; set; }
-        public IList<ReportChartSeriesDefinition> Series { get; set; }
-        public string CenterText { get; set; }
-        public string CenterSubtext { get; set; }
-        public string EmptyHint { get; set; }
-
-        public bool HasData
-        {
-            get
-            {
-                return Series != null &&
-                       Series.Any(s => s != null && s.Values != null && s.Values.Any(v => Math.Abs(v) > 0.0001d));
-            }
-        }
-    }
-
-    public class ReportChartSeriesDefinition
-    {
-        public ReportChartSeriesDefinition()
-        {
-            Values = new List<double>();
-        }
-
-        public string Name { get; set; }
-        public string ColorHex { get; set; }
-        public Brush LegendBrush { get; set; }
-        public IList<double> Values { get; set; }
-    }
-
     public class StructuredReportPreviewBuilder
     {
         private static readonly string[] s_chartPalette =
@@ -260,6 +178,21 @@ namespace EW_Assistant.Services.Reports
             };
             preview.PrimaryChart.Series.Add(CreateSeries("PASS", "#2563EB", hours.Select(h => (double)h.Pass)));
             preview.PrimaryChart.Series.Add(CreateSeries("FAIL", "#F97316", hours.Select(h => (double)h.Fail)));
+            preview.PrimaryChart.DataPoints = hours
+                .Select(h => CreateDataPoint(
+                    HourLabel(h.Hour),
+                    HourRange(h.Hour) + " 产能结构",
+                    h.Total > 0
+                        ? "该小时总产量 " + FormatInt(h.Total) + "，良率 " + FormatPercent(h.Yield) + "。"
+                        : "该小时无产出记录。",
+                    BuildSingleRowTable(
+                        new[] { "时段", "PASS", "FAIL", "总量", "良率" },
+                        HourRange(h.Hour), FormatInt(h.Pass), FormatInt(h.Fail), FormatInt(h.Total), FormatPercent(h.Yield)),
+                    CreateMetric("PASS", FormatInt(h.Pass), "#2563EB"),
+                    CreateMetric("FAIL", FormatInt(h.Fail), "#F97316"),
+                    CreateMetric("总量", FormatInt(h.Total), "#0F172A"),
+                    CreateMetric("良率", FormatPercent(h.Yield), "#16A34A")))
+                .ToList();
 
             preview.SecondaryChart = new ReportChartDefinition
             {
@@ -271,6 +204,21 @@ namespace EW_Assistant.Services.Reports
                 EmptyHint = "当天没有可用于绘图的良率数据。"
             };
             preview.SecondaryChart.Series.Add(CreateSeries("良率", "#16A34A", hours.Select(h => h.Yield * 100d)));
+            preview.SecondaryChart.DataPoints = hours
+                .Select(h => CreateDataPoint(
+                    HourLabel(h.Hour),
+                    HourRange(h.Hour) + " 良率详情",
+                    h.Total > 0
+                        ? "该小时良率为 " + FormatPercent(h.Yield) + "，总产量 " + FormatInt(h.Total) + "。"
+                        : "该小时无产出，良率趋势仅作占位展示。",
+                    BuildSingleRowTable(
+                        new[] { "时段", "PASS", "FAIL", "总量", "良率" },
+                        HourRange(h.Hour), FormatInt(h.Pass), FormatInt(h.Fail), FormatInt(h.Total), FormatPercent(h.Yield)),
+                    CreateMetric("良率", FormatPercent(h.Yield), "#16A34A"),
+                    CreateMetric("总量", FormatInt(h.Total), "#0F172A"),
+                    CreateMetric("PASS", FormatInt(h.Pass), "#2563EB"),
+                    CreateMetric("FAIL", FormatInt(h.Fail), "#F97316")))
+                .ToList();
 
             preview.TertiaryChart = new ReportChartDefinition
             {
@@ -284,6 +232,27 @@ namespace EW_Assistant.Services.Reports
             };
             preview.TertiaryChart.Series.Add(CreateSeries("PASS", "#2563EB", new[] { (double)data.DayPass }));
             preview.TertiaryChart.Series.Add(CreateSeries("FAIL", "#F97316", new[] { (double)data.DayFail }));
+            preview.TertiaryChart.DataPoints = new List<ReportChartDataPoint>
+            {
+                CreateDataPoint(
+                    "PASS",
+                    "PASS 占比详情",
+                    "PASS 总数 " + FormatInt(data.DayPass) + "，占总产量 " + FormatPercent(data.DayTotal > 0 ? data.DayPass / (double)data.DayTotal : 0d) + "。",
+                    BuildSingleRowTable(
+                        new[] { "类型", "数量", "占比" },
+                        "PASS", FormatInt(data.DayPass), FormatPercent(data.DayTotal > 0 ? data.DayPass / (double)data.DayTotal : 0d)),
+                    CreateMetric("数量", FormatInt(data.DayPass), "#2563EB"),
+                    CreateMetric("占比", FormatPercent(data.DayTotal > 0 ? data.DayPass / (double)data.DayTotal : 0d), "#2563EB")),
+                CreateDataPoint(
+                    "FAIL",
+                    "FAIL 占比详情",
+                    "FAIL 总数 " + FormatInt(data.DayFail) + "，占总产量 " + FormatPercent(data.DayTotal > 0 ? data.DayFail / (double)data.DayTotal : 0d) + "。",
+                    BuildSingleRowTable(
+                        new[] { "类型", "数量", "占比" },
+                        "FAIL", FormatInt(data.DayFail), FormatPercent(data.DayTotal > 0 ? data.DayFail / (double)data.DayTotal : 0d)),
+                    CreateMetric("数量", FormatInt(data.DayFail), "#F97316"),
+                    CreateMetric("占比", FormatPercent(data.DayTotal > 0 ? data.DayFail / (double)data.DayTotal : 0d), "#F97316"))
+            };
 
             preview.DetailTitle = "24 小时产能明细";
             preview.DetailTable = BuildDailyProdTable(hours);
@@ -318,6 +287,25 @@ namespace EW_Assistant.Services.Reports
                 EmptyHint = "当天没有读取到报警次数。"
             };
             preview.PrimaryChart.Series.Add(CreateSeries("报警次数", "#DC2626", hours.Select(h => (double)h.AlarmCount)));
+            preview.PrimaryChart.DataPoints = hours
+                .Select(h => CreateDataPoint(
+                    HourLabel(h.Hour),
+                    HourRange(h.Hour) + " 报警次数详情",
+                    h.AlarmCount > 0
+                        ? "该小时报警 " + FormatInt(h.AlarmCount) + " 条，累计 " + FormatDuration(h.AlarmSeconds) + "。"
+                        : "该小时无报警记录。",
+                    BuildSingleRowTable(
+                        new[] { "时段", "报警条数", "报警时长", "平均单次", "Top代码", "Top内容" },
+                        HourRange(h.Hour),
+                        FormatInt(h.AlarmCount),
+                        FormatDuration(h.AlarmSeconds),
+                        FormatSeconds(h.AvgSeconds()),
+                        string.IsNullOrWhiteSpace(h.TopAlarmCode) ? "无" : h.TopAlarmCode,
+                        string.IsNullOrWhiteSpace(h.TopAlarmContent) ? "无" : h.TopAlarmContent),
+                    CreateMetric("报警条数", FormatInt(h.AlarmCount), "#DC2626"),
+                    CreateMetric("报警时长", FormatDuration(h.AlarmSeconds), "#F97316"),
+                    CreateMetric("平均单次", FormatSeconds(h.AvgSeconds()), "#2563EB")))
+                .ToList();
 
             preview.SecondaryChart = new ReportChartDefinition
             {
@@ -329,6 +317,25 @@ namespace EW_Assistant.Services.Reports
                 EmptyHint = "当天没有读取到报警时长。"
             };
             preview.SecondaryChart.Series.Add(CreateSeries("报警时长", "#F97316", hours.Select(h => h.AlarmSeconds / 60d)));
+            preview.SecondaryChart.DataPoints = hours
+                .Select(h => CreateDataPoint(
+                    HourLabel(h.Hour),
+                    HourRange(h.Hour) + " 报警时长详情",
+                    h.AlarmSeconds > 0
+                        ? "该小时报警累计 " + FormatDuration(h.AlarmSeconds) + "，平均单次 " + FormatSeconds(h.AvgSeconds()) + "。"
+                        : "该小时无报警时长记录。",
+                    BuildSingleRowTable(
+                        new[] { "时段", "报警条数", "报警时长", "平均单次", "Top代码", "Top内容" },
+                        HourRange(h.Hour),
+                        FormatInt(h.AlarmCount),
+                        FormatDuration(h.AlarmSeconds),
+                        FormatSeconds(h.AvgSeconds()),
+                        string.IsNullOrWhiteSpace(h.TopAlarmCode) ? "无" : h.TopAlarmCode,
+                        string.IsNullOrWhiteSpace(h.TopAlarmContent) ? "无" : h.TopAlarmContent),
+                    CreateMetric("报警时长", FormatDuration(h.AlarmSeconds), "#F97316"),
+                    CreateMetric("报警条数", FormatInt(h.AlarmCount), "#DC2626"),
+                    CreateMetric("Top代码", string.IsNullOrWhiteSpace(h.TopAlarmCode) ? "无" : h.TopAlarmCode, "#7C3AED")))
+                .ToList();
 
             preview.TertiaryChart = new ReportChartDefinition
             {
@@ -344,6 +351,7 @@ namespace EW_Assistant.Services.Reports
             {
                 preview.TertiaryChart.Series.Add(item);
             }
+            preview.TertiaryChart.DataPoints = BuildAlarmCategoryDataPoints(topAlarms, data.DayAlarmSeconds, "当日报警类别");
 
             preview.DetailTitle = "24 小时报警明细";
             preview.DetailTable = BuildDailyAlarmTable(hours);
@@ -378,6 +386,24 @@ namespace EW_Assistant.Services.Reports
             };
             preview.PrimaryChart.Series.Add(CreateSeries("PASS", "#2563EB", days.Select(d => (double)d.Pass)));
             preview.PrimaryChart.Series.Add(CreateSeries("FAIL", "#F97316", days.Select(d => (double)d.Fail)));
+            preview.PrimaryChart.DataPoints = days
+                .Select(d => CreateDataPoint(
+                    DayLabel(d.Date),
+                    d.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + " 产能结构",
+                    "当日产量 " + FormatInt(d.Total) + "，良率 " + FormatPercent(d.Yield) + "。",
+                    BuildSingleRowTable(
+                        new[] { "日期", "PASS", "FAIL", "总量", "良率", "备注" },
+                        d.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        FormatInt(d.Pass),
+                        FormatInt(d.Fail),
+                        FormatInt(d.Total),
+                        FormatPercent(d.Yield),
+                        string.IsNullOrWhiteSpace(d.Note) ? "正常" : d.Note),
+                    CreateMetric("PASS", FormatInt(d.Pass), "#2563EB"),
+                    CreateMetric("FAIL", FormatInt(d.Fail), "#F97316"),
+                    CreateMetric("总量", FormatInt(d.Total), "#0F172A"),
+                    CreateMetric("良率", FormatPercent(d.Yield), "#16A34A")))
+                .ToList();
 
             preview.SecondaryChart = new ReportChartDefinition
             {
@@ -389,6 +415,23 @@ namespace EW_Assistant.Services.Reports
                 EmptyHint = "当前周报没有可用于绘图的良率数据。"
             };
             preview.SecondaryChart.Series.Add(CreateSeries("良率", "#16A34A", days.Select(d => d.Yield * 100d)));
+            preview.SecondaryChart.DataPoints = days
+                .Select(d => CreateDataPoint(
+                    DayLabel(d.Date),
+                    d.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + " 良率详情",
+                    "当天良率 " + FormatPercent(d.Yield) + "，总产量 " + FormatInt(d.Total) + "。",
+                    BuildSingleRowTable(
+                        new[] { "日期", "PASS", "FAIL", "总量", "良率", "备注" },
+                        d.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        FormatInt(d.Pass),
+                        FormatInt(d.Fail),
+                        FormatInt(d.Total),
+                        FormatPercent(d.Yield),
+                        string.IsNullOrWhiteSpace(d.Note) ? "正常" : d.Note),
+                    CreateMetric("良率", FormatPercent(d.Yield), "#16A34A"),
+                    CreateMetric("总量", FormatInt(d.Total), "#0F172A"),
+                    CreateMetric("备注", string.IsNullOrWhiteSpace(d.Note) ? "正常" : d.Note, "#64748B")))
+                .ToList();
 
             preview.TertiaryChart = new ReportChartDefinition
             {
@@ -402,6 +445,27 @@ namespace EW_Assistant.Services.Reports
             };
             preview.TertiaryChart.Series.Add(CreateSeries("PASS", "#2563EB", new[] { (double)data.Pass }));
             preview.TertiaryChart.Series.Add(CreateSeries("FAIL", "#F97316", new[] { (double)data.Fail }));
+            preview.TertiaryChart.DataPoints = new List<ReportChartDataPoint>
+            {
+                CreateDataPoint(
+                    "PASS",
+                    "周 PASS 占比详情",
+                    "本周 PASS 总数 " + FormatInt(data.Pass) + "，占比 " + FormatPercent(data.Total > 0 ? data.Pass / (double)data.Total : 0d) + "。",
+                    BuildSingleRowTable(
+                        new[] { "类型", "数量", "占比" },
+                        "PASS", FormatInt(data.Pass), FormatPercent(data.Total > 0 ? data.Pass / (double)data.Total : 0d)),
+                    CreateMetric("数量", FormatInt(data.Pass), "#2563EB"),
+                    CreateMetric("占比", FormatPercent(data.Total > 0 ? data.Pass / (double)data.Total : 0d), "#2563EB")),
+                CreateDataPoint(
+                    "FAIL",
+                    "周 FAIL 占比详情",
+                    "本周 FAIL 总数 " + FormatInt(data.Fail) + "，占比 " + FormatPercent(data.Total > 0 ? data.Fail / (double)data.Total : 0d) + "。",
+                    BuildSingleRowTable(
+                        new[] { "类型", "数量", "占比" },
+                        "FAIL", FormatInt(data.Fail), FormatPercent(data.Total > 0 ? data.Fail / (double)data.Total : 0d)),
+                    CreateMetric("数量", FormatInt(data.Fail), "#F97316"),
+                    CreateMetric("占比", FormatPercent(data.Total > 0 ? data.Fail / (double)data.Total : 0d), "#F97316"))
+            };
 
             preview.DetailTitle = "日度产能明细";
             preview.DetailTable = BuildWeeklyProdTable(days);
@@ -436,6 +500,22 @@ namespace EW_Assistant.Services.Reports
                 EmptyHint = "当前周报没有日度报警次数。"
             };
             preview.PrimaryChart.Series.Add(CreateSeries("报警次数", "#DC2626", days.Select(d => (double)d.AlarmCount)));
+            preview.PrimaryChart.DataPoints = days
+                .Select(d => CreateDataPoint(
+                    DayLabel(d.Date),
+                    d.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + " 报警次数详情",
+                    "当天报警 " + FormatInt(d.AlarmCount) + " 条，累计 " + FormatDuration(d.AlarmSeconds) + "。",
+                    BuildSingleRowTable(
+                        new[] { "日期", "报警次数", "报警时长", "平均单次", "Top 报警" },
+                        d.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        FormatInt(d.AlarmCount),
+                        FormatDuration(d.AlarmSeconds),
+                        FormatSeconds(d.AlarmCount > 0 ? d.AlarmSeconds / d.AlarmCount : 0d),
+                        string.IsNullOrWhiteSpace(d.TopAlarm) ? "无" : d.TopAlarm),
+                    CreateMetric("报警次数", FormatInt(d.AlarmCount), "#DC2626"),
+                    CreateMetric("报警时长", FormatDuration(d.AlarmSeconds), "#F97316"),
+                    CreateMetric("Top 报警", string.IsNullOrWhiteSpace(d.TopAlarm) ? "无" : d.TopAlarm, "#7C3AED")))
+                .ToList();
 
             preview.SecondaryChart = new ReportChartDefinition
             {
@@ -447,6 +527,22 @@ namespace EW_Assistant.Services.Reports
                 EmptyHint = "当前周报没有日度报警时长。"
             };
             preview.SecondaryChart.Series.Add(CreateSeries("报警时长", "#F97316", days.Select(d => d.AlarmSeconds / 60d)));
+            preview.SecondaryChart.DataPoints = days
+                .Select(d => CreateDataPoint(
+                    DayLabel(d.Date),
+                    d.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + " 报警时长详情",
+                    "当天报警累计 " + FormatDuration(d.AlarmSeconds) + "，平均单次 " + FormatSeconds(d.AlarmCount > 0 ? d.AlarmSeconds / d.AlarmCount : 0d) + "。",
+                    BuildSingleRowTable(
+                        new[] { "日期", "报警次数", "报警时长", "平均单次", "Top 报警" },
+                        d.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        FormatInt(d.AlarmCount),
+                        FormatDuration(d.AlarmSeconds),
+                        FormatSeconds(d.AlarmCount > 0 ? d.AlarmSeconds / d.AlarmCount : 0d),
+                        string.IsNullOrWhiteSpace(d.TopAlarm) ? "无" : d.TopAlarm),
+                    CreateMetric("报警时长", FormatDuration(d.AlarmSeconds), "#F97316"),
+                    CreateMetric("报警次数", FormatInt(d.AlarmCount), "#DC2626"),
+                    CreateMetric("平均单次", FormatSeconds(d.AlarmCount > 0 ? d.AlarmSeconds / d.AlarmCount : 0d), "#2563EB")))
+                .ToList();
 
             preview.TertiaryChart = new ReportChartDefinition
             {
@@ -462,6 +558,7 @@ namespace EW_Assistant.Services.Reports
             {
                 preview.TertiaryChart.Series.Add(item);
             }
+            preview.TertiaryChart.DataPoints = BuildAlarmCategoryDataPoints(MapWeeklyTop(data.Top), data.TotalDurationSeconds, "本周报警类别");
 
             preview.DetailTitle = "日度报警明细";
             preview.DetailTable = BuildWeeklyAlarmTable(days);
@@ -627,6 +724,53 @@ namespace EW_Assistant.Services.Reports
             };
         }
 
+        private static ReportChartMetricItem CreateMetric(string name, string value, string colorHex)
+        {
+            return new ReportChartMetricItem
+            {
+                Name = name,
+                Value = value,
+                AccentBrush = CreateBrush(colorHex)
+            };
+        }
+
+        private static ReportChartDataPoint CreateDataPoint(
+            string label,
+            string detailTitle,
+            string summary,
+            DataTable detailTable,
+            params ReportChartMetricItem[] metrics)
+        {
+            return new ReportChartDataPoint
+            {
+                Label = label,
+                DetailTitle = detailTitle,
+                Summary = summary,
+                DetailTable = detailTable,
+                Metrics = metrics != null
+                    ? metrics.Where(m => m != null).ToList()
+                    : new List<ReportChartMetricItem>()
+            };
+        }
+
+        private static DataTable BuildSingleRowTable(IList<string> columns, params string[] values)
+        {
+            var table = CreateTable((columns ?? new List<string>()).ToArray());
+            if (table.Columns.Count == 0)
+            {
+                return table;
+            }
+
+            var rowValues = new object[table.Columns.Count];
+            for (int i = 0; i < rowValues.Length; i++)
+            {
+                rowValues[i] = values != null && i < values.Length ? values[i] : string.Empty;
+            }
+
+            table.Rows.Add(rowValues);
+            return table;
+        }
+
         private static ReportChartSeriesDefinition CreateSeries(string name, string colorHex, IEnumerable<double> values)
         {
             return new ReportChartSeriesDefinition
@@ -636,6 +780,63 @@ namespace EW_Assistant.Services.Reports
                 LegendBrush = CreateBrush(colorHex),
                 Values = values != null ? values.ToList() : new List<double>()
             };
+        }
+
+        private static IList<ReportChartDataPoint> BuildAlarmCategoryDataPoints(IList<AlarmCategoryStat> topAlarms, double totalDurationSeconds, string scopeText)
+        {
+            var result = new List<ReportChartDataPoint>();
+            if (topAlarms == null || topAlarms.Count == 0)
+            {
+                return result;
+            }
+
+            var ranked = topAlarms.OrderByDescending(x => x.DurationSeconds).ToList();
+            var topFive = ranked.Take(5).ToList();
+            var others = ranked.Skip(5).ToList();
+
+            foreach (var item in topFive.Select((value, index) => new { value, index }))
+            {
+                var share = totalDurationSeconds > 0 ? item.value.DurationSeconds / totalDurationSeconds : 0d;
+                result.Add(CreateDataPoint(
+                    item.value.Code,
+                    scopeText + " " + item.value.Code + " 详情",
+                    item.value.Code + " 累计 " + FormatDuration(item.value.DurationSeconds) + "，占总体时长 " + FormatPercent(share) + "。",
+                    BuildSingleRowTable(
+                        new[] { "报警代码", "内容", "次数", "时长", "占比" },
+                        item.value.Code,
+                        string.IsNullOrWhiteSpace(item.value.Content) ? "无" : item.value.Content,
+                        FormatInt(item.value.Count),
+                        FormatDuration(item.value.DurationSeconds),
+                        FormatPercent(share)),
+                    CreateMetric("报警代码", item.value.Code, s_chartPalette[item.index % s_chartPalette.Length]),
+                    CreateMetric("次数", FormatInt(item.value.Count), "#2563EB"),
+                    CreateMetric("时长", FormatDuration(item.value.DurationSeconds), "#F97316"),
+                    CreateMetric("占比", FormatPercent(share), "#16A34A")));
+            }
+
+            if (others.Count > 0)
+            {
+                var otherDuration = others.Sum(x => x.DurationSeconds);
+                var otherCount = others.Sum(x => x.Count);
+                var share = totalDurationSeconds > 0 ? otherDuration / totalDurationSeconds : 0d;
+                result.Add(CreateDataPoint(
+                    "其他",
+                    scopeText + " 其他报警详情",
+                    "除前五项外，其余报警累计 " + FormatDuration(otherDuration) + "，占总体时长 " + FormatPercent(share) + "。",
+                    BuildSingleRowTable(
+                        new[] { "类别", "报警项数", "次数合计", "时长", "占比" },
+                        "其他",
+                        FormatInt(others.Count),
+                        FormatInt(otherCount),
+                        FormatDuration(otherDuration),
+                        FormatPercent(share)),
+                    CreateMetric("报警项数", FormatInt(others.Count), "#94A3B8"),
+                    CreateMetric("次数合计", FormatInt(otherCount), "#2563EB"),
+                    CreateMetric("时长", FormatDuration(otherDuration), "#F97316"),
+                    CreateMetric("占比", FormatPercent(share), "#16A34A")));
+            }
+
+            return result;
         }
 
         private static Brush CreateBrush(string colorHex)
@@ -762,211 +963,6 @@ namespace EW_Assistant.Services.Reports
             }
 
             return minutes.ToString("0.0", CultureInfo.InvariantCulture) + "m";
-        }
-    }
-
-    internal static class ReportAnalysisMarkdownExtractor
-    {
-        public static string Extract(ReportType type, string markdown)
-        {
-            if (string.IsNullOrWhiteSpace(markdown))
-            {
-                return string.Empty;
-            }
-
-            switch (type)
-            {
-                case ReportType.DailyProd:
-                    {
-                        var modernDailyProd = ExtractBetween(markdown,
-                            new[] { "## 趋势洞察" },
-                            new[] { "\n## 注意事项" });
-                        if (!string.IsNullOrWhiteSpace(modernDailyProd))
-                        {
-                            return modernDailyProd;
-                        }
-
-                        return ExtractDailyLegacy(markdown, "## 产能与良率诊断");
-                    }
-
-                case ReportType.DailyAlarm:
-                    {
-                        var modernDailyAlarm = ExtractBetween(markdown,
-                            new[] { "## 当日观察" },
-                            new[] { "\n## 注意事项" });
-                        if (!string.IsNullOrWhiteSpace(modernDailyAlarm))
-                        {
-                            return modernDailyAlarm;
-                        }
-
-                        return ExtractDailyLegacy(markdown, "## 概览结论");
-                    }
-
-                case ReportType.WeeklyProd:
-                    return ExtractWeekly(markdown);
-
-                case ReportType.WeeklyAlarm:
-                    return ExtractWeekly(markdown);
-
-                default:
-                    return string.Empty;
-            }
-        }
-
-        private static string ExtractWeekly(string markdown)
-        {
-            var modern = ExtractBetween(markdown,
-                new[] { "## AI 周度总结" },
-                new[] { "\n## 异常/缺失" });
-            if (!string.IsNullOrWhiteSpace(modern))
-            {
-                return modern;
-            }
-
-            var legacy = ExtractFromNthHeading(markdown, "## 周度KPI", 2, new[] { "\n## 异常/缺失" });
-            if (!string.IsNullOrWhiteSpace(legacy))
-            {
-                return legacy;
-            }
-
-            return string.Empty;
-        }
-
-        private static string ExtractDailyLegacy(string markdown, string startHeading)
-        {
-            if (string.IsNullOrWhiteSpace(markdown) || string.IsNullOrWhiteSpace(startHeading))
-            {
-                return string.Empty;
-            }
-
-            var start = markdown.IndexOf(startHeading, StringComparison.Ordinal);
-            if (start < 0)
-            {
-                return string.Empty;
-            }
-
-            var noteHeading = "\n## 注意事项";
-            var firstNote = markdown.IndexOf(noteHeading, start + startHeading.Length, StringComparison.Ordinal);
-            if (firstNote < 0)
-            {
-                return markdown.Substring(start).Trim();
-            }
-
-            var secondNote = markdown.IndexOf(noteHeading, firstNote + noteHeading.Length, StringComparison.Ordinal);
-            var end = secondNote >= 0 ? secondNote : markdown.Length;
-            if (end <= start)
-            {
-                return string.Empty;
-            }
-
-            return markdown.Substring(start, end - start).Trim();
-        }
-
-        private static string ExtractBetween(string markdown, IEnumerable<string> startMarkers, IEnumerable<string> endMarkers)
-        {
-            var start = FindFirst(markdown, startMarkers);
-            if (start < 0)
-            {
-                return string.Empty;
-            }
-
-            var end = FindFirstAfter(markdown, endMarkers, start + 1);
-            if (end < 0)
-            {
-                end = markdown.Length;
-            }
-
-            if (end <= start)
-            {
-                return string.Empty;
-            }
-
-            return markdown.Substring(start, end - start).Trim();
-        }
-
-        private static string ExtractFromNthHeading(string markdown, string heading, int occurrence, IEnumerable<string> endMarkers)
-        {
-            if (string.IsNullOrWhiteSpace(markdown) || string.IsNullOrWhiteSpace(heading) || occurrence <= 0)
-            {
-                return string.Empty;
-            }
-
-            var start = IndexOfNth(markdown, heading, occurrence);
-            if (start < 0)
-            {
-                return string.Empty;
-            }
-
-            var end = FindFirstAfter(markdown, endMarkers, start + heading.Length);
-            if (end < 0)
-            {
-                end = markdown.Length;
-            }
-
-            if (end <= start)
-            {
-                return string.Empty;
-            }
-
-            return markdown.Substring(start, end - start).Trim();
-        }
-
-        private static int FindFirst(string text, IEnumerable<string> markers)
-        {
-            if (string.IsNullOrWhiteSpace(text) || markers == null)
-            {
-                return -1;
-            }
-
-            var indexes = markers
-                .Where(m => !string.IsNullOrWhiteSpace(m))
-                .Select(m => text.IndexOf(m, StringComparison.Ordinal))
-                .Where(i => i >= 0)
-                .ToList();
-
-            return indexes.Count > 0 ? indexes.Min() : -1;
-        }
-
-        private static int FindFirstAfter(string text, IEnumerable<string> markers, int startIndex)
-        {
-            if (string.IsNullOrWhiteSpace(text) || markers == null)
-            {
-                return -1;
-            }
-
-            var indexes = markers
-                .Where(m => !string.IsNullOrWhiteSpace(m))
-                .Select(m => text.IndexOf(m, startIndex, StringComparison.Ordinal))
-                .Where(i => i >= 0)
-                .ToList();
-
-            return indexes.Count > 0 ? indexes.Min() : -1;
-        }
-
-        private static int IndexOfNth(string text, string value, int occurrence)
-        {
-            var index = -1;
-            var count = 0;
-            var start = 0;
-
-            while (start < text.Length)
-            {
-                index = text.IndexOf(value, start, StringComparison.Ordinal);
-                if (index < 0)
-                {
-                    return -1;
-                }
-
-                count++;
-                if (count == occurrence)
-                {
-                    return index;
-                }
-
-                start = index + value.Length;
-            }
-
-            return -1;
         }
     }
 }

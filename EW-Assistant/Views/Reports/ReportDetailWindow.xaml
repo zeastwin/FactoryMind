@@ -100,13 +100,12 @@
                 <StackPanel Grid.Column="1"
                             Orientation="Horizontal"
                             VerticalAlignment="Center">
+                    <Button Content="导出报表"
+                            Style="{StaticResource ActionButtonStyle}"
+                            Click="ExportButton_Click"/>
                     <Button Content="打开所在文件夹"
                             Style="{StaticResource ActionButtonStyle}"
                             Click="OpenFolderButton_Click"/>
-                    <Button Content="关闭"
-                            Style="{StaticResource ActionButtonStyle}"
-                            Margin="0"
-                            Click="CloseButton_Click"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -212,6 +211,9 @@
                                             Grid.Row="3"
                                             Height="138"
                                             Margin="0,4,0,0"
+                                            MouseMove="ChartCanvas_MouseMove"
+                                            MouseLeave="ChartCanvas_MouseLeave"
+                                            PreviewMouseLeftButtonUp="ChartCanvas_PreviewMouseLeftButtonUp"
                                             PaintSurface="TertiaryChart_PaintSurface"/>
                         </Grid>
                     </Border>
@@ -268,6 +270,9 @@
                             <skia:SKElement x:Name="PrimaryChartCanvas"
                                             Grid.Row="3"
                                             Height="240"
+                                            MouseMove="ChartCanvas_MouseMove"
+                                            MouseLeave="ChartCanvas_MouseLeave"
+                                            PreviewMouseLeftButtonUp="ChartCanvas_PreviewMouseLeftButtonUp"
                                             PaintSurface="PrimaryChart_PaintSurface"/>
                         </Grid>
                     </Border>
@@ -311,6 +316,9 @@
                             <skia:SKElement x:Name="SecondaryChartCanvas"
                                             Grid.Row="3"
                                             Height="240"
+                                            MouseMove="ChartCanvas_MouseMove"
+                                            MouseLeave="ChartCanvas_MouseLeave"
+                                            PreviewMouseLeftButtonUp="ChartCanvas_PreviewMouseLeftButtonUp"
                                             PaintSurface="SecondaryChart_PaintSurface"/>
                         </Grid>
                     </Border>
@@ -354,6 +362,9 @@
                             <skia:SKElement x:Name="StandaloneTertiaryChartCanvas"
                                             Grid.Row="3"
                                             Height="260"
+                                            MouseMove="ChartCanvas_MouseMove"
+                                            MouseLeave="ChartCanvas_MouseLeave"
+                                            PreviewMouseLeftButtonUp="ChartCanvas_PreviewMouseLeftButtonUp"
                                             PaintSurface="TertiaryChart_PaintSurface"/>
                         </Grid>
                     </Border>
@@ -438,5 +449,25 @@
                 </Border>
             </StackPanel>
         </ScrollViewer>
+
+        <Popup x:Name="ChartTooltipPopup"
+               Placement="Relative"
+               AllowsTransparency="True"
+               PopupAnimation="Fade"
+               StaysOpen="True"
+               IsHitTestVisible="False">
+            <Border Background="#0F172A"
+                    BorderBrush="#1E293B"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="12,10"
+                    MaxWidth="260"
+                    Opacity="0.96">
+                <TextBlock x:Name="ChartTooltipTextBlock"
+                           Foreground="White"
+                           FontSize="12"
+                           TextWrapping="Wrap"/>
+            </Border>
+        </Popup>
     </Grid>
 </Window>

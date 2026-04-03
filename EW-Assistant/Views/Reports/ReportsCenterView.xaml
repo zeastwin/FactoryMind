@@ -4,7 +4,6 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
-             xmlns:md="clr-namespace:MdXaml;assembly=MdXaml"
              xmlns:skia="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF"
              xmlns:reports="clr-namespace:EW_Assistant.Domain.Reports"
              mc:Ignorable="d"
@@ -14,8 +13,6 @@
              FontFamily="Microsoft YaHei UI, Microsoft YaHei"
              FontSize="14">
     <UserControl.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
-
         <Style x:Key="PillButtonStyle" TargetType="Button">
             <Setter Property="Height" Value="36"/>
             <Setter Property="MinWidth" Value="132"/>
@@ -163,7 +160,8 @@
                            Margin="0,0,12,0"/>
                 <WrapPanel DockPanel.Dock="Left">
                     <Button Content="当日产能报表"
-                            Click="DailyProdButton_Click">
+                            Click="ReportTypeButton_Click"
+                            Tag="{x:Static reports:ReportType.DailyProd}">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource PillButtonStyle}">
                                 <Style.Triggers>
@@ -176,7 +174,8 @@
                         </Button.Style>
                     </Button>
                     <Button Content="产能周报"
-                            Click="WeeklyProdButton_Click">
+                            Click="ReportTypeButton_Click"
+                            Tag="{x:Static reports:ReportType.WeeklyProd}">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource PillButtonStyle}">
                                 <Style.Triggers>
@@ -189,7 +188,8 @@
                         </Button.Style>
                     </Button>
                     <Button Content="当日报警报表"
-                            Click="DailyAlarmButton_Click">
+                            Click="ReportTypeButton_Click"
+                            Tag="{x:Static reports:ReportType.DailyAlarm}">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource PillButtonStyle}">
                                 <Style.Triggers>
@@ -202,7 +202,8 @@
                         </Button.Style>
                     </Button>
                     <Button Content="报警周报"
-                            Click="WeeklyAlarmButton_Click">
+                            Click="ReportTypeButton_Click"
+                            Tag="{x:Static reports:ReportType.WeeklyAlarm}">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource PillButtonStyle}">
                                 <Style.Triggers>

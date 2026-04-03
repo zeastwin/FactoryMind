@@ -186,6 +186,7 @@
     <Compile Include="Component\Checklist\ChecklistModels.cs" />
     <Compile Include="Component\Checklist\ChecklistStatusBrushConverter.cs" />
     <Compile Include="Domain\Reports\DailyAlarmData.cs" />
+    <Compile Include="Domain\Reports\ReportTypeExtensions.cs" />
     <Compile Include="Domain\Reports\WeeklyAlarmData.cs" />
     <Compile Include="Domain\Reports\WeeklyProdData.cs" />
     <Compile Include="Infrastructure\Inventory\ApiInventoryRepository.cs" />
@@ -234,9 +235,15 @@
     <Compile Include="Services\Reports\ReportScheduler.cs" />
     <Compile Include="Services\Reports\ReportStorageService.cs" />
     <Compile Include="Services\Reports\ReportCalculators.cs" />
+    <Compile Include="Services\Reports\ReportExportModels.cs" />
     <Compile Include="Services\Reports\ReportExportService.cs" />
+    <Compile Include="Services\Reports\ReportChartInteractionModels.cs" />
+    <Compile Include="Services\Reports\ReportHtmlRenderer.cs" />
     <Compile Include="Services\Reports\ReportMarkdownFormatters.cs" />
     <Compile Include="Services\Reports\ReportPromptBuilders.cs" />
+    <Compile Include="Services\Reports\ReportSvgChartRenderer.cs" />
+    <Compile Include="Services\Reports\ReportAnalysisMarkdownExtractor.cs" />
+    <Compile Include="Services\Reports\StructuredReportPreviewModels.cs" />
     <Compile Include="Services\Reports\StructuredReportPreviewBuilder.cs" />
     <Compile Include="Services\McpServerProcessHost.cs" />
     <Compile Include="Services\Warnings\AiWarningAnalysisService.cs" />
@@ -293,9 +300,13 @@
       <DependentUpon>ExceptionDiagnosisRecordWindow.xaml</DependentUpon>
     </Compile>
     <Compile Include="Views\Reports\ReportChartDrawingHelper.cs" />
+    <Compile Include="Views\Reports\ReportChartDrilldownWindow.xaml.cs">
+      <DependentUpon>ReportChartDrilldownWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Views\Reports\ReportDetailWindow.xaml.cs">
       <DependentUpon>ReportDetailWindow.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Views\Reports\ReportWindowHelper.cs" />
     <Compile Include="Views\UiRuntimeView.xaml.cs">
       <DependentUpon>UiRuntimeView.xaml</DependentUpon>
     </Compile>
@@ -318,6 +329,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\Reports\ReportDetailWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\Reports\ReportChartDrilldownWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

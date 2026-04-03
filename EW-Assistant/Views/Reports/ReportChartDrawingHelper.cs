@@ -7,9 +7,21 @@ using SkiaSharp;
 
 namespace EW_Assistant.Views.Reports
 {
+    internal sealed class ReportChartHitInfo
+    {
+        public int PointIndex { get; set; }
+        public int? SeriesIndex { get; set; }
+        public ReportChartDataPoint DataPoint { get; set; }
+    }
+
     internal static class ReportChartDrawingHelper
     {
         public static void DrawChart(ReportChartDefinition chart, SKCanvas canvas, SKImageInfo info)
+        {
+            DrawChart(chart, canvas, info, null, null);
+        }
+
+        public static void DrawChart(ReportChartDefinition chart, SKCanvas canvas, SKImageInfo info, ReportChartHitInfo hoverHit, ReportChartHitInfo selectedHit)
         {
             if (canvas == null)
             {
@@ -33,16 +45,16 @@ namespace EW_Assistant.Views.Reports
             switch (chart.Kind)
             {
                 case ReportChartKind.StackedBar:
-                    DrawStackedBarChart(canvas, info, chart);
+                    DrawStackedBarChart(canvas, info, chart, hoverHit?.PointIndex ?? -1, selectedHit?.PointIndex ?? -1);
                     break;
                 case ReportChartKind.Bar:
-                    DrawBarChart(canvas, info, chart);
+                    DrawBarChart(canvas, info, chart, hoverHit?.PointIndex ?? -1, selectedHit?.PointIndex ?? -1);
                     break;
                 case ReportChartKind.Line:
-                    DrawLineChart(canvas, info, chart);
+                    DrawLineChart(canvas, info, chart, hoverHit?.PointIndex ?? -1, selectedHit?.PointIndex ?? -1);
                     break;
                 case ReportChartKind.Donut:
-                    DrawDonutChart(canvas, info, chart);
+                    DrawDonutChart(canvas, info, chart, hoverHit?.PointIndex ?? -1, selectedHit?.PointIndex ?? -1);
                     break;
                 default:
                     DrawEmptyState(canvas, info, "暂不支持该图表类型");
@@ -50,7 +62,29 @@ namespace EW_Assistant.Views.Reports
             }
         }
 
-        private static void DrawStackedBarChart(SKCanvas canvas, SKImageInfo info, ReportChartDefinition chart)
+        public static ReportChartHitInfo HitTest(ReportChartDefinition chart, SKImageInfo info, SKPoint point)
+        {
+            if (chart == null || !chart.HasData || !chart.IsInteractive)
+            {
+                return null;
+            }
+
+            switch (chart.Kind)
+            {
+                case ReportChartKind.StackedBar:
+                    return HitTestStackedBar(chart, info, point);
+                case ReportChartKind.Bar:
+                    return HitTestBar(chart, info, point);
+                case ReportChartKind.Line:
+                    return HitTestLine(chart, info, point);
+                case ReportChartKind.Donut:
+                    return HitTestDonut(chart, info, point);
+                default:
+                    return null;
+            }
+        }
+
+        private static void DrawStackedBarChart(SKCanvas canvas, SKImageInfo info, ReportChartDefinition chart, int hoverIndex, int selectedIndex)
         {
             var rect = CreatePlotRect(info);
             var count = GetPointCount(chart);
@@ -80,6 +114,8 @@ namespace EW_Assistant.Views.Reports
             DrawGridAndAxes(canvas, rect, niceMax, chart.ValueFormat);
 
             using var barPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill };
+            using var hoverPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2f, Color = SKColor.Parse("#60A5FA") };
+            using var selectedPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 3f, Color = SKColor.Parse("#1D4ED8") };
             var slotWidth = rect.Width / Math.Max(1, count);
             var barWidth = Math.Min(32f, slotWidth * 0.58f);
 
@@ -103,12 +139,56 @@ namespace EW_Assistant.Views.Reports
                     canvas.DrawRoundRect(round, barPaint);
                     bottom = top;
                 }
+
+                if (i == hoverIndex || i == selectedIndex)
+                {
+                    var total = chart.Series.Sum(series => GetSeriesValue(series, i));
+                    if (total > 0)
+                    {
+                        var top = rect.Bottom - (float)(total / niceMax) * rect.Height;
+                        var outlineRect = new SKRoundRect(new SKRect(x - 2f, top - 2f, x + barWidth + 2f, rect.Bottom + 1f), 8f, 8f);
+                        canvas.DrawRoundRect(outlineRect, i == selectedIndex ? selectedPaint : hoverPaint);
+                    }
+                }
             }
 
             DrawXAxisLabels(canvas, rect, chart.Labels, count, true);
         }
 
-        private static void DrawBarChart(SKCanvas canvas, SKImageInfo info, ReportChartDefinition chart)
+        private static ReportChartHitInfo HitTestStackedBar(ReportChartDefinition chart, SKImageInfo info, SKPoint point)
+        {
+            var rect = CreatePlotRect(info);
+            var count = GetPointCount(chart);
+            if (count <= 0 || point.X < rect.Left || point.X > rect.Right || point.Y < rect.Top || point.Y > rect.Bottom)
+            {
+                return null;
+            }
+
+            var slotWidth = rect.Width / Math.Max(1, count);
+            var index = Math.Min(count - 1, Math.Max(0, (int)((point.X - rect.Left) / slotWidth)));
+            var value = chart.Series.Sum(series => GetSeriesValue(series, index));
+            if (value <= 0)
+            {
+                return null;
+            }
+
+            var maxValue = 0d;
+            for (int i = 0; i < count; i++)
+            {
+                maxValue = Math.Max(maxValue, chart.Series.Sum(series => GetSeriesValue(series, i)));
+            }
+
+            var niceMax = GetNiceMax(maxValue, chart.ValueFormat);
+            var top = rect.Bottom - (float)(value / niceMax) * rect.Height;
+            if (point.Y < top)
+            {
+                return null;
+            }
+
+            return CreateHitInfo(chart, index, null);
+        }
+
+        private static void DrawBarChart(SKCanvas canvas, SKImageInfo info, ReportChartDefinition chart, int hoverIndex, int selectedIndex)
         {
             var rect = CreatePlotRect(info);
             var count = GetPointCount(chart);
@@ -130,6 +210,8 @@ namespace EW_Assistant.Views.Reports
             DrawGridAndAxes(canvas, rect, niceMax, chart.ValueFormat);
 
             using var barPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = ParseColor(series?.ColorHex, "#2563EB") };
+            using var hoverPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2f, Color = SKColor.Parse("#60A5FA") };
+            using var selectedPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 3f, Color = SKColor.Parse("#1D4ED8") };
             var slotWidth = rect.Width / Math.Max(1, count);
             var barWidth = Math.Min(30f, slotWidth * 0.58f);
 
@@ -146,12 +228,47 @@ namespace EW_Assistant.Views.Reports
                 var top = rect.Bottom - height;
                 var round = new SKRoundRect(new SKRect(x, top, x + barWidth, rect.Bottom), 6f, 6f);
                 canvas.DrawRoundRect(round, barPaint);
+
+                if (i == hoverIndex || i == selectedIndex)
+                {
+                    var outline = new SKRoundRect(new SKRect(x - 2f, top - 2f, x + barWidth + 2f, rect.Bottom + 1f), 8f, 8f);
+                    canvas.DrawRoundRect(outline, i == selectedIndex ? selectedPaint : hoverPaint);
+                }
             }
 
             DrawXAxisLabels(canvas, rect, chart.Labels, count, true);
         }
 
-        private static void DrawLineChart(SKCanvas canvas, SKImageInfo info, ReportChartDefinition chart)
+        private static ReportChartHitInfo HitTestBar(ReportChartDefinition chart, SKImageInfo info, SKPoint point)
+        {
+            var rect = CreatePlotRect(info);
+            var count = GetPointCount(chart);
+            if (count <= 0 || point.X < rect.Left || point.X > rect.Right || point.Y < rect.Top || point.Y > rect.Bottom)
+            {
+                return null;
+            }
+
+            var series = chart.Series.FirstOrDefault();
+            var slotWidth = rect.Width / Math.Max(1, count);
+            var index = Math.Min(count - 1, Math.Max(0, (int)((point.X - rect.Left) / slotWidth)));
+            var value = GetSeriesValue(series, index);
+            if (value <= 0)
+            {
+                return null;
+            }
+
+            var maxValue = series != null ? series.Values.DefaultIfEmpty(0d).Max() : 0d;
+            var niceMax = GetNiceMax(maxValue, chart.ValueFormat);
+            var top = rect.Bottom - (float)(value / niceMax) * rect.Height;
+            if (point.Y < top)
+            {
+                return null;
+            }
+
+            return CreateHitInfo(chart, index, 0);
+        }
+
+        private static void DrawLineChart(SKCanvas canvas, SKImageInfo info, ReportChartDefinition chart, int hoverIndex, int selectedIndex)
         {
             var rect = CreatePlotRect(info);
             var count = GetPointCount(chart);
@@ -198,6 +315,27 @@ namespace EW_Assistant.Views.Reports
                 Style = SKPaintStyle.Fill,
                 Color = linePaint.Color
             };
+            using var hoverRingPaint = new SKPaint
+            {
+                IsAntialias = true,
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 2f,
+                Color = SKColor.Parse("#60A5FA")
+            };
+            using var selectedRingPaint = new SKPaint
+            {
+                IsAntialias = true,
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 3f,
+                Color = SKColor.Parse("#1D4ED8")
+            };
+            using var guidePaint = new SKPaint
+            {
+                IsAntialias = true,
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 1.5f,
+                Color = SKColor.Parse("#93C5FD")
+            };
 
             var slotWidth = count > 1 ? rect.Width / (count - 1) : 0f;
             using var path = new SKPath();
@@ -238,12 +376,64 @@ namespace EW_Assistant.Views.Reports
                 var x = count == 1 ? rect.MidX : rect.Left + slotWidth * i;
                 var y = rect.Bottom - (float)(value / niceMax) * rect.Height;
                 canvas.DrawCircle(x, y, 4.5f, pointPaint);
+
+                if (i == hoverIndex || i == selectedIndex)
+                {
+                    canvas.DrawLine(x, rect.Top, x, rect.Bottom, guidePaint);
+                    canvas.DrawCircle(x, y, i == selectedIndex ? 9f : 8f, i == selectedIndex ? selectedRingPaint : hoverRingPaint);
+                }
             }
 
             DrawXAxisLabels(canvas, rect, chart.Labels, count, false);
         }
 
-        private static void DrawDonutChart(SKCanvas canvas, SKImageInfo info, ReportChartDefinition chart)
+        private static ReportChartHitInfo HitTestLine(ReportChartDefinition chart, SKImageInfo info, SKPoint point)
+        {
+            var rect = CreatePlotRect(info);
+            var count = GetPointCount(chart);
+            if (count <= 0 || point.X < rect.Left - 12f || point.X > rect.Right + 12f || point.Y < rect.Top - 12f || point.Y > rect.Bottom + 12f)
+            {
+                return null;
+            }
+
+            var series = chart.Series.FirstOrDefault();
+            var maxValue = series != null ? series.Values.DefaultIfEmpty(0d).Max() : 0d;
+            if (chart.ValueFormat == ReportChartValueFormat.Percent)
+            {
+                maxValue = Math.Max(100d, maxValue);
+            }
+
+            if (maxValue <= 0)
+            {
+                return null;
+            }
+
+            var niceMax = GetNiceMax(maxValue, chart.ValueFormat);
+            var slotWidth = count > 1 ? rect.Width / (count - 1) : 0f;
+            const float radius = 12f;
+            var radiusSquared = radius * radius;
+            var bestIndex = -1;
+            var bestDistance = float.MaxValue;
+
+            for (int i = 0; i < count; i++)
+            {
+                var value = GetSeriesValue(series, i);
+                var x = count == 1 ? rect.MidX : rect.Left + slotWidth * i;
+                var y = rect.Bottom - (float)(value / niceMax) * rect.Height;
+                var dx = x - point.X;
+                var dy = y - point.Y;
+                var distance = dx * dx + dy * dy;
+                if (distance <= radiusSquared && distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    bestIndex = i;
+                }
+            }
+
+            return bestIndex >= 0 ? CreateHitInfo(chart, bestIndex, 0) : null;
+        }
+
+        private static void DrawDonutChart(SKCanvas canvas, SKImageInfo info, ReportChartDefinition chart, int hoverIndex, int selectedIndex)
         {
             var series = chart.Series.Where(s => GetSeriesValue(s, 0) > 0).ToList();
             if (series.Count == 0)
@@ -285,7 +475,11 @@ namespace EW_Assistant.Views.Reports
                     sweep = 359.99f;
                 }
 
+                var originalIndex = ResolveOriginalSeriesIndex(chart, item);
+                var isSelected = originalIndex == selectedIndex;
+                var isHover = originalIndex == hoverIndex && !isSelected;
                 paint.Color = ParseColor(item.ColorHex, "#94A3B8");
+                paint.StrokeWidth = strokeWidth + (isSelected ? 10f : isHover ? 6f : 0f);
                 canvas.DrawArc(donutRect, startAngle, sweep, false, paint);
                 startAngle += sweep;
             }
@@ -315,6 +509,62 @@ namespace EW_Assistant.Views.Reports
                 FitCenteredText(centerTextPaint, chart.CenterSubtext, radius * 1.7f);
                 canvas.DrawText(chart.CenterSubtext, centerX, centerY + (compactMode ? 24f : 30f), centerTextPaint);
             }
+        }
+
+        private static ReportChartHitInfo HitTestDonut(ReportChartDefinition chart, SKImageInfo info, SKPoint point)
+        {
+            var series = chart.Series.Where(s => GetSeriesValue(s, 0) > 0).ToList();
+            if (series.Count == 0)
+            {
+                return null;
+            }
+
+            var total = series.Sum(s => GetSeriesValue(s, 0));
+            if (total <= 0)
+            {
+                return null;
+            }
+
+            var rect = new SKRect(0, 0, info.Width, info.Height);
+            var compactMode = info.Width <= 240 || info.Height <= 160;
+            var radius = Math.Min(rect.Width, rect.Height) * (compactMode ? 0.30f : 0.28f);
+            var strokeWidth = radius * 0.36f;
+            var center = new SKPoint(rect.MidX, rect.MidY);
+            var dx = point.X - center.X;
+            var dy = point.Y - center.Y;
+            var distance = (float)Math.Sqrt(dx * dx + dy * dy);
+            var innerRadius = radius - strokeWidth / 2f - 8f;
+            var outerRadius = radius + strokeWidth / 2f + 8f;
+            if (distance < innerRadius || distance > outerRadius)
+            {
+                return null;
+            }
+
+            var angle = (float)(Math.Atan2(dy, dx) * 180d / Math.PI);
+            angle = (angle + 450f) % 360f;
+
+            float startAngle = 0f;
+            for (int i = 0; i < series.Count; i++)
+            {
+                var item = series[i];
+                var value = GetSeriesValue(item, 0);
+                var sweep = (float)(value / total) * 360f;
+                if (sweep >= 360f)
+                {
+                    sweep = 359.99f;
+                }
+
+                if (angle >= startAngle && angle <= startAngle + sweep)
+                {
+                    var seriesIndex = ResolveOriginalSeriesIndex(chart, item);
+                    var pointIndex = seriesIndex >= 0 ? seriesIndex : i;
+                    return CreateHitInfo(chart, pointIndex, seriesIndex >= 0 ? seriesIndex : i);
+                }
+
+                startAngle += sweep;
+            }
+
+            return null;
         }
 
         private static void DrawGridAndAxes(SKCanvas canvas, SKRect rect, double maxValue, ReportChartValueFormat valueFormat)
@@ -446,6 +696,24 @@ namespace EW_Assistant.Views.Reports
             return Math.Max(labelCount, seriesCount);
         }
 
+        private static ReportChartHitInfo CreateHitInfo(ReportChartDefinition chart, int pointIndex, int? seriesIndex)
+        {
+            if (chart == null || chart.DataPoints == null || pointIndex < 0 || pointIndex >= chart.DataPoints.Count)
+            {
+                return null;
+            }
+
+            var dataPoint = chart.DataPoints[pointIndex];
+            return dataPoint == null
+                ? null
+                : new ReportChartHitInfo
+                {
+                    PointIndex = pointIndex,
+                    SeriesIndex = seriesIndex,
+                    DataPoint = dataPoint
+                };
+        }
+
         private static double GetSeriesValue(ReportChartSeriesDefinition series, int index)
         {
             if (series == null || series.Values == null || index < 0 || index >= series.Values.Count)
@@ -498,6 +766,24 @@ namespace EW_Assistant.Views.Reports
 
                     return value.ToString("0", CultureInfo.InvariantCulture);
             }
+        }
+
+        private static int ResolveOriginalSeriesIndex(ReportChartDefinition chart, ReportChartSeriesDefinition targetSeries)
+        {
+            if (chart?.Series == null || targetSeries == null)
+            {
+                return -1;
+            }
+
+            for (int i = 0; i < chart.Series.Count; i++)
+            {
+                if (ReferenceEquals(chart.Series[i], targetSeries))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
         }
 
         private static void FitCenteredText(SKPaint paint, string text, float maxWidth)
