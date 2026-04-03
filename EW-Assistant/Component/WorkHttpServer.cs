@@ -1,4 +1,5 @@
 ﻿using EW_Assistant.Diagnostics;
+using EW_Assistant.Services;
 using Newtonsoft.Json.Linq;
 using System;
 using System.IO;
@@ -115,13 +116,14 @@ namespace EW_Assistant.Net
                 traceId = AutoClearAlarmAudit.CreateTraceId();
                 AutoClearAlarmAudit.StartAutoTrace(traceId, errCode, prompt, machine);
                 MainWindow.NotifyAutoTriggered(traceId, machine, prompt);
-
-                // 没有 UI 也要能跑：取全局实例作为结果接收器（可为空，则仅写日志）
-                var sink = EW_Assistant.Views.AIAssistantView.GlobalInstance;
+                if (ConfigService.IsAutoWindowsNotificationEnabled())
+                {
+                    AutoWindowsNotificationService.ShowAutoTriggeredNotification(errCode, prompt);
+                }
 
                 // 关键改动：不等待 AI 结果，立刻触发，马上返回“是否受理”
                 var startResult = DifyWorkflowClient.TryStartAutoAnalysisNow(
-                    aiView: sink,
+                    aiView: null,
                     errorCode: errCode,
                     prompt: prompt,
                     machineCode: machine,

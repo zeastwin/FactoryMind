@@ -23,6 +23,7 @@ namespace EW_Assistant.Diagnostics
         private const string CsvPendingDirName = "_pending";
         private const string StateSnapshotFileName = "auto_clear_alarm_state.json";
         private const string StateTraceDirName = "auto_clear_alarm_states";
+        private const string StateRecentIndexFileName = "auto_clear_alarm_recent_index.json";
         private const string AuditMutexName = @"Global\EWAssistant_AutoClearAlarmAudit";
         private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
         private static readonly Encoding Utf8Bom = new UTF8Encoding(true);
@@ -40,7 +41,12 @@ namespace EW_Assistant.Diagnostics
         private static readonly TimeSpan ActiveTraceWindow = TimeSpan.FromMinutes(30);
         private static readonly TimeSpan CompletedTraceAttachWindow = TimeSpan.FromSeconds(15);
         private static readonly TimeSpan StateRetentionWindow = TimeSpan.FromDays(7);
+        private static readonly TimeSpan MaintenanceInitialDelay = TimeSpan.FromMinutes(2);
+        private static readonly TimeSpan MaintenanceInterval = TimeSpan.FromMinutes(30);
+        private static readonly Timer MaintenanceTimer = CreateMaintenanceTimer();
         private const int MaxToolCallEntries = 200;
+        private const int MaxNodeExecutionEntries = 160;
+        private const int MaxRecentTraceIndexEntries = 128;
         private const string TraceStatusPending = "pending";
         private const string TraceStatusAccepted = "accepted";
         private const string TraceStatusRunning = "running";
@@ -104,6 +110,44 @@ namespace EW_Assistant.Diagnostics
         public static void MarkWorkflowDispatchFailed(string traceId, string message)
         {
             FinalizeTrace(traceId, message, TraceStatusDispatchFailed);
+        }
+
+        public static void RecordWorkflowNodeStarted(string traceId, JObject nodeData)
+        {
+            if (string.IsNullOrWhiteSpace(traceId) || nodeData == null)
+            {
+                return;
+            }
+
+            UpdateTrace(traceId, (state, now) =>
+            {
+                UpsertNodeExecutionUnsafe(state, nodeData, now, finished: false, elapsedSeconds: null);
+                if (string.IsNullOrWhiteSpace(state.Status) || string.Equals(state.Status, TraceStatusAccepted, StringComparison.OrdinalIgnoreCase))
+                {
+                    state.Status = TraceStatusRunning;
+                }
+
+                state.LastUpdatedAt = now;
+            });
+        }
+
+        public static void RecordWorkflowNodeFinished(string traceId, JObject nodeData, double? elapsedSeconds)
+        {
+            if (string.IsNullOrWhiteSpace(traceId) || nodeData == null)
+            {
+                return;
+            }
+
+            UpdateTrace(traceId, (state, now) =>
+            {
+                UpsertNodeExecutionUnsafe(state, nodeData, now, finished: true, elapsedSeconds: elapsedSeconds);
+                if (string.IsNullOrWhiteSpace(state.Status) || string.Equals(state.Status, TraceStatusAccepted, StringComparison.OrdinalIgnoreCase))
+                {
+                    state.Status = TraceStatusRunning;
+                }
+
+                state.LastUpdatedAt = now;
+            });
         }
 
         public static void MarkClearMachineAlarmsDetectedInWorkflow(string traceId, string source, string detail)
@@ -180,6 +224,250 @@ namespace EW_Assistant.Diagnostics
         public static void MarkWorkflowFinished(string traceId, bool succeeded, string finalText)
         {
             FinalizeTrace(traceId, finalText, succeeded ? TraceStatusSucceeded : TraceStatusFailed);
+        }
+
+        public static bool SaveManualReview(string traceId, string phenomenon, string manualCountermeasure)
+        {
+            if (string.IsNullOrWhiteSpace(traceId))
+            {
+                return false;
+            }
+
+            var saved = false;
+            UpdateTrace(traceId, (state, now) =>
+            {
+                state.Phenomenon = TrimMultilineText(phenomenon, 2000);
+                state.ManualCountermeasure = TrimMultilineText(manualCountermeasure, 2000);
+                state.ManualReviewedAt = now;
+                state.LastUpdatedAt = now;
+                TryUpsertSummaryCsvUnsafe(state);
+                saved = true;
+            });
+            return saved;
+        }
+
+        public static IReadOnlyList<string> ReadRecentTraceIds(int maxCount = 40)
+        {
+            var takeCount = Math.Max(1, maxCount);
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                try
+                {
+                    return ReadRecentTraceIndexEntriesUnsafe()
+                        .Select(entry => (entry?.TraceId ?? string.Empty).Trim())
+                        .Where(traceId => !string.IsNullOrWhiteSpace(traceId))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Take(takeCount)
+                        .ToList();
+                }
+                catch
+                {
+                    if (attempt >= 1)
+                    {
+                        break;
+                    }
+
+                    Thread.Sleep(40);
+                }
+            }
+
+            return Array.Empty<string>();
+        }
+
+        public static IReadOnlyList<SummaryCsvRecord> ReadSummaryCsvRecords(int maxCount = 200)
+        {
+            var records = new List<SummaryCsvRecord>();
+            ExecuteLocked(() =>
+            {
+                if (!Directory.Exists(CsvRoot))
+                {
+                    return;
+                }
+
+                foreach (var path in Directory.GetFiles(CsvRoot, "*.csv", SearchOption.TopDirectoryOnly)
+                             .OrderByDescending(File.GetLastWriteTime))
+                {
+                    records.AddRange(ReadSummaryCsvRecordsFromPathUnsafe(path, ParseSummaryCsvDate(path)));
+                }
+            });
+
+            return OrderSummaryCsvRecords(records, maxCount);
+        }
+
+        public static IReadOnlyList<SummaryCsvRecord> ReadSummaryCsvRecordsByDate(DateTime date, int maxCount = 200)
+        {
+            var day = date == default ? DateTime.Today : date.Date;
+            var path = GetSummaryCsvPath(day);
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                return new List<SummaryCsvRecord>();
+            }
+
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                try
+                {
+                    return OrderSummaryCsvRecords(ReadSummaryCsvRecordsFromPathUnsafe(path, day), maxCount);
+                }
+                catch
+                {
+                    if (attempt >= 1)
+                    {
+                        break;
+                    }
+
+                    Thread.Sleep(40);
+                }
+            }
+
+            return new List<SummaryCsvRecord>();
+        }
+
+        public static bool SaveSummaryCsvRecord(
+            string csvPath,
+            int rowIndex,
+            string triggerTimeText,
+            string alarmContent,
+            string phenomenon,
+            string manualCountermeasure)
+        {
+            if (string.IsNullOrWhiteSpace(csvPath))
+            {
+                return false;
+            }
+
+            var saved = false;
+            ExecuteLocked(() =>
+            {
+                var rows = ReadCsvRowsUnsafe(csvPath);
+                EnsureSummaryCsvHeader(rows);
+
+                var targetRowIndex = ResolveSummaryCsvRowIndex(rows, rowIndex, triggerTimeText, alarmContent);
+                if (targetRowIndex < 0)
+                {
+                    return;
+                }
+
+                var row = NormalizePendingCsvRow(rows[targetRowIndex]);
+                ApplySummaryCsvManualReview(row, phenomenon, manualCountermeasure);
+                rows[targetRowIndex] = row;
+                WriteCsvRowsUnsafe(csvPath, rows);
+                saved = true;
+            });
+
+            return saved;
+        }
+
+        private static IReadOnlyList<SummaryCsvRecord> OrderSummaryCsvRecords(IEnumerable<SummaryCsvRecord> records, int maxCount)
+        {
+            return (records ?? Enumerable.Empty<SummaryCsvRecord>())
+                .Where(record => record != null)
+                .OrderByDescending(record => record.TriggeredAt ?? record.TriggerDate)
+                .Take(Math.Max(1, maxCount))
+                .ToList();
+        }
+
+        private static List<SummaryCsvRecord> ReadSummaryCsvRecordsFromPathUnsafe(string path, DateTime csvDate)
+        {
+            var rows = ReadCsvRowsUnsafe(path);
+            EnsureSummaryCsvHeader(rows);
+            return BuildSummaryCsvRecords(path, csvDate, rows);
+        }
+
+        private static List<SummaryCsvRecord> BuildSummaryCsvRecords(string path, DateTime csvDate, IReadOnlyList<List<string>> rows)
+        {
+            var records = new List<SummaryCsvRecord>();
+            if (rows == null)
+            {
+                return records;
+            }
+
+            for (var i = 1; i < rows.Count; i++)
+            {
+                var record = CreateSummaryCsvRecord(path, i, csvDate, rows[i]);
+                if (record != null)
+                {
+                    records.Add(record);
+                }
+            }
+
+            return records;
+        }
+
+        private static SummaryCsvRecord CreateSummaryCsvRecord(string path, int rowIndex, DateTime csvDate, IReadOnlyList<string> row)
+        {
+            var normalizedRow = NormalizePendingCsvRow(row);
+            if (normalizedRow.Count < SummaryCsvHeaders.Length)
+            {
+                return null;
+            }
+
+            var triggerTimeText = GetCsvCell(normalizedRow, 0);
+            var alarmContent = GetCsvCell(normalizedRow, 1);
+            if (string.IsNullOrWhiteSpace(triggerTimeText) && string.IsNullOrWhiteSpace(alarmContent))
+            {
+                return null;
+            }
+
+            return new SummaryCsvRecord
+            {
+                CsvPath = path,
+                RowIndex = rowIndex,
+                TriggerDate = csvDate,
+                TriggerTimeText = triggerTimeText,
+                TriggeredAt = CombineSummaryCsvDateTime(csvDate, triggerTimeText),
+                AlarmContent = alarmContent,
+                Phenomenon = GetCsvCell(normalizedRow, 2),
+                AiReply = GetCsvCell(normalizedRow, 3),
+                McpCall = GetCsvCell(normalizedRow, 4),
+                ManualCountermeasure = GetCsvCell(normalizedRow, 5)
+            };
+        }
+
+        private static int ResolveSummaryCsvRowIndex(
+            IReadOnlyList<List<string>> rows,
+            int rowIndex,
+            string triggerTimeText,
+            string alarmContent)
+        {
+            if (rowIndex > 0 && rowIndex < (rows?.Count ?? 0)
+                && IsSummaryCsvRowMatch(rows[rowIndex], triggerTimeText, alarmContent))
+            {
+                return rowIndex;
+            }
+
+            return FindSummaryCsvRowIndex(rows, BuildSummaryCsvLookupRow(triggerTimeText, alarmContent));
+        }
+
+        private static List<string> BuildSummaryCsvLookupRow(string triggerTimeText, string alarmContent)
+        {
+            return new List<string>
+            {
+                NormalizeCsvCell(triggerTimeText),
+                NormalizeCsvCell(alarmContent),
+                string.Empty,
+                string.Empty,
+                string.Empty,
+                string.Empty
+            };
+        }
+
+        private static bool IsSummaryCsvRowMatch(IReadOnlyList<string> row, string triggerTimeText, string alarmContent)
+        {
+            var normalizedRow = NormalizePendingCsvRow(row);
+            return string.Equals(GetCsvCell(normalizedRow, 0), NormalizeCsvCell(triggerTimeText), StringComparison.Ordinal)
+                   && string.Equals(GetCsvCell(normalizedRow, 1), NormalizeCsvCell(alarmContent), StringComparison.Ordinal);
+        }
+
+        private static void ApplySummaryCsvManualReview(List<string> row, string phenomenon, string manualCountermeasure)
+        {
+            if (row == null)
+            {
+                return;
+            }
+
+            row[2] = NormalizeCsvCell(phenomenon);
+            row[5] = NormalizeCsvCell(manualCountermeasure);
         }
 
         private static void TouchTrace(string traceId)
@@ -302,6 +590,23 @@ namespace EW_Assistant.Diagnostics
             }
         }
 
+        private static Timer CreateMaintenanceTimer()
+        {
+            return new Timer(_ => RunPeriodicMaintenance(), null, MaintenanceInitialDelay, MaintenanceInterval);
+        }
+
+        private static void RunPeriodicMaintenance()
+        {
+            try
+            {
+                ExecuteLocked(() => CleanupStateFilesUnsafe(DateTime.Now));
+            }
+            catch
+            {
+                // 周期性维护失败忽略，避免影响主流程。
+            }
+        }
+
         private static AutoClearAlarmState ReadTraceStateUnsafe(string traceId)
         {
             if (string.IsNullOrWhiteSpace(traceId))
@@ -346,15 +651,24 @@ namespace EW_Assistant.Diagnostics
 
             EnsureDir(GetTraceStateRoot());
             var json = JsonConvert.SerializeObject(state, Formatting.Indented);
-            File.WriteAllText(GetTraceStatePath(state.TraceId), json, Utf8NoBom);
+            WriteAllTextAtomic(GetTraceStatePath(state.TraceId), json, Utf8NoBom);
 
             try
             {
-                File.WriteAllText(GetStateSnapshotPath(), json, Utf8NoBom);
+                WriteAllTextAtomic(GetStateSnapshotPath(), json, Utf8NoBom);
             }
             catch
             {
                 // 最新快照写入失败忽略，不影响主流程
+            }
+
+            try
+            {
+                UpsertRecentTraceIndexUnsafe(state);
+            }
+            catch
+            {
+                // 最近 trace 索引写入失败忽略，不影响主流程
             }
         }
 
@@ -419,6 +733,13 @@ namespace EW_Assistant.Diagnostics
                 return;
             }
 
+            if (!string.Equals(state.Status, TraceStatusSucceeded, StringComparison.OrdinalIgnoreCase))
+            {
+                DeleteSummaryCsvRowUnsafe(state);
+                DeletePendingSummaryCsvUnsafe(state.TraceId);
+                return;
+            }
+
             EnsureDir(CsvRoot);
             var path = GetSummaryCsvPath(state);
             var newRow = BuildSummaryCsvRow(state);
@@ -433,7 +754,7 @@ namespace EW_Assistant.Diagnostics
                 return;
             }
 
-            if (state.CsvSyncedAt == default && TryAppendSummaryCsvRowUnsafe(path, newRow))
+            if (TryUpsertSummaryCsvRowAtomicUnsafe(path, newRow))
             {
                 MarkSummaryCsvSyncedUnsafe(state, fingerprint);
                 TryFlushPendingSummaryCsvUnsafe(path);
@@ -471,7 +792,33 @@ namespace EW_Assistant.Diagnostics
                 ? state.FinalizedAt.Date
                 : (state?.StartedAt != default ? state.StartedAt.Date : DateTime.Now.Date);
 
-            return Path.Combine(CsvRoot, $"{day:yyyy-MM-dd}.csv");
+            return GetSummaryCsvPath(day);
+        }
+
+        private static string GetSummaryCsvPath(DateTime day)
+        {
+            var normalized = day == default ? DateTime.Today : day.Date;
+            return Path.Combine(CsvRoot, $"{normalized:yyyy-MM-dd}.csv");
+        }
+
+        private static void DeleteSummaryCsvRowUnsafe(AutoClearAlarmState state)
+        {
+            var path = GetSummaryCsvPath(state);
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                return;
+            }
+
+            var rows = ReadCsvRowsUnsafe(path);
+            EnsureSummaryCsvHeader(rows);
+            var rowIndex = FindSummaryCsvRowIndex(rows, BuildSummaryCsvRow(state));
+            if (rowIndex < 0)
+            {
+                return;
+            }
+
+            rows.RemoveAt(rowIndex);
+            WriteCsvRowsUnsafe(path, rows);
         }
 
         private static void EnsureSummaryCsvHeader(List<List<string>> rows)
@@ -523,10 +870,10 @@ namespace EW_Assistant.Diagnostics
             {
                 state?.StartedAt == default ? string.Empty : state.StartedAt.ToString("HH:mm:ss"),
                 NormalizeCsvCell(FormatLogValue(alarmContent)),
-                string.Empty,
+                NormalizeCsvCell(state?.Phenomenon),
                 NormalizeCsvCell(FormatLogValue(state?.FinalReply)),
                 NormalizeCsvCell(BuildSummaryCsvToolCalls(state?.McpToolCalls)),
-                string.Empty
+                NormalizeCsvCell(state?.ManualCountermeasure)
             };
         }
 
@@ -599,6 +946,36 @@ namespace EW_Assistant.Diagnostics
         private static string NormalizeCsvKey(string value)
         {
             return NormalizeCsvCell(value);
+        }
+
+        private static DateTime ParseSummaryCsvDate(string path)
+        {
+            try
+            {
+                var fileName = Path.GetFileNameWithoutExtension(path) ?? string.Empty;
+                return DateTime.TryParseExact(fileName, "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out var day)
+                    ? day.Date
+                    : File.GetLastWriteTime(path).Date;
+            }
+            catch
+            {
+                return DateTime.Now.Date;
+            }
+        }
+
+        private static DateTime? CombineSummaryCsvDateTime(DateTime day, string triggerTimeText)
+        {
+            if (day == default)
+            {
+                return null;
+            }
+
+            if (TimeSpan.TryParse(triggerTimeText, out var time))
+            {
+                return day.Date + time;
+            }
+
+            return day.Date;
         }
 
         private static List<List<string>> ReadCsvRowsUnsafe(string path)
@@ -716,31 +1093,38 @@ namespace EW_Assistant.Diagnostics
                 sb.AppendLine();
             }
 
-            File.WriteAllText(path, sb.ToString(), Utf8Bom);
+            WriteAllTextAtomic(path, sb.ToString(), Utf8Bom);
         }
 
-        private static bool TryAppendSummaryCsvRowUnsafe(string path, IReadOnlyList<string> row)
+        private static bool TryUpsertSummaryCsvRowAtomicUnsafe(string path, IReadOnlyList<string> row)
         {
             try
             {
-                using var fs = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
-                var isEmpty = fs.Length == 0;
-                var needsLeadingNewLine = !isEmpty && !EndsWithNewLine(fs);
-                fs.Seek(0, SeekOrigin.End);
+                var rows = ReadCsvRowsUnsafe(path);
+                EnsureSummaryCsvHeader(rows);
 
-                using var writer = new StreamWriter(fs, Utf8Bom, 1024, true);
-                if (needsLeadingNewLine)
+                var newRow = NormalizePendingCsvRow(row);
+                var existingIndex = FindSummaryCsvRowIndex(rows, newRow);
+                if (existingIndex >= 0)
                 {
-                    writer.WriteLine();
+                    if (string.IsNullOrWhiteSpace(GetCsvCell(newRow, 2)))
+                    {
+                        newRow[2] = GetCsvCell(rows[existingIndex], 2);
+                    }
+
+                    if (string.IsNullOrWhiteSpace(GetCsvCell(newRow, 5)))
+                    {
+                        newRow[5] = GetLastCsvCell(rows[existingIndex]);
+                    }
+
+                    rows[existingIndex] = newRow;
+                }
+                else
+                {
+                    rows.Add(newRow);
                 }
 
-                if (isEmpty)
-                {
-                    writer.WriteLine(BuildCsvLine(SummaryCsvHeaders));
-                }
-
-                writer.WriteLine(BuildCsvLine(row));
-                writer.Flush();
+                WriteCsvRowsUnsafe(path, rows);
                 return true;
             }
             catch
@@ -771,7 +1155,16 @@ namespace EW_Assistant.Diagnostics
                 var existingIndex = FindSummaryCsvRowIndex(rows, newRow);
                 if (existingIndex >= 0)
                 {
-                    newRow[5] = GetLastCsvCell(rows[existingIndex]);
+                    if (string.IsNullOrWhiteSpace(GetCsvCell(newRow, 2)))
+                    {
+                        newRow[2] = GetCsvCell(rows[existingIndex], 2);
+                    }
+
+                    if (string.IsNullOrWhiteSpace(GetCsvCell(newRow, 5)))
+                    {
+                        newRow[5] = GetLastCsvCell(rows[existingIndex]);
+                    }
+
                     rows[existingIndex] = newRow;
                 }
                 else
@@ -863,8 +1256,68 @@ namespace EW_Assistant.Diagnostics
             };
 
             var json = JsonConvert.SerializeObject(entry, Formatting.Indented);
-            File.WriteAllText(GetPendingSummaryCsvPath(traceId), json, Utf8NoBom);
+            WriteAllTextAtomic(GetPendingSummaryCsvPath(traceId), json, Utf8NoBom);
             SchedulePendingSummaryCsvFlush(path);
+        }
+
+        private static void WriteAllTextAtomic(string path, string content, Encoding encoding)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                EnsureDir(dir);
+            }
+
+            var tempPath = path + ".tmp." + Guid.NewGuid().ToString("N");
+            File.WriteAllText(tempPath, content ?? string.Empty, encoding ?? Utf8NoBom);
+
+            try
+            {
+                if (File.Exists(path))
+                {
+                    try
+                    {
+                        File.Replace(tempPath, path, null, true);
+                        tempPath = null;
+                        return;
+                    }
+                    catch
+                    {
+                        File.Copy(tempPath, path, true);
+                    }
+                }
+                else
+                {
+                    File.Move(tempPath, path);
+                    tempPath = null;
+                    return;
+                }
+
+                File.Delete(tempPath);
+                tempPath = null;
+            }
+            finally
+            {
+                if (!string.IsNullOrWhiteSpace(tempPath))
+                {
+                    try
+                    {
+                        if (File.Exists(tempPath))
+                        {
+                            File.Delete(tempPath);
+                        }
+                    }
+                    catch
+                    {
+                        // 清理临时文件失败忽略。
+                    }
+                }
+            }
         }
 
         private static void MarkSummaryCsvSyncedUnsafe(AutoClearAlarmState state, string fingerprint)
@@ -979,37 +1432,6 @@ namespace EW_Assistant.Diagnostics
                     PendingCsvFlushPaths.TryRemove(path, out _);
                 }
             });
-        }
-
-        private static bool EndsWithNewLine(FileStream stream)
-        {
-            if (stream == null || stream.Length == 0)
-            {
-                return true;
-            }
-
-            var originalPosition = stream.Position;
-            try
-            {
-                stream.Seek(-1, SeekOrigin.End);
-                var last = stream.ReadByte();
-                return last == '\n' || last == '\r';
-            }
-            finally
-            {
-                stream.Position = originalPosition;
-            }
-        }
-
-        private static string BuildCsvLine(IReadOnlyList<string> row)
-        {
-            if (row == null || row.Count == 0)
-            {
-                return string.Empty;
-            }
-
-            var cells = row.Select(EscapeCsvCell);
-            return string.Join(",", cells);
         }
 
         private static string EscapeCsvCell(string value)
@@ -1370,6 +1792,118 @@ namespace EW_Assistant.Diagnostics
             return true;
         }
 
+        private static void UpsertNodeExecutionUnsafe(
+            AutoClearAlarmState state,
+            JObject nodeData,
+            DateTime now,
+            bool finished,
+            double? elapsedSeconds)
+        {
+            if (state == null || nodeData == null)
+            {
+                return;
+            }
+
+            state.NodeExecutions ??= new List<AutoWorkflowNodeExecutionEntry>();
+
+            var nodeId = TrimPlainText(nodeData.Value<string>("node_id") ?? nodeData.Value<string>("id"), 128);
+            var title = TrimPlainText(nodeData.Value<string>("title"), 256);
+            var nodeType = TrimPlainText(nodeData.Value<string>("node_type"), 64);
+            var entry = FindNodeExecutionUnsafe(state.NodeExecutions, nodeId, title, nodeType, preferOpenEntry: true)
+                        ?? new AutoWorkflowNodeExecutionEntry();
+
+            if (!state.NodeExecutions.Contains(entry))
+            {
+                state.NodeExecutions.Add(entry);
+            }
+
+            entry.NodeId = string.IsNullOrWhiteSpace(nodeId) ? entry.NodeId : nodeId;
+            entry.Title = string.IsNullOrWhiteSpace(title) ? entry.Title : title;
+            entry.NodeType = string.IsNullOrWhiteSpace(nodeType) ? entry.NodeType : nodeType;
+            entry.Inputs = TrimMultilineText(SerializeNodeToken(nodeData["inputs"]), 12000);
+            entry.ProcessData = TrimMultilineText(SerializeNodeToken(nodeData["process_data"]), 12000);
+            entry.Outputs = TrimMultilineText(SerializeNodeToken(nodeData["outputs"]), 12000);
+            entry.ExecutionMetadata = TrimMultilineText(SerializeNodeToken(nodeData["execution_metadata"]), 12000);
+            entry.Error = TrimMultilineText(SerializeNodeToken(nodeData["error"]), 6000);
+            entry.ElapsedSeconds = elapsedSeconds ?? entry.ElapsedSeconds;
+
+            if (entry.StartedAt == default)
+            {
+                if (finished && elapsedSeconds.HasValue && elapsedSeconds.Value > 0)
+                {
+                    entry.StartedAt = now - TimeSpan.FromSeconds(elapsedSeconds.Value);
+                }
+                else
+                {
+                    entry.StartedAt = now;
+                }
+            }
+
+            entry.LastUpdatedAt = now;
+            entry.Status = finished
+                ? (string.IsNullOrWhiteSpace(entry.Error) ? "succeeded" : "failed")
+                : "running";
+
+            if (finished)
+            {
+                entry.FinishedAt = now;
+            }
+
+            if (state.NodeExecutions.Count > MaxNodeExecutionEntries)
+            {
+                state.NodeExecutions = state.NodeExecutions
+                    .OrderBy(item => item.StartedAt == default ? item.LastUpdatedAt : item.StartedAt)
+                    .Skip(Math.Max(0, state.NodeExecutions.Count - MaxNodeExecutionEntries))
+                    .ToList();
+            }
+        }
+
+        private static AutoWorkflowNodeExecutionEntry FindNodeExecutionUnsafe(
+            IReadOnlyList<AutoWorkflowNodeExecutionEntry> entries,
+            string nodeId,
+            string title,
+            string nodeType,
+            bool preferOpenEntry)
+        {
+            if (entries == null || entries.Count == 0)
+            {
+                return null;
+            }
+
+            if (!string.IsNullOrWhiteSpace(nodeId))
+            {
+                var byId = entries
+                    .Reverse()
+                    .FirstOrDefault(item =>
+                        string.Equals(item?.NodeId, nodeId, StringComparison.OrdinalIgnoreCase)
+                        && (!preferOpenEntry || item.FinishedAt == default));
+                if (byId != null)
+                {
+                    return byId;
+                }
+
+                byId = entries
+                    .Reverse()
+                    .FirstOrDefault(item => string.Equals(item?.NodeId, nodeId, StringComparison.OrdinalIgnoreCase));
+                if (byId != null)
+                {
+                    return byId;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(nodeType))
+            {
+                return null;
+            }
+
+            return entries
+                .Reverse()
+                .FirstOrDefault(item =>
+                    string.Equals(item?.Title ?? string.Empty, title ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(item?.NodeType ?? string.Empty, nodeType ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+                    && (!preferOpenEntry || item.FinishedAt == default));
+        }
+
         private static bool IsSameToolCall(AutoMcpToolCallEntry left, AutoMcpToolCallEntry right)
         {
             if (left == null || right == null)
@@ -1435,14 +1969,43 @@ namespace EW_Assistant.Diagnostics
 
         private static List<AutoClearAlarmState> ReadAllStatesUnsafe()
         {
+            var list = new List<AutoClearAlarmState>();
+            foreach (var traceId in ReadRecentTraceIndexEntriesUnsafe()
+                         .Select(entry => entry?.TraceId)
+                         .Where(traceId => !string.IsNullOrWhiteSpace(traceId))
+                         .Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var state = ReadTraceStateUnsafe(traceId);
+                if (!string.IsNullOrWhiteSpace(state?.TraceId))
+                {
+                    list.Add(state);
+                }
+            }
+
+            if (list.Count > 0)
+            {
+                return list;
+            }
+
             var root = GetTraceStateRoot();
             if (!Directory.Exists(root))
             {
-                return new List<AutoClearAlarmState>();
+                return list;
             }
 
-            var list = new List<AutoClearAlarmState>();
-            foreach (var path in Directory.GetFiles(root, "*.json", SearchOption.TopDirectoryOnly))
+            foreach (var path in Directory.GetFiles(root, "*.json", SearchOption.TopDirectoryOnly)
+                         .OrderByDescending(path =>
+                         {
+                             try
+                             {
+                                 return File.GetLastWriteTime(path);
+                             }
+                             catch
+                             {
+                                 return DateTime.MinValue;
+                             }
+                         })
+                         .Take(MaxRecentTraceIndexEntries))
             {
                 var state = ReadStateFileUnsafe(path);
                 if (!string.IsNullOrWhiteSpace(state?.TraceId))
@@ -1459,6 +2022,11 @@ namespace EW_Assistant.Diagnostics
             return Path.Combine(StateRoot, StateSnapshotFileName);
         }
 
+        private static string GetRecentTraceIndexPath()
+        {
+            return Path.Combine(StateRoot, StateRecentIndexFileName);
+        }
+
         private static string GetTraceStateRoot()
         {
             return Path.Combine(StateRoot, StateTraceDirName);
@@ -1467,6 +2035,191 @@ namespace EW_Assistant.Diagnostics
         private static string GetTraceStatePath(string traceId)
         {
             return Path.Combine(GetTraceStateRoot(), traceId + ".json");
+        }
+
+        private static List<RecentTraceIndexEntry> ReadRecentTraceIndexEntriesUnsafe()
+        {
+            try
+            {
+                var path = GetRecentTraceIndexPath();
+                if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                {
+                    return new List<RecentTraceIndexEntry>();
+                }
+
+                using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var reader = new StreamReader(fs, Utf8NoBom, true);
+                var json = reader.ReadToEnd();
+                if (string.IsNullOrWhiteSpace(json))
+                {
+                    return new List<RecentTraceIndexEntry>();
+                }
+
+                var entries = JsonConvert.DeserializeObject<List<RecentTraceIndexEntry>>(json)
+                              ?? new List<RecentTraceIndexEntry>();
+                return OrderRecentTraceIndexEntries(entries);
+            }
+            catch
+            {
+                return new List<RecentTraceIndexEntry>();
+            }
+        }
+
+        private static void UpsertRecentTraceIndexUnsafe(AutoClearAlarmState state)
+        {
+            if (state == null || string.IsNullOrWhiteSpace(state.TraceId))
+            {
+                return;
+            }
+
+            var entries = ReadRecentTraceIndexEntriesUnsafe();
+            entries.RemoveAll(entry =>
+                string.Equals(entry?.TraceId, state.TraceId, StringComparison.OrdinalIgnoreCase));
+            entries.Add(new RecentTraceIndexEntry
+            {
+                TraceId = state.TraceId,
+                StartedAt = state.StartedAt,
+                LastUpdatedAt = state.LastUpdatedAt,
+                FinalizedAt = state.FinalizedAt
+            });
+
+            WriteRecentTraceIndexEntriesUnsafe(OrderRecentTraceIndexEntries(entries));
+        }
+
+        private static List<RecentTraceIndexEntry> OrderRecentTraceIndexEntries(IEnumerable<RecentTraceIndexEntry> entries)
+        {
+            return (entries ?? Enumerable.Empty<RecentTraceIndexEntry>())
+                .Where(entry => entry != null && !string.IsNullOrWhiteSpace(entry.TraceId))
+                .GroupBy(entry => entry.TraceId, StringComparer.OrdinalIgnoreCase)
+                .Select(group => group
+                    .OrderByDescending(GetRecentTraceIndexReferenceTime)
+                    .First())
+                .OrderByDescending(GetRecentTraceIndexReferenceTime)
+                .Take(MaxRecentTraceIndexEntries)
+                .ToList();
+        }
+
+        private static DateTime GetRecentTraceIndexReferenceTime(RecentTraceIndexEntry entry)
+        {
+            if (entry == null)
+            {
+                return DateTime.MinValue;
+            }
+
+            if (entry.FinalizedAt != default)
+            {
+                return entry.FinalizedAt;
+            }
+
+            if (entry.LastUpdatedAt != default)
+            {
+                return entry.LastUpdatedAt;
+            }
+
+            return entry.StartedAt;
+        }
+
+        private static void WriteRecentTraceIndexEntriesUnsafe(IReadOnlyList<RecentTraceIndexEntry> entries)
+        {
+            var path = GetRecentTraceIndexPath();
+            var normalizedEntries = OrderRecentTraceIndexEntries(entries);
+            if (normalizedEntries.Count == 0)
+            {
+                try
+                {
+                    if (File.Exists(path))
+                    {
+                        File.Delete(path);
+                    }
+                }
+                catch
+                {
+                    // 删除失败忽略，下次维护再尝试。
+                }
+
+                return;
+            }
+
+            var json = JsonConvert.SerializeObject(normalizedEntries, Formatting.Indented);
+            WriteAllTextAtomic(path, json, Utf8NoBom);
+        }
+
+        private static void CleanupRecentTraceIndexUnsafe(DateTime now)
+        {
+            var entries = ReadRecentTraceIndexEntriesUnsafe();
+            if (entries.Count == 0)
+            {
+                WriteRecentTraceIndexEntriesUnsafe(entries);
+                return;
+            }
+
+            var keptEntries = entries
+                .Where(entry =>
+                {
+                    if (entry == null || string.IsNullOrWhiteSpace(entry.TraceId))
+                    {
+                        return false;
+                    }
+
+                    var tracePath = GetTraceStatePath(entry.TraceId);
+                    if (!File.Exists(tracePath))
+                    {
+                        DeletePendingSummaryCsvUnsafe(entry.TraceId);
+                        return false;
+                    }
+
+                    var referenceTime = GetRecentTraceIndexReferenceTime(entry);
+                    return referenceTime == default || now - referenceTime <= StateRetentionWindow;
+                })
+                .ToList();
+
+            WriteRecentTraceIndexEntriesUnsafe(keptEntries);
+        }
+
+        private static void RefreshStateSnapshotUnsafe()
+        {
+            foreach (var traceId in ReadRecentTraceIndexEntriesUnsafe()
+                         .Select(entry => entry?.TraceId)
+                         .Where(traceId => !string.IsNullOrWhiteSpace(traceId))
+                         .Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var path = GetTraceStatePath(traceId);
+                try
+                {
+                    if (!File.Exists(path))
+                    {
+                        continue;
+                    }
+
+                    using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    using var reader = new StreamReader(fs, Utf8NoBom, true);
+                    var json = reader.ReadToEnd();
+                    if (string.IsNullOrWhiteSpace(json))
+                    {
+                        continue;
+                    }
+
+                    WriteAllTextAtomic(GetStateSnapshotPath(), json, Utf8NoBom);
+                    return;
+                }
+                catch
+                {
+                    // 单个 trace 状态文件读取失败时尝试下一个。
+                }
+            }
+
+            try
+            {
+                var snapshotPath = GetStateSnapshotPath();
+                if (File.Exists(snapshotPath))
+                {
+                    File.Delete(snapshotPath);
+                }
+            }
+            catch
+            {
+                // 删除失败忽略，下次维护再尝试。
+            }
         }
 
         private static bool IsActiveStatus(string status)
@@ -1499,36 +2252,37 @@ namespace EW_Assistant.Diagnostics
         private static void CleanupStateFilesUnsafe(DateTime now)
         {
             var root = GetTraceStateRoot();
-            if (!Directory.Exists(root))
+            if (Directory.Exists(root))
             {
-                return;
-            }
-
-            foreach (var path in Directory.GetFiles(root, "*.json", SearchOption.TopDirectoryOnly))
-            {
-                try
+                foreach (var path in Directory.GetFiles(root, "*.json", SearchOption.TopDirectoryOnly))
                 {
-                    var state = ReadStateFileUnsafe(path);
-                    var referenceTime = state?.FinalizedAt != default
-                        ? state.FinalizedAt
-                        : (state?.LastUpdatedAt != default ? state.LastUpdatedAt : state?.StartedAt ?? default);
-
-                    if (referenceTime == default)
+                    try
                     {
-                        referenceTime = File.GetLastWriteTime(path);
+                        var state = ReadStateFileUnsafe(path);
+                        var referenceTime = state?.FinalizedAt != default
+                            ? state.FinalizedAt
+                            : (state?.LastUpdatedAt != default ? state.LastUpdatedAt : state?.StartedAt ?? default);
+
+                        if (referenceTime == default)
+                        {
+                            referenceTime = File.GetLastWriteTime(path);
+                        }
+
+                        if (referenceTime != default && now - referenceTime > StateRetentionWindow)
+                        {
+                            DeletePendingSummaryCsvUnsafe(state?.TraceId);
+                            File.Delete(path);
+                        }
                     }
-
-                    if (referenceTime != default && now - referenceTime > StateRetentionWindow)
+                    catch
                     {
-                        DeletePendingSummaryCsvUnsafe(state?.TraceId);
-                        File.Delete(path);
+                        // 清理失败忽略
                     }
                 }
-                catch
-                {
-                    // 清理失败忽略
-                }
             }
+
+            CleanupRecentTraceIndexUnsafe(now);
+            RefreshStateSnapshotUnsafe();
         }
 
         private static bool IsSameTrace(AutoClearAlarmState state, string traceId)
@@ -1834,6 +2588,42 @@ namespace EW_Assistant.Diagnostics
             }
         }
 
+        private static string SerializeNodeToken(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null)
+            {
+                return string.Empty;
+            }
+
+            try
+            {
+                if (token.Type == JTokenType.String)
+                {
+                    var text = token.ToString();
+                    if (string.IsNullOrWhiteSpace(text))
+                    {
+                        return string.Empty;
+                    }
+
+                    try
+                    {
+                        var reparsed = JToken.Parse(text);
+                        return reparsed.ToString(Formatting.Indented);
+                    }
+                    catch
+                    {
+                        return text;
+                    }
+                }
+
+                return token.ToString(Formatting.Indented);
+            }
+            catch
+            {
+                return token.ToString();
+            }
+        }
+
         private static void EnsureDir(string path)
         {
             if (!Directory.Exists(path))
@@ -1850,14 +2640,18 @@ namespace EW_Assistant.Diagnostics
             public string TaskId { get; set; }
             public string InputMessage { get; set; }
             public string FinalReply { get; set; }
+            public string Phenomenon { get; set; }
+            public string ManualCountermeasure { get; set; }
             public DateTime StartedAt { get; set; }
             public DateTime LastUpdatedAt { get; set; }
             public DateTime FinalizedAt { get; set; }
+            public DateTime ManualReviewedAt { get; set; }
             public DateTime CsvSyncedAt { get; set; }
             public bool ClearMachineAlarmsCalled { get; set; }
             public DateTime ClearMachineAlarmsCalledAt { get; set; }
             public string CsvFingerprint { get; set; }
             public List<AutoMcpToolCallEntry> McpToolCalls { get; set; } = new List<AutoMcpToolCallEntry>();
+            public List<AutoWorkflowNodeExecutionEntry> NodeExecutions { get; set; } = new List<AutoWorkflowNodeExecutionEntry>();
         }
 
         private sealed class AutoMcpToolCallEntry
@@ -1870,6 +2664,23 @@ namespace EW_Assistant.Diagnostics
             public string Error { get; set; }
         }
 
+        private sealed class AutoWorkflowNodeExecutionEntry
+        {
+            public string NodeId { get; set; }
+            public string Title { get; set; }
+            public string NodeType { get; set; }
+            public string Status { get; set; }
+            public DateTime StartedAt { get; set; }
+            public DateTime LastUpdatedAt { get; set; }
+            public DateTime FinishedAt { get; set; }
+            public double? ElapsedSeconds { get; set; }
+            public string Inputs { get; set; }
+            public string ProcessData { get; set; }
+            public string Outputs { get; set; }
+            public string ExecutionMetadata { get; set; }
+            public string Error { get; set; }
+        }
+
         private sealed class SummaryCsvPendingEntry
         {
             public string TraceId { get; set; }
@@ -1877,6 +2688,28 @@ namespace EW_Assistant.Diagnostics
             public string Fingerprint { get; set; }
             public DateTime QueuedAt { get; set; }
             public List<string> Row { get; set; } = new List<string>();
+        }
+
+        private sealed class RecentTraceIndexEntry
+        {
+            public string TraceId { get; set; }
+            public DateTime StartedAt { get; set; }
+            public DateTime LastUpdatedAt { get; set; }
+            public DateTime FinalizedAt { get; set; }
+        }
+
+        public sealed class SummaryCsvRecord
+        {
+            public string CsvPath { get; set; }
+            public int RowIndex { get; set; }
+            public DateTime TriggerDate { get; set; }
+            public DateTime? TriggeredAt { get; set; }
+            public string TriggerTimeText { get; set; }
+            public string AlarmContent { get; set; }
+            public string Phenomenon { get; set; }
+            public string AiReply { get; set; }
+            public string McpCall { get; set; }
+            public string ManualCountermeasure { get; set; }
         }
     }
 }

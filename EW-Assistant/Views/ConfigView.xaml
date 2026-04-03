@@ -151,7 +151,8 @@
                                 Margin="0,0,8,0"
                                 Style="{StaticResource RoundOutlineButton}"
                                 Click="BtnReload_Click"/>
-                        <Button Content="保存"
+                        <Button x:Name="BtnSave"
+                                Content="保存"
                                 Style="{StaticResource RoundPrimaryButton}"
                                 Click="BtnSave_Click"/>
                     </StackPanel>
@@ -162,7 +163,121 @@
 
                 <!-- 表单 -->
                 <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <Grid MaxWidth="980" HorizontalAlignment="Left">
+                <StackPanel MaxWidth="980" HorizontalAlignment="Left">
+                    <Border Margin="0,0,0,14"
+                            Padding="14"
+                            Background="#F8FAFC"
+                            BorderBrush="#E5E7EB"
+                            BorderThickness="1"
+                            CornerRadius="12">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="120"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="设置保护："
+                                           VerticalAlignment="Center"
+                                           Foreground="#374151"/>
+                                <StackPanel Grid.Column="1" Orientation="Vertical">
+                                    <TextBlock x:Name="TxtSecurityStatus"
+                                               Foreground="#111827"
+                                               FontWeight="SemiBold"/>
+                                    <TextBlock Margin="0,4,0,0"
+                                               Foreground="#6B7280"
+                                               FontSize="12"
+                                               Text="启用后，修改配置前需要先输入密码解锁；密码仅保存哈希值，不保存明文。"/>
+                                </StackPanel>
+                                <Button x:Name="BtnLockConfig"
+                                        Grid.Column="2"
+                                        Margin="12,0,0,0"
+                                        Content="锁定"
+                                        Style="{StaticResource RoundOutlineButton}"
+                                        Click="BtnLockConfig_Click"
+                                        Visibility="Collapsed"/>
+                            </Grid>
+
+                            <Grid x:Name="UnlockPanel" Margin="0,12,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="120"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="解锁密码："
+                                           VerticalAlignment="Center"
+                                           Foreground="#374151"/>
+                                <PasswordBox x:Name="UnlockPasswordBox"
+                                             Grid.Column="1"
+                                             Height="30"
+                                             Padding="8,4"
+                                             FontSize="13"/>
+                                <Button Grid.Column="2"
+                                        Margin="12,0,0,0"
+                                        Content="解锁编辑"
+                                        Style="{StaticResource RoundPrimaryButton}"
+                                        Click="BtnUnlockConfig_Click"/>
+                            </Grid>
+
+                            <Grid Margin="0,12,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="120"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="密码保护："
+                                           VerticalAlignment="Top"
+                                           Foreground="#374151"/>
+                                <StackPanel Grid.Column="1" Orientation="Vertical">
+                                    <CheckBox x:Name="ChkEnableSettingsPasswordProtection"
+                                              Content="启用设置页密码保护"
+                                              VerticalAlignment="Center"
+                                              Checked="ChkEnableSettingsPasswordProtection_Changed"
+                                              Unchecked="ChkEnableSettingsPasswordProtection_Changed"/>
+                                    <TextBlock Margin="0,6,0,0"
+                                               Foreground="#6B7280"
+                                               FontSize="12"
+                                               Text="关闭后保存会移除编辑保护；已启用时，留空新密码表示保持当前密码不变。"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid x:Name="PasswordEditPanel" Margin="0,12,0,0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="8"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="120"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0"
+                                           Text="新密码："
+                                           VerticalAlignment="Center"
+                                           Foreground="#374151"/>
+                                <PasswordBox x:Name="NewSettingsPasswordBox"
+                                             Grid.Row="0"
+                                             Grid.Column="1"
+                                             Height="30"
+                                             Padding="8,4"
+                                             FontSize="13"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0"
+                                           Text="确认密码："
+                                           VerticalAlignment="Center"
+                                           Foreground="#374151"/>
+                                <PasswordBox x:Name="ConfirmSettingsPasswordBox"
+                                             Grid.Row="2"
+                                             Grid.Column="1"
+                                             Height="30"
+                                             Padding="8,4"
+                                             FontSize="13"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                <Grid x:Name="ConfigEditorHost">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <!-- 0 产能日志路径 -->
@@ -255,6 +370,10 @@
 
                         <RowDefinition Height="Auto"/>
                         <!-- 44 智能体控制模块 -->
+                        <RowDefinition Height="12"/>
+
+                        <RowDefinition Height="Auto"/>
+                        <!-- 46 AUTO Windows 推送 -->
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="120"/>
@@ -476,7 +595,22 @@
                                    Text="关闭后会隐藏左侧“智能体控制”入口，并停止本地 UI 自动化与粗识别图像联调入口。"/>
                     </StackPanel>
 
+                    <!-- AUTO Windows 推送 -->
+                    <TextBlock Grid.Row="46" Grid.Column="0"
+                               Text="AUTO Windows 推送："
+                               VerticalAlignment="Center" Foreground="#374151"/>
+                    <StackPanel Grid.Row="46" Grid.Column="1" Orientation="Vertical">
+                        <ToggleButton HorizontalAlignment="Left"
+                                      Style="{StaticResource SwitchToggleButton}"
+                                      IsChecked="{Binding EnableAutoWindowsNotification, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Margin="0,6,0,0"
+                                   Foreground="#6B7280"
+                                   FontSize="12"
+                                   Text="AUTO 触发后通过 Windows 通知提醒，点击可直接打开应用并切到异常诊断页面。"/>
+                    </StackPanel>
+
                 </Grid>
+                </StackPanel>
                 </ScrollViewer>
             </Grid>
         </Border>

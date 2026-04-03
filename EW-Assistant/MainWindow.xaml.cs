@@ -26,6 +26,7 @@ using EW_Assistant.Services.Reports;
 using EW_Assistant.Warnings;
 using System.Windows.Threading;
 using EW_Assistant.Diagnostics;
+using EW_Assistant.Services;
 
 namespace EW_Assistant
 {
@@ -245,9 +246,11 @@ namespace EW_Assistant
             }
         }
         private string _currentPageTitle = "总览";
+        private const string ExceptionDiagnosisPageLabel = "异常诊断";
         private const string AgentControlPageLabel = "智能体控制";
         private const string AutoAuditStateRoot = @"D:\DataAI";
         private const int AutoFeedMaxItems = 3;
+        private const int SwRestore = 9;
         private readonly DispatcherTimer _autoDemoTimer = new DispatcherTimer();
         private readonly List<AutoStageState> _autoStageStates = new List<AutoStageState>();
         private readonly HashSet<string> _autoToolCallKeys = new HashSet<string>(StringComparer.Ordinal);
@@ -278,6 +281,7 @@ namespace EW_Assistant
             ["AI文档"] = () => new DocumentAiView(),
             ["产能看板"] = () => new ProductionBoardView(),
             ["报警看板"] = () => new AlarmView(),
+            [ExceptionDiagnosisPageLabel] = () => new ExceptionDiagnosisView(),
             ["性能监控"] = () => new PerformanceMonitorView(),
             ["报表中心"] = () => new ReportsCenterView(),
             ["预警中心"] = () => new WarningCenterView(),
@@ -325,6 +329,7 @@ namespace EW_Assistant
                 try { _serverCts.Cancel(); } catch { }
                 try { _reportSchedulerCts.Cancel(); } catch { }
                 try { _autoDemoTimer.Stop(); } catch { }
+                try { AutoWindowsNotificationService.Dispose(); } catch { }
                 try { Services.ConfigService.ConfigChanged -= ConfigService_ConfigChanged; } catch { }
                 Net.WorkHttpServer.Instance.Stop();
                 _mcpHost.Stop(LogMcpMessage);
@@ -369,6 +374,7 @@ namespace EW_Assistant
             {
                 ApplyHeaderTitleFromConfig(cfg);
                 ApplyAgentControlEntryState(cfg, emitInfoLog: true);
+                ApplyAutoNotificationState(cfg);
                 if (_reportScheduler != null)
                 {
                     _reportScheduler.ResetAutoGenerationSuspension();
@@ -380,6 +386,7 @@ namespace EW_Assistant
                 {
                     ApplyHeaderTitleFromConfig(cfg);
                     ApplyAgentControlEntryState(cfg, emitInfoLog: true);
+                    ApplyAutoNotificationState(cfg);
                     if (_reportScheduler != null)
                     {
                         _reportScheduler.ResetAutoGenerationSuspension();
@@ -420,6 +427,14 @@ namespace EW_Assistant
                 PostProgramInfo(
                     enabled ? "智能体控制模块已解冻，入口与相关能力恢复可用。" : "智能体控制模块已冻结，入口与相关能力已停用。",
                     enabled ? "info" : "warn");
+            }
+        }
+
+        private void ApplyAutoNotificationState(AppConfig cfg)
+        {
+            if (!Services.ConfigService.IsAutoWindowsNotificationEnabled(cfg))
+            {
+                AutoWindowsNotificationService.Dispose();
             }
         }
 
@@ -486,44 +501,73 @@ namespace EW_Assistant
             _autoDemoTimer.Start();
         }
 
+        public static event Action<string, string, string> AutoTriggeredNotified;
+        public static event Action<string> AutoAcceptedNotified;
+        public static event Action<string, string> AutoRejectedNotified;
+        public static event Action<string, string> AutoDispatchFailedNotified;
+        public static event Action<string, string, string> AutoWorkflowStartedNotified;
+        public static event Action<string, string, string> AutoNodeStartedNotified;
+        public static event Action<string, string, string, double?, string> AutoNodeFinishedNotified;
+        public static event Action<string, bool, string> AutoWorkflowFinishedNotified;
+
         public static void NotifyAutoTriggered(string traceId, string machineCode, string prompt)
         {
             DispatchToMainWindow(window => window.HandleAutoTriggered(traceId, machineCode, prompt));
+            SafeRaiseAutoEvent(() => AutoTriggeredNotified?.Invoke(traceId, machineCode, prompt));
         }
 
         public static void NotifyAutoAccepted(string traceId)
         {
             DispatchToMainWindow(window => window.HandleAutoAccepted(traceId));
+            SafeRaiseAutoEvent(() => AutoAcceptedNotified?.Invoke(traceId));
         }
 
         public static void NotifyAutoRejected(string traceId, string reason)
         {
             DispatchToMainWindow(window => window.HandleAutoRejected(traceId, reason));
+            SafeRaiseAutoEvent(() => AutoRejectedNotified?.Invoke(traceId, reason));
         }
 
         public static void NotifyAutoDispatchFailed(string traceId, string message)
         {
             DispatchToMainWindow(window => window.HandleAutoDispatchFailed(traceId, message));
+            SafeRaiseAutoEvent(() => AutoDispatchFailedNotified?.Invoke(traceId, message));
         }
 
         public static void NotifyAutoWorkflowStarted(string traceId, string workflowRunId, string taskId)
         {
             DispatchToMainWindow(window => window.HandleAutoWorkflowStarted(traceId, workflowRunId, taskId));
+            SafeRaiseAutoEvent(() => AutoWorkflowStartedNotified?.Invoke(traceId, workflowRunId, taskId));
         }
 
         public static void NotifyAutoNodeStarted(string traceId, string title, string nodeType)
         {
             DispatchToMainWindow(window => window.HandleAutoNodeStarted(traceId, title, nodeType));
+            SafeRaiseAutoEvent(() => AutoNodeStartedNotified?.Invoke(traceId, title, nodeType));
         }
 
         public static void NotifyAutoNodeFinished(string traceId, string title, string nodeType, double? elapsedSeconds = null, string previewText = null)
         {
             DispatchToMainWindow(window => window.HandleAutoNodeFinished(traceId, title, nodeType, elapsedSeconds, previewText));
+            SafeRaiseAutoEvent(() => AutoNodeFinishedNotified?.Invoke(traceId, title, nodeType, elapsedSeconds, previewText));
         }
 
         public static void NotifyAutoWorkflowFinished(string traceId, bool succeeded, string finalText)
         {
             DispatchToMainWindow(window => window.HandleAutoWorkflowFinished(traceId, succeeded, finalText));
+            SafeRaiseAutoEvent(() => AutoWorkflowFinishedNotified?.Invoke(traceId, succeeded, finalText));
+        }
+
+        private static void SafeRaiseAutoEvent(Action action)
+        {
+            try
+            {
+                action?.Invoke();
+            }
+            catch
+            {
+                // AUTO 通知扩散失败不影响主流程。
+            }
         }
 
         private static void DispatchToMainWindow(Action<MainWindow> action)
@@ -1319,6 +1363,12 @@ namespace EW_Assistant
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
 
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
             if (msg == WM_GETMINMAXINFO)
@@ -1415,12 +1465,30 @@ namespace EW_Assistant
 
             try
             {
+                AutoWindowsNotificationService.Dispose();
                 Application.Current?.Shutdown();
             }
             catch
             {
                 // 主窗体关闭时，无论是否存在隐藏附属窗体，都强制结束整个 WPF 应用。
             }
+        }
+
+        public static void OpenExceptionDiagnosisFromNotification()
+        {
+            var window = Instance;
+            if (window == null)
+            {
+                return;
+            }
+
+            if (!window.Dispatcher.CheckAccess())
+            {
+                _ = window.Dispatcher.BeginInvoke(new Action(OpenExceptionDiagnosisFromNotification));
+                return;
+            }
+
+            window.ActivateAndNavigateToExceptionDiagnosis();
         }
 
         private void NavItem_Checked(object sender, RoutedEventArgs e)
@@ -1452,6 +1520,47 @@ namespace EW_Assistant
             RightHost.Children.Add(view);
 
             UpdateNavTitle(label);
+        }
+
+        private void ActivateAndNavigateToExceptionDiagnosis()
+        {
+            if (WindowState == WindowState.Minimized)
+            {
+                WindowState = WindowState.Normal;
+            }
+
+            if (!IsVisible)
+            {
+                Show();
+            }
+
+            if (NavExceptionDiagnosisButton != null && NavExceptionDiagnosisButton.IsChecked != true)
+            {
+                NavExceptionDiagnosisButton.IsChecked = true;
+            }
+            else
+            {
+                NavigateByContent(ExceptionDiagnosisPageLabel);
+            }
+
+            try
+            {
+                var hwnd = new WindowInteropHelper(this).Handle;
+                if (hwnd != IntPtr.Zero)
+                {
+                    ShowWindow(hwnd, SwRestore);
+                    SetForegroundWindow(hwnd);
+                }
+            }
+            catch
+            {
+                // 激活失败时继续走 WPF 兜底。
+            }
+
+            Activate();
+            Topmost = true;
+            Topmost = false;
+            Focus();
         }
 
         private UIElement CreateView(string label)

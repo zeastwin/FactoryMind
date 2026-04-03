@@ -11,6 +11,10 @@ namespace EW_Assistant.Views
 {
     public partial class ConfigView : UserControl
     {
+        private const int MinSettingsPasswordLength = 4;
+        private bool _isEditUnlocked;
+        private bool _hasInitializedLockState;
+
         public AppConfig Config { get; private set; }
 
         public ConfigView()
@@ -22,21 +26,46 @@ namespace EW_Assistant.Views
         private void LoadEditableConfig(AppConfig source)
         {
             var editable = (source ?? AppConfig.CreateDefault()).Clone();
+            var hasPasswordProtection = ConfigService.HasSettingsEditPassword(editable);
+            if (!_hasInitializedLockState)
+            {
+                _isEditUnlocked = !hasPasswordProtection;
+                _hasInitializedLockState = true;
+            }
+            else if (!hasPasswordProtection)
+            {
+                _isEditUnlocked = true;
+            }
+
             if (Config == null)
             {
                 Config = editable;
                 DataContext = Config;
-                return;
+            }
+            else
+            {
+                Config.CopyFrom(editable);
             }
 
-            Config.CopyFrom(editable);
+            SyncSecurityControls(editable);
         }
 
         private void BtnSave_Click(object sender, RoutedEventArgs e)
         {
             try
             {
+                if (!CanEditConfig())
+                {
+                    MainWindow.PostProgramInfo("当前设置页已锁定，请先输入密码解锁后再保存。", "warn");
+                    return;
+                }
+
                 var saveModel = Config?.Clone() ?? AppConfig.CreateDefault();
+                if (!TryApplySettingsPassword(saveModel, out var passwordValidationMessage))
+                {
+                    MainWindow.PostProgramInfo(passwordValidationMessage, "warn");
+                    return;
+                }
 
                 if (string.IsNullOrWhiteSpace(saveModel.ProductionLogPath)
                     || string.IsNullOrWhiteSpace(saveModel.AlarmLogPath)
@@ -81,6 +110,7 @@ namespace EW_Assistant.Views
                 }
 
                 ConfigService.Save(saveModel);
+                _isEditUnlocked = !ConfigService.HasSettingsEditPassword(saveModel);
                 LoadEditableConfig(ConfigService.Current);
                 MainWindow.PostProgramInfo(
                $"配置已保存：{ConfigService.FilePath}。IP/端口相关修改请重启程序后生效。", "ok");
@@ -96,6 +126,7 @@ namespace EW_Assistant.Views
             {
                 // 从磁盘重新加载配置
                 var fresh = ConfigService.Load();
+                _isEditUnlocked = !ConfigService.HasSettingsEditPassword(fresh);
                 LoadEditableConfig(fresh);
 
                 // 走信息流
@@ -125,6 +156,180 @@ namespace EW_Assistant.Views
             {
                 MainWindow.PostProgramInfo($"打开日志目录失败：{ex.Message}", "error");
             }
+        }
+
+        private void BtnUnlockConfig_Click(object sender, RoutedEventArgs e)
+        {
+            var unlockPassword = UnlockPasswordBox?.Password ?? string.Empty;
+            if (!ConfigService.VerifySettingsEditPassword(unlockPassword))
+            {
+                MainWindow.PostProgramInfo("设置页密码不正确，无法解锁。", "warn");
+                try { UnlockPasswordBox?.SelectAll(); } catch { }
+                return;
+            }
+
+            _isEditUnlocked = true;
+            if (UnlockPasswordBox != null)
+            {
+                UnlockPasswordBox.Clear();
+            }
+
+            ApplyEditLockState();
+            MainWindow.PostProgramInfo("设置页已解锁，可编辑配置。", "info");
+        }
+
+        private void BtnLockConfig_Click(object sender, RoutedEventArgs e)
+        {
+            if (!HasPersistedPasswordProtection())
+            {
+                return;
+            }
+
+            _isEditUnlocked = false;
+            ApplyEditLockState();
+            MainWindow.PostProgramInfo("设置页已锁定。", "info");
+        }
+
+        private void ChkEnableSettingsPasswordProtection_Changed(object sender, RoutedEventArgs e)
+        {
+            _ = sender;
+            _ = e;
+            ApplyEditLockState();
+        }
+
+        private void SyncSecurityControls(AppConfig source)
+        {
+            var hasPasswordProtection = ConfigService.HasSettingsEditPassword(source);
+            if (ChkEnableSettingsPasswordProtection != null)
+            {
+                ChkEnableSettingsPasswordProtection.IsChecked = hasPasswordProtection;
+            }
+
+            ClearSecurityEditors();
+            ApplyEditLockState();
+        }
+
+        private void ClearSecurityEditors()
+        {
+            try { UnlockPasswordBox?.Clear(); } catch { }
+            try { NewSettingsPasswordBox?.Clear(); } catch { }
+            try { ConfirmSettingsPasswordBox?.Clear(); } catch { }
+        }
+
+        private bool CanEditConfig()
+        {
+            return !HasPersistedPasswordProtection() || _isEditUnlocked;
+        }
+
+        private bool HasPersistedPasswordProtection()
+        {
+            return ConfigService.HasSettingsEditPassword(ConfigService.Current ?? Config);
+        }
+
+        private void ApplyEditLockState()
+        {
+            var hasPersistedPasswordProtection = HasPersistedPasswordProtection();
+            var willEnablePasswordProtection = ChkEnableSettingsPasswordProtection?.IsChecked == true;
+            var canEdit = !hasPersistedPasswordProtection || _isEditUnlocked;
+
+            if (ConfigEditorHost != null)
+            {
+                ConfigEditorHost.IsEnabled = canEdit;
+            }
+
+            if (BtnSave != null)
+            {
+                BtnSave.IsEnabled = canEdit;
+            }
+
+            if (UnlockPanel != null)
+            {
+                UnlockPanel.Visibility = hasPersistedPasswordProtection && !canEdit
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
+
+            if (BtnLockConfig != null)
+            {
+                BtnLockConfig.Visibility = hasPersistedPasswordProtection && canEdit
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
+
+            if (ChkEnableSettingsPasswordProtection != null)
+            {
+                ChkEnableSettingsPasswordProtection.IsEnabled = canEdit || !hasPersistedPasswordProtection;
+            }
+
+            if (PasswordEditPanel != null)
+            {
+                PasswordEditPanel.IsEnabled = canEdit && willEnablePasswordProtection;
+            }
+
+            if (TxtSecurityStatus != null)
+            {
+                TxtSecurityStatus.Text = BuildSecurityStatusText(hasPersistedPasswordProtection, willEnablePasswordProtection, canEdit);
+            }
+        }
+
+        private static string BuildSecurityStatusText(bool hasPersistedPasswordProtection, bool willEnablePasswordProtection, bool canEdit)
+        {
+            if (hasPersistedPasswordProtection)
+            {
+                return canEdit
+                    ? "当前已启用密码保护，设置页已解锁。"
+                    : "当前已启用密码保护，设置页已锁定。";
+            }
+
+            return willEnablePasswordProtection
+                ? "当前未启用密码保护，本次保存后生效。"
+                : "当前未启用密码保护，可直接编辑配置。";
+        }
+
+        private bool TryApplySettingsPassword(AppConfig saveModel, out string validationMessage)
+        {
+            validationMessage = string.Empty;
+            if (saveModel == null)
+            {
+                validationMessage = "配置对象无效。";
+                return false;
+            }
+
+            var enablePasswordProtection = ChkEnableSettingsPasswordProtection?.IsChecked == true;
+            var newPassword = (NewSettingsPasswordBox?.Password ?? string.Empty).Trim();
+            var confirmPassword = (ConfirmSettingsPasswordBox?.Password ?? string.Empty).Trim();
+
+            if (!enablePasswordProtection)
+            {
+                saveModel.SettingsEditPasswordHash = string.Empty;
+                return true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(newPassword) || !string.IsNullOrWhiteSpace(confirmPassword))
+            {
+                if (newPassword.Length < MinSettingsPasswordLength)
+                {
+                    validationMessage = $"设置页密码至少需要 {MinSettingsPasswordLength} 位。";
+                    return false;
+                }
+
+                if (!string.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
+                {
+                    validationMessage = "两次输入的设置页密码不一致。";
+                    return false;
+                }
+
+                saveModel.SettingsEditPasswordHash = ConfigService.HashSettingsEditPassword(newPassword);
+                return true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(saveModel.SettingsEditPasswordHash))
+            {
+                return true;
+            }
+
+            validationMessage = "已启用设置页密码保护，请先输入新密码并确认。";
+            return false;
         }
     }
 }

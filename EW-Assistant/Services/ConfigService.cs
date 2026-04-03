@@ -3,6 +3,7 @@ using EW_Assistant.Warnings;
 using Newtonsoft.Json;
 using System;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace EW_Assistant.Services
@@ -170,6 +171,8 @@ namespace EW_Assistant.Services
                 cfg.MachineCode = string.Empty;
             if (cfg.PerformanceKey == null)
                 cfg.PerformanceKey = string.Empty;
+            if (cfg.SettingsEditPasswordHash == null)
+                cfg.SettingsEditPasswordHash = string.Empty;
             if (cfg.DiskUsageThresholdPercent <= 0f)
                 cfg.DiskUsageThresholdPercent = 90f;
             if (cfg.DiskUsageThresholdPercent > 100f)
@@ -225,6 +228,53 @@ namespace EW_Assistant.Services
                 current = Load();
 
             return current?.EnableAgentControlModule ?? true;
+        }
+
+        public static bool IsAutoWindowsNotificationEnabled(AppConfig cfg = null)
+        {
+            var current = cfg ?? _current;
+            if (current == null)
+                current = Load();
+
+            return current?.EnableAutoWindowsNotification ?? true;
+        }
+
+        public static bool HasSettingsEditPassword(AppConfig cfg = null)
+        {
+            var current = cfg ?? _current;
+            if (current == null)
+                current = Load();
+
+            return !string.IsNullOrWhiteSpace(current?.SettingsEditPasswordHash);
+        }
+
+        public static bool VerifySettingsEditPassword(string plainPassword, AppConfig cfg = null)
+        {
+            var current = cfg ?? _current;
+            if (current == null)
+                current = Load();
+
+            var storedHash = (current?.SettingsEditPasswordHash ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(storedHash))
+                return true;
+
+            var candidateHash = HashSettingsEditPassword(plainPassword);
+            return string.Equals(storedHash, candidateHash, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static string HashSettingsEditPassword(string plainPassword)
+        {
+            var normalized = (plainPassword ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(normalized))
+                return string.Empty;
+
+            using var sha256 = SHA256.Create();
+            var bytes = Encoding.UTF8.GetBytes(normalized);
+            var hashBytes = sha256.ComputeHash(bytes);
+            var sb = new StringBuilder(hashBytes.Length * 2);
+            foreach (var b in hashBytes)
+                sb.Append(b.ToString("x2"));
+            return sb.ToString();
         }
 
         public static string ResolveBrainWorkflowApiKey(AppConfig cfg = null)

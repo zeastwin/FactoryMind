@@ -197,6 +197,7 @@
     <Compile Include="Services\AgentControlValueHelper.cs" />
     <Compile Include="Services\AgentWorkspaceDefaults.cs" />
     <Compile Include="Services\AgentWorkspaceService.cs" />
+    <Compile Include="Services\AutoWindowsNotificationService.cs" />
     <Compile Include="Services\BrainWorkflowService.cs" />
     <Compile Include="Services\ConfigService.cs" />
     <Compile Include="Services\DocumentMindMapParser.cs" />
@@ -283,6 +284,12 @@
     <Compile Include="Views\MachineControl.xaml.cs">
       <DependentUpon>MachineControl.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Views\ExceptionDiagnosisView.xaml.cs">
+      <DependentUpon>ExceptionDiagnosisView.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\ExceptionDiagnosisRecordWindow.xaml.cs">
+      <DependentUpon>ExceptionDiagnosisRecordWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Views\UiRuntimeView.xaml.cs">
       <DependentUpon>UiRuntimeView.xaml</DependentUpon>
     </Compile>
@@ -309,6 +316,14 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\AlarmView.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\ExceptionDiagnosisView.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\ExceptionDiagnosisRecordWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

@@ -141,6 +141,13 @@ namespace EW_Assistant.Settings
             set { if (_enablePerformanceMonitor != value) { _enablePerformanceMonitor = value; OnPropertyChanged(); } }
         }
 
+        private bool _enableAutoWindowsNotification = true;
+        public bool EnableAutoWindowsNotification
+        {
+            get => _enableAutoWindowsNotification;
+            set { if (_enableAutoWindowsNotification != value) { _enableAutoWindowsNotification = value; OnPropertyChanged(); } }
+        }
+
         private float _diskUsageThresholdPercent = 90f;
         public float DiskUsageThresholdPercent
         {
@@ -189,6 +196,13 @@ namespace EW_Assistant.Settings
         {
             get => _useOkNgSplitTables;
             set { if (_useOkNgSplitTables != value) { _useOkNgSplitTables = value; OnPropertyChanged(); } }
+        }
+
+        private string _settingsEditPasswordHash = string.Empty;
+        public string SettingsEditPasswordHash
+        {
+            get => _settingsEditPasswordHash;
+            set { if (_settingsEditPasswordHash != value) { _settingsEditPasswordHash = value; OnPropertyChanged(); } }
         }
 
         private WarningRuleOptions _warningOptions = WarningRuleOptions.CreateDefault();
@@ -244,11 +258,13 @@ namespace EW_Assistant.Settings
             EarlyWarningKey = source.EarlyWarningKey;
             PerformanceKey = source.PerformanceKey;
             EnablePerformanceMonitor = source.EnablePerformanceMonitor;
+            EnableAutoWindowsNotification = source.EnableAutoWindowsNotification;
             DiskUsageThresholdPercent = source.DiskUsageThresholdPercent;
             EnableAgentControlModule = source.EnableAgentControlModule;
             ClearMachineAlarmsShadowMode = source.ClearMachineAlarmsShadowMode;
             FlatFileLayout = source.FlatFileLayout;
             UseOkNgSplitTables = source.UseOkNgSplitTables;
+            SettingsEditPasswordHash = source.SettingsEditPasswordHash;
             WarningOptions = source.WarningOptions?.Clone() ?? WarningRuleOptions.CreateDefault();
         }
 

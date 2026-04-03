@@ -105,7 +105,7 @@ namespace EW_Assistant.Net
 
         /// <summary>
         /// 立刻返回：尝试启动一次后台 AI 自动分析（独占闸门）。
-        /// true=已受理并在后台执行；false=繁忙或配置不完整；结果仅在 AIAssistantView 中呈现。
+        /// true=已受理并在后台执行；false=繁忙或配置不完整；AUTO 可不绑定聊天页接收器。
         /// </summary>
         public static AutoStartAttemptResult TryStartAutoAnalysisNow(
             EW_Assistant.Views.AIAssistantView aiView,
@@ -307,6 +307,7 @@ namespace EW_Assistant.Net
 
                             case "node_started":
                                 {
+                                    AutoClearAlarmAudit.RecordWorkflowNodeStarted(autoTraceId, d);
                                     TryMarkClearMachineAlarmsNode(autoTraceId, "node_started", d);
                                     if (!ShouldReportNode(d, onlyMajorNodes)) break;
                                     var title = d?["title"]?.ToString() ?? "未命名节点";
@@ -331,6 +332,8 @@ namespace EW_Assistant.Net
                                     {
                                         elapsedSeconds = parsedElapsed;
                                     }
+
+                                    AutoClearAlarmAudit.RecordWorkflowNodeFinished(autoTraceId, d, elapsedSeconds);
 
                                     var isTextNode = nodeType is "output" or "end"
                                                      || title.Contains("结束")
