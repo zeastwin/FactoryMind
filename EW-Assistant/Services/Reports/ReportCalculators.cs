@@ -8,7 +8,7 @@ using EW_Assistant.Warnings;
 namespace EW_Assistant.Services.Reports
 {
     /// <summary>
-    /// 本地 CSV 计算当日产能数据，补齐 24 小时缺口并标记峰值/低谷/停机区间。
+    /// 本地 CSV 计算当日产能数据，补齐 24 小时缺口并提取峰值/低谷/停机区间。
     /// </summary>
     public class DailyProdCalculator
     {
@@ -20,7 +20,7 @@ namespace EW_Assistant.Services.Reports
         }
 
         /// <summary>
-        /// 汇总指定日期的小时级产能数据，并生成标签、峰谷、停机等辅助信息。
+        /// 汇总指定日期的小时级产能数据，并生成峰谷、停机等辅助信息。
         /// </summary>
         public DailyProdData Calculate(DateTime date)
         {
@@ -65,8 +65,6 @@ namespace EW_Assistant.Services.Reports
 
                 MarkPeaksAndValleys(hours, data);
                 data.Downtimes = DetectDowntimes(hours);
-                ApplyTags(hours);
-
                 if (rows.Count == 0)
                 {
                     data.Warnings.Add("未读取到任何小时产能数据，可能缺少当日 CSV。");
@@ -146,37 +144,6 @@ namespace EW_Assistant.Services.Reports
         }
 
         /// <summary>
-        /// 为每个小时打上业务标签（停机/峰值/低谷/低良率/稳定）。
-        /// </summary>
-        private static void ApplyTags(IList<DailyProdHourStat> hours)
-        {
-            var peakHours = hours.Where(h => h.Total > 0).OrderByDescending(h => h.Total).Take(3).Select(h => h.Hour).ToHashSet();
-            var valleyHours = hours.Where(h => h.Total > 0).OrderBy(h => h.Total).Take(3).Select(h => h.Hour).ToHashSet();
-
-            foreach (var h in hours)
-            {
-                if (h.Total <= 0)
-                {
-                    h.Tags.Add("停机/无产出");
-                }
-                if (peakHours.Contains(h.Hour))
-                {
-                    h.Tags.Add("峰值");
-                }
-                if (valleyHours.Contains(h.Hour))
-                {
-                    h.Tags.Add("低谷");
-                }
-                if (h.Yield < 0.85 && h.Total > 0)
-                {
-                    h.Tags.Add("低良率");
-                }
-                if (h.Yield >= 0.98 && h.Total > 0)
-                {
-                    h.Tags.Add("稳定");
-                }
-            }
-        }
     }
 
     /// <summary>
@@ -242,14 +209,23 @@ namespace EW_Assistant.Services.Reports
                 data.DayAlarmSeconds = hours.Sum(x => x.AlarmSeconds);
                 data.ActiveHours = hours.Count(h => h.AlarmSeconds > 0);
                 data.AvgPerAlarmSeconds = data.DayAlarmCount > 0 ? data.DayAlarmSeconds / data.DayAlarmCount : 0d;
+                data.TopAlarms = alarmRows.GroupBy(a => a.Code ?? "UNKNOWN")
+                    .Select(g => new AlarmCategoryStat
+                    {
+                        Code = string.IsNullOrWhiteSpace(g.Key) ? "UNKNOWN" : g.Key,
+                        Content = g.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x.Message))?.Message ?? "无",
+                        Count = g.Sum(x => x.Count),
+                        DurationSeconds = g.Sum(x => x.DowntimeMinutes) * 60d
+                    })
+                    .OrderByDescending(x => x.DurationSeconds)
+                    .Take(8)
+                    .ToList();
 
                 var peak = hours.OrderByDescending(h => h.AlarmSeconds).FirstOrDefault(h => h.AlarmSeconds > 0);
                 if (peak != null)
                 {
                     data.PeakHour = new HourWindow { Hour = peak.Hour, Seconds = peak.AlarmSeconds };
                 }
-
-                ApplyAlarmTags(hours);
 
                 if (prodRows.Count == 0)
                 {
@@ -269,28 +245,6 @@ namespace EW_Assistant.Services.Reports
         }
 
         /// <summary>
-        /// 按报警时长、均值为小时记录打标签，便于快速辨识高频/长短报警。
-        /// </summary>
-        private static void ApplyAlarmTags(IList<DailyAlarmHourStat> hours)
-        {
-            var nonZero = hours.Where(h => h.AlarmSeconds > 0).OrderByDescending(h => h.AlarmSeconds).Take(3).Select(h => h.Hour).ToHashSet();
-            foreach (var h in hours)
-            {
-                if (h.AlarmSeconds <= 0)
-                {
-                    h.Tags.Add("无报警");
-                }
-                else
-                {
-                    if (nonZero.Contains(h.Hour))
-                    {
-                        h.Tags.Add("高频");
-                    }
-                    if (h.AvgSeconds() >= 300) h.Tags.Add("长报警");
-                    if (h.AvgSeconds() <= 30) h.Tags.Add("短报警");
-                }
-            }
-        }
     }
 
     internal static class DailyAlarmStatExtensions

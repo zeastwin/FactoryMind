@@ -43,7 +43,7 @@ namespace EW_Assistant.Diagnostics
         private static readonly TimeSpan StateRetentionWindow = TimeSpan.FromDays(7);
         private static readonly TimeSpan MaintenanceInitialDelay = TimeSpan.FromMinutes(2);
         private static readonly TimeSpan MaintenanceInterval = TimeSpan.FromMinutes(30);
-        private static readonly Timer MaintenanceTimer = CreateMaintenanceTimer();
+        private static readonly System.Threading.Timer MaintenanceTimer = CreateMaintenanceTimer();
         private const int MaxToolCallEntries = 200;
         private const int MaxNodeExecutionEntries = 160;
         private const int MaxRecentTraceIndexEntries = 128;
@@ -590,9 +590,9 @@ namespace EW_Assistant.Diagnostics
             }
         }
 
-        private static Timer CreateMaintenanceTimer()
+        private static System.Threading.Timer CreateMaintenanceTimer()
         {
-            return new Timer(_ => RunPeriodicMaintenance(), null, MaintenanceInitialDelay, MaintenanceInterval);
+            return new System.Threading.Timer(_ => RunPeriodicMaintenance(), null, MaintenanceInitialDelay, MaintenanceInterval);
         }
 
         private static void RunPeriodicMaintenance()

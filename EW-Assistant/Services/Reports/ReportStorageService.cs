@@ -104,7 +104,9 @@ namespace EW_Assistant.Services.Reports
             try
             {
                 var dir = EnsureTypeDirectory(type);
-                var files = Directory.GetFiles(dir, "*.md", SearchOption.TopDirectoryOnly);
+                var files = Directory.GetFiles(dir, "*.md", SearchOption.TopDirectoryOnly)
+                    .Where(f => !IsArtifactMarkdownFile(f))
+                    .ToArray();
                 foreach (var file in files)
                 {
                     try
@@ -144,6 +146,34 @@ namespace EW_Assistant.Services.Reports
         }
 
         /// <summary>
+        /// 读取报表配套的分析正文，供结构化图文页直接展示。
+        /// </summary>
+        public string ReadReportAnalysisContent(ReportInfo info)
+        {
+            if (info == null || string.IsNullOrWhiteSpace(info.FilePath))
+            {
+                return string.Empty;
+            }
+
+            var path = BuildArtifactPath(info.FilePath, ".analysis.md");
+            return File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : string.Empty;
+        }
+
+        /// <summary>
+        /// 读取报表配套的数据快照 JSON，供结构化图文页回放图表。
+        /// </summary>
+        public string ReadReportDataSnapshot(ReportInfo info)
+        {
+            if (info == null || string.IsNullOrWhiteSpace(info.FilePath))
+            {
+                return string.Empty;
+            }
+
+            var path = BuildArtifactPath(info.FilePath, ".data.json");
+            return File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : string.Empty;
+        }
+
+        /// <summary>
         /// 保存日报 Markdown 内容，并返回写入的文件路径。
         /// </summary>
         public string SaveReportContent(ReportType type, DateTime date, string markdown)
@@ -180,6 +210,53 @@ namespace EW_Assistant.Services.Reports
             EnsureDirectoryForPath(path);
             File.WriteAllText(path, markdown ?? string.Empty, Encoding.UTF8);
             return path;
+        }
+
+        /// <summary>
+        /// 保存报表配套工件，便于图文页直接读取分析正文和结构化数据。
+        /// </summary>
+        public void SaveReportArtifacts(string markdownFilePath, string analysisMarkdown, string dataJson)
+        {
+            if (string.IsNullOrWhiteSpace(markdownFilePath))
+            {
+                return;
+            }
+
+            EnsureDirectoryForPath(markdownFilePath);
+
+            var analysisPath = BuildArtifactPath(markdownFilePath, ".analysis.md");
+            var dataPath = BuildArtifactPath(markdownFilePath, ".data.json");
+
+            File.WriteAllText(analysisPath, analysisMarkdown ?? string.Empty, Encoding.UTF8);
+            File.WriteAllText(dataPath, dataJson ?? string.Empty, Encoding.UTF8);
+        }
+
+        /// <summary>
+        /// 删除报表正文及其配套工件。
+        /// </summary>
+        public void DeleteReport(ReportInfo info)
+        {
+            if (info == null)
+            {
+                return;
+            }
+
+            DeleteReport(info.FilePath);
+        }
+
+        /// <summary>
+        /// 删除指定 Markdown 报表及其配套工件。
+        /// </summary>
+        public void DeleteReport(string markdownFilePath)
+        {
+            if (string.IsNullOrWhiteSpace(markdownFilePath))
+            {
+                return;
+            }
+
+            DeleteFileIfExists(markdownFilePath);
+            DeleteFileIfExists(BuildArtifactPath(markdownFilePath, ".analysis.md"));
+            DeleteFileIfExists(BuildArtifactPath(markdownFilePath, ".data.json"));
         }
 
         /// <summary>
@@ -388,6 +465,32 @@ namespace EW_Assistant.Services.Reports
             if (!string.IsNullOrWhiteSpace(dir))
             {
                 Directory.CreateDirectory(dir);
+            }
+        }
+
+        private static bool IsArtifactMarkdownFile(string path)
+        {
+            return path != null &&
+                   path.EndsWith(".analysis.md", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string BuildArtifactPath(string markdownFilePath, string artifactExtension)
+        {
+            return Path.ChangeExtension(markdownFilePath, artifactExtension);
+        }
+
+        private static void DeleteFileIfExists(string path)
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+            catch
+            {
+                // 删除失败时忽略，避免影响主流程
             }
         }
 

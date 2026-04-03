@@ -42,7 +42,6 @@ namespace EW_Assistant.Domain.Reports
         public int Fail { get; set; }
         public int Total { get; set; }
         public double Yield { get; set; }
-        public IList<string> Tags { get; set; } = new List<string>();
     }
 
     public class DowntimeWindow

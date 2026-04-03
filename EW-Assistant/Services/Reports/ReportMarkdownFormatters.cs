@@ -76,19 +76,17 @@ namespace EW_Assistant.Services.Reports
         private static void AppendHourlyTable(StringBuilder sb, DailyProdData data)
         {
             sb.AppendLine("## 逐小时明细");
-            sb.AppendLine("| 时段 | PASS | FAIL | 总量 | 良率(%) | 标签 |");
-            sb.AppendLine("|---|---:|---:|---:|---:|---|");
+            sb.AppendLine("| 时段 | PASS | FAIL | 总量 | 良率(%) |");
+            sb.AppendLine("|---|---:|---:|---:|---:|");
 
             foreach (var h in data.Hours.OrderBy(x => x.Hour))
             {
                 var time = string.Format(CultureInfo.InvariantCulture, "{0:00}:00–{1:00}:00", h.Hour, (h.Hour + 1) % 24);
-                var tags = (h.Tags != null && h.Tags.Count > 0) ? string.Join(" / ", h.Tags) : string.Empty;
                 sb.Append("| " + time + " | ");
                 sb.Append(FormatInt(h.Pass) + " | ");
                 sb.Append(FormatInt(h.Fail) + " | ");
                 sb.Append(FormatInt(h.Total) + " | ");
-                sb.Append(FormatPercent(h.Yield) + " | ");
-                sb.Append(tags + " |");
+                sb.Append(FormatPercent(h.Yield) + " |");
                 sb.AppendLine();
             }
 
@@ -163,19 +161,17 @@ namespace EW_Assistant.Services.Reports
         private static void AppendHourly(StringBuilder sb, DailyAlarmData data)
         {
             sb.AppendLine("## 逐小时明细");
-            sb.AppendLine("| 时段 | 条数 | 时长 | 平均(s) | Top代码 | Top内容 | 标签 |");
-            sb.AppendLine("|:---|---:|---:|---:|:---|:---|:---|");
+            sb.AppendLine("| 时段 | 条数 | 时长 | 平均(s) | Top代码 | Top内容 |");
+            sb.AppendLine("|:---|---:|---:|---:|:---|:---|");
 
             foreach (var h in data.Hours.OrderBy(x => x.Hour))
             {
-                var tags = (h.Tags != null && h.Tags.Count > 0) ? string.Join(" / ", h.Tags) : string.Empty;
                 sb.Append("| " + HourRange(h.Hour) + " | ");
                 sb.Append(h.AlarmCount.ToString("N0", CultureInfo.InvariantCulture) + " | ");
                 sb.Append(FormatSeconds(h.AlarmSeconds) + " | ");
                 sb.Append(h.AvgSeconds().ToString("0.0", CultureInfo.InvariantCulture) + " | ");
                 sb.Append((h.TopAlarmCode ?? "无") + " | ");
-                sb.Append((string.IsNullOrWhiteSpace(h.TopAlarmContent) ? "无" : h.TopAlarmContent) + " | ");
-                sb.Append(tags + " |");
+                sb.Append((string.IsNullOrWhiteSpace(h.TopAlarmContent) ? "无" : h.TopAlarmContent) + " |");
                 sb.AppendLine();
             }
 

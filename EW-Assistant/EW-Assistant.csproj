@@ -234,8 +234,10 @@
     <Compile Include="Services\Reports\ReportScheduler.cs" />
     <Compile Include="Services\Reports\ReportStorageService.cs" />
     <Compile Include="Services\Reports\ReportCalculators.cs" />
+    <Compile Include="Services\Reports\ReportExportService.cs" />
     <Compile Include="Services\Reports\ReportMarkdownFormatters.cs" />
     <Compile Include="Services\Reports\ReportPromptBuilders.cs" />
+    <Compile Include="Services\Reports\StructuredReportPreviewBuilder.cs" />
     <Compile Include="Services\McpServerProcessHost.cs" />
     <Compile Include="Services\Warnings\AiWarningAnalysisService.cs" />
     <Compile Include="Services\Warnings\AlarmIoKnowledgeRepository.cs" />
@@ -290,6 +292,10 @@
     <Compile Include="Views\ExceptionDiagnosisRecordWindow.xaml.cs">
       <DependentUpon>ExceptionDiagnosisRecordWindow.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Views\Reports\ReportChartDrawingHelper.cs" />
+    <Compile Include="Views\Reports\ReportDetailWindow.xaml.cs">
+      <DependentUpon>ReportDetailWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Views\UiRuntimeView.xaml.cs">
       <DependentUpon>UiRuntimeView.xaml</DependentUpon>
     </Compile>
@@ -308,6 +314,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\Reports\ReportsCenterView.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\Reports\ReportDetailWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

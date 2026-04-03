@@ -11,6 +11,7 @@ namespace EW_Assistant.Domain.Reports
         public DailyAlarmData()
         {
             Hours = new List<DailyAlarmHourStat>();
+            TopAlarms = new List<AlarmCategoryStat>();
             Warnings = new List<string>();
         }
 
@@ -21,6 +22,7 @@ namespace EW_Assistant.Domain.Reports
         public int ActiveHours { get; set; }
         public HourWindow PeakHour { get; set; }
         public IList<DailyAlarmHourStat> Hours { get; set; }
+        public IList<AlarmCategoryStat> TopAlarms { get; set; }
         public IList<string> Warnings { get; set; }
     }
 
@@ -37,12 +39,19 @@ namespace EW_Assistant.Domain.Reports
         public string TopAlarmCode { get; set; }
         public double TopAlarmSeconds { get; set; }
         public string TopAlarmContent { get; set; }
-        public IList<string> Tags { get; set; } = new List<string>();
     }
 
     public class HourWindow
     {
         public int Hour { get; set; }
         public double Seconds { get; set; }
+    }
+
+    public class AlarmCategoryStat
+    {
+        public string Code { get; set; }
+        public string Content { get; set; }
+        public int Count { get; set; }
+        public double DurationSeconds { get; set; }
     }
 }

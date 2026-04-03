@@ -46,6 +46,14 @@ namespace EW_Assistant.Services.Reports
                 token.ThrowIfCancellationRequested();
 
                 var data = _dailyProdCalculator.Calculate(date.Date);
+                string skipReason;
+                if (ShouldSkipDailyProd(data, out skipReason))
+                {
+                    CleanupSkippedExistingReport(existing, force);
+                    LogSkippedGeneration(ReportType.DailyProd, date.Date, null, skipReason, existing, force);
+                    return null;
+                }
+
                 var prompt = DailyProdReportPromptBuilder.BuildPayload(data);
                 if (prompt != null)
                 {
@@ -75,6 +83,7 @@ namespace EW_Assistant.Services.Reports
                 var fullMd = DailyProdReportMarkdownFormatter.Render(data, analysisMd);
 
                 var path = _storage.SaveReportContent(ReportType.DailyProd, date.Date, fullMd);
+                _storage.SaveReportArtifacts(path, analysisMd, prompt.ReportDataJson);
                 var info = _storage.GetReportInfoByPath(ReportType.DailyProd, path) ?? BuildFallbackInfo(ReportType.DailyProd, date.Date, null, path);
                 LogGeneration(ReportType.DailyProd, date.Date, null, path, true, null, fullMd, promptText);
                 return info;
@@ -104,6 +113,14 @@ namespace EW_Assistant.Services.Reports
                 token.ThrowIfCancellationRequested();
 
                 var data = _dailyAlarmCalculator.Calculate(date.Date);
+                string skipReason;
+                if (ShouldSkipDailyAlarm(data, out skipReason))
+                {
+                    CleanupSkippedExistingReport(existing, force);
+                    LogSkippedGeneration(ReportType.DailyAlarm, date.Date, null, skipReason, existing, force);
+                    return null;
+                }
+
                 var prompt = DailyAlarmReportPromptBuilder.BuildPayload(data);
                 if (prompt != null)
                 {
@@ -133,6 +150,7 @@ namespace EW_Assistant.Services.Reports
                 var fullMd = DailyAlarmReportMarkdownFormatter.Render(data, analysisMd);
 
                 var path = _storage.SaveReportContent(ReportType.DailyAlarm, date.Date, fullMd);
+                _storage.SaveReportArtifacts(path, analysisMd, prompt.ReportDataJson);
                 var info = _storage.GetReportInfoByPath(ReportType.DailyAlarm, path) ?? BuildFallbackInfo(ReportType.DailyAlarm, date.Date, null, path);
                 LogGeneration(ReportType.DailyAlarm, date.Date, null, path, true, null, fullMd, promptText);
                 return info;
@@ -163,6 +181,14 @@ namespace EW_Assistant.Services.Reports
                 token.ThrowIfCancellationRequested();
 
                 var data = _weeklyProdCalculator.Calculate(start, endDate.Date);
+                string skipReason;
+                if (ShouldSkipWeeklyProd(data, out skipReason))
+                {
+                    CleanupSkippedExistingReport(existing, force);
+                    LogSkippedGeneration(ReportType.WeeklyProd, start, endDate.Date, skipReason, existing, force);
+                    return null;
+                }
+
                 var prompt = WeeklyProdReportPromptBuilder.BuildPayload(data);
                 if (prompt != null)
                 {
@@ -192,6 +218,7 @@ namespace EW_Assistant.Services.Reports
                 var fullMd = WeeklyProdReportMarkdownFormatter.Render(data, analysisMd);
 
                 var path = _storage.SaveReportContent(ReportType.WeeklyProd, start, endDate.Date, fullMd);
+                _storage.SaveReportArtifacts(path, analysisMd, prompt.ReportDataJson);
                 var info = _storage.GetReportInfoByPath(ReportType.WeeklyProd, path) ?? BuildFallbackInfo(ReportType.WeeklyProd, start, endDate.Date, path);
                 LogGeneration(ReportType.WeeklyProd, start, endDate.Date, path, true, null, fullMd, promptText);
                 return info;
@@ -222,6 +249,14 @@ namespace EW_Assistant.Services.Reports
                 token.ThrowIfCancellationRequested();
 
                 var data = _weeklyAlarmCalculator.Calculate(start, endDate.Date);
+                string skipReason;
+                if (ShouldSkipWeeklyAlarm(data, out skipReason))
+                {
+                    CleanupSkippedExistingReport(existing, force);
+                    LogSkippedGeneration(ReportType.WeeklyAlarm, start, endDate.Date, skipReason, existing, force);
+                    return null;
+                }
+
                 var prompt = WeeklyAlarmReportPromptBuilder.BuildPayload(data);
                 if (prompt != null)
                 {
@@ -251,6 +286,7 @@ namespace EW_Assistant.Services.Reports
                 var fullMd = WeeklyAlarmReportMarkdownFormatter.Render(data, analysisMd);
 
                 var path = _storage.SaveReportContent(ReportType.WeeklyAlarm, start, endDate.Date, fullMd);
+                _storage.SaveReportArtifacts(path, analysisMd, prompt.ReportDataJson);
                 var info = _storage.GetReportInfoByPath(ReportType.WeeklyAlarm, path) ?? BuildFallbackInfo(ReportType.WeeklyAlarm, start, endDate.Date, path);
                 LogGeneration(ReportType.WeeklyAlarm, start, endDate.Date, path, true, null, fullMd, promptText);
                 return info;
@@ -319,6 +355,95 @@ namespace EW_Assistant.Services.Reports
             if (size >= OneM) return string.Format("{0:0.##} MB", size / OneM);
             if (size >= OneK) return string.Format("{0:0.##} KB", size / OneK);
             return size + " B";
+        }
+
+        private static bool ShouldSkipDailyProd(DailyProdData data, out string reason)
+        {
+            if (data != null && data.DayTotal > 0)
+            {
+                reason = null;
+                return false;
+            }
+
+            reason = "总产量为 0，已跳过当日产能报表生成。";
+            return true;
+        }
+
+        private static bool ShouldSkipDailyAlarm(DailyAlarmData data, out string reason)
+        {
+            if (data != null && (data.DayAlarmCount > 0 || data.DayAlarmSeconds > 0))
+            {
+                reason = null;
+                return false;
+            }
+
+            reason = "报警条数和报警时长均为 0，已跳过当日报警报表生成。";
+            return true;
+        }
+
+        private static bool ShouldSkipWeeklyProd(WeeklyProdData data, out string reason)
+        {
+            if (data != null && data.Total > 0)
+            {
+                reason = null;
+                return false;
+            }
+
+            reason = "周总产量为 0，已跳过产能周报生成。";
+            return true;
+        }
+
+        private static bool ShouldSkipWeeklyAlarm(WeeklyAlarmData data, out string reason)
+        {
+            if (data != null && (data.TotalCount > 0 || data.TotalDurationSeconds > 0))
+            {
+                reason = null;
+                return false;
+            }
+
+            reason = "周报警条数和总时长均为 0，已跳过报警周报生成。";
+            return true;
+        }
+
+        private void CleanupSkippedExistingReport(ReportInfo existing, bool force)
+        {
+            if (!force || existing == null)
+            {
+                return;
+            }
+
+            _storage.DeleteReport(existing);
+        }
+
+        private void LogSkippedGeneration(ReportType type, DateTime start, DateTime? end, string reason, ReportInfo existing, bool force)
+        {
+            try
+            {
+                var display = _storage.GetTypeDisplayName(type);
+                var sb = new StringBuilder();
+                sb.Append("[跳过生成] ").Append(display).Append(" ");
+                if (type == ReportType.DailyProd || type == ReportType.DailyAlarm)
+                {
+                    sb.Append(start.ToString("yyyy-MM-dd"));
+                }
+                else if (end.HasValue)
+                {
+                    sb.Append(start.ToString("yyyy-MM-dd")).Append("~").Append(end.Value.ToString("yyyy-MM-dd"));
+                }
+
+                sb.Append(" | 原因: ").Append(reason ?? "无有效数据");
+                if (force && existing != null)
+                {
+                    sb.Append(" | 已清理旧空报表");
+                }
+
+                MainWindow.PostProgramInfo(sb.ToString(), "info");
+                AppendLocalReportLog(sb.ToString(), null, null);
+            }
+            catch
+            {
+                // 忽略跳过日志异常
+            }
         }
 
         /// <summary>记录生成日志（含 LLM 请求与生成内容），失败不抛出。</summary>
