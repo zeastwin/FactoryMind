@@ -46,14 +46,14 @@ namespace EW_Assistant.Services.Reports
             }
 
             var path = BuildReportFilePath(type, date.Date, null);
-            return File.Exists(path);
+            return IsReportPackageComplete(path);
         }
 
         /// <summary>获取指定日期的日报元数据（若文件存在）。</summary>
         public ReportInfo GetDailyReportInfo(ReportType type, DateTime date)
         {
-            if (!DailyReportExists(type, date)) return null;
             var path = BuildReportFilePath(type, date.Date, null);
+            if (!IsReportPackageComplete(path)) return null;
             return GetReportInfoByPath(type, path);
         }
 
@@ -69,16 +69,54 @@ namespace EW_Assistant.Services.Reports
 
             var start = endDate.Date.AddDays(-6);
             var path = BuildReportFilePath(type, start, endDate.Date);
-            return File.Exists(path);
+            return IsReportPackageComplete(path);
         }
 
         /// <summary>获取指定结束日对应周报的元数据（若文件存在）。</summary>
         public ReportInfo GetWeeklyReportInfo(ReportType type, DateTime endDate)
         {
-            if (!WeeklyReportExists(type, endDate)) return null;
             var start = endDate.Date.AddDays(-6);
             var path = BuildReportFilePath(type, start, endDate.Date);
+            if (!IsReportPackageComplete(path)) return null;
             return GetReportInfoByPath(type, path);
+        }
+
+        public string GetDailyReportPath(ReportType type, DateTime date)
+        {
+            if (!type.IsDaily())
+            {
+                throw new ArgumentException("日报类型不匹配。", "type");
+            }
+
+            return BuildReportFilePath(type, date.Date, null);
+        }
+
+        public string GetWeeklyReportPath(ReportType type, DateTime startDate, DateTime endDate)
+        {
+            if (!type.IsWeekly())
+            {
+                throw new ArgumentException("周报类型不匹配。", "type");
+            }
+
+            if (endDate < startDate)
+            {
+                var tmp = startDate;
+                startDate = endDate;
+                endDate = tmp;
+            }
+
+            return BuildReportFilePath(type, startDate.Date, endDate.Date);
+        }
+
+        public bool IsReportPackageComplete(string markdownFilePath)
+        {
+            if (string.IsNullOrWhiteSpace(markdownFilePath) || !File.Exists(markdownFilePath))
+            {
+                return false;
+            }
+
+            return File.Exists(BuildArtifactPath(markdownFilePath, ".analysis.md")) &&
+                   File.Exists(BuildArtifactPath(markdownFilePath, ".data.json"));
         }
 
         /// <summary>
@@ -197,6 +235,37 @@ namespace EW_Assistant.Services.Reports
             var path = BuildReportFilePath(type, startDate, endDate);
             EnsureDirectoryForPath(path);
             File.WriteAllText(path, markdown ?? string.Empty, Encoding.UTF8);
+            return path;
+        }
+
+        public string SaveReportPackage(ReportType type, DateTime date, string markdown, string analysisMarkdown, string dataJson)
+        {
+            if (!type.IsDaily())
+            {
+                throw new ArgumentException("日报类型不匹配，请使用周报保存重载。", "type");
+            }
+
+            var path = BuildReportFilePath(type, date.Date, null);
+            SaveReportPackage(path, markdown, analysisMarkdown, dataJson);
+            return path;
+        }
+
+        public string SaveReportPackage(ReportType type, DateTime startDate, DateTime endDate, string markdown, string analysisMarkdown, string dataJson)
+        {
+            if (!type.IsWeekly())
+            {
+                throw new ArgumentException("周报类型不匹配，请使用日报保存重载。", "type");
+            }
+
+            if (endDate < startDate)
+            {
+                var tmp = startDate;
+                startDate = endDate;
+                endDate = tmp;
+            }
+
+            var path = BuildReportFilePath(type, startDate.Date, endDate.Date);
+            SaveReportPackage(path, markdown, analysisMarkdown, dataJson);
             return path;
         }
 
@@ -456,6 +525,35 @@ namespace EW_Assistant.Services.Reports
             }
         }
 
+        private void SaveReportPackage(string markdownFilePath, string markdown, string analysisMarkdown, string dataJson)
+        {
+            EnsureDirectoryForPath(markdownFilePath);
+
+            var analysisPath = BuildArtifactPath(markdownFilePath, ".analysis.md");
+            var dataPath = BuildArtifactPath(markdownFilePath, ".data.json");
+            var tempMarkdownPath = BuildTempSiblingPath(markdownFilePath);
+            var tempAnalysisPath = BuildTempSiblingPath(analysisPath);
+            var tempDataPath = BuildTempSiblingPath(dataPath);
+
+            try
+            {
+                File.WriteAllText(tempAnalysisPath, analysisMarkdown ?? string.Empty, Encoding.UTF8);
+                File.WriteAllText(tempDataPath, dataJson ?? string.Empty, Encoding.UTF8);
+                File.WriteAllText(tempMarkdownPath, markdown ?? string.Empty, Encoding.UTF8);
+
+                PromoteTempFile(tempAnalysisPath, analysisPath);
+                PromoteTempFile(tempDataPath, dataPath);
+                PromoteTempFile(tempMarkdownPath, markdownFilePath);
+            }
+            catch
+            {
+                DeleteFileIfExists(tempMarkdownPath);
+                DeleteFileIfExists(tempAnalysisPath);
+                DeleteFileIfExists(tempDataPath);
+                throw;
+            }
+        }
+
         private static string ReadArtifactContent(ReportInfo info, string artifactExtension)
         {
             if (info == null || string.IsNullOrWhiteSpace(info.FilePath))
@@ -463,8 +561,15 @@ namespace EW_Assistant.Services.Reports
                 return string.Empty;
             }
 
-            var path = BuildArtifactPath(info.FilePath, artifactExtension);
-            return File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : string.Empty;
+            try
+            {
+                var path = BuildArtifactPath(info.FilePath, artifactExtension);
+                return File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : string.Empty;
+            }
+            catch
+            {
+                return string.Empty;
+            }
         }
 
         private static bool IsArtifactMarkdownFile(string path)
@@ -476,6 +581,24 @@ namespace EW_Assistant.Services.Reports
         private static string BuildArtifactPath(string markdownFilePath, string artifactExtension)
         {
             return Path.ChangeExtension(markdownFilePath, artifactExtension);
+        }
+
+        private static string BuildTempSiblingPath(string targetPath)
+        {
+            var directory = Path.GetDirectoryName(targetPath) ?? string.Empty;
+            var fileName = Path.GetFileName(targetPath) ?? Guid.NewGuid().ToString("N");
+            return Path.Combine(directory, fileName + ".tmp." + Guid.NewGuid().ToString("N"));
+        }
+
+        private static void PromoteTempFile(string tempPath, string targetPath)
+        {
+            if (File.Exists(targetPath))
+            {
+                File.Replace(tempPath, targetPath, null, true);
+                return;
+            }
+
+            File.Move(tempPath, targetPath);
         }
 
         private static void DeleteFileIfExists(string path)

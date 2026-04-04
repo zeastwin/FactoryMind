@@ -162,7 +162,12 @@ namespace EW_Assistant.Services.Reports
             var chartAssets = new List<ReportChartAsset>();
             AddChartAsset(chartAssets, "primary-chart.svg", preview.PrimaryChart, 860, 320);
             AddChartAsset(chartAssets, "secondary-chart.svg", preview.SecondaryChart, 860, 320);
-            AddChartAsset(chartAssets, "tertiary-chart.svg", preview.TertiaryChart, 860, 340);
+            AddChartAsset(
+                chartAssets,
+                "tertiary-chart.svg",
+                preview.TertiaryChart,
+                preview?.TertiaryChart != null && preview.TertiaryChart.Kind == ReportChartKind.Donut ? 280 : 860,
+                preview?.TertiaryChart != null && preview.TertiaryChart.Kind == ReportChartKind.Donut ? 92 : 340);
 
             return new ReportExportBundle
             {

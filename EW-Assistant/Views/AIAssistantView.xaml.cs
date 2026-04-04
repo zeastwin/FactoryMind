@@ -868,7 +868,7 @@ namespace EW_Assistant.Views
             sb.AppendLine("| 周整体良率 | {summary.yield 百分比2位} | 以一周总产量为基准的整体通过率 |");
             sb.AppendLine("| 周均良率 | {summary.avgYield 百分比2位} | 7 天良率的平均水平，代表本周“常态”表现 |");
             sb.AppendLine("| 中位产量 | {summary.medianTotal 千分位} | 7 天日产量从小到大排序后的中间值，代表典型日产量 |");
-            sb.AppendLine("| 产能波动（CV） | {summary.volatility 百分比2位} | 反映每天产量波动程度，数值越大波动越明显 |");
+            sb.AppendLine("| 产量波动 | {summary.volatility 百分比2位} | 反映每天产量波动程度，数值越大波动越明显（CV） |");
             sb.AppendLine("| 最后1天 vs 周均 | {summary.lastDayDelta.total 百分比1位}/{summary.lastDayDelta.yield 百分比1位} | 最后一天产量/良率相对本周平均的增减（正值=高于周均） |");
             sb.AppendLine();
             sb.AppendLine();

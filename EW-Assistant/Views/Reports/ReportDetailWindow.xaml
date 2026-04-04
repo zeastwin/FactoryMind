@@ -209,7 +209,7 @@
                             </ItemsControl>
                             <skia:SKElement x:Name="CompactTertiaryChartCanvas"
                                             Grid.Row="3"
-                                            Height="138"
+                                            Height="82"
                                             Margin="0,4,0,0"
                                             MouseMove="ChartCanvas_MouseMove"
                                             MouseLeave="ChartCanvas_MouseLeave"

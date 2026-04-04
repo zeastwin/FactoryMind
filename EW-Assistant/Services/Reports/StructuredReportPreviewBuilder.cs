@@ -24,18 +24,10 @@ namespace EW_Assistant.Services.Reports
         };
 
         private readonly ReportStorageService _storage;
-        private readonly DailyProdCalculator _dailyProdCalculator;
-        private readonly DailyAlarmCalculator _dailyAlarmCalculator;
-        private readonly WeeklyProdCalculator _weeklyProdCalculator;
-        private readonly WeeklyAlarmCalculator _weeklyAlarmCalculator;
 
         public StructuredReportPreviewBuilder(ReportStorageService storage = null)
         {
             _storage = storage ?? new ReportStorageService();
-            _dailyProdCalculator = new DailyProdCalculator();
-            _dailyAlarmCalculator = new DailyAlarmCalculator();
-            _weeklyProdCalculator = new WeeklyProdCalculator();
-            _weeklyAlarmCalculator = new WeeklyAlarmCalculator();
         }
 
         public StructuredReportPreview Build(ReportInfo info)
@@ -50,19 +42,31 @@ namespace EW_Assistant.Services.Reports
             var analysisMarkdown = ResolveAnalysisMarkdown(info, markdown, out var needsRegenerateHint);
             var snapshot = ResolveSnapshot(info);
 
+            if (snapshot == null)
+            {
+                preview.AnalysisMarkdown = analysisMarkdown;
+                preview.Notes.Add("当前报表缺少结构化数据快照，图表与明细已停用。若要稳定查看完整图文内容，请点击“重新生成”。");
+                if (needsRegenerateHint)
+                {
+                    preview.Notes.Add("该报表属于旧版纯 Markdown 产物，建议点击“重新生成”以获得独立分析正文和更稳定的图文预览。");
+                }
+
+                return preview;
+            }
+
             switch (info.Type)
             {
                 case ReportType.DailyProd:
-                    BuildDailyProd(preview, snapshot as DailyProdData ?? _dailyProdCalculator.Calculate(info.Date ?? DateTime.Today));
+                    BuildDailyProd(preview, snapshot as DailyProdData);
                     break;
                 case ReportType.DailyAlarm:
-                    BuildDailyAlarm(preview, snapshot as DailyAlarmData ?? _dailyAlarmCalculator.Calculate(info.Date ?? DateTime.Today));
+                    BuildDailyAlarm(preview, snapshot as DailyAlarmData);
                     break;
                 case ReportType.WeeklyProd:
-                    BuildWeeklyProd(preview, snapshot as WeeklyProdData ?? _weeklyProdCalculator.Calculate(info.StartDate ?? DateTime.Today.AddDays(-6), info.EndDate ?? DateTime.Today));
+                    BuildWeeklyProd(preview, snapshot as WeeklyProdData);
                     break;
                 case ReportType.WeeklyAlarm:
-                    BuildWeeklyAlarm(preview, snapshot as WeeklyAlarmData ?? _weeklyAlarmCalculator.Calculate(info.StartDate ?? DateTime.Today.AddDays(-6), info.EndDate ?? DateTime.Today));
+                    BuildWeeklyAlarm(preview, snapshot as WeeklyAlarmData);
                     break;
                 default:
                     return BuildEmptyPreview("暂不支持该报表类型的结构化预览。");
@@ -164,7 +168,7 @@ namespace EW_Assistant.Services.Reports
                 CreateKpi("总产量", FormatInt(data.DayTotal), "PASS " + FormatInt(data.DayPass) + " / FAIL " + FormatInt(data.DayFail), "#2563EB"),
                 CreateKpi("当日良率", FormatPercent(data.DayYield), "低良率小时 " + hours.Count(h => h.Total > 0 && h.Yield < 0.85) + " 个", "#16A34A"),
                 CreateKpi("活跃小时", data.ActiveHours + "/24", "稼动率 " + FormatPercent(data.ActiveRate), "#D97706"),
-                CreateKpi("波动系数", FormatPercent(data.Cv), BuildDowntimeHint(data.Downtimes), "#7C3AED")
+                CreateKpi("产量波动", FormatPercent(data.Cv), BuildDowntimeHint(data.Downtimes), "#7C3AED")
             };
 
             preview.PrimaryChart = new ReportChartDefinition
@@ -372,7 +376,7 @@ namespace EW_Assistant.Services.Reports
                 CreateKpi("周总产量", FormatInt(data.Total), "PASS " + FormatInt(data.Pass) + " / FAIL " + FormatInt(data.Fail), "#2563EB"),
                 CreateKpi("周整体良率", FormatPercent(data.Yield), "按全周总产量计算", "#16A34A"),
                 CreateKpi("周均良率", FormatPercent(data.AvgYield), "中位产量 " + FormatInt(data.MedianTotal), "#0891B2"),
-                CreateKpi("波动系数", FormatPercent(data.Volatility), BuildLastDayDeltaHint(data), "#7C3AED")
+                CreateKpi("产量波动", FormatPercent(data.Volatility), BuildLastDayDeltaHint(data), "#7C3AED")
             };
 
             preview.PrimaryChart = new ReportChartDefinition

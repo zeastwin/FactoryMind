@@ -16,6 +16,7 @@ namespace EW_Assistant.Services.Reports
         private readonly ReportGeneratorService _generator;
         private volatile bool _autoGenerationSuspended;
         private DateTime _autoGenerationSuspendedAt = DateTime.MinValue;
+        private string _autoGenerationSuspensionReason;
 
         public ReportScheduler(ReportStorageService storage = null, ReportGeneratorService generator = null)
         {
@@ -24,11 +25,16 @@ namespace EW_Assistant.Services.Reports
         }
 
         /// <summary>
-        /// 当前是否因报表 Workflow 鉴权失败而暂停自动补齐。
+        /// 当前是否因报表 Workflow 鉴权或网络发送异常而暂停自动补齐。
         /// </summary>
         public bool IsAutoGenerationSuspended
         {
             get { return _autoGenerationSuspended; }
+        }
+
+        public string AutoGenerationSuspensionReason
+        {
+            get { return _autoGenerationSuspensionReason; }
         }
 
         /// <summary>
@@ -43,6 +49,7 @@ namespace EW_Assistant.Services.Reports
 
             _autoGenerationSuspended = false;
             _autoGenerationSuspendedAt = DateTime.MinValue;
+            _autoGenerationSuspensionReason = null;
             Log("报表模块状态已重置，下一轮自动补齐将重新尝试。", "info");
         }
 
@@ -60,6 +67,7 @@ namespace EW_Assistant.Services.Reports
 
                 _autoGenerationSuspended = false;
                 _autoGenerationSuspendedAt = DateTime.MinValue;
+                _autoGenerationSuspensionReason = null;
                 Log("报表模块暂停冷却已结束，开始自动重试。", "info");
             }
 
@@ -107,8 +115,6 @@ namespace EW_Assistant.Services.Reports
                 return true;
             }
 
-            Log("开始生成日报：" + type + " " + date.ToString("yyyy-MM-dd"), "info");
-
             try
             {
                 if (type == ReportType.DailyProd)
@@ -151,7 +157,6 @@ namespace EW_Assistant.Services.Reports
             }
 
             var rangeText = string.Format("{0:yyyy-MM-dd}~{1:yyyy-MM-dd}", startDate, endDate);
-            Log("开始生成周报：" + type + " " + rangeText, "info");
 
             try
             {
@@ -184,22 +189,38 @@ namespace EW_Assistant.Services.Reports
 
         private bool TrySuspendAutoGeneration(ReportType type, DateTime startDate, DateTime? endDate, Exception ex)
         {
-            if (!IsWorkflowUnauthorized(ex))
+            var reason = BuildAutoGenerationSuspensionReason(type, startDate, endDate, ex);
+            if (string.IsNullOrWhiteSpace(reason))
             {
                 return false;
             }
 
             _autoGenerationSuspended = true;
             _autoGenerationSuspendedAt = DateTime.Now;
+            _autoGenerationSuspensionReason = reason;
+            Log(reason, "warn");
+            return true;
+        }
+
+        private string BuildAutoGenerationSuspensionReason(ReportType type, DateTime startDate, DateTime? endDate, Exception ex)
+        {
             var displayName = _storage.GetTypeDisplayName(type);
             var scope = endDate.HasValue
                 ? string.Format("{0} {1:yyyy-MM-dd}~{2:yyyy-MM-dd}", displayName, startDate, endDate.Value)
                 : string.Format("{0} {1:yyyy-MM-dd}", displayName, startDate);
 
-            Log(
-                "检测到报表模块未就绪，已停止后续自动生成。命中任务：" + scope + "；原因：Workflow 返回 HTTP 401（Access token is invalid / unauthorized）。修正 URL 或 ReportKey 并重新保存配置后会立即恢复；若未人工处理，系统将在 30 分钟后自动重试。",
-                "warn");
-            return true;
+            if (IsWorkflowUnauthorized(ex))
+            {
+                return "检测到报表模块未就绪，已停止后续自动生成。命中任务：" + scope + "；原因：Workflow 返回 HTTP 401（Access token is invalid / unauthorized）。修正 URL 或 ReportKey 并重新保存配置后会立即恢复；若未人工处理，系统将在 30 分钟后自动重试。";
+            }
+
+            var transportMessage = ReportGeneratorService.GetWorkflowTransportFailureMessage(ex);
+            if (!string.IsNullOrWhiteSpace(transportMessage))
+            {
+                return "检测到报表 Workflow 网络发送异常，已停止本轮后续自动生成。命中任务：" + scope + "；原因：" + transportMessage + "。系统将在 30 分钟后自动重试，也可重新保存配置后立即恢复。";
+            }
+
+            return null;
         }
 
         private static bool IsWorkflowUnauthorized(Exception ex)

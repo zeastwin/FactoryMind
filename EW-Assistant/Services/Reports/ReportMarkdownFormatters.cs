@@ -231,7 +231,7 @@ namespace EW_Assistant.Services.Reports
             sb.AppendLine("| 周整体良率 | " + FormatPercent(data.Yield) + " | 以一周总产量为基准的整体通过率 |");
             sb.AppendLine("| 周均良率 | " + FormatPercent(data.AvgYield) + " | 7 天良率平均 |");
             sb.AppendLine("| 中位产量 | " + FormatInt(data.MedianTotal) + " | 7 天日产量中位数 |");
-            sb.AppendLine("| 产能波动（CV） | " + FormatPercent(data.Volatility) + " | 日产量的变异系数 |");
+            sb.AppendLine("| 产量波动 | " + FormatPercent(data.Volatility) + " | 日产量的变异系数（CV） |");
             if (data.LastDay != null && data.LastDayDelta != null)
             {
                 sb.AppendLine("| 最后1天 vs 周均 | " +

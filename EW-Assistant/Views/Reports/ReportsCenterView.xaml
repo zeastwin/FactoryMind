@@ -11,7 +11,13 @@
              d:DesignWidth="1200"
              Background="#F3F4F6"
              FontFamily="Microsoft YaHei UI, Microsoft YaHei"
-             FontSize="14">
+             FontSize="14"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True"
+             TextOptions.TextFormattingMode="Display"
+             TextOptions.TextRenderingMode="ClearType"
+             TextOptions.TextHintingMode="Fixed"
+             RenderOptions.ClearTypeHint="Enabled">
     <UserControl.Resources>
         <Style x:Key="PillButtonStyle" TargetType="Button">
             <Setter Property="Height" Value="36"/>
@@ -72,6 +78,14 @@
         <Style x:Key="KpiCardStyle" TargetType="Border" BasedOn="{StaticResource CardBorderStyle}">
             <Setter Property="Padding" Value="14"/>
             <Setter Property="Margin" Value="0,0,12,12"/>
+        </Style>
+
+        <Style x:Key="CrispCardBorderStyle" TargetType="Border" BasedOn="{StaticResource CardBorderStyle}">
+            <Setter Property="Effect" Value="{x:Null}"/>
+        </Style>
+
+        <Style x:Key="CrispKpiCardStyle" TargetType="Border" BasedOn="{StaticResource KpiCardStyle}">
+            <Setter Property="Effect" Value="{x:Null}"/>
         </Style>
 
         <Style x:Key="SectionTitleStyle" TargetType="TextBlock">
@@ -399,7 +413,7 @@
 
                 <!-- 内容区卡片：固定摘要，不再滚动 -->
                 <Border Grid.Row="1"
-                        Style="{StaticResource CardBorderStyle}"
+                        Style="{StaticResource CrispCardBorderStyle}"
                         Padding="16"
                         Cursor="Hand"
                         ToolTip="双击摘要预览区域打开完整图文详情"
@@ -451,7 +465,7 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Style="{StaticResource KpiCardStyle}"
+                                    <Border Style="{StaticResource CrispKpiCardStyle}"
                                             Margin="0,0,10,0"
                                             MinHeight="110">
                                         <Grid>
@@ -498,7 +512,7 @@
                             </Grid.ColumnDefinitions>
 
                             <Border Grid.Column="0"
-                                    Style="{StaticResource CardBorderStyle}"
+                                    Style="{StaticResource CrispCardBorderStyle}"
                                     Padding="14">
                                 <Grid>
                                     <Grid.RowDefinitions>
@@ -549,7 +563,7 @@
                             </Border>
 
                             <Border Grid.Column="2"
-                                    Style="{StaticResource CardBorderStyle}"
+                                    Style="{StaticResource CrispCardBorderStyle}"
                                     Padding="14">
                                 <Grid>
                                     <Grid.RowDefinitions>

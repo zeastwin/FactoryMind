@@ -74,6 +74,20 @@ body{
 .kpi-label{margin-top:10px;font-size:12px;color:var(--muted)}
 .kpi-value{margin-top:8px;font-size:34px;font-weight:700;line-height:1.15}
 .kpi-hint{margin-top:10px;color:var(--muted);font-size:13px}
+.compact-chart-card{display:flex;flex-direction:column}
+.compact-chart-title{margin:0;font-size:16px;font-weight:600;color:var(--text)}
+.compact-chart-sub{margin:4px 0 0;color:var(--muted);font-size:13px}
+.compact-chart-legend{display:flex;flex-wrap:wrap;gap:8px 12px;margin-top:10px}
+.compact-chart-legend-item{display:inline-flex;align-items:center;color:#475569;font-size:12px}
+.compact-chart-dot{width:9px;height:9px;border-radius:999px;display:inline-block;margin-right:6px}
+.compact-chart-stage{
+  margin-top:8px;
+  background:linear-gradient(180deg,#ffffff 0%,#f9fbff 100%);
+  border:1px solid #e8eef7;
+  border-radius:14px;
+  padding:0;
+  overflow:hidden
+}
 .charts{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:18px}
 .chart-card.full{grid-column:1/-1}
 .chart-sub{margin:0 0 12px;color:var(--muted);font-size:13px}
@@ -144,7 +158,19 @@ tr:nth-child(even) td{background:#fbfdff}
                     }
                     sb.AppendLine("</article>");
                 }
+
+                AppendCompactTertiaryChart(sb, preview, chartAssets, inlineSvg);
                 sb.AppendLine("</section>");
+            }
+            else
+            {
+                var hasCompactTertiaryChart = preview?.TertiaryChart != null && preview.TertiaryChart.Kind == ReportChartKind.Donut;
+                if (hasCompactTertiaryChart)
+                {
+                    sb.AppendLine("<section class=\"grid kpis\">");
+                    AppendCompactTertiaryChart(sb, preview, chartAssets, inlineSvg);
+                    sb.AppendLine("</section>");
+                }
             }
 
             AppendCharts(sb, preview, chartAssets, inlineSvg);
@@ -165,7 +191,7 @@ tr:nth-child(even) td{background:#fbfdff}
             {
                 new { Chart = preview?.PrimaryChart, Asset = chartAssets?.FirstOrDefault(a => a.FileName == "primary-chart.svg"), Full = false },
                 new { Chart = preview?.SecondaryChart, Asset = chartAssets?.FirstOrDefault(a => a.FileName == "secondary-chart.svg"), Full = false },
-                new { Chart = preview?.TertiaryChart, Asset = chartAssets?.FirstOrDefault(a => a.FileName == "tertiary-chart.svg"), Full = true }
+                new { Chart = preview?.TertiaryChart != null && preview.TertiaryChart.Kind != ReportChartKind.Donut ? preview.TertiaryChart : null, Asset = chartAssets?.FirstOrDefault(a => a.FileName == "tertiary-chart.svg"), Full = true }
             }.Where(x => x.Chart != null).ToList();
 
             if (items.Count == 0)
@@ -200,6 +226,55 @@ tr:nth-child(even) td{background:#fbfdff}
                 sb.AppendLine("</article>");
             }
             sb.AppendLine("</section>");
+        }
+
+        private static void AppendCompactTertiaryChart(StringBuilder sb, StructuredReportPreview preview, IList<ReportChartAsset> chartAssets, bool inlineSvg)
+        {
+            var chart = preview?.TertiaryChart;
+            if (chart == null || chart.Kind != ReportChartKind.Donut)
+            {
+                return;
+            }
+
+            var asset = chartAssets?.FirstOrDefault(a => a.FileName == "tertiary-chart.svg");
+            sb.AppendLine("<article class=\"card compact-chart-card\">");
+            sb.AppendLine("<h2 class=\"compact-chart-title\">" + Encode(chart.Title) + "</h2>");
+            if (!string.IsNullOrWhiteSpace(chart.Subtitle))
+            {
+                sb.AppendLine("<p class=\"compact-chart-sub\">" + Encode(chart.Subtitle) + "</p>");
+            }
+
+            if (chart.Series != null && chart.Series.Count > 0)
+            {
+                sb.AppendLine("<div class=\"compact-chart-legend\">");
+                foreach (var series in chart.Series)
+                {
+                    sb.AppendLine(
+                        "<span class=\"compact-chart-legend-item\"><span class=\"compact-chart-dot\" style=\"background:" +
+                        Encode(series?.ColorHex ?? "#94A3B8") +
+                        "\"></span>" +
+                        Encode(series?.Name) +
+                        "</span>");
+                }
+                sb.AppendLine("</div>");
+            }
+
+            sb.AppendLine("<div class=\"compact-chart-stage\">");
+            if (inlineSvg)
+            {
+                sb.AppendLine(asset != null ? asset.Svg : ReportSvgChartRenderer.Render(chart, 280, 92));
+            }
+            else if (asset != null)
+            {
+                sb.AppendLine("<img src=\"assets/" + Encode(asset.FileName) + "\" alt=\"" + Encode(chart.Title) + "\" style=\"width:100%;height:auto;display:block;\"/>");
+            }
+            else
+            {
+                sb.AppendLine(ReportSvgChartRenderer.Render(chart, 280, 92));
+            }
+
+            sb.AppendLine("</div>");
+            sb.AppendLine("</article>");
         }
 
         private static void AppendAnalysis(StringBuilder sb, StructuredReportPreview preview)

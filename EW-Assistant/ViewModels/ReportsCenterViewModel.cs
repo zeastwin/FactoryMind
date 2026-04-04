@@ -28,6 +28,10 @@ namespace EW_Assistant.ViewModels
         private readonly ReportGeneratorService _generator;
         private readonly StructuredReportPreviewBuilder _previewBuilder;
         private readonly ReportExportService _exporter;
+        private CancellationTokenSource _loadReportsCts;
+        private CancellationTokenSource _loadPreviewCts;
+        private int _reportLoadVersion;
+        private int _previewLoadVersion;
         private ReportType _currentReportType;
         private string _previewMarkdown;
         private ReportInfo _selectedReport;
@@ -58,7 +62,7 @@ namespace EW_Assistant.ViewModels
             {
                 if (SetProperty(ref _selectedReport, value))
                 {
-                    LoadSelectedReportContent(value);
+                    _ = LoadSelectedReportContentAsync(value);
                 }
             }
         }
@@ -172,16 +176,16 @@ namespace EW_Assistant.ViewModels
             PreviewNotes = new ObservableCollection<string>();
             PreviewSummaryPoints = new ObservableCollection<string>();
             DetailTitle = "明细数据";
-            SwitchReportType(ReportType.DailyProd);
+            _ = SwitchReportTypeAsync(ReportType.DailyProd);
         }
 
         /// <summary>
         /// 切换报表类型并重新生成索引列表。
         /// </summary>
-        public void SwitchReportType(ReportType type)
+        public Task SwitchReportTypeAsync(ReportType type)
         {
             CurrentReportType = type;
-            LoadReports(type);
+            return LoadReportsAsync(type);
         }
 
         /// <summary>人工触发：按当前选中项重新生成。</summary>
@@ -195,7 +199,7 @@ namespace EW_Assistant.ViewModels
             try
             {
                 var generated = await GenerateByReportInfoAsync(info, cts.Token, true);
-                ReloadReportsAndReselect(info.Type, generated);
+                await ReloadReportsAndReselectAsync(info.Type, generated);
                 return generated != null ? ReportRegenerateOutcome.Generated : ReportRegenerateOutcome.Skipped;
             }
             catch (OperationCanceledException)
@@ -219,18 +223,38 @@ namespace EW_Assistant.ViewModels
             }
         }
 
-        private void LoadReports(ReportType type)
+        private async Task LoadReportsAsync(ReportType type)
         {
+            var version = Interlocked.Increment(ref _reportLoadVersion);
+            var cts = ReplaceCancellationTokenSource(ref _loadReportsCts);
+            var token = cts.Token;
+
+            CancelPreviewLoad();
             ReplaceItems(Reports, null);
             SelectedReport = null;
             ResetPreview("正在加载报表列表，请稍候...");
 
             try
             {
-                ReplaceItems(Reports, _storage.GetReportsByType(type));
+                var reports = await Task.Run(() => _storage.GetReportsByType(type), token);
+                if (token.IsCancellationRequested || version != _reportLoadVersion || CurrentReportType != type)
+                {
+                    return;
+                }
+
+                ReplaceItems(Reports, reports);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
             }
             catch (Exception ex)
             {
+                if (token.IsCancellationRequested || version != _reportLoadVersion || CurrentReportType != type)
+                {
+                    return;
+                }
+
                 ResetPreview("扫描报表目录时出错：" + ex.Message);
                 return;
             }
@@ -246,21 +270,41 @@ namespace EW_Assistant.ViewModels
             }
         }
 
-        private void LoadSelectedReportContent(ReportInfo info)
+        private async Task LoadSelectedReportContentAsync(ReportInfo info)
         {
+            var version = Interlocked.Increment(ref _previewLoadVersion);
+            var cts = ReplaceCancellationTokenSource(ref _loadPreviewCts);
+            var token = cts.Token;
+
             if (info == null)
             {
                 ResetPreview("请选择左侧报表以查看图文预览。");
                 return;
             }
 
+            ResetPreview("正在加载报表预览，请稍候...", info.Title);
+
             try
             {
-                var preview = _previewBuilder.Build(info);
+                var preview = await Task.Run(() => _previewBuilder.Build(info), token);
+                if (token.IsCancellationRequested || version != _previewLoadVersion || !IsCurrentSelection(info))
+                {
+                    return;
+                }
+
                 ApplyPreview(preview);
+            }
+            catch (OperationCanceledException)
+            {
+                // 选择切换时静默取消旧任务
             }
             catch (Exception ex)
             {
+                if (token.IsCancellationRequested || version != _previewLoadVersion || !IsCurrentSelection(info))
+                {
+                    return;
+                }
+
                 ResetPreview("读取报表失败：" + ex.Message, info.Title);
             }
         }
@@ -345,9 +389,14 @@ namespace EW_Assistant.ViewModels
             }
         }
 
-        public StructuredReportPreview BuildPreviewSnapshot(ReportInfo info)
+        public Task<StructuredReportPreview> BuildPreviewSnapshotAsync(ReportInfo info)
         {
-            return info == null ? null : _previewBuilder.Build(info);
+            if (info == null)
+            {
+                return Task.FromResult<StructuredReportPreview>(null);
+            }
+
+            return Task.Run(() => _previewBuilder.Build(info));
         }
 
         private async Task<ReportInfo> GenerateByReportInfoAsync(ReportInfo info, CancellationToken token, bool force)
@@ -372,9 +421,9 @@ namespace EW_Assistant.ViewModels
             }
         }
 
-        private void ReloadReportsAndReselect(ReportType type, ReportInfo generated)
+        private async Task ReloadReportsAndReselectAsync(ReportType type, ReportInfo generated)
         {
-            LoadReports(type);
+            await LoadReportsAsync(type);
             if (generated == null)
             {
                 return;
@@ -397,6 +446,74 @@ namespace EW_Assistant.ViewModels
             return Reports.FirstOrDefault(r =>
                 (!string.IsNullOrWhiteSpace(generated.Id) && string.Equals(r.Id, generated.Id, StringComparison.OrdinalIgnoreCase)) ||
                 (!string.IsNullOrWhiteSpace(generated.FilePath) && string.Equals(r.FilePath, generated.FilePath, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        private bool IsCurrentSelection(ReportInfo info)
+        {
+            if (info == null || SelectedReport == null)
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrWhiteSpace(info.FilePath) && !string.IsNullOrWhiteSpace(SelectedReport.FilePath))
+            {
+                return string.Equals(info.FilePath, SelectedReport.FilePath, StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (!string.IsNullOrWhiteSpace(info.Id) && !string.IsNullOrWhiteSpace(SelectedReport.Id))
+            {
+                return string.Equals(info.Id, SelectedReport.Id, StringComparison.OrdinalIgnoreCase);
+            }
+
+            return ReferenceEquals(info, SelectedReport);
+        }
+
+        private void CancelPreviewLoad()
+        {
+            var previous = Interlocked.Exchange(ref _loadPreviewCts, null);
+            Interlocked.Increment(ref _previewLoadVersion);
+            if (previous == null)
+            {
+                return;
+            }
+
+            try
+            {
+                previous.Cancel();
+            }
+            catch
+            {
+                // ignore
+            }
+            finally
+            {
+                previous.Dispose();
+            }
+        }
+
+        private static CancellationTokenSource ReplaceCancellationTokenSource(ref CancellationTokenSource field)
+        {
+            var replacement = new CancellationTokenSource();
+            var previous = Interlocked.Exchange(ref field, replacement);
+            if (previous == null)
+            {
+                return replacement;
+            }
+
+            try
+            {
+                previous.Cancel();
+            }
+            catch
+            {
+                // ignore
+            }
+            finally
+            {
+                previous.Dispose();
+            }
+
+            return replacement;
         }
 
         private string GetCurrentTypeDisplayName()

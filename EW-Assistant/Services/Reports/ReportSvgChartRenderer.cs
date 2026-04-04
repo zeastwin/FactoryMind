@@ -212,6 +212,11 @@ namespace EW_Assistant.Services.Reports
                 return RenderEmpty(chart.EmptyHint, width, height);
             }
 
+            if (IsCompactDonutLayout(width, height))
+            {
+                return RenderCompactDonut(chart, width, height, series, total);
+            }
+
             var cx = width / 2d;
             var cy = height / 2d;
             var radius = Math.Min(width, height) * 0.28d;
@@ -253,6 +258,106 @@ namespace EW_Assistant.Services.Reports
             return EndSvg(sb);
         }
 
+        private static string RenderCompactDonut(ReportChartDefinition chart, int width, int height, IList<ReportChartSeriesDefinition> series, double total)
+        {
+            var centerText = chart.CenterText ?? FormatValue(total, chart.ValueFormat);
+            var hasSubtext = !string.IsNullOrWhiteSpace(chart.CenterSubtext);
+            var barTop = hasSubtext ? 54d : 46d;
+            var barBottom = height - 8d;
+            if (barBottom - barTop < 10d)
+            {
+                barTop = Math.Max(18d, barBottom - 12d);
+            }
+
+            var barLeft = 8d;
+            var barRight = Math.Max(barLeft + 24d, width - 8d);
+            var barWidth = Math.Max(1d, barRight - barLeft);
+            var barHeight = Math.Max(8d, barBottom - barTop);
+            var round = Math.Min(barHeight / 2d, 8d);
+
+            var sb = StartSvg(width, height);
+            sb.AppendFormat(
+                CultureInfo.InvariantCulture,
+                "<text x=\"{0:F2}\" y=\"{1:F2}\" text-anchor=\"middle\" font-size=\"24\" font-weight=\"700\" fill=\"#111827\">{2}</text>",
+                width / 2d,
+                hasSubtext ? 24d : 30d,
+                Encode(centerText));
+            sb.AppendLine();
+
+            if (hasSubtext)
+            {
+                sb.AppendFormat(
+                    CultureInfo.InvariantCulture,
+                    "<text x=\"{0:F2}\" y=\"{1:F2}\" text-anchor=\"middle\" font-size=\"12\" fill=\"#64748B\">{2}</text>",
+                    width / 2d,
+                    43d,
+                    Encode(chart.CenterSubtext));
+                sb.AppendLine();
+            }
+
+            sb.AppendFormat(
+                CultureInfo.InvariantCulture,
+                "<rect x=\"{0:F2}\" y=\"{1:F2}\" width=\"{2:F2}\" height=\"{3:F2}\" rx=\"{4:F2}\" ry=\"{4:F2}\" fill=\"#E5E7EB\"/>",
+                barLeft,
+                barTop,
+                barWidth,
+                barHeight,
+                round);
+            sb.AppendLine();
+
+            sb.AppendLine("<defs>");
+            sb.AppendFormat(
+                CultureInfo.InvariantCulture,
+                "<clipPath id=\"compact-donut-clip\"><rect x=\"{0:F2}\" y=\"{1:F2}\" width=\"{2:F2}\" height=\"{3:F2}\" rx=\"{4:F2}\" ry=\"{4:F2}\"/></clipPath>",
+                barLeft,
+                barTop,
+                barWidth,
+                barHeight,
+                round);
+            sb.AppendLine();
+            sb.AppendLine("</defs>");
+            sb.AppendLine("<g clip-path=\"url(#compact-donut-clip)\">");
+
+            var segmentLeft = barLeft;
+            for (int i = 0; i < series.Count; i++)
+            {
+                var item = series[i];
+                var value = GetValue(item, 0);
+                var ratio = total > 0d ? value / total : 0d;
+                var segmentRight = i == series.Count - 1 ? barRight : segmentLeft + barWidth * ratio;
+                if (segmentRight <= segmentLeft)
+                {
+                    continue;
+                }
+
+                sb.AppendFormat(
+                    CultureInfo.InvariantCulture,
+                    "<rect x=\"{0:F2}\" y=\"{1:F2}\" width=\"{2:F2}\" height=\"{3:F2}\" fill=\"{4}\"/>",
+                    segmentLeft,
+                    barTop,
+                    Math.Max(0.1d, segmentRight - segmentLeft),
+                    barHeight,
+                    Encode(item.ColorHex ?? "#94A3B8"));
+                sb.AppendLine();
+
+                if (i < series.Count - 1)
+                {
+                    sb.AppendFormat(
+                        CultureInfo.InvariantCulture,
+                        "<line x1=\"{0:F2}\" y1=\"{1:F2}\" x2=\"{0:F2}\" y2=\"{2:F2}\" stroke=\"#FFFFFF\" stroke-width=\"1\"/>",
+                        segmentRight,
+                        barTop + 1d,
+                        barBottom - 1d);
+                    sb.AppendLine();
+                }
+
+                segmentLeft = segmentRight;
+            }
+
+            sb.AppendLine("</g>");
+            return EndSvg(sb);
+        }
+
         private static string RenderEmpty(string message, int width, int height)
         {
             var sb = StartSvg(width, height);
@@ -289,6 +394,11 @@ namespace EW_Assistant.Services.Reports
         {
             sb.AppendLine("</svg>");
             return sb.ToString();
+        }
+
+        private static bool IsCompactDonutLayout(int width, int height)
+        {
+            return width <= 240 || height <= 160;
         }
 
         private static void AppendGrid(StringBuilder sb, ChartLayout layout, double maxValue, ReportChartValueFormat format)

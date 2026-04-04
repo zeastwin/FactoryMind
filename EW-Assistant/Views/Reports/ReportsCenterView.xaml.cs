@@ -42,11 +42,11 @@ namespace EW_Assistant.Views.Reports
             }
         }
 
-        private void ReportTypeButton_Click(object sender, RoutedEventArgs e)
+        private async void ReportTypeButton_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button button && button.Tag is ReportType reportType)
             {
-                _viewModel.SwitchReportType(reportType);
+                await _viewModel.SwitchReportTypeAsync(reportType);
             }
         }
 
@@ -124,7 +124,7 @@ namespace EW_Assistant.Views.Reports
             e.Handled = true;
         }
 
-        private void ReportList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        private async void ReportList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
             var container = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
             if (container == null || _viewModel.SelectedReport == null)
@@ -132,18 +132,18 @@ namespace EW_Assistant.Views.Reports
                 return;
             }
 
-            OpenDetailWindow(_viewModel.SelectedReport);
+            await OpenDetailWindowAsync(_viewModel.SelectedReport);
             e.Handled = true;
         }
 
-        private void SummaryPreviewCard_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        private async void SummaryPreviewCard_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             if (e.ClickCount < 2 || _viewModel.SelectedReport == null)
             {
                 return;
             }
 
-            OpenDetailWindow(_viewModel.SelectedReport);
+            await OpenDetailWindowAsync(_viewModel.SelectedReport);
             e.Handled = true;
         }
 
@@ -164,7 +164,7 @@ namespace EW_Assistant.Views.Reports
             }
         }
 
-        private void OpenDetailWindow(ReportInfo info)
+        private async System.Threading.Tasks.Task OpenDetailWindowAsync(ReportInfo info)
         {
             if (info == null)
             {
@@ -173,7 +173,7 @@ namespace EW_Assistant.Views.Reports
 
             try
             {
-                var preview = _viewModel.BuildPreviewSnapshot(info);
+                var preview = await _viewModel.BuildPreviewSnapshotAsync(info);
                 var window = new ReportDetailWindow(info, preview)
                 {
                     Owner = Window.GetWindow(this)

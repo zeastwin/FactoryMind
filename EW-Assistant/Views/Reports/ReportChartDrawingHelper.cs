@@ -16,6 +16,8 @@ namespace EW_Assistant.Views.Reports
 
     internal static class ReportChartDrawingHelper
     {
+        private static readonly SKTypeface UiTypeface = CreateUiTypeface();
+
         public static void DrawChart(ReportChartDefinition chart, SKCanvas canvas, SKImageInfo info)
         {
             DrawChart(chart, canvas, info, null, null);
@@ -449,11 +451,16 @@ namespace EW_Assistant.Views.Reports
                 return;
             }
 
+            if (IsCompactDonutLayout(info))
+            {
+                DrawCompactDonutChart(canvas, info, chart, series, total, hoverIndex, selectedIndex);
+                return;
+            }
+
             var rect = new SKRect(0, 0, info.Width, info.Height);
             var centerX = rect.MidX;
             var centerY = rect.MidY;
-            var compactMode = info.Width <= 240 || info.Height <= 160;
-            var radius = Math.Min(rect.Width, rect.Height) * (compactMode ? 0.30f : 0.28f);
+            var radius = Math.Min(rect.Width, rect.Height) * 0.28f;
             var strokeWidth = radius * 0.36f;
             var donutRect = new SKRect(centerX - radius, centerY - radius, centerX + radius, centerY + radius);
 
@@ -488,16 +495,18 @@ namespace EW_Assistant.Views.Reports
             {
                 IsAntialias = true,
                 Color = SKColor.Parse("#111827"),
-                TextSize = compactMode ? 22f : 28f,
+                TextSize = 28f,
                 FakeBoldText = true,
-                TextAlign = SKTextAlign.Center
+                TextAlign = SKTextAlign.Center,
+                Typeface = UiTypeface
             };
             using var centerTextPaint = new SKPaint
             {
                 IsAntialias = true,
                 Color = SKColor.Parse("#64748B"),
-                TextSize = compactMode ? 12f : 14f,
-                TextAlign = SKTextAlign.Center
+                TextSize = 14f,
+                TextAlign = SKTextAlign.Center,
+                Typeface = UiTypeface
             };
 
             var centerText = string.IsNullOrWhiteSpace(chart.CenterText) ? FormatValue(total, chart.ValueFormat) : chart.CenterText;
@@ -507,7 +516,7 @@ namespace EW_Assistant.Views.Reports
             if (!string.IsNullOrWhiteSpace(chart.CenterSubtext))
             {
                 FitCenteredText(centerTextPaint, chart.CenterSubtext, radius * 1.7f);
-                canvas.DrawText(chart.CenterSubtext, centerX, centerY + (compactMode ? 24f : 30f), centerTextPaint);
+                canvas.DrawText(chart.CenterSubtext, centerX, centerY + 30f, centerTextPaint);
             }
         }
 
@@ -525,9 +534,13 @@ namespace EW_Assistant.Views.Reports
                 return null;
             }
 
+            if (IsCompactDonutLayout(info))
+            {
+                return HitTestCompactDonut(chart, info, point, series, total);
+            }
+
             var rect = new SKRect(0, 0, info.Width, info.Height);
-            var compactMode = info.Width <= 240 || info.Height <= 160;
-            var radius = Math.Min(rect.Width, rect.Height) * (compactMode ? 0.30f : 0.28f);
+            var radius = Math.Min(rect.Width, rect.Height) * 0.28f;
             var strokeWidth = radius * 0.36f;
             var center = new SKPoint(rect.MidX, rect.MidY);
             var dx = point.X - center.X;
@@ -567,6 +580,146 @@ namespace EW_Assistant.Views.Reports
             return null;
         }
 
+        private static void DrawCompactDonutChart(SKCanvas canvas, SKImageInfo info, ReportChartDefinition chart, IList<ReportChartSeriesDefinition> series, double total, int hoverIndex, int selectedIndex)
+        {
+            var centerText = string.IsNullOrWhiteSpace(chart.CenterText) ? FormatValue(total, chart.ValueFormat) : chart.CenterText;
+            var hasSubtext = !string.IsNullOrWhiteSpace(chart.CenterSubtext);
+            var barRect = GetCompactDonutBarRect(info, hasSubtext);
+
+            using var valuePaint = new SKPaint
+            {
+                IsAntialias = true,
+                Color = SKColor.Parse("#111827"),
+                TextSize = 24f,
+                FakeBoldText = true,
+                TextAlign = SKTextAlign.Center,
+                Typeface = UiTypeface
+            };
+            using var subtextPaint = new SKPaint
+            {
+                IsAntialias = true,
+                Color = SKColor.Parse("#64748B"),
+                TextSize = 12f,
+                TextAlign = SKTextAlign.Center,
+                Typeface = UiTypeface
+            };
+            using var trackPaint = new SKPaint
+            {
+                IsAntialias = true,
+                Color = SKColor.Parse("#E5E7EB"),
+                Style = SKPaintStyle.Fill
+            };
+            using var dividerPaint = new SKPaint
+            {
+                IsAntialias = true,
+                Color = SKColor.Parse("#FFFFFF"),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 1f
+            };
+            using var hoverStrokePaint = new SKPaint
+            {
+                IsAntialias = true,
+                Color = SKColor.Parse("#60A5FA"),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 2f
+            };
+            using var selectedStrokePaint = new SKPaint
+            {
+                IsAntialias = true,
+                Color = SKColor.Parse("#1D4ED8"),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 3f
+            };
+
+            FitCenteredText(valuePaint, centerText, info.Width - 16f);
+            canvas.DrawText(centerText, info.Width / 2f, hasSubtext ? 24f : 30f, valuePaint);
+
+            if (hasSubtext)
+            {
+                FitCenteredText(subtextPaint, chart.CenterSubtext, info.Width - 16f);
+                canvas.DrawText(chart.CenterSubtext, info.Width / 2f, 43f, subtextPaint);
+            }
+
+            var round = Math.Min(barRect.Height / 2f, 8f);
+            var trackRoundRect = new SKRoundRect(barRect, round, round);
+            canvas.DrawRoundRect(trackRoundRect, trackPaint);
+
+            canvas.Save();
+            canvas.ClipRoundRect(trackRoundRect, antialias: true);
+
+            float segmentLeft = barRect.Left;
+            for (int i = 0; i < series.Count; i++)
+            {
+                var item = series[i];
+                var value = GetSeriesValue(item, 0);
+                var ratio = total > 0 ? (float)(value / total) : 0f;
+                var segmentRight = i == series.Count - 1
+                    ? barRect.Right
+                    : segmentLeft + barRect.Width * ratio;
+                if (segmentRight <= segmentLeft)
+                {
+                    continue;
+                }
+
+                using var fillPaint = new SKPaint
+                {
+                    IsAntialias = true,
+                    Style = SKPaintStyle.Fill,
+                    Color = ParseColor(item.ColorHex, "#94A3B8")
+                };
+
+                var segmentRect = new SKRect(segmentLeft, barRect.Top, segmentRight, barRect.Bottom);
+                canvas.DrawRect(segmentRect, fillPaint);
+
+                var originalIndex = ResolveOriginalSeriesIndex(chart, item);
+                var isSelected = originalIndex == selectedIndex;
+                var isHover = originalIndex == hoverIndex && !isSelected;
+                if (isSelected || isHover)
+                {
+                    canvas.DrawRect(segmentRect, isSelected ? selectedStrokePaint : hoverStrokePaint);
+                }
+
+                if (i < series.Count - 1)
+                {
+                    canvas.DrawLine(segmentRight, barRect.Top + 1f, segmentRight, barRect.Bottom - 1f, dividerPaint);
+                }
+
+                segmentLeft = segmentRight;
+            }
+
+            canvas.Restore();
+        }
+
+        private static ReportChartHitInfo HitTestCompactDonut(ReportChartDefinition chart, SKImageInfo info, SKPoint point, IList<ReportChartSeriesDefinition> series, double total)
+        {
+            var barRect = GetCompactDonutBarRect(info, !string.IsNullOrWhiteSpace(chart.CenterSubtext));
+            if (point.X < barRect.Left || point.X > barRect.Right || point.Y < barRect.Top - 6f || point.Y > barRect.Bottom + 6f)
+            {
+                return null;
+            }
+
+            float segmentLeft = barRect.Left;
+            for (int i = 0; i < series.Count; i++)
+            {
+                var item = series[i];
+                var value = GetSeriesValue(item, 0);
+                var ratio = total > 0 ? (float)(value / total) : 0f;
+                var segmentRight = i == series.Count - 1
+                    ? barRect.Right
+                    : segmentLeft + barRect.Width * ratio;
+                if (segmentRight > segmentLeft && point.X >= segmentLeft && point.X <= segmentRight)
+                {
+                    var seriesIndex = ResolveOriginalSeriesIndex(chart, item);
+                    var pointIndex = seriesIndex >= 0 ? seriesIndex : i;
+                    return CreateHitInfo(chart, pointIndex, seriesIndex >= 0 ? seriesIndex : i);
+                }
+
+                segmentLeft = segmentRight;
+            }
+
+            return null;
+        }
+
         private static void DrawGridAndAxes(SKCanvas canvas, SKRect rect, double maxValue, ReportChartValueFormat valueFormat)
         {
             using var gridPaint = new SKPaint
@@ -588,7 +741,8 @@ namespace EW_Assistant.Views.Reports
                 IsAntialias = true,
                 Color = SKColor.Parse("#64748B"),
                 TextSize = 12f,
-                TextAlign = SKTextAlign.Right
+                TextAlign = SKTextAlign.Right,
+                Typeface = UiTypeface
             };
 
             const int steps = 4;
@@ -616,7 +770,8 @@ namespace EW_Assistant.Views.Reports
                 IsAntialias = true,
                 Color = SKColor.Parse("#64748B"),
                 TextSize = 12f,
-                TextAlign = SKTextAlign.Center
+                TextAlign = SKTextAlign.Center,
+                Typeface = UiTypeface
             };
 
             var maxLabels = Math.Max(4, (int)(rect.Width / 58f));
@@ -653,7 +808,8 @@ namespace EW_Assistant.Views.Reports
                 IsAntialias = true,
                 Color = SKColor.Parse("#94A3B8"),
                 TextSize = 16f,
-                TextAlign = SKTextAlign.Center
+                TextAlign = SKTextAlign.Center,
+                Typeface = UiTypeface
             };
             using var boxPaint = new SKPaint
             {
@@ -679,6 +835,52 @@ namespace EW_Assistant.Views.Reports
         private static SKRect CreatePlotRect(SKImageInfo info)
         {
             return new SKRect(56f, 12f, info.Width - 18f, info.Height - 36f);
+        }
+
+        private static SKTypeface CreateUiTypeface()
+        {
+            var candidates = new[]
+            {
+                "Microsoft YaHei UI",
+                "Microsoft YaHei",
+                "SimHei",
+                "Segoe UI"
+            };
+
+            foreach (var family in candidates)
+            {
+                try
+                {
+                    var typeface = SKFontManager.Default.MatchFamily(family);
+                    if (typeface != null)
+                    {
+                        return typeface;
+                    }
+                }
+                catch
+                {
+                    // 忽略字体探测失败，继续尝试后续候选项。
+                }
+            }
+
+            return SKTypeface.Default;
+        }
+
+        private static bool IsCompactDonutLayout(SKImageInfo info)
+        {
+            return info.Width <= 240 || info.Height <= 160;
+        }
+
+        private static SKRect GetCompactDonutBarRect(SKImageInfo info, bool hasSubtext)
+        {
+            var bottom = info.Height - 8f;
+            var top = hasSubtext ? 54f : 46f;
+            if (bottom - top < 10f)
+            {
+                top = Math.Max(18f, bottom - 12f);
+            }
+
+            return new SKRect(8f, top, info.Width - 8f, bottom);
         }
 
         private static int GetPointCount(ReportChartDefinition chart)

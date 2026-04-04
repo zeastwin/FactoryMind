@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -14,6 +15,8 @@ namespace EW_Assistant.Services.Reports
     /// </summary>
     public class ReportGeneratorService
     {
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> s_reportLocks = new ConcurrentDictionary<string, SemaphoreSlim>(StringComparer.OrdinalIgnoreCase);
+        private static readonly SemaphoreSlim s_generationLane = new SemaphoreSlim(1, 1);
         private readonly ReportStorageService _storage;
         private readonly LlmWorkflowClient _llm;
         private readonly DailyProdCalculator _dailyProdCalculator;
@@ -99,19 +102,19 @@ namespace EW_Assistant.Services.Reports
             string failureMessage)
         {
             var reportDate = date.Date;
-            var existing = _storage.GetDailyReportInfo(type, reportDate);
+            var reportPath = _storage.GetDailyReportPath(type, reportDate);
             return GenerateReportAsync(
                 type,
                 reportDate,
                 null,
+                reportPath,
                 token,
                 force,
-                existing,
                 () => calculate(reportDate),
                 getSkipReason,
                 buildPayload,
                 renderMarkdown,
-                markdown => _storage.SaveReportContent(type, reportDate, markdown),
+                (markdown, analysisMarkdown, dataJson) => _storage.SaveReportPackage(type, reportDate, markdown, analysisMarkdown, dataJson),
                 failureMessage);
         }
 
@@ -128,19 +131,19 @@ namespace EW_Assistant.Services.Reports
         {
             var reportEnd = endDate.Date;
             var reportStart = reportEnd.AddDays(-6);
-            var existing = _storage.GetWeeklyReportInfo(type, reportEnd);
+            var reportPath = _storage.GetWeeklyReportPath(type, reportStart, reportEnd);
             return GenerateReportAsync(
                 type,
                 reportStart,
                 reportEnd,
+                reportPath,
                 token,
                 force,
-                existing,
                 () => calculate(reportStart, reportEnd),
                 getSkipReason,
                 buildPayload,
                 renderMarkdown,
-                markdown => _storage.SaveReportContent(type, reportStart, reportEnd, markdown),
+                (markdown, analysisMarkdown, dataJson) => _storage.SaveReportPackage(type, reportStart, reportEnd, markdown, analysisMarkdown, dataJson),
                 failureMessage);
         }
 
@@ -148,51 +151,62 @@ namespace EW_Assistant.Services.Reports
             ReportType type,
             DateTime start,
             DateTime? end,
+            string reportPath,
             CancellationToken token,
             bool force,
-            ReportInfo existing,
             Func<TData> calculate,
             Func<TData, string> getSkipReason,
             Func<TData, ReportPromptPayload> buildPayload,
             Func<TData, string, string> renderMarkdown,
-            Func<string, string> saveMarkdown,
+            Func<string, string, string, string> savePackage,
             string failureMessage)
         {
             string promptText = null;
+            await s_generationLane.WaitAsync(token).ConfigureAwait(false);
             try
             {
-                if (!force && existing != null)
+                var reportLock = GetReportLock(reportPath);
+                await reportLock.WaitAsync(token).ConfigureAwait(false);
+                try
                 {
-                    return existing;
+                    var current = _storage.GetReportInfoByPath(type, reportPath);
+                    var existing = _storage.IsReportPackageComplete(reportPath) ? current : null;
+                    if (!force && existing != null)
+                    {
+                        return existing;
+                    }
+
+                    token.ThrowIfCancellationRequested();
+
+                    var data = calculate();
+                    var skipReason = getSkipReason != null ? getSkipReason(data) : null;
+                    if (!string.IsNullOrWhiteSpace(skipReason))
+                    {
+                        var cleanedExisting = CleanupSkippedExistingReport(current, force);
+                        LogSkippedGeneration(type, start, end, skipReason, cleanedExisting);
+                        return null;
+                    }
+
+                    var prompt = buildPayload != null ? buildPayload(data) : null;
+                    if (prompt == null)
+                    {
+                        throw new InvalidOperationException("未能构建报表 Prompt。");
+                    }
+
+                    LogGenerationStarted(type, start, end);
+                    promptText = BuildPromptTraceText(prompt);
+                    var analysisMd = await _llm.GenerateMarkdownAsync(prompt.ReportTask, prompt.ReportDataJson, token).ConfigureAwait(false);
+                    var fullMd = renderMarkdown(data, analysisMd);
+                    var path = savePackage(fullMd, analysisMd, prompt.ReportDataJson);
+
+                    var info = _storage.GetReportInfoByPath(type, path) ?? BuildFallbackInfo(type, start, end, path);
+                    LogGeneration(type, start, end, path, true, null, fullMd, promptText);
+                    return info;
                 }
-
-                token.ThrowIfCancellationRequested();
-
-                var data = calculate();
-                var skipReason = getSkipReason != null ? getSkipReason(data) : null;
-                if (!string.IsNullOrWhiteSpace(skipReason))
+                finally
                 {
-                    CleanupSkippedExistingReport(existing, force);
-                    LogSkippedGeneration(type, start, end, skipReason, existing, force);
-                    return null;
+                    reportLock.Release();
                 }
-
-                var prompt = buildPayload != null ? buildPayload(data) : null;
-                if (prompt == null)
-                {
-                    throw new InvalidOperationException("未能构建报表 Prompt。");
-                }
-
-                promptText = BuildPromptTraceText(prompt);
-                var analysisMd = await _llm.GenerateMarkdownAsync(prompt.ReportTask, prompt.ReportDataJson, token).ConfigureAwait(false);
-                var fullMd = renderMarkdown(data, analysisMd);
-                var path = saveMarkdown(fullMd);
-
-                _storage.SaveReportArtifacts(path, analysisMd, prompt.ReportDataJson);
-
-                var info = _storage.GetReportInfoByPath(type, path) ?? BuildFallbackInfo(type, start, end, path);
-                LogGeneration(type, start, end, path, true, null, fullMd, promptText);
-                return info;
             }
             catch (OperationCanceledException)
             {
@@ -202,6 +216,10 @@ namespace EW_Assistant.Services.Reports
             {
                 LogGeneration(type, start, end, null, false, ex.Message, null, promptText);
                 throw new ReportGenerationException(failureMessage + "：" + ex.Message, ex);
+            }
+            finally
+            {
+                s_generationLane.Release();
             }
         }
 
@@ -316,17 +334,32 @@ namespace EW_Assistant.Services.Reports
                 : "周报警条数和总时长均为 0，已跳过报警周报生成。";
         }
 
-        private void CleanupSkippedExistingReport(ReportInfo existing, bool force)
+        private bool CleanupSkippedExistingReport(ReportInfo existing, bool force)
         {
-            if (!force || existing == null)
+            if (existing == null)
             {
-                return;
+                return false;
+            }
+
+            var isComplete = _storage.IsReportPackageComplete(existing.FilePath);
+            if (!force && isComplete)
+            {
+                return false;
             }
 
             _storage.DeleteReport(existing);
+            return true;
         }
 
-        private void LogSkippedGeneration(ReportType type, DateTime start, DateTime? end, string reason, ReportInfo existing, bool force)
+        private static SemaphoreSlim GetReportLock(string reportPath)
+        {
+            var key = string.IsNullOrWhiteSpace(reportPath)
+                ? Guid.NewGuid().ToString("N")
+                : reportPath;
+            return s_reportLocks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
+        }
+
+        private void LogSkippedGeneration(ReportType type, DateTime start, DateTime? end, string reason, bool cleanedExisting)
         {
             try
             {
@@ -343,9 +376,9 @@ namespace EW_Assistant.Services.Reports
                 }
 
                 sb.Append(" | 原因: ").Append(reason ?? "无有效数据");
-                if (force && existing != null)
+                if (cleanedExisting)
                 {
-                    sb.Append(" | 已清理旧空报表");
+                    sb.Append(" | 已清理旧残留报表");
                 }
 
                 AppendLocalReportLog(sb.ToString(), null, null);
@@ -353,6 +386,30 @@ namespace EW_Assistant.Services.Reports
             catch
             {
                 // 忽略跳过日志异常
+            }
+        }
+
+        /// <summary>记录生成日志（含 LLM 请求与生成内容），失败不抛出。</summary>
+        private void LogGenerationStarted(ReportType type, DateTime start, DateTime? end)
+        {
+            try
+            {
+                var sb = new StringBuilder();
+                sb.Append("开始生成");
+                sb.Append(type.IsWeekly() ? "周报: " : "日报: ");
+                sb.Append(type);
+                sb.Append(" ");
+                sb.Append(start.ToString("yyyy-MM-dd"));
+                if (type.IsWeekly() && end.HasValue)
+                {
+                    sb.Append("~").Append(end.Value.ToString("yyyy-MM-dd"));
+                }
+
+                MainWindow.PostProgramInfo(sb.ToString(), "info");
+            }
+            catch
+            {
+                // 忽略开始日志异常，不影响主流程
             }
         }
 
@@ -385,7 +442,6 @@ namespace EW_Assistant.Services.Reports
                     sb.Append(" | 详情: ").Append(message);
                 }
 
-                // 写入程序日志（含文件落盘），避免影响主流程
                 MainWindow.PostProgramInfo(sb.ToString(), success ? "info" : "warn");
                 AppendLocalReportLog(sb.ToString(), content, llmRequest);
             }
@@ -393,6 +449,57 @@ namespace EW_Assistant.Services.Reports
             {
                 // 绝不让日志异常影响生成流程
             }
+        }
+
+        internal static string GetWorkflowTransportFailureMessage(Exception ex)
+        {
+            var current = ex;
+            while (current != null)
+            {
+                if (IsWorkflowTransportFailureMessage(current.Message))
+                {
+                    return current.Message;
+                }
+
+                current = current.InnerException;
+            }
+
+            return null;
+        }
+
+        private static bool IsWorkflowTransportFailureMessage(string message)
+        {
+            if (string.IsNullOrWhiteSpace(message))
+            {
+                return false;
+            }
+
+            if (ContainsIgnoreCase(message, "发送请求时出错")
+                || ContainsIgnoreCase(message, "An error occurred while sending the request"))
+            {
+                return true;
+            }
+
+            if (ContainsIgnoreCase(message, "由于目标计算机积极拒绝")
+                || ContainsIgnoreCase(message, "actively refused")
+                || ContainsIgnoreCase(message, "未能解析此远程名称")
+                || ContainsIgnoreCase(message, "No such host is known")
+                || ContainsIgnoreCase(message, "连接尝试失败")
+                || ContainsIgnoreCase(message, "The SSL connection could not be established")
+                || ContainsIgnoreCase(message, "远程主机强迫关闭了一个现有连接")
+                || ContainsIgnoreCase(message, "forcibly closed by the remote host"))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool ContainsIgnoreCase(string text, string keyword)
+        {
+            return !string.IsNullOrWhiteSpace(text)
+                && !string.IsNullOrWhiteSpace(keyword)
+                && text.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private void AppendLocalReportLog(string line, string content, string llmRequest)

@@ -446,7 +446,7 @@ namespace EW_Assistant
                 await _reportScheduler.EnsureBasicReportsAsync();
                 if (_reportScheduler.IsAutoGenerationSuspended)
                 {
-                    PostProgramInfo("报表初始化已停止：检测到报表模块未就绪。", "warn");
+                    PostProgramInfo("报表初始化已停止，请查看前面的具体原因。", "warn");
                 }
                 else
                 {
