@@ -146,6 +146,7 @@
   - AUTO 清除报警状态：
     - 最新快照：`auto_clear_alarm_state.json`
     - 分 trace 状态目录：`auto_clear_alarm_states\{traceId}.json`
+  - 异常诊断经验库：`exception_diagnosis_templates.json`，用于维护“现象 / 人工对策”备选列表；仅由详情页手动增删改维护，并按报警内容归类，详情页只展示当前报警对应的备选项，供后续复用
   - 库存：`inventory_spareparts.json`、`inventory_transactions.json`
   - 报表：`Reports/{ReportType}/...md`
   - 预警：`warning_tickets.json`、`WarningAnalysisCache.json`
