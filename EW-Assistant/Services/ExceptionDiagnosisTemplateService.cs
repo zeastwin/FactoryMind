@@ -20,6 +20,11 @@ namespace EW_Assistant.Services
         public static IReadOnlyList<DiagnosisTemplateRecord> LoadTemplatesForAlarm(string alarmContent, int maxCount = 200)
         {
             var normalizedAlarmContent = NormalizeText(alarmContent);
+            if (string.IsNullOrWhiteSpace(normalizedAlarmContent))
+            {
+                return Array.Empty<DiagnosisTemplateRecord>();
+            }
+
             lock (SyncRoot)
             {
                 var store = LoadStoreUnsafe();
@@ -47,7 +52,9 @@ namespace EW_Assistant.Services
             var normalizedAlarmContent = NormalizeText(alarmContent);
             var normalizedPhenomenon = NormalizeText(phenomenon);
             var normalizedCountermeasure = NormalizeText(manualCountermeasure);
-            if (string.IsNullOrWhiteSpace(normalizedPhenomenon) || string.IsNullOrWhiteSpace(normalizedCountermeasure))
+            if (string.IsNullOrWhiteSpace(normalizedAlarmContent)
+                || string.IsNullOrWhiteSpace(normalizedPhenomenon)
+                || string.IsNullOrWhiteSpace(normalizedCountermeasure))
             {
                 return null;
             }
@@ -218,6 +225,7 @@ namespace EW_Assistant.Services
         {
             return item != null
                    && !item.IsDeleted
+                   && !string.IsNullOrWhiteSpace(item.AlarmContent)
                    && !string.IsNullOrWhiteSpace(item.Phenomenon)
                    && !string.IsNullOrWhiteSpace(item.ManualCountermeasure);
         }

@@ -314,44 +314,18 @@
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="10"/>
-                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="12"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="12"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Row="0">
-                        <TextBlock Text="备选列表"
-                                   FontWeight="SemiBold"
-                                   Foreground="#111827"/>
-                        <TextBlock Margin="0,6,0,0"
-                                   FontSize="12"
-                                   Foreground="#6B7280"
-                                   Text="这里只显示当前报警对应的备选项，点选后会回填左侧输入框。"/>
-                    </StackPanel>
+                    <TextBlock Grid.Row="0"
+                               Text="备选列表"
+                               FontWeight="SemiBold"
+                               Foreground="#111827"/>
 
-                    <Border Grid.Row="2"
-                            Background="#F8FAFC"
-                            BorderBrush="#E5E7EB"
-                            BorderThickness="1"
-                            CornerRadius="12"
-                            Padding="10,8">
-                        <StackPanel>
-                            <TextBlock Text="当前报警"
-                                       FontSize="11"
-                                       Foreground="#64748B"/>
-                            <TextBlock Margin="0,4,0,0"
-                                       Text="{Binding CurrentAlarmScopeTitle}"
-                                       FontSize="12"
-                                       FontWeight="SemiBold"
-                                       Foreground="#0F172A"
-                                       TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
-
-                    <WrapPanel Grid.Row="4"
+                    <WrapPanel Grid.Row="2"
                                ItemHeight="34">
                         <Button Content="加入备选"
                                 Style="{StaticResource TemplateActionButtonStyle}"
@@ -369,7 +343,7 @@
                                 Click="BtnDeleteTemplate_Click"/>
                     </WrapPanel>
 
-                    <Grid Grid.Row="6">
+                    <Grid Grid.Row="4">
                         <Border Background="#F8FAFC"
                                 BorderBrush="#E5E7EB"
                                 BorderThickness="1"
@@ -393,25 +367,38 @@
                                                 <Grid.RowDefinitions>
                                                     <RowDefinition Height="Auto"/>
                                                     <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
                                                 </Grid.RowDefinitions>
 
-                                                <TextBlock Text="{Binding PhenomenonPreview}"
-                                                           FontSize="12.5"
-                                                           FontWeight="SemiBold"
+                                                <TextBlock FontSize="12.5"
                                                            Foreground="#0F172A"
-                                                           TextTrimming="CharacterEllipsis"/>
+                                                           TextTrimming="CharacterEllipsis">
+                                                    <Run Text="现象: "
+                                                         FontWeight="SemiBold"/>
+                                                    <Run Text="{Binding PhenomenonPreview}"/>
+                                                </TextBlock>
 
                                                 <Grid Grid.Row="1"
+                                                      Margin="0,4,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock FontSize="11.5"
+                                                               Foreground="#64748B"
+                                                               TextTrimming="CharacterEllipsis">
+                                                        <Run Text="对策: "
+                                                             FontWeight="SemiBold"/>
+                                                        <Run Text="{Binding CountermeasurePreview}"/>
+                                                    </TextBlock>
+                                                </Grid>
+
+                                                <Grid Grid.Row="2"
                                                       Margin="0,4,0,0">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="*"/>
                                                         <ColumnDefinition Width="Auto"/>
                                                     </Grid.ColumnDefinitions>
 
-                                                    <TextBlock Text="{Binding CountermeasurePreview}"
-                                                               FontSize="11.5"
-                                                               Foreground="#64748B"
-                                                               TextTrimming="CharacterEllipsis"/>
                                                     <TextBlock Grid.Column="1"
                                                                Margin="10,0,0,0"
                                                                Text="{Binding LastUsedText}"

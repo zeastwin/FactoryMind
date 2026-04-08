@@ -72,7 +72,7 @@ namespace EW_Assistant.Views
         {
             if (!ViewModel.CanManageTemplateContent)
             {
-                MessageBox.Show(this, "请先填写现象和人工对策，再加入备选列表。", "异常诊断", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, "请先确认当前记录带有报警内容，并填写现象和人工对策，再加入备选列表。", "异常诊断", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
@@ -198,12 +198,11 @@ namespace EW_Assistant.Views
             public event PropertyChangedEventHandler PropertyChanged;
 
             public bool CanSave => HasValue(PhenomenonText) && HasValue(ManualCountermeasureText);
-            public bool CanManageTemplateContent => CanSave;
+            public bool CanManageTemplateContent => CanSave && HasValue(AlarmContentText);
             public bool CanUpdateTemplate => CanManageTemplateContent && SelectedTemplate != null;
             public bool CanDeleteTemplate => SelectedTemplate != null;
             public bool HasTemplateItems => TemplateItems.Count > 0;
             public bool HasNoTemplateItems => !HasTemplateItems;
-            public string CurrentAlarmScopeTitle => HasValue(AlarmContentText) ? AlarmContentText.Trim() : "未分类报警";
 
             public ObservableCollection<DiagnosisTemplateListItem> TemplateItems { get; } =
                 new ObservableCollection<DiagnosisTemplateListItem>();
@@ -223,7 +222,7 @@ namespace EW_Assistant.Views
             public string AlarmContentText
             {
                 get => _alarmContentText;
-                set => SetField(ref _alarmContentText, value, affectsCanSave: true, affectsTemplates: true);
+                set => SetField(ref _alarmContentText, value, affectsCanSave: true);
             }
 
             public string AiReplyText
@@ -280,8 +279,8 @@ namespace EW_Assistant.Views
                         AlarmContent = item.AlarmContent,
                         Phenomenon = item.Phenomenon,
                         ManualCountermeasure = item.ManualCountermeasure,
-                        PhenomenonPreview = BuildPreview(item.Phenomenon, 24),
-                        CountermeasurePreview = BuildPreview(item.ManualCountermeasure, 34),
+                        PhenomenonPreview = BuildPreview(item.Phenomenon, 32),
+                        CountermeasurePreview = BuildPreview(item.ManualCountermeasure, 46),
                         LastUsedText = BuildLastUsedText(item),
                         SortTime = ResolveSortTime(item)
                     })
@@ -351,7 +350,6 @@ namespace EW_Assistant.Views
                 T value,
                 bool affectsCanSave = false,
                 bool affectsSelectionState = false,
-                bool affectsTemplates = false,
                 [CallerMemberName] string propertyName = null)
             {
                 if (Equals(field, value))
@@ -372,11 +370,6 @@ namespace EW_Assistant.Views
                 {
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanUpdateTemplate)));
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanDeleteTemplate)));
-                }
-
-                if (affectsTemplates)
-                {
-                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentAlarmScopeTitle)));
                 }
 
                 return true;
