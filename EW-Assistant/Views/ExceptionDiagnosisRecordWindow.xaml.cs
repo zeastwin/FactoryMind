@@ -5,6 +5,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -21,10 +22,16 @@ namespace EW_Assistant.Views
             InitializeComponent();
             ViewModel = viewModel ?? new RecordDialogViewModel();
             DataContext = ViewModel;
-            ViewModel.ReloadTemplates();
+            Loaded += ExceptionDiagnosisRecordWindow_Loaded;
         }
 
         public RecordDialogViewModel ViewModel { get; }
+
+        private async void ExceptionDiagnosisRecordWindow_Loaded(object sender, RoutedEventArgs e)
+        {
+            Loaded -= ExceptionDiagnosisRecordWindow_Loaded;
+            await ViewModel.ReloadTemplatesAsync();
+        }
 
         private void AiReplyMarkdownViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
         {
@@ -68,7 +75,7 @@ namespace EW_Assistant.Views
             DialogResult = true;
         }
 
-        private void BtnAddTemplate_Click(object sender, RoutedEventArgs e)
+        private async void BtnAddTemplate_Click(object sender, RoutedEventArgs e)
         {
             if (!ViewModel.CanManageTemplateContent)
             {
@@ -76,42 +83,58 @@ namespace EW_Assistant.Views
                 return;
             }
 
-            var saved = ExceptionDiagnosisTemplateService.UpsertTemplate(
-                null,
-                ViewModel.AlarmContentText,
-                ViewModel.PhenomenonText,
-                ViewModel.ManualCountermeasureText);
-            if (saved == null)
+            ViewModel.SetTemplateBusy(true);
+            try
             {
-                MessageBox.Show(this, "加入备选失败，请稍后重试。", "异常诊断", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
+                var saved = await Task.Run(() => ExceptionDiagnosisTemplateService.UpsertTemplate(
+                    null,
+                    ViewModel.AlarmContentText,
+                    ViewModel.PhenomenonText,
+                    ViewModel.ManualCountermeasureText));
+                if (saved == null)
+                {
+                    MessageBox.Show(this, "加入备选失败，请稍后重试。", "异常诊断", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
 
-            ViewModel.ReloadTemplates(saved.Id);
+                await ViewModel.ReloadTemplatesAsync(saved.Id, manageBusyState: false);
+            }
+            finally
+            {
+                ViewModel.SetTemplateBusy(false);
+            }
         }
 
-        private void BtnUpdateTemplate_Click(object sender, RoutedEventArgs e)
+        private async void BtnUpdateTemplate_Click(object sender, RoutedEventArgs e)
         {
             if (!ViewModel.CanUpdateTemplate)
             {
                 return;
             }
 
-            var saved = ExceptionDiagnosisTemplateService.UpsertTemplate(
-                ViewModel.SelectedTemplate?.Id,
-                ViewModel.SelectedTemplate?.AlarmContent,
-                ViewModel.PhenomenonText,
-                ViewModel.ManualCountermeasureText);
-            if (saved == null)
+            ViewModel.SetTemplateBusy(true);
+            try
             {
-                MessageBox.Show(this, "更新备选项失败，请稍后重试。", "异常诊断", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
+                var saved = await Task.Run(() => ExceptionDiagnosisTemplateService.UpsertTemplate(
+                    ViewModel.SelectedTemplate?.Id,
+                    ViewModel.SelectedTemplate?.AlarmContent,
+                    ViewModel.PhenomenonText,
+                    ViewModel.ManualCountermeasureText));
+                if (saved == null)
+                {
+                    MessageBox.Show(this, "更新备选项失败，请稍后重试。", "异常诊断", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
 
-            ViewModel.ReloadTemplates(saved.Id);
+                await ViewModel.ReloadTemplatesAsync(saved.Id, manageBusyState: false);
+            }
+            finally
+            {
+                ViewModel.SetTemplateBusy(false);
+            }
         }
 
-        private void BtnDeleteTemplate_Click(object sender, RoutedEventArgs e)
+        private async void BtnDeleteTemplate_Click(object sender, RoutedEventArgs e)
         {
             var selected = ViewModel.SelectedTemplate;
             if (selected == null)
@@ -130,23 +153,22 @@ namespace EW_Assistant.Views
                 return;
             }
 
-            if (!ExceptionDiagnosisTemplateService.DeleteTemplate(selected.Id))
+            ViewModel.SetTemplateBusy(true);
+            try
             {
-                MessageBox.Show(this, "删除备选项失败，请稍后重试。", "异常诊断", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                var deleted = await Task.Run(() => ExceptionDiagnosisTemplateService.DeleteTemplate(selected.Id));
+                if (!deleted)
+                {
+                    MessageBox.Show(this, "删除备选项失败，请稍后重试。", "异常诊断", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                await ViewModel.ReloadTemplatesAsync(manageBusyState: false);
             }
-
-            ViewModel.ReloadTemplates();
-        }
-
-        private void TemplateItemButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (!(sender is FrameworkElement element) || !(element.DataContext is DiagnosisTemplateListItem item))
+            finally
             {
-                return;
+                ViewModel.SetTemplateBusy(false);
             }
-
-            ViewModel.SelectTemplate(item);
         }
 
         private ScrollViewer GetAiReplyScrollViewer()
@@ -194,15 +216,17 @@ namespace EW_Assistant.Views
             private string _phenomenonText = string.Empty;
             private string _manualCountermeasureText = string.Empty;
             private DiagnosisTemplateListItem _selectedTemplate;
+            private bool _isTemplateBusy;
 
             public event PropertyChangedEventHandler PropertyChanged;
 
             public bool CanSave => HasValue(PhenomenonText) && HasValue(ManualCountermeasureText);
-            public bool CanManageTemplateContent => CanSave && HasValue(AlarmContentText);
-            public bool CanUpdateTemplate => CanManageTemplateContent && SelectedTemplate != null;
-            public bool CanDeleteTemplate => SelectedTemplate != null;
+            public bool CanManageTemplateContent => !IsTemplateBusy && CanSave && HasValue(AlarmContentText);
+            public bool CanUpdateTemplate => !IsTemplateBusy && CanManageTemplateContent && SelectedTemplate != null;
+            public bool CanDeleteTemplate => !IsTemplateBusy && SelectedTemplate != null;
             public bool HasTemplateItems => TemplateItems.Count > 0;
-            public bool HasNoTemplateItems => !HasTemplateItems;
+            public bool HasNoTemplateItems => !IsTemplateBusy && !HasTemplateItems;
+            public bool CanSelectTemplate => !IsTemplateBusy && HasTemplateItems;
 
             public ObservableCollection<DiagnosisTemplateListItem> TemplateItems { get; } =
                 new ObservableCollection<DiagnosisTemplateListItem>();
@@ -249,17 +273,31 @@ namespace EW_Assistant.Views
                 set => SetField(ref _manualCountermeasureText, value, affectsCanSave: true);
             }
 
+            public bool IsTemplateBusy
+            {
+                get => _isTemplateBusy;
+                private set
+                {
+                    if (_isTemplateBusy == value)
+                    {
+                        return;
+                    }
+
+                    _isTemplateBusy = value;
+                    OnTemplateStateChanged();
+                }
+            }
+
             public DiagnosisTemplateListItem SelectedTemplate
             {
                 get => _selectedTemplate;
-                private set
+                set
                 {
                     if (!SetField(ref _selectedTemplate, value, affectsSelectionState: true))
                     {
                         return;
                     }
 
-                    UpdateTemplateSelectionState(value);
                     if (value == null)
                     {
                         return;
@@ -270,9 +308,52 @@ namespace EW_Assistant.Views
                 }
             }
 
-            public void ReloadTemplates(string preferredTemplateId = null)
+            public async Task ReloadTemplatesAsync(string preferredTemplateId = null, bool manageBusyState = true)
             {
-                var templates = ExceptionDiagnosisTemplateService.LoadTemplatesForAlarm(AlarmContentText)
+                var selectionId = !string.IsNullOrWhiteSpace(preferredTemplateId)
+                    ? preferredTemplateId
+                    : SelectedTemplate?.Id;
+                var alarmContent = AlarmContentText;
+
+                if (manageBusyState)
+                {
+                    IsTemplateBusy = true;
+                }
+
+                try
+                {
+                    var templates = await Task.Run(() => BuildTemplateItems(alarmContent));
+                    ReplaceTemplateItems(templates);
+
+                    if (!string.IsNullOrWhiteSpace(selectionId))
+                    {
+                        var preferredItem = FindTemplateItem(selectionId);
+                        if (preferredItem != null)
+                        {
+                            SelectedTemplate = preferredItem;
+                            return;
+                        }
+                    }
+
+                    SelectedTemplate = null;
+                }
+                finally
+                {
+                    if (manageBusyState)
+                    {
+                        IsTemplateBusy = false;
+                    }
+                }
+            }
+
+            public void SetTemplateBusy(bool value)
+            {
+                IsTemplateBusy = value;
+            }
+
+            private static List<DiagnosisTemplateListItem> BuildTemplateItems(string alarmContent)
+            {
+                return ExceptionDiagnosisTemplateService.LoadTemplatesForAlarm(alarmContent)
                     .Select(item => new DiagnosisTemplateListItem
                     {
                         Id = item.Id,
@@ -287,30 +368,6 @@ namespace EW_Assistant.Views
                     .OrderByDescending(item => item.SortTime)
                     .ThenBy(item => item.Phenomenon ?? string.Empty, StringComparer.OrdinalIgnoreCase)
                     .ToList();
-                ReplaceTemplateItems(templates);
-
-                if (!string.IsNullOrWhiteSpace(preferredTemplateId))
-                {
-                    var preferredItem = FindTemplateItem(preferredTemplateId);
-                    if (preferredItem != null)
-                    {
-                        SelectTemplate(preferredItem);
-                        return;
-                    }
-                }
-
-                ClearTemplateSelection();
-            }
-
-            public void SelectTemplate(DiagnosisTemplateListItem item)
-            {
-                if (item == null)
-                {
-                    ClearTemplateSelection();
-                    return;
-                }
-
-                SelectedTemplate = item;
             }
 
             private void ReplaceTemplateItems(IEnumerable<DiagnosisTemplateListItem> items)
@@ -323,26 +380,13 @@ namespace EW_Assistant.Views
 
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasTemplateItems)));
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasNoTemplateItems)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanSelectTemplate)));
             }
 
             private DiagnosisTemplateListItem FindTemplateItem(string templateId)
             {
                 return TemplateItems.FirstOrDefault(item =>
                     string.Equals(item.Id, templateId, StringComparison.OrdinalIgnoreCase));
-            }
-
-            private void UpdateTemplateSelectionState(DiagnosisTemplateListItem selectedItem)
-            {
-                foreach (var item in TemplateItems)
-                {
-                    item.IsSelected = selectedItem != null
-                                      && string.Equals(item.Id, selectedItem.Id, StringComparison.OrdinalIgnoreCase);
-                }
-            }
-
-            private void ClearTemplateSelection()
-            {
-                SelectedTemplate = null;
             }
 
             private bool SetField<T>(
@@ -373,6 +417,16 @@ namespace EW_Assistant.Views
                 }
 
                 return true;
+            }
+
+            private void OnTemplateStateChanged()
+            {
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsTemplateBusy)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanManageTemplateContent)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanUpdateTemplate)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanDeleteTemplate)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasNoTemplateItems)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanSelectTemplate)));
             }
 
             private static bool HasValue(string value)
@@ -413,15 +467,10 @@ namespace EW_Assistant.Views
                     ? item.LastUsedAt
                     : (item?.UpdatedAt != default ? item.UpdatedAt : item?.CreatedAt ?? default);
             }
-
         }
 
-        public sealed class DiagnosisTemplateListItem : INotifyPropertyChanged
+        public sealed class DiagnosisTemplateListItem
         {
-            private bool _isSelected;
-
-            public event PropertyChangedEventHandler PropertyChanged;
-
             public string Id { get; set; } = string.Empty;
             public string AlarmContent { get; set; } = string.Empty;
             public string Phenomenon { get; set; } = string.Empty;
@@ -430,21 +479,6 @@ namespace EW_Assistant.Views
             public string CountermeasurePreview { get; set; } = string.Empty;
             public string LastUsedText { get; set; } = string.Empty;
             public DateTime SortTime { get; set; }
-
-            public bool IsSelected
-            {
-                get => _isSelected;
-                set
-                {
-                    if (_isSelected == value)
-                    {
-                        return;
-                    }
-
-                    _isSelected = value;
-                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
-                }
-            }
         }
     }
 }

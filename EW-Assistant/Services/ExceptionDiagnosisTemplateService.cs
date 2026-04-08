@@ -14,6 +14,7 @@ namespace EW_Assistant.Services
     {
         private const string DataRoot = @"D:\DataAI";
         private const string TemplateFileName = "exception_diagnosis_templates.json";
+        private const int MaxStoredTemplateCount = 2000;
         private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
         private static readonly object SyncRoot = new object();
 
@@ -27,7 +28,7 @@ namespace EW_Assistant.Services
 
             lock (SyncRoot)
             {
-                var store = LoadStoreUnsafe();
+                var store = LoadNormalizedStoreUnsafe(persistIfNeeded: true);
                 return store.Items
                     .Where(IsVisibleTemplate)
                     .Where(item => string.Equals(
@@ -61,7 +62,7 @@ namespace EW_Assistant.Services
 
             lock (SyncRoot)
             {
-                var store = LoadStoreUnsafe();
+                var store = LoadNormalizedStoreUnsafe(persistIfNeeded: true);
                 var now = DateTime.Now;
                 var fingerprint = BuildFingerprint(normalizedAlarmContent, normalizedPhenomenon, normalizedCountermeasure);
                 var target = FindById(store, templateId);
@@ -130,7 +131,7 @@ namespace EW_Assistant.Services
 
             lock (SyncRoot)
             {
-                var store = LoadStoreUnsafe();
+                var store = LoadNormalizedStoreUnsafe(persistIfNeeded: true);
                 var target = FindById(store, templateId);
                 if (target == null || target.IsDeleted)
                 {
@@ -179,25 +180,128 @@ namespace EW_Assistant.Services
             }
         }
 
+        private static TemplateStore LoadNormalizedStoreUnsafe(bool persistIfNeeded)
+        {
+            var store = LoadStoreUnsafe();
+            var normalized = NormalizeStore(store);
+            if (persistIfNeeded && !StoreEquals(store, normalized))
+            {
+                SaveNormalizedStoreUnsafe(normalized);
+            }
+
+            return normalized;
+        }
+
         private static void SaveStoreUnsafe(TemplateStore store)
+        {
+            SaveNormalizedStoreUnsafe(NormalizeStore(store));
+        }
+
+        private static void SaveNormalizedStoreUnsafe(TemplateStore store)
         {
             var path = GetTemplateFilePath();
             EnsureDirectory(Path.GetDirectoryName(path));
-            var normalized = new TemplateStore
-            {
-                Items = (store?.Items ?? new List<DiagnosisTemplateRecord>())
-                    .Where(item => item != null && !string.IsNullOrWhiteSpace(item.Id))
-                    .GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
-                    .Select(group => group
-                        .OrderByDescending(item => item.UpdatedAt == default ? item.CreatedAt : item.UpdatedAt)
-                        .First())
-                    .OrderByDescending(item => item.LastUsedAt == default ? item.UpdatedAt : item.LastUsedAt)
-                    .ThenByDescending(item => item.UpdatedAt == default ? item.CreatedAt : item.UpdatedAt)
-                    .ToList()
-            };
-
-            var json = JsonConvert.SerializeObject(normalized, Formatting.Indented);
+            var json = JsonConvert.SerializeObject(store ?? new TemplateStore(), Formatting.Indented);
             WriteAllTextAtomic(path, json, Utf8NoBom);
+        }
+
+        private static TemplateStore NormalizeStore(TemplateStore store)
+        {
+            var items = (store?.Items ?? new List<DiagnosisTemplateRecord>())
+                .Where(item => item != null)
+                .Select(NormalizeRecord)
+                .Where(IsVisibleTemplate)
+                .OrderByDescending(GetSortTime)
+                .GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.First())
+                .OrderByDescending(GetSortTime)
+                .GroupBy(item => item.Fingerprint, StringComparer.Ordinal)
+                .Select(group => group.First())
+                .OrderByDescending(GetSortTime)
+                .ThenBy(item => item.AlarmContent ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(item => item.Phenomenon ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .Take(MaxStoredTemplateCount)
+                .ToList();
+
+            return new TemplateStore { Items = items };
+        }
+
+        private static DiagnosisTemplateRecord NormalizeRecord(DiagnosisTemplateRecord source)
+        {
+            if (source == null)
+            {
+                return null;
+            }
+
+            var alarmContent = NormalizeText(source.AlarmContent);
+            var phenomenon = NormalizeText(source.Phenomenon);
+            var manualCountermeasure = NormalizeText(source.ManualCountermeasure);
+            var createdAt = source.CreatedAt == default ? DateTime.Now : source.CreatedAt;
+            var updatedAt = source.UpdatedAt == default ? createdAt : source.UpdatedAt;
+            var lastUsedAt = source.LastUsedAt == default ? updatedAt : source.LastUsedAt;
+
+            return new DiagnosisTemplateRecord
+            {
+                Id = (source.Id ?? string.Empty).Trim(),
+                AlarmContent = alarmContent,
+                Phenomenon = phenomenon,
+                ManualCountermeasure = manualCountermeasure,
+                Fingerprint = BuildFingerprint(alarmContent, phenomenon, manualCountermeasure),
+                CreatedAt = createdAt,
+                UpdatedAt = updatedAt,
+                LastUsedAt = lastUsedAt,
+                IsDeleted = source.IsDeleted
+            };
+        }
+
+        private static DateTime GetSortTime(DiagnosisTemplateRecord item)
+        {
+            return item?.LastUsedAt != default
+                ? item.LastUsedAt
+                : (item?.UpdatedAt != default ? item.UpdatedAt : item?.CreatedAt ?? default);
+        }
+
+        private static bool StoreEquals(TemplateStore left, TemplateStore right)
+        {
+            var leftItems = left?.Items ?? new List<DiagnosisTemplateRecord>();
+            var rightItems = right?.Items ?? new List<DiagnosisTemplateRecord>();
+            if (leftItems.Count != rightItems.Count)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < leftItems.Count; i++)
+            {
+                if (!RecordEquals(leftItems[i], rightItems[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool RecordEquals(DiagnosisTemplateRecord left, DiagnosisTemplateRecord right)
+        {
+            if (ReferenceEquals(left, right))
+            {
+                return true;
+            }
+
+            if (left == null || right == null)
+            {
+                return false;
+            }
+
+            return string.Equals(left.Id ?? string.Empty, right.Id ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+                   && string.Equals(left.AlarmContent ?? string.Empty, right.AlarmContent ?? string.Empty, StringComparison.Ordinal)
+                   && string.Equals(left.Phenomenon ?? string.Empty, right.Phenomenon ?? string.Empty, StringComparison.Ordinal)
+                   && string.Equals(left.ManualCountermeasure ?? string.Empty, right.ManualCountermeasure ?? string.Empty, StringComparison.Ordinal)
+                   && string.Equals(left.Fingerprint ?? string.Empty, right.Fingerprint ?? string.Empty, StringComparison.Ordinal)
+                   && left.CreatedAt == right.CreatedAt
+                   && left.UpdatedAt == right.UpdatedAt
+                   && left.LastUsedAt == right.LastUsedAt
+                   && left.IsDeleted == right.IsDeleted;
         }
 
         private static DiagnosisTemplateRecord CloneRecord(DiagnosisTemplateRecord source)

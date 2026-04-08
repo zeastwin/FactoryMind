@@ -136,42 +136,53 @@
             <Setter Property="FontSize" Value="12"/>
         </Style>
 
-        <Style x:Key="CompactTemplateButtonStyle" TargetType="Button">
+        <Style x:Key="TemplateListBoxStyle" TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+            <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+        </Style>
+
+        <Style x:Key="TemplateListBoxItemStyle" TargetType="ListBoxItem">
             <Setter Property="Background" Value="White"/>
             <Setter Property="BorderBrush" Value="#E5E7EB"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="10,8"/>
             <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="Padding" Value="10,8"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="Button">
+                    <ControlTemplate TargetType="ListBoxItem">
                         <Border x:Name="RootBorder"
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="10">
+                                CornerRadius="10"
+                                Padding="{TemplateBinding Padding}">
                             <ContentPresenter/>
                         </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RootBorder" Property="Background" Value="#F8FAFC"/>
+                                <Setter TargetName="RootBorder" Property="BorderBrush" Value="#BFDBFE"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="RootBorder" Property="Background" Value="#EFF6FF"/>
+                                <Setter TargetName="RootBorder" Property="BorderBrush" Value="#60A5FA"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.55"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#F8FAFC"/>
-                    <Setter Property="BorderBrush" Value="#BFDBFE"/>
-                </Trigger>
-                <Trigger Property="IsPressed" Value="True">
-                    <Setter Property="Background" Value="#EFF6FF"/>
-                    <Setter Property="BorderBrush" Value="#93C5FD"/>
-                </Trigger>
-                <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                    <Setter Property="Background" Value="#EFF6FF"/>
-                    <Setter Property="BorderBrush" Value="#60A5FA"/>
-                </DataTrigger>
-            </Style.Triggers>
         </Style>
 
         <Style x:Key="FooterMetaLabelStyle" TargetType="TextBlock">
@@ -356,61 +367,64 @@
                                        TextWrapping="Wrap"/>
                         </Border>
 
-                        <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                      Visibility="{Binding HasTemplateItems, Converter={StaticResource BooleanToVisibilityConverter}}">
-                            <ItemsControl ItemsSource="{Binding TemplateItems}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Style="{StaticResource CompactTemplateButtonStyle}"
-                                                Click="TemplateItemButton_Click">
-                                            <Grid>
-                                                <Grid.RowDefinitions>
-                                                    <RowDefinition Height="Auto"/>
-                                                    <RowDefinition Height="Auto"/>
-                                                    <RowDefinition Height="Auto"/>
-                                                </Grid.RowDefinitions>
+                        <ListBox Style="{StaticResource TemplateListBoxStyle}"
+                                 ItemContainerStyle="{StaticResource TemplateListBoxItemStyle}"
+                                 ItemsSource="{Binding TemplateItems}"
+                                 SelectedItem="{Binding SelectedTemplate, Mode=TwoWay}"
+                                 IsEnabled="{Binding CanSelectTemplate}"
+                                 Visibility="{Binding HasTemplateItems, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <VirtualizingStackPanel/>
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
 
-                                                <TextBlock FontSize="12.5"
-                                                           Foreground="#0F172A"
-                                                           TextTrimming="CharacterEllipsis">
-                                                    <Run Text="现象: "
-                                                         FontWeight="SemiBold"/>
-                                                    <Run Text="{Binding PhenomenonPreview}"/>
-                                                </TextBlock>
+                                        <TextBlock FontSize="12.5"
+                                                   Foreground="#0F172A"
+                                                   TextTrimming="CharacterEllipsis">
+                                            <Run Text="现象: "
+                                                 FontWeight="SemiBold"/>
+                                            <Run Text="{Binding PhenomenonPreview}"/>
+                                        </TextBlock>
 
-                                                <Grid Grid.Row="1"
-                                                      Margin="0,4,0,0">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock FontSize="11.5"
-                                                               Foreground="#64748B"
-                                                               TextTrimming="CharacterEllipsis">
-                                                        <Run Text="对策: "
-                                                             FontWeight="SemiBold"/>
-                                                        <Run Text="{Binding CountermeasurePreview}"/>
-                                                    </TextBlock>
-                                                </Grid>
+                                        <TextBlock Grid.Row="1"
+                                                   Margin="0,4,0,0"
+                                                   FontSize="11.5"
+                                                   Foreground="#64748B"
+                                                   TextTrimming="CharacterEllipsis">
+                                            <Run Text="对策: "
+                                                 FontWeight="SemiBold"/>
+                                            <Run Text="{Binding CountermeasurePreview}"/>
+                                        </TextBlock>
 
-                                                <Grid Grid.Row="2"
-                                                      Margin="0,4,0,0">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                    </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Row="2"
+                                                   Margin="0,4,0,0"
+                                                   HorizontalAlignment="Right"
+                                                   Text="{Binding LastUsedText}"
+                                                   FontSize="11"
+                                                   Foreground="#94A3B8"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
 
-                                                    <TextBlock Grid.Column="1"
-                                                               Margin="10,0,0,0"
-                                                               Text="{Binding LastUsedText}"
-                                                               FontSize="11"
-                                                               Foreground="#94A3B8"/>
-                                                </Grid>
-                                            </Grid>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
+                        <Border Background="#FFFFFFD9"
+                                CornerRadius="12"
+                                Visibility="{Binding IsTemplateBusy, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <TextBlock HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Text="正在加载备选项..."
+                                       FontSize="12"
+                                       Foreground="#64748B"/>
+                        </Border>
                     </Grid>
                 </Grid>
             </Border>
