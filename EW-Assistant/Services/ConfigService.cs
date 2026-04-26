@@ -159,6 +159,8 @@ namespace EW_Assistant.Services
             cfg.WorkHttpServerPrefix = NormalizeWorkHttpServerPrefix(cfg.WorkHttpServerPrefix);
             if (cfg.ReportKey == null)
                 cfg.ReportKey = string.Empty;
+            if (cfg.MachineStateKey == null)
+                cfg.MachineStateKey = string.Empty;
             if (cfg.BrainKey == null)
                 cfg.BrainKey = string.Empty;
             if (cfg.ExecutorKey == null)

@@ -651,6 +651,8 @@
                                      Content="产能看板" Checked="NavItem_Checked" Tag="&#xE9D2;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Content="报警看板" Checked="NavItem_Checked" Tag="&#xE81F;"/>
+                        <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
+                                     Content="状态分析" Checked="NavItem_Checked" Tag="&#xE9D2;"/>
                         <RadioButton x:Name="NavExceptionDiagnosisButton" GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Content="异常诊断" Checked="NavItem_Checked" Tag="&#xE9CE;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"

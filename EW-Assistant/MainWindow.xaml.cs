@@ -1,5 +1,6 @@
 using EW_Assistant.Views;
 using EW_Assistant.Views.Inventory;
+using EW_Assistant.Views.MachineStates;
 using EW_Assistant.Views.Reports;
 using EW_Assistant.Settings;
 using Newtonsoft.Json.Linq;
@@ -281,6 +282,7 @@ namespace EW_Assistant
             ["AI文档"] = () => new DocumentAiView(),
             ["产能看板"] = () => new ProductionBoardView(),
             ["报警看板"] = () => new AlarmView(),
+            ["状态分析"] = () => new MachineStateAnalysisView(),
             [ExceptionDiagnosisPageLabel] = () => new ExceptionDiagnosisView(),
             ["性能监控"] = () => new PerformanceMonitorView(),
             ["报表中心"] = () => new ReportsCenterView(),

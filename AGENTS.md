@@ -44,7 +44,7 @@
 ## 不需要编译验证
 
 ## 仓库总览
-- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口当前显示 12 个导航入口：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、性能监控、报表中心、预警中心、机台控制、智能体控制、库存管理、设置；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
+- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口当前显示 14 个导航入口：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、状态分析、异常诊断、性能监控、报表中心、预警中心、机台控制、智能体控制、库存管理、设置；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
 - `McpServer`：.NET 8 `net8.0-windows` 可执行 + 托盘程序，使用 MCP HTTP Transport 暴露工具（产能、报警、融合分析、IO、机台命令）。
 - `Tools/AutoWorkflowStabilityTool`：.NET 8 控制台测试工具，按当前本地 `WorkHttpServer` 入口连续触发 AUTO 流程并等待 `AutoClearAlarm` 本地日志落盘，用于做 20 次稳定性回归。
 - 核心后台流程：
@@ -58,7 +58,7 @@
   - 数据路径与服务：`ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`
   - UI 显示：`TitleBarText`
   - 业务标识：`MachineCode`、`User`
-  - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`BrainKey`、`ExecutorKey`、`ReportKey`、`EarlyWarningKey`、`PerformanceKey`
+  - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`BrainKey`、`ExecutorKey`、`ReportKey`、`MachineStateKey`、`EarlyWarningKey`、`PerformanceKey`
   - 开关与阈值：`EnablePerformanceMonitor`、`EnableAutoWindowsNotification`、`DiskUsageThresholdPercent`、`EnableAgentControlModule`、`ClearMachineAlarmsShadowMode`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
   - 设置保护：`SettingsEditPasswordHash`（仅保存设置页编辑密码哈希，不保存明文）
 - 智能体运行约束：总开关 `EnableAgentControlModule` 默认 `true`；当其为 `false` 时，左侧“智能体控制”入口被隐藏，`/runtime/*` 本地 UI 运行时接口与 `UiCoarseVisionWorkflowService` 多轮任务流入口统一停用；底层 `WindowsUiTools` 也会返回“智能体控制模块已冻结”。
@@ -76,6 +76,7 @@
   - `MachineCode` 缺失时补齐为空字符串
   - `User` 缺失或为空时补齐为当前系统机器名（`Environment.MachineName`）
   - `BrainKey`、`ExecutorKey` 缺失时补齐为空字符串
+  - `ReportKey`、`MachineStateKey` 缺失时补齐为空字符串
   - `DiskUsageThresholdPercent` 默认 `90`
   - `EnableAgentControlModule` 默认 `true`
   - `EnableAutoWindowsNotification` 默认 `true`
@@ -133,6 +134,7 @@
   - 文档 AI：`D:\Data\AiLog\DocumentAI\yyyy-MM-dd.txt`
   - 预警 AI：`D:\Data\AiLog\WarningAI\yyyy-MM-dd.log`
   - 性能 AI：`D:\Data\AiLog\PerformanceAI\yyyy-MM-dd.log`
+  - 状态分析：`D:\Data\AiLog\MachineStateAnalysis\yyyy-MM-dd.log`
   - 图像命令联调：
     - 汇总日志：`D:\Data\AiLog\UiCoarseVision\yyyy-MM-dd-HH.log`，按小时追加记录每次多轮任务流的目标、runId、结果摘要、每轮判定摘要与对应详细日志路径
     - 单次详细日志：`D:\Data\AiLog\UiCoarseVision\Details\yyyy-MM-dd\yyyyMMdd-HHmmssfff-{workflowRunId|taskId|no-run-id}.log`，按次落地 `Workflow 触发输入`、`Workflow 请求体`、每个 streaming 节点的 `输入 / 数据处理 / 输出 / 执行元数据 / 错误 / 节点 data / 原始事件 JSON`
@@ -149,6 +151,7 @@
   - 异常诊断经验库：`exception_diagnosis_templates.json`，用于维护“现象 / 人工对策”备选列表；仅由详情页手动增删改维护，并按报警内容归类，详情页只展示当前报警对应的备选项，供后续复用
   - 库存：`inventory_spareparts.json`、`inventory_transactions.json`
   - 报表：`Reports/{ReportType}/...md`
+  - 状态分析：`MachineStateAnalysis\MachineState_{start~end}_{sourceHash}.md` 及同名 `.analysis.md`、`.data.json`
   - 预警：`warning_tickets.json`、`WarningAnalysisCache.json`
   - 性能分析历史：`performance_ai_history.json`
 
@@ -163,6 +166,12 @@
   - `flatFileLayout=false`：按根目录扫描符合 `yyyy-MM-dd.csv` 或 `yyyy-MM-dd-报警记录表.csv` 的文件；
   - 自动识别分隔符，编码由 `CsvEncoding` 探测（优先 GB 系列，失败回退 UTF-8）。
   - 时长列缺失时使用 `Start/End` 差值补齐；输入时长默认按秒转分钟。
+- MACHINESTATE CSV（状态分析）：
+  - 页面手动选择单个 CSV，不做目录自动扫描或定时补齐。
+  - 使用 `CsvEncoding.OpenReader` + `TextFieldParser` 读取，支持带引号字段。
+  - 核心字段为 `start_time/end_time/time_in_state/state/d.machine_state/entity/station/line/rfid/d.code/d.error_message/d.error_detail`。
+  - 状态语义当前按 `1=运行`、`2=待机/空闲`、`4=日常维护`、`5=异常/停机` 处理；`Plan downtime/plan downtime` 单独归为计划停机。
+  - 有起始时间的状态片段会按持续时长拆分到小时桶；缺少 `end_time` 时优先按 `start_time + time_in_state` 补齐，缺少有效时长的行跳过并写入 warning。
 - IO 映射（MCP）：
   - `IoMapRepository.LoadFromXlsx` 读取 `IoMapCsvPath` 指定 Excel（默认首工作表，表头行=1）。
   - 仅使用第 1 列和第 9 列：
@@ -187,6 +196,11 @@
 - **AlarmView**：
   - 报警周趋势、小时分布、类别 TOP、时长占比、明细联动。
   - 支持近 7 天日期切换，默认 10 秒自动刷新（查看非今天时默认不自动刷）。
+- **MachineStateAnalysisView**：
+  - 左侧“状态分析”入口，手动选择 MACHINESTATE CSV 后执行本地清洗、状态聚合、跨小时拆分与 Top 异常/机台统计。
+  - 页面主体采用 KPI + Skia 汇报图表优先布局，当前包含状态占比环图、小时状态堆叠趋势/运行率折线、Top 异常横条图与 Top 影响机台停机结构图；图表支持 hover 高亮/浮层提示，单击后复用报表详情弹窗查看关键指标与明细表；小时明细默认折叠，图表/明细/AI 区域滚轮统一转发到页面滚动。
+  - 使用 `Config.URL + /workflows/run` + `MachineStateKey` 调用独立 Dify Workflow，输入字段沿用报表中心的 `REPORT_TASK` 与 `REPORT_DATA_JSON`；`MachineStateKey` 为空时仍保存本地统计与提示，不生成真实 AI 分析。
+  - 分析结果保存到 `D:\DataAI\MachineStateAnalysis`，页面不展示历史侧栏；生成当前报告后支持重新 AI 分析、导出 Markdown 与打开目录。
 - **PerformanceMonitorView**：
   - 展示 CPU/进程、内存、磁盘、规则事件与 AI 分析历史。
   - 支持手动触发测试事件 `CPU_TOTAL_HIGH_TEST` 并立即分析。
@@ -216,7 +230,7 @@
   - 本地库存管理（文件仓储），支持备件 CRUD 与入库/出库/调整、流水查看。
 - **ConfigView**：
   - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
-  - 设置页提供 `MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`、各业务 Key、`MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule`、`EnableAutoWindowsNotification` 等配置入口；本地路由链路使用 `BrainKey` 与 `ExecutorKey` 分别调用主脑与执行器 workflow。
+  - 设置页提供 `MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`、各业务 Key（含 `MachineStateKey`）、`MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule`、`EnableAutoWindowsNotification` 等配置入口；本地路由链路使用 `BrainKey` 与 `ExecutorKey` 分别调用主脑与执行器 workflow。
   - `TitleBarText` 用于主窗体顶部标题栏中间文案，保存后会通过 `ConfigChanged` 动态生效。
   - `MachineCommandBaseUrl` 供机台控制页与 McpServer 机台命令工具共用；`WorkHttpServerPrefix` 供主窗体本地 `WorkHttpServer` 监听使用，这两项保存后需重启程序生效。
   - `MachineCode` 作为 AUTO 分析统一机台编码来源，也作为智能体控制独立链路的默认机台标识来源；`User` 作为 Dify 调用统一用户标识来源。

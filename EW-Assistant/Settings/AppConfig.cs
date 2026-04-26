@@ -120,6 +120,13 @@ namespace EW_Assistant.Settings
             set { if (_reportKey != value) { _reportKey = value; OnPropertyChanged(); } }
         }
 
+        private string _machineStateKey = string.Empty;
+        public string MachineStateKey
+        {
+            get => _machineStateKey;
+            set { if (_machineStateKey != value) { _machineStateKey = value; OnPropertyChanged(); } }
+        }
+
         private string _earlyWarningKey = string.Empty;
         public string EarlyWarningKey
         {
@@ -255,6 +262,7 @@ namespace EW_Assistant.Settings
             BrainKey = source.BrainKey;
             ExecutorKey = source.ExecutorKey;
             ReportKey = source.ReportKey;
+            MachineStateKey = source.MachineStateKey;
             EarlyWarningKey = source.EarlyWarningKey;
             PerformanceKey = source.PerformanceKey;
             EnablePerformanceMonitor = source.EnablePerformanceMonitor;

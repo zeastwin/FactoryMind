@@ -185,6 +185,7 @@
     <Compile Include="Component\MindMap\MindMapNode.cs" />
     <Compile Include="Component\Checklist\ChecklistModels.cs" />
     <Compile Include="Component\Checklist\ChecklistStatusBrushConverter.cs" />
+    <Compile Include="Domain\MachineStates\MachineStateAnalysisModels.cs" />
     <Compile Include="Domain\Reports\DailyAlarmData.cs" />
     <Compile Include="Domain\Reports\ReportTypeExtensions.cs" />
     <Compile Include="Domain\Reports\WeeklyAlarmData.cs" />
@@ -246,6 +247,13 @@
     <Compile Include="Services\Reports\ReportAnalysisMarkdownExtractor.cs" />
     <Compile Include="Services\Reports\StructuredReportPreviewModels.cs" />
     <Compile Include="Services\Reports\StructuredReportPreviewBuilder.cs" />
+    <Compile Include="Services\MachineStates\MachineStateAnalysisService.cs" />
+    <Compile Include="Services\MachineStates\MachineStateAnalyzer.cs" />
+    <Compile Include="Services\MachineStates\MachineStateCsvReader.cs" />
+    <Compile Include="Services\MachineStates\MachineStateMarkdownFormatter.cs" />
+    <Compile Include="Services\MachineStates\MachineStatePromptBuilder.cs" />
+    <Compile Include="Services\MachineStates\MachineStateStorageService.cs" />
+    <Compile Include="Services\MachineStates\MachineStateWorkflowClient.cs" />
     <Compile Include="Services\McpServerProcessHost.cs" />
     <Compile Include="Services\Warnings\AiWarningAnalysisService.cs" />
     <Compile Include="Services\Warnings\AlarmIoKnowledgeRepository.cs" />
@@ -281,6 +289,7 @@
       <DependentUpon>StockOperationDialog.xaml</DependentUpon>
     </Compile>
     <Compile Include="ViewModels\ViewModelBase.cs" />
+    <Compile Include="ViewModels\MachineStateAnalysisViewModel.cs" />
     <Compile Include="ViewModels\ReportsCenterViewModel.cs" />
     <Compile Include="ViewModels\Inventory\InventoryViewModel.cs" />
     <Compile Include="ViewModels\Performance\PerformanceMonitorViewModel.cs" />
@@ -299,6 +308,9 @@
     </Compile>
     <Compile Include="Views\ExceptionDiagnosisRecordWindow.xaml.cs">
       <DependentUpon>ExceptionDiagnosisRecordWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\MachineStates\MachineStateAnalysisView.xaml.cs">
+      <DependentUpon>MachineStateAnalysisView.xaml</DependentUpon>
     </Compile>
     <Compile Include="Views\Reports\ReportChartDrawingHelper.cs" />
     <Compile Include="Views\Reports\ReportChartDrilldownWindow.xaml.cs">
@@ -350,6 +362,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\ExceptionDiagnosisRecordWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\MachineStates\MachineStateAnalysisView.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
