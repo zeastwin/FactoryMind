@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f7fbff"/>
+      <stop offset="52%" stop-color="#eef6f4"/>
+      <stop offset="100%" stop-color="#f8fafc"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#16a34a"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#60a5fa"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="orange" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fb7185"/>
+      <stop offset="100%" stop-color="#dc2626"/>
+    </linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2dd4bf"/>
+      <stop offset="100%" stop-color="#0d9488"/>
+    </linearGradient>
+    <linearGradient id="card1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#ecfdf5"/>
+    </linearGradient>
+    <linearGradient id="card2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#eff6ff"/>
+    </linearGradient>
+    <linearGradient id="card3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#fff7ed"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#0f172a" flood-opacity="0.13"/>
+    </filter>
+    <marker id="arrow" markerWidth="16" markerHeight="16" refX="13" refY="8" orient="auto">
+      <path d="M0,0 L16,8 L0,16 Z" fill="#64748b"/>
+    </marker>
+    <style>
+      .title { font-family: "Microsoft YaHei", "Segoe UI", sans-serif; font-size: 46px; font-weight: 800; fill: #0f172a; }
+      .subtitle { font-family: "Microsoft YaHei", "Segoe UI", sans-serif; font-size: 22px; font-weight: 500; fill: #475569; }
+      .section { font-family: "Microsoft YaHei", "Segoe UI", sans-serif; font-size: 25px; font-weight: 800; fill: #0f172a; }
+      .h1 { font-family: "Microsoft YaHei", "Segoe UI", sans-serif; font-size: 24px; font-weight: 800; fill: #102033; }
+      .h2 { font-family: "Microsoft YaHei", "Segoe UI", sans-serif; font-size: 17px; font-weight: 600; fill: #475569; }
+      .small { font-family: "Microsoft YaHei", "Segoe UI", sans-serif; font-size: 15px; font-weight: 500; fill: #64748b; }
+      .tiny { font-family: "Microsoft YaHei", "Segoe UI", sans-serif; font-size: 13px; font-weight: 600; fill: #64748b; }
+      .metric { font-family: "Microsoft YaHei", "Segoe UI", sans-serif; font-size: 28px; font-weight: 800; fill: #0f172a; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1600" height="900" fill="url(#bg)"/>
+  <circle cx="1450" cy="120" r="140" fill="#dbeafe" opacity="0.35"/>
+  <circle cx="165" cy="760" r="180" fill="#dcfce7" opacity="0.38"/>
+
+  <text x="800" y="76" text-anchor="middle" class="title">机台状态分析模块</text>
+  <text x="800" y="116" text-anchor="middle" class="subtitle">把 MACHINESTATE 原始记录转成可汇报、可追溯、可行动的停机分析视图</text>
+
+  <rect x="180" y="154" width="1240" height="172" rx="28" fill="#ffffff" stroke="#dbe3ef" stroke-width="2" filter="url(#shadow)"/>
+  <text x="220" y="202" class="section">分析流程</text>
+
+  <g transform="translate(292 232)">
+    <rect x="0" y="0" width="270" height="72" rx="20" fill="url(#card1)" stroke="#bbf7d0" stroke-width="2"/>
+    <circle cx="42" cy="36" r="20" fill="url(#green)"/>
+    <path d="M32 37 L40 45 L56 27" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="78" y="44" class="h1">本地清洗聚合</text>
+  </g>
+  <line x1="576" y1="268" x2="674" y2="268" stroke="#94a3b8" stroke-width="4" marker-end="url(#arrow)"/>
+  <g transform="translate(694 232)">
+    <rect x="0" y="0" width="270" height="72" rx="20" fill="#ffffff" stroke="#d8b4fe" stroke-width="2"/>
+    <circle cx="42" cy="36" r="20" fill="#8b5cf6"/>
+    <path d="M31 45 L31 32 L39 32 L39 24 L55 36 L39 48 L39 40 L31 40 Z" fill="#fff"/>
+    <text x="78" y="44" class="h1">可视化看板</text>
+  </g>
+  <line x1="978" y1="268" x2="1076" y2="268" stroke="#94a3b8" stroke-width="4" marker-end="url(#arrow)"/>
+  <g transform="translate(1096 232)">
+    <rect x="0" y="0" width="270" height="72" rx="20" fill="url(#card3)" stroke="#fde68a" stroke-width="2"/>
+    <circle cx="42" cy="36" r="20" fill="url(#orange)"/>
+    <path d="M30 49 C30 35 36 24 42 24 C48 24 54 35 54 49" fill="none" stroke="#fff" stroke-width="3.4"/>
+    <circle cx="42" cy="39" r="5.6" fill="#fff"/>
+    <text x="78" y="44" class="h1">AI 文字分析</text>
+  </g>
+
+  <rect x="180" y="360" width="1240" height="432" rx="28" fill="#ffffff" stroke="#dbe3ef" stroke-width="2" filter="url(#shadow)"/>
+  <text x="220" y="408" class="section">汇报视图重点</text>
+
+  <g transform="translate(235 450)">
+    <rect x="0" y="0" width="300" height="280" rx="24" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2"/>
+    <text x="28" y="40" class="h1">状态占比</text>
+    <circle cx="150" cy="145" r="80" fill="none" stroke="#e5e7eb" stroke-width="30"/>
+    <path d="M150 65 A80 80 0 1 1 81 185" fill="none" stroke="url(#green)" stroke-width="30" stroke-linecap="round"/>
+    <path d="M81 185 A80 80 0 0 1 112 75" fill="none" stroke="url(#blue)" stroke-width="30" stroke-linecap="round"/>
+    <path d="M112 75 A80 80 0 0 1 150 65" fill="none" stroke="url(#red)" stroke-width="30" stroke-linecap="round"/>
+    <text x="150" y="136" class="small" text-anchor="middle">运行率</text>
+    <text x="150" y="173" class="metric" text-anchor="middle">69.6%</text>
+    <text x="150" y="252" class="tiny" text-anchor="middle">一眼看清运行、待机、停机结构</text>
+  </g>
+
+  <g transform="translate(650 450)">
+    <rect x="0" y="0" width="300" height="280" rx="24" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2"/>
+    <text x="28" y="40" class="h1">小时趋势</text>
+    <line x1="42" y1="220" x2="258" y2="220" stroke="#cbd5e1" stroke-width="2"/>
+    <line x1="42" y1="72" x2="42" y2="220" stroke="#cbd5e1" stroke-width="2"/>
+    <g opacity="0.95">
+      <rect x="62" y="107" width="16" height="113" fill="url(#green)"/>
+      <rect x="62" y="83" width="16" height="24" fill="url(#blue)"/>
+      <rect x="62" y="74" width="16" height="9" fill="url(#red)"/>
+      <rect x="98" y="132" width="16" height="88" fill="url(#green)"/>
+      <rect x="98" y="96" width="16" height="36" fill="url(#blue)"/>
+      <rect x="98" y="81" width="16" height="15" fill="url(#orange)"/>
+      <rect x="134" y="93" width="16" height="127" fill="url(#green)"/>
+      <rect x="134" y="78" width="16" height="15" fill="url(#blue)"/>
+      <rect x="170" y="154" width="16" height="66" fill="url(#green)"/>
+      <rect x="170" y="94" width="16" height="60" fill="url(#blue)"/>
+      <rect x="206" y="102" width="16" height="118" fill="url(#green)"/>
+      <rect x="206" y="84" width="16" height="18" fill="url(#blue)"/>
+      <rect x="242" y="166" width="16" height="54" fill="url(#green)"/>
+      <rect x="242" y="86" width="16" height="80" fill="url(#blue)"/>
+    </g>
+    <path d="M70 98 L106 128 L142 88 L178 148 L214 96 L250 172" fill="none" stroke="#0f766e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="150" y="252" class="tiny" text-anchor="middle">定位哪几个小时拉低运行率</text>
+  </g>
+
+  <g transform="translate(1065 450)">
+    <rect x="0" y="0" width="300" height="280" rx="24" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2"/>
+    <text x="28" y="40" class="h1">Top 异常和机台</text>
+    <g transform="translate(28 78)">
+      <text x="0" y="16" class="tiny">Plan downtime</text>
+      <rect x="120" y="5" width="140" height="10" rx="5" fill="#e2e8f0"/>
+      <rect x="120" y="5" width="132" height="10" rx="5" fill="url(#orange)"/>
+      <text x="0" y="54" class="tiny">Safety Error</text>
+      <rect x="120" y="43" width="140" height="10" rx="5" fill="#e2e8f0"/>
+      <rect x="120" y="43" width="82" height="10" rx="5" fill="url(#red)"/>
+      <text x="0" y="92" class="tiny">Robot fault</text>
+      <rect x="120" y="81" width="140" height="10" rx="5" fill="#e2e8f0"/>
+      <rect x="120" y="81" width="58" height="10" rx="5" fill="url(#red)"/>
+      <text x="0" y="130" class="tiny">N227-A01</text>
+      <rect x="120" y="119" width="140" height="10" rx="5" fill="#e2e8f0"/>
+      <rect x="120" y="119" width="104" height="10" rx="5" fill="url(#red)"/>
+      <rect x="224" y="119" width="32" height="10" rx="5" fill="url(#orange)"/>
+    </g>
+    <text x="150" y="252" class="tiny" text-anchor="middle">明确停机贡献最大的原因和对象</text>
+  </g>
+</svg>

@@ -266,14 +266,16 @@
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="680"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
                             <TextBlock Grid.Row="0" Text="AI 分析" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,8"/>
                             <md:MarkdownScrollViewer Grid.Row="1"
                                                      Markdown="{Binding PreviewMarkdown}"
+                                                     MinHeight="420"
                                                      Background="White"
                                                      BorderThickness="0"
                                                      Padding="0"
+                                                     VerticalScrollBarVisibility="Disabled"
                                                      PreviewMouseWheel="ScrollableRegion_PreviewMouseWheel"/>
                         </Grid>
                     </Border>
@@ -299,6 +301,95 @@
                                TextWrapping="Wrap"/>
                 </Border>
             </Popup>
+
+            <Border Background="#DFFFFFFF"
+                    Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}"
+                    Panel.ZIndex="30">
+                <Border Width="460"
+                        Padding="28"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Background="White"
+                        BorderBrush="#D7E1F0"
+                        BorderThickness="1"
+                        CornerRadius="14">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="24"
+                                          ShadowDepth="0"
+                                          Opacity="0.18"
+                                          Color="#334155"/>
+                    </Border.Effect>
+                    <StackPanel>
+                        <Grid Width="72" Height="72" HorizontalAlignment="Center">
+                            <Ellipse Width="64"
+                                     Height="64"
+                                     Stroke="#E5EAF2"
+                                     StrokeThickness="8"
+                                     HorizontalAlignment="Center"
+                                     VerticalAlignment="Center"/>
+                            <Path Data="M 36,4 A 32,32 0 0 1 68,36"
+                                  Stroke="#2563EB"
+                                  StrokeThickness="8"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Fill="Transparent"
+                                  RenderTransformOrigin="0.5,0.5">
+                                <Path.RenderTransform>
+                                    <RotateTransform x:Name="BusySpinnerRotate" Angle="0"/>
+                                </Path.RenderTransform>
+                            </Path>
+                            <Grid.Triggers>
+                                <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                                    <BeginStoryboard>
+                                        <Storyboard RepeatBehavior="Forever">
+                                            <DoubleAnimation Storyboard.TargetName="BusySpinnerRotate"
+                                                             Storyboard.TargetProperty="Angle"
+                                                             From="0"
+                                                             To="360"
+                                                             Duration="0:0:1.05"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </EventTrigger>
+                            </Grid.Triggers>
+                        </Grid>
+
+                        <TextBlock Text="正在生成状态分析"
+                                   Margin="0,18,0,6"
+                                   HorizontalAlignment="Center"
+                                   FontSize="20"
+                                   FontWeight="SemiBold"
+                                   Foreground="#0F172A"/>
+                        <TextBlock Text="{Binding StatusText}"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Foreground="#64748B"
+                                   FontSize="13"
+                                   MaxWidth="390"/>
+
+                        <ProgressBar Height="7"
+                                     Margin="0,22,0,18"
+                                     IsIndeterminate="True"
+                                     Foreground="#2563EB"
+                                     Background="#E5EAF2"/>
+
+                        <UniformGrid Columns="4">
+                            <Border Margin="4,0" Padding="8,7" CornerRadius="8" Background="#ECFDF5">
+                                <TextBlock Text="读取 CSV" TextAlignment="Center" Foreground="#166534" FontSize="12" FontWeight="SemiBold"/>
+                            </Border>
+                            <Border Margin="4,0" Padding="8,7" CornerRadius="8" Background="#EFF6FF">
+                                <TextBlock Text="清洗聚合" TextAlignment="Center" Foreground="#1D4ED8" FontSize="12" FontWeight="SemiBold"/>
+                            </Border>
+                            <Border Margin="4,0" Padding="8,7" CornerRadius="8" Background="#FFF7ED">
+                                <TextBlock Text="生成图表" TextAlignment="Center" Foreground="#C2410C" FontSize="12" FontWeight="SemiBold"/>
+                            </Border>
+                            <Border Margin="4,0" Padding="8,7" CornerRadius="8" Background="#F5F3FF">
+                                <TextBlock Text="AI 分析" TextAlignment="Center" Foreground="#6D28D9" FontSize="12" FontWeight="SemiBold"/>
+                            </Border>
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
+            </Border>
         </Grid>
     </Grid>
 </UserControl>
