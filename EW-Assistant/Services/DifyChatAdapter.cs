@@ -3,12 +3,12 @@ using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Xml.Linq;
 using EW_Assistant.Diagnostics;
 
 namespace EW_Assistant.Services
@@ -19,6 +19,17 @@ namespace EW_Assistant.Services
     /// </summary>
     public sealed class DifyChatAdapter
     {
+        public const long MaxImageAttachmentBytes = 15L * 1024L * 1024L;
+        private static readonly HashSet<string> s_supportedImageExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".png",
+            ".jpg",
+            ".jpeg",
+            ".bmp",
+            ".gif",
+            ".webp"
+        };
+
         private readonly HttpClient _http; // 复用外部HttpClient
         private readonly string _fallbackUser;
 
@@ -39,21 +50,22 @@ namespace EW_Assistant.Services
         /// 发送一条消息并以 SSE 流式读取结果，支持 token 增量、整段替换与事件回调。
         /// </summary>
         public async Task SendStreamingAsync(
-    string query,
-    CancellationToken ct,
-    Action<string> onToken,              // 分片文本
-	    Action<string> onReplaceAll = null,  // 审查触发时替换整个回复
-	    Action onComplete = null,            // 收到 message_end
-	    IDictionary<string, object> inputs = null,
-	    bool? autoGenerateName = null,
-	    IEnumerable<object> files = null,    // 见：BuildFileObjects(...) 用法
-	    Action<string, JObject> onEvent = null
-	)
+            string query,
+            CancellationToken ct,
+            Action<string> onToken,              // 分片文本
+            Action<string> onReplaceAll = null,  // 审查触发时替换整个回复
+            Action onComplete = null,            // 收到 message_end
+            IDictionary<string, object> inputs = null,
+            bool? autoGenerateName = null,
+            IEnumerable<object> files = null,    // 见：BuildFileObjects(...) 用法
+            Action<string, JObject> onEvent = null,
+            string fileLogSummary = null)
         {
             // === 追加：日志累积与包裹回调 ===
             var answerSb = new StringBuilder();
             var startAt = DateTime.Now;
             var hasCompleted = false;
+            var questionLog = BuildQuestionLog(query, fileLogSummary);
 
             // 包裹 token 回调：既推 UI，又累计文本
             void TokenSink(string t)
@@ -77,22 +89,22 @@ namespace EW_Assistant.Services
                 {
                     hasCompleted = true;
                     var elapsed = (DateTime.Now - startAt).TotalSeconds;
-                    WriteLog($"Q: {query}{Environment.NewLine}A: {answerSb}{Environment.NewLine}[耗时]{elapsed:F2}s");
+                    WriteLog($"Q: {questionLog}{Environment.NewLine}A: {answerSb}{Environment.NewLine}[耗时]{elapsed:F2}s");
                 }
                 onComplete?.Invoke();
             }
 
             // === 原有发起请求逻辑 ===
             var payload = new Dictionary<string, object>
-	            {
-	                ["inputs"] = inputs ?? new Dictionary<string, object>(),
-	                ["query"] = query ?? string.Empty,
-	                ["response_mode"] = "streaming",
-	                ["conversation_id"] = ConversationId ?? string.Empty,
-	                ["user"] = ResolveUser()
-	            };
-	            if (autoGenerateName.HasValue) payload["auto_generate_name"] = autoGenerateName.Value;
-	            if (files != null) payload["files"] = files;
+            {
+                ["inputs"] = inputs ?? new Dictionary<string, object>(),
+                ["query"] = query ?? string.Empty,
+                ["response_mode"] = "streaming",
+                ["conversation_id"] = ConversationId ?? string.Empty,
+                ["user"] = ResolveUser()
+            };
+            if (autoGenerateName.HasValue) payload["auto_generate_name"] = autoGenerateName.Value;
+            if (files != null) payload["files"] = files;
 
             using var req = new HttpRequestMessage(HttpMethod.Post, ConfigService.Current.URL+ "/chat-messages");
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ConfigService.Current.ChatKey);
@@ -156,7 +168,7 @@ namespace EW_Assistant.Services
                         : "[异常] " + ex.Message;
 
                     WriteLog(
-                        $"Q: {query}" + Environment.NewLine +
+                        $"Q: {questionLog}" + Environment.NewLine +
                         $"A(partial): {answerSb}" + Environment.NewLine +
                         tail
                     );
@@ -170,10 +182,129 @@ namespace EW_Assistant.Services
                 if (!hasCompleted)
                 {
                     var elapsed = (DateTime.Now - startAt).TotalSeconds;
-                    WriteLog($"Q: {query}{Environment.NewLine}A(partial): {answerSb}{Environment.NewLine}[耗时]{elapsed:F2}s");
+                    WriteLog($"Q: {questionLog}{Environment.NewLine}A(partial): {answerSb}{Environment.NewLine}[耗时]{elapsed:F2}s");
                 }
             }
         }
+
+        public async Task<string> UploadImageAsync(string imagePath, CancellationToken ct)
+        {
+            ValidateImageFileForUpload(imagePath);
+
+            var cfg = ConfigService.Current ?? throw new InvalidOperationException("配置尚未加载，无法上传图片。");
+            if (string.IsNullOrWhiteSpace(cfg.URL))
+                throw new InvalidOperationException("URL 未配置，无法上传图片。");
+            if (string.IsNullOrWhiteSpace(cfg.ChatKey))
+                throw new InvalidOperationException("ChatKey 未配置，无法上传图片。");
+
+            var fileInfo = new FileInfo(imagePath);
+            using var content = new MultipartFormDataContent();
+            using var fileStream = OpenImageReadStream(fileInfo.FullName);
+            using var fileContent = new StreamContent(fileStream);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue(GuessImageMimeType(fileInfo.Extension));
+            content.Add(fileContent, "file", fileInfo.Name);
+            content.Add(new StringContent(ResolveUser(), Encoding.UTF8), "user");
+
+            var url = cfg.URL.TrimEnd('/') + "/files/upload";
+            using var req = new HttpRequestMessage(HttpMethod.Post, url);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", cfg.ChatKey);
+            req.Content = content;
+
+            using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            if (resp.StatusCode != HttpStatusCode.Created && !resp.IsSuccessStatusCode)
+                throw new InvalidOperationException($"上传图片失败，HTTP {(int)resp.StatusCode}: {body}");
+
+            var json = JObject.Parse(body);
+            var id = json.Value<string>("id");
+            if (string.IsNullOrWhiteSpace(id))
+                throw new InvalidOperationException("上传图片成功但未返回文件 id：" + body);
+
+            return id;
+        }
+
+        public static object BuildLocalImageFileObject(string uploadFileId)
+        {
+            if (string.IsNullOrWhiteSpace(uploadFileId))
+                throw new ArgumentNullException(nameof(uploadFileId));
+
+            return new Dictionary<string, object>
+            {
+                ["type"] = "image",
+                ["transfer_method"] = "local_file",
+                ["upload_file_id"] = uploadFileId
+            };
+        }
+
+        public static void ValidateImageFileForUpload(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath))
+                throw new InvalidOperationException("请先选择图片。");
+
+            if (!File.Exists(filePath))
+                throw new InvalidOperationException("图片文件不存在。");
+
+            var ext = Path.GetExtension(filePath);
+            if (string.IsNullOrWhiteSpace(ext) || !s_supportedImageExtensions.Contains(ext))
+                throw new InvalidOperationException("仅支持 PNG、JPG、JPEG、BMP、GIF、WEBP 图片。");
+
+            var info = new FileInfo(filePath);
+            if (info.Length > MaxImageAttachmentBytes)
+                throw new InvalidOperationException("图片大小超过 15MB，请压缩后再上传。");
+        }
+
+        private static string GuessImageMimeType(string extension)
+        {
+            switch ((extension ?? string.Empty).ToLowerInvariant())
+            {
+                case ".png":
+                    return "image/png";
+                case ".jpg":
+                case ".jpeg":
+                    return "image/jpeg";
+                case ".bmp":
+                    return "image/bmp";
+                case ".gif":
+                    return "image/gif";
+                case ".webp":
+                    return "image/webp";
+                default:
+                    return "application/octet-stream";
+            }
+        }
+
+        private static FileStream OpenImageReadStream(string filePath)
+        {
+            try
+            {
+                return File.OpenRead(filePath);
+            }
+            catch (FileNotFoundException)
+            {
+                throw new InvalidOperationException("图片文件不存在。");
+            }
+            catch (DirectoryNotFoundException)
+            {
+                throw new InvalidOperationException("图片文件不存在。");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                throw new InvalidOperationException("图片文件无法读取，请检查权限。");
+            }
+            catch (IOException)
+            {
+                throw new InvalidOperationException("图片文件当前无法读取，请稍后重试。");
+            }
+        }
+
+        private static string BuildQuestionLog(string query, string fileLogSummary)
+        {
+            if (string.IsNullOrWhiteSpace(fileLogSummary))
+                return query ?? string.Empty;
+
+            return (query ?? string.Empty) + Environment.NewLine + "[附件] " + fileLogSummary;
+        }
+
         private static readonly object s_logLock = new object();
         /// <summary>将问答过程写入本地聊天日志，失败不抛出异常。</summary>
         public static void WriteLog(string str)

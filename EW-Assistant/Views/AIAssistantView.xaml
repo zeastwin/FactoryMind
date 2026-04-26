@@ -231,31 +231,52 @@
                         BorderBrush="#EAEAF1" BorderThickness="1"
                         SnapsToDevicePixels="True">
 
-                    <!-- 两层：上层流式 TextBlock，下层最终 MdXaml -->
-                    <Grid>
-                        <!-- 流式阶段：轻量文本（不解析 Markdown） -->
-                        <TextBlock x:Name="StreamView"
-                                   Text="{Binding StreamText}"
-                                   TextWrapping="Wrap"
-                                   Visibility="Visible"
-                                   FontSize="14"
-                                   Foreground="{StaticResource BotBubbleText}"
-                                   xml:space="preserve"
-                                   FontFamily="Consolas, 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC'" />
+                    <StackPanel>
+                        <Border x:Name="MessageImagePreview"
+                                Width="220"
+                                MaxHeight="180"
+                                Margin="0,0,0,8"
+                                Padding="4"
+                                Background="#F8FAFC"
+                                BorderBrush="#D5DAE5"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                HorizontalAlignment="Left"
+                                Cursor="Hand"
+                                MouseLeftButtonDown="MessageImagePreview_MouseLeftButtonDown"
+                                Visibility="{Binding HasImageAttachment, Converter={StaticResource BoolToVis}}">
+                            <Image Source="{Binding ImagePreview}"
+                                   MaxWidth="212"
+                                   MaxHeight="172"
+                                   Stretch="Uniform"
+                                   SnapsToDevicePixels="True"/>
+                        </Border>
 
-                        <!-- 完成后：MdXaml 渲染 Markdown -->
-                        <md:MarkdownScrollViewer x:Name="Md"
-                                                 Background="Transparent"
-                                                 BorderThickness="0"
-                                                 Markdown="{Binding Markdown}"
-                                                 TextElement.Foreground="{StaticResource BotBubbleText}"
-                                                 IsSelectionEnabled="True"
-                                                 VerticalScrollBarVisibility="Disabled"
-                                                 HorizontalScrollBarVisibility="Disabled"
-                                                 Visibility="Collapsed"/>
+                        <!-- 两层：上层流式 TextBlock，下层最终 MdXaml -->
+                        <Grid>
+                            <!-- 流式阶段：轻量文本（不解析 Markdown） -->
+                            <TextBlock x:Name="StreamView"
+                                       Text="{Binding StreamText}"
+                                       TextWrapping="Wrap"
+                                       Visibility="Visible"
+                                       FontSize="14"
+                                       Foreground="{StaticResource BotBubbleText}"
+                                       xml:space="preserve"
+                                       FontFamily="Consolas, 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC'" />
 
-                        <!-- 等待中提示（仅机器人消息且未开始流式时显示） -->
-                        <StackPanel x:Name="WaitingPanel" Visibility="Collapsed" Margin="2">
+                            <!-- 完成后：MdXaml 渲染 Markdown -->
+                            <md:MarkdownScrollViewer x:Name="Md"
+                                                     Background="Transparent"
+                                                     BorderThickness="0"
+                                                     Markdown="{Binding Markdown}"
+                                                     TextElement.Foreground="{StaticResource BotBubbleText}"
+                                                     IsSelectionEnabled="True"
+                                                     VerticalScrollBarVisibility="Disabled"
+                                                     HorizontalScrollBarVisibility="Disabled"
+                                                     Visibility="Collapsed"/>
+
+                            <!-- 等待中提示（仅机器人消息且未开始流式时显示） -->
+                            <StackPanel x:Name="WaitingPanel" Visibility="Collapsed" Margin="2">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="生成中" FontSize="16" FontWeight="SemiBold" Foreground="#1E3A8A"/>
@@ -347,8 +368,9 @@
                                 </BeginStoryboard>
                             </EventTrigger>
                             </StackPanel.Triggers>
-                        </StackPanel>
-                    </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
                 </Border>
 
                 <!-- 悬浮分享按钮（仅机器人消息显示） -->
@@ -383,6 +405,7 @@
                     <Setter TargetName="Bubble" Property="BorderThickness" Value="0"/>
                     <Setter TargetName="Md" Property="TextElement.Foreground" Value="{StaticResource UserBubbleText}"/>
                     <Setter TargetName="StreamView" Property="TextElement.Foreground" Value="{StaticResource UserBubbleText}"/>
+                    <Setter TargetName="MessageImagePreview" Property="HorizontalAlignment" Value="Right"/>
                 </DataTrigger>
 
                 <!-- 仅机器人消息悬停时展示分享按钮 -->
@@ -516,7 +539,7 @@
             </Border.Effect>
 
             <Grid>
-                <!-- 新增：行定义，Row0=快捷栏，Row1=原来的输入行 -->
+                <!-- Row0=快捷栏，Row1=图片附件预览，Row2=输入行 -->
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
@@ -554,10 +577,46 @@
                     </WrapPanel>
                 </DockPanel>
 
+                <Border Grid.Row="1"
+                        Margin="0,0,0,8"
+                        Padding="8"
+                        Background="#F8FAFC"
+                        BorderBrush="#D5DAE5"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Visibility="{Binding HasSelectedImageAttachment, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}">
+                    <DockPanel LastChildFill="True">
+                        <Button DockPanel.Dock="Right"
+                                Margin="8,0,0,0"
+                                Padding="10,4"
+                                Content="移除"
+                                Click="RemoveImageBtn_Click"
+                                Style="{StaticResource SecondaryButton}"/>
+                        <Image DockPanel.Dock="Left"
+                               Width="56"
+                               Height="42"
+                               Margin="0,0,10,0"
+                               Source="{Binding SelectedImagePreview, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                               Stretch="Uniform"
+                               SnapsToDevicePixels="True"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding SelectedImageFileName, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                       Foreground="#0F172A"
+                                       FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding SelectedImageSizeText, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                       Foreground="#64748B"
+                                       FontSize="12"
+                                       Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
                 <!-- 原有输入行 -->
-                <Grid Grid.Row="1">
+                <Grid Grid.Row="2">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
@@ -570,12 +629,17 @@
                              Text="{Binding InputText, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}"
                              PreviewKeyDown="InputBox_PreviewKeyDown" />
 
-                    <Button x:Name="SendBtn" Grid.Column="1" Margin="8,0,0,0"
+                    <Button x:Name="UploadImageBtn" Grid.Column="1" Margin="8,0,0,0"
+                            Content="上传图片"
+                            Click="UploadImageBtn_Click"
+                            Style="{StaticResource SecondaryButton}"/>
+
+                    <Button x:Name="SendBtn" Grid.Column="2" Margin="8,0,0,0"
                             MinWidth="88" Content="发送"
                             Click="SendBtn_Click"
                             Style="{StaticResource PrimaryButton}"/>
 
-                    <Button x:Name="StopBtn" Grid.Column="2" Margin="8,0,0,0"
+                    <Button x:Name="StopBtn" Grid.Column="3" Margin="8,0,0,0"
                             Content="停止" Click="StopBtn_Click"
                             Style="{StaticResource SecondaryButton}"/>
                 </Grid>

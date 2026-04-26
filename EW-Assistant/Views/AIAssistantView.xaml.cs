@@ -15,6 +15,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -23,6 +24,7 @@ namespace EW_Assistant.Views
     public partial class AIAssistantView : UserControl, INotifyPropertyChanged
     {
         private static readonly TimeSpan ChatHardTimeout = TimeSpan.FromMinutes(5);
+        private const string DefaultImagePrompt = "请分析这张图片。";
         // 全局可用的接收器实例（程序启动时就创建，不随页面切换而销毁）
         public static AIAssistantView GlobalInstance { get; internal set; }
 
@@ -41,7 +43,33 @@ namespace EW_Assistant.Views
             get => _inputText;
             set { _inputText = value; OnPropertyChanged(nameof(InputText)); }
         }
+
+        private ImageAttachment _selectedImageAttachment;
+        private ImageSource _selectedImagePreview;
+
+        public bool HasSelectedImageAttachment => _selectedImageAttachment != null;
+
+        public ImageSource SelectedImagePreview
+        {
+            get => _selectedImagePreview;
+            private set { _selectedImagePreview = value; OnPropertyChanged(nameof(SelectedImagePreview)); }
+        }
+
+        public string SelectedImageFileName => _selectedImageAttachment?.FileName ?? string.Empty;
+
+        public string SelectedImageSizeText => _selectedImageAttachment == null
+            ? string.Empty
+            : FormatFileSize(_selectedImageAttachment.FileSize);
+
         public enum StepStatus { Pending, Running, Done, Error }
+
+        private sealed class ImageAttachment
+        {
+            public string FilePath { get; set; }
+            public string FileName { get; set; }
+            public long FileSize { get; set; }
+            public ImageSource Preview { get; set; }
+        }
 
 
         private sealed class StreamState
@@ -177,6 +205,19 @@ namespace EW_Assistant.Views
             {
                 // 打开进度卡片
                 ProgressReset();
+                IEnumerable<object> files = null;
+                var fileLogSummary = BuildFileLogSummary(e.ImageFileName, e.ImageFileSize);
+
+                if (e.HasImageAttachment)
+                {
+                    AddOrUpdateStep("上传图片", running: true, done: false);
+                    var uploadFileId = await _dify.UploadImageAsync(e.ImageFilePath, e.CancellationToken);
+
+                    if (IsActiveStreamRequest(e.RequestId))
+                        AddOrUpdateStep("上传图片", running: false, done: true);
+
+                    files = new[] { DifyChatAdapter.BuildLocalImageFileObject(uploadFileId) };
+                }
 
                 await _dify.SendStreamingAsync(
                     query: e.Input,
@@ -186,8 +227,9 @@ namespace EW_Assistant.Views
                     onComplete: e.Complete,
                     inputs: new Dictionary<string, object>(),
                     autoGenerateName: true,
-                    files: null,
-                    onEvent: (evt, obj) => HandleDifyEvent(e.RequestId, evt, obj)   // ⬅️ 关键：驱动可视化
+                    files: files,
+                    onEvent: (evt, obj) => HandleDifyEvent(e.RequestId, evt, obj),   // ⬅️ 关键：驱动可视化
+                    fileLogSummary: fileLogSummary
                 );
             }
             catch (TaskCanceledException)
@@ -387,18 +429,66 @@ namespace EW_Assistant.Views
         // ====== 发送与停止 ======
         private async void SendBtn_Click(object sender, RoutedEventArgs e) => await SendCurrentAsync();
 
+        private void UploadImageBtn_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "选择图片",
+                Filter = "图片文件|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp|所有文件|*.*",
+                Multiselect = false,
+                CheckFileExists = true
+            };
+
+            if (dialog.ShowDialog() != true)
+                return;
+
+            try
+            {
+                SetSelectedImageAttachment(dialog.FileName);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "图片不可用", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void RemoveImageBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ClearSelectedImageAttachment();
+        }
+
         private Task SendCurrentAsync()
         {
             var text = (InputText ?? "").Trim();
-            if (string.IsNullOrEmpty(text)) return Task.CompletedTask;
+            var imageAttachment = _selectedImageAttachment;
+            if (string.IsNullOrEmpty(text) && imageAttachment == null)
+                return Task.CompletedTask;
+
+            if (imageAttachment != null)
+            {
+                try
+                {
+                    ValidateImageAttachmentForSend(imageAttachment);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(ex.Message, "图片不可用", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    ClearSelectedImageAttachment();
+                    return Task.CompletedTask;
+                }
+
+                if (string.IsNullOrEmpty(text))
+                    text = DefaultImagePrompt;
+            }
         
             // 在开启新一轮对话前执行限量清空
             MaybeAutoClearBeforeNewTurn();
 
-            AddUserMarkdown(text);
+            AddUserMarkdown(text, imageAttachment);
             InputText = string.Empty;
+            ClearSelectedImageAttachment();
 
-            StartStream(text);
+            StartStream(text, imageAttachment);
             return Task.CompletedTask;
         }
         private Task SendCurrentAsyncByInfo(string text)
@@ -410,7 +500,7 @@ namespace EW_Assistant.Views
             return Task.CompletedTask;
         }
 
-        private void StartStream(string text)
+        private void StartStream(string text, ImageAttachment imageAttachment = null)
         {
             var bot = AddBotMarkdown(string.Empty);
             var requestId = Interlocked.Increment(ref _nextStreamRequestId);
@@ -430,7 +520,10 @@ namespace EW_Assistant.Views
                 replaceAll: md => ReplaceAssistantMarkdown(bot, md),
                 complete: () => Dispatcher.BeginInvoke(new Action(() => CompleteAssistantMessage(bot)), DispatcherPriority.Background),
                 linkedCts: linkedCts,
-                timeoutCts: timeoutCts
+                timeoutCts: timeoutCts,
+                imageFilePath: imageAttachment?.FilePath,
+                imageFileName: imageAttachment?.FileName,
+                imageFileSize: imageAttachment?.FileSize
             );
 
             if (StreamRequested == null)
@@ -464,13 +557,22 @@ namespace EW_Assistant.Views
         // ====== 消息操作 ======
         public void AddUserMarkdown(string md)
         {
+            AddUserMarkdown(md, null);
+        }
+
+        private void AddUserMarkdown(string md, ImageAttachment imageAttachment)
+        {
             Messages.Add(new MessageItem
             {
                 IsUser = true,
                 Timestamp = DateTime.Now,
                 Markdown = md,
                 StreamText = null,
-                IsFinal = true         // ← 直接进入 Markdown 渲染
+                IsFinal = true,        // ← 直接进入 Markdown 渲染
+                ImagePreview = imageAttachment?.Preview,
+                ImageFilePath = imageAttachment?.FilePath,
+                ImageFileName = imageAttachment?.FileName,
+                ImageFileSizeText = imageAttachment == null ? string.Empty : FormatFileSize(imageAttachment.FileSize)
             });
             ScrollToEnd();
         }
@@ -667,7 +769,251 @@ namespace EW_Assistant.Views
             IsProgressVisible = false;
             Messages.Clear();
             InputText = string.Empty;
+            ClearSelectedImageAttachment();
             InitializeDifyAdapter();
+        }
+
+        private void SetSelectedImageAttachment(string filePath)
+        {
+            var attachment = CreateImageAttachment(filePath);
+            _selectedImageAttachment = attachment;
+            SelectedImagePreview = attachment.Preview;
+            NotifySelectedImageAttachmentChanged();
+        }
+
+        private void ClearSelectedImageAttachment()
+        {
+            _selectedImageAttachment = null;
+            SelectedImagePreview = null;
+            NotifySelectedImageAttachmentChanged();
+        }
+
+        private void NotifySelectedImageAttachmentChanged()
+        {
+            OnPropertyChanged(nameof(HasSelectedImageAttachment));
+            OnPropertyChanged(nameof(SelectedImageFileName));
+            OnPropertyChanged(nameof(SelectedImageSizeText));
+        }
+
+        private static ImageAttachment CreateImageAttachment(string filePath)
+        {
+            DifyChatAdapter.ValidateImageFileForUpload(filePath);
+            var info = new FileInfo(filePath);
+
+            return new ImageAttachment
+            {
+                FilePath = info.FullName,
+                FileName = info.Name,
+                FileSize = info.Length,
+                Preview = LoadImagePreview(info.FullName)
+            };
+        }
+
+        private static void ValidateImageAttachmentForSend(ImageAttachment attachment)
+        {
+            if (attachment == null)
+                return;
+
+            DifyChatAdapter.ValidateImageFileForUpload(attachment.FilePath);
+            var info = new FileInfo(attachment.FilePath);
+            attachment.FileName = info.Name;
+            attachment.FileSize = info.Length;
+        }
+
+        private static ImageSource LoadImagePreview(string filePath)
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.DecodePixelWidth = 360;
+            image.UriSource = new Uri(filePath, UriKind.Absolute);
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+
+        private static ImageSource LoadOriginalImage(string filePath)
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.UriSource = new Uri(filePath, UriKind.Absolute);
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+
+        private void MessageImagePreview_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ClickCount < 2)
+                return;
+
+            e.Handled = true;
+            var msg = (sender as FrameworkElement)?.DataContext as MessageItem;
+            if (msg == null || !msg.HasImageAttachment)
+                return;
+
+            OpenImagePreviewWindow(msg);
+        }
+
+        private void OpenImagePreviewWindow(MessageItem msg)
+        {
+            ImageSource imageSource = null;
+            if (!string.IsNullOrWhiteSpace(msg.ImageFilePath) && File.Exists(msg.ImageFilePath))
+            {
+                try
+                {
+                    imageSource = LoadOriginalImage(msg.ImageFilePath);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("图片文件无法打开：" + ex.Message, "图片预览", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+            }
+
+            imageSource = imageSource ?? msg.ImagePreview;
+            if (imageSource == null)
+                return;
+
+            var scale = new ScaleTransform(1, 1);
+            var image = new Image
+            {
+                Source = imageSource,
+                Stretch = Stretch.None,
+                LayoutTransform = scale,
+                SnapsToDevicePixels = true,
+                Cursor = Cursors.Hand
+            };
+
+            var scroll = new ScrollViewer
+            {
+                Content = image,
+                Background = Brushes.Black,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            };
+
+            var title = string.IsNullOrWhiteSpace(msg.ImageFileName) ? "图片预览" : msg.ImageFileName;
+            var window = new Window
+            {
+                Title = title,
+                Width = 980,
+                Height = 720,
+                MinWidth = 520,
+                MinHeight = 360,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Background = Brushes.Black
+            };
+            var owner = Window.GetWindow(this);
+            if (owner != null)
+                window.Owner = owner;
+
+            void SetScale(double value)
+            {
+                var next = Math.Max(0.1, Math.Min(8.0, value));
+                scale.ScaleX = next;
+                scale.ScaleY = next;
+            }
+
+            void FitToWindow()
+            {
+                if (!(imageSource is BitmapSource bitmap))
+                {
+                    SetScale(1);
+                    return;
+                }
+
+                var viewportWidth = Math.Max(1, scroll.ViewportWidth - 24);
+                var viewportHeight = Math.Max(1, scroll.ViewportHeight - 24);
+                var fit = Math.Min(viewportWidth / bitmap.PixelWidth, viewportHeight / bitmap.PixelHeight);
+                SetScale(double.IsInfinity(fit) || double.IsNaN(fit) ? 1 : Math.Min(1, fit));
+            }
+
+            window.Content = scroll;
+
+            scroll.PreviewMouseWheel += (_, e) =>
+            {
+                var oldScale = scale.ScaleX;
+                var factor = e.Delta > 0 ? 1.12 : 0.88;
+                var mouseOnImage = e.GetPosition(image);
+                var mouseOnViewport = e.GetPosition(scroll);
+
+                SetScale(oldScale * factor);
+                var newScale = scale.ScaleX;
+                scroll.UpdateLayout();
+                scroll.ScrollToHorizontalOffset(mouseOnImage.X * newScale - mouseOnViewport.X);
+                scroll.ScrollToVerticalOffset(mouseOnImage.Y * newScale - mouseOnViewport.Y);
+                e.Handled = true;
+            };
+
+            var isDragging = false;
+            var lastDragPoint = new Point();
+
+            scroll.PreviewMouseLeftButtonDown += (_, e) =>
+            {
+                isDragging = true;
+                lastDragPoint = e.GetPosition(scroll);
+                scroll.CaptureMouse();
+                image.Cursor = Cursors.SizeAll;
+                e.Handled = true;
+            };
+
+            scroll.PreviewMouseMove += (_, e) =>
+            {
+                if (!isDragging || e.LeftButton != MouseButtonState.Pressed)
+                    return;
+
+                var current = e.GetPosition(scroll);
+                var delta = current - lastDragPoint;
+                scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset - delta.X);
+                scroll.ScrollToVerticalOffset(scroll.VerticalOffset - delta.Y);
+                lastDragPoint = current;
+                e.Handled = true;
+            };
+
+            scroll.PreviewMouseLeftButtonUp += (_, e) =>
+            {
+                if (!isDragging)
+                    return;
+
+                isDragging = false;
+                scroll.ReleaseMouseCapture();
+                image.Cursor = Cursors.Hand;
+                e.Handled = true;
+            };
+
+            scroll.LostMouseCapture += (_, __) =>
+            {
+                isDragging = false;
+                image.Cursor = Cursors.Hand;
+            };
+
+            window.Loaded += (_, __) => window.Dispatcher.BeginInvoke(new Action(FitToWindow), DispatcherPriority.Background);
+            window.ShowDialog();
+        }
+
+        private static string FormatFileSize(long size)
+        {
+            const double kb = 1024d;
+            const double mb = kb * 1024d;
+
+            if (size >= mb)
+                return (size / mb).ToString("0.##") + " MB";
+            if (size >= kb)
+                return (size / kb).ToString("0.#") + " KB";
+
+            return size + " B";
+        }
+
+        private static string BuildFileLogSummary(string fileName, long? fileSize)
+        {
+            if (string.IsNullOrWhiteSpace(fileName))
+                return null;
+
+            return fileSize.HasValue
+                ? $"图片：{fileName}（{FormatFileSize(fileSize.Value)}）"
+                : $"图片：{fileName}";
         }
 
 
@@ -1080,12 +1426,17 @@ namespace EW_Assistant.Views
         public Action<string> AppendToken { get; }
         public Action<string> ReplaceAll { get; }
         public Action Complete { get; }
+        public string ImageFilePath { get; }
+        public string ImageFileName { get; }
+        public long? ImageFileSize { get; }
+        public bool HasImageAttachment => !string.IsNullOrWhiteSpace(ImageFilePath);
         private readonly CancellationTokenSource _linkedCts;
         private readonly CancellationTokenSource _timeoutCts;
 
         public StreamRequestEventArgs(long requestId, string input, CancellationToken ct, CancellationToken userCt, CancellationToken timeoutCt,
             Action<string> appendToken, Action<string> replaceAll, Action complete,
-            CancellationTokenSource linkedCts, CancellationTokenSource timeoutCts)
+            CancellationTokenSource linkedCts, CancellationTokenSource timeoutCts,
+            string imageFilePath = null, string imageFileName = null, long? imageFileSize = null)
         {
             RequestId = requestId;
             Input = input;
@@ -1097,6 +1448,9 @@ namespace EW_Assistant.Views
             Complete = complete;
             _linkedCts = linkedCts;
             _timeoutCts = timeoutCts;
+            ImageFilePath = imageFilePath;
+            ImageFileName = imageFileName;
+            ImageFileSize = imageFileSize;
         }
 
         public void Dispose()
@@ -1111,9 +1465,14 @@ namespace EW_Assistant.Views
         private string _markdown;
         private string _streamText;     // ← 新增：流式阶段展示的轻量文本
         private bool _isFinal;          // ← 新增：是否切换为最终 Markdown 渲染
+        private ImageSource _imagePreview;
+        private string _imageFilePath;
+        private string _imageFileName;
+        private string _imageFileSizeText;
 
         public bool IsUser { get; set; }
         public DateTime Timestamp { get; set; }
+        public bool HasImageAttachment => ImagePreview != null;
 
         public string Markdown
         {
@@ -1131,6 +1490,35 @@ namespace EW_Assistant.Views
         {
             get { return _isFinal; }
             set { _isFinal = value; OnPropertyChanged(nameof(IsFinal)); }
+        }
+
+        public ImageSource ImagePreview
+        {
+            get { return _imagePreview; }
+            set
+            {
+                _imagePreview = value;
+                OnPropertyChanged(nameof(ImagePreview));
+                OnPropertyChanged(nameof(HasImageAttachment));
+            }
+        }
+
+        public string ImageFilePath
+        {
+            get { return _imageFilePath; }
+            set { _imageFilePath = value; OnPropertyChanged(nameof(ImageFilePath)); }
+        }
+
+        public string ImageFileName
+        {
+            get { return _imageFileName; }
+            set { _imageFileName = value; OnPropertyChanged(nameof(ImageFileName)); }
+        }
+
+        public string ImageFileSizeText
+        {
+            get { return _imageFileSizeText; }
+            set { _imageFileSizeText = value; OnPropertyChanged(nameof(ImageFileSizeText)); }
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
