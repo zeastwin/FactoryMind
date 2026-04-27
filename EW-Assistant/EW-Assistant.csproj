@@ -237,6 +237,7 @@
     <Compile Include="Services\Reports\ReportScheduler.cs" />
     <Compile Include="Services\Reports\ReportStorageService.cs" />
     <Compile Include="Services\Reports\ReportCalculators.cs" />
+    <Compile Include="Services\Reports\BrowserPdfExporter.cs" />
     <Compile Include="Services\Reports\ReportExportModels.cs" />
     <Compile Include="Services\Reports\ReportExportService.cs" />
     <Compile Include="Services\Reports\ReportChartInteractionModels.cs" />
@@ -250,6 +251,7 @@
     <Compile Include="Services\MachineStates\MachineStateAnalysisService.cs" />
     <Compile Include="Services\MachineStates\MachineStateAnalyzer.cs" />
     <Compile Include="Services\MachineStates\MachineStateCsvReader.cs" />
+    <Compile Include="Services\MachineStates\MachineStateExportService.cs" />
     <Compile Include="Services\MachineStates\MachineStateMarkdownFormatter.cs" />
     <Compile Include="Services\MachineStates\MachineStatePromptBuilder.cs" />
     <Compile Include="Services\MachineStates\MachineStateStorageService.cs" />

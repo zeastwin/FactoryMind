@@ -17,6 +17,7 @@ namespace EW_Assistant.ViewModels
     {
         private readonly MachineStateStorageService _storage;
         private readonly MachineStateAnalysisService _analysisService;
+        private readonly MachineStateExportService _exportService;
         private string _selectedCsvPath;
         private string _previewMarkdown;
         private string _statusText;
@@ -28,6 +29,7 @@ namespace EW_Assistant.ViewModels
         {
             _storage = new MachineStateStorageService();
             _analysisService = new MachineStateAnalysisService(storage: _storage);
+            _exportService = new MachineStateExportService(_storage);
             Kpis = new ObservableCollection<MachineStateKpiItem>();
             StateBars = new ObservableCollection<MachineStateBarItem>();
             TopErrors = new ObservableCollection<MachineStateBarItem>();
@@ -191,7 +193,7 @@ namespace EW_Assistant.ViewModels
             }
         }
 
-        public bool TryExportSelected(string targetPath, out string error)
+        public bool TryExportSelected(string targetPath, MachineStateExportFormat format, out string error)
         {
             error = string.Empty;
             try
@@ -202,7 +204,7 @@ namespace EW_Assistant.ViewModels
                     return false;
                 }
 
-                _storage.ExportReport(SelectedReport, targetPath);
+                _exportService.Export(SelectedReport, format, targetPath);
                 return true;
             }
             catch (Exception ex)

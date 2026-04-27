@@ -116,8 +116,10 @@ namespace EW_Assistant.Views.MachineStates
             var dialog = new SaveFileDialog
             {
                 Title = "导出状态分析报告",
-                Filter = "Markdown 文件 (*.md)|*.md|所有文件 (*.*)|*.*",
-                FileName = info.FileName,
+                Filter = "PDF 文件 (*.pdf)|*.pdf|Markdown 文件 (*.md)|*.md",
+                FilterIndex = 1,
+                FileName = BuildDefaultExportFileName(info),
+                DefaultExt = ".pdf",
                 AddExtension = true
             };
 
@@ -127,15 +129,65 @@ namespace EW_Assistant.Views.MachineStates
             }
 
             string error;
-            if (_viewModel.TryExportSelected(dialog.FileName, out error))
+            var format = ResolveExportFormat(dialog.FilterIndex, dialog.FileName);
+            var targetPath = EnsureExportExtension(dialog.FileName, format);
+            if (!string.Equals(targetPath, dialog.FileName, StringComparison.OrdinalIgnoreCase) && File.Exists(targetPath))
             {
-                MainWindow.PostProgramInfo("状态分析报告已导出：" + dialog.FileName, "ok");
+                var overwrite = MessageBox.Show(
+                    "目标文件已存在，是否覆盖？\n" + targetPath,
+                    "导出状态分析报告",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+                if (overwrite != MessageBoxResult.Yes)
+                {
+                    return;
+                }
+            }
+
+            if (_viewModel.TryExportSelected(targetPath, format, out error))
+            {
+                MainWindow.PostProgramInfo("状态分析报告已导出：" + targetPath, "ok");
             }
             else
             {
                 MainWindow.PostProgramInfo("状态分析报告导出失败：" + error, "error");
                 MessageBox.Show("导出失败：" + error, "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+        }
+
+        private static MachineStateExportFormat ResolveExportFormat(int filterIndex, string fileName)
+        {
+            if (filterIndex == 1)
+            {
+                return MachineStateExportFormat.Pdf;
+            }
+
+            if (filterIndex == 2)
+            {
+                return MachineStateExportFormat.Markdown;
+            }
+
+            var extension = Path.GetExtension(fileName) ?? string.Empty;
+            return extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase)
+                ? MachineStateExportFormat.Pdf
+                : MachineStateExportFormat.Markdown;
+        }
+
+        private static string EnsureExportExtension(string fileName, MachineStateExportFormat format)
+        {
+            var extension = format == MachineStateExportFormat.Pdf ? ".pdf" : ".md";
+            return Path.ChangeExtension(fileName, extension);
+        }
+
+        private static string BuildDefaultExportFileName(MachineStateReportInfo info)
+        {
+            var baseName = Path.GetFileNameWithoutExtension(info?.FileName);
+            if (string.IsNullOrWhiteSpace(baseName))
+            {
+                baseName = "MachineState";
+            }
+
+            return baseName + ".pdf";
         }
 
         private void OpenFolderButton_Click(object sender, RoutedEventArgs e)

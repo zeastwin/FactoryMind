@@ -200,7 +200,7 @@
   - 左侧“状态分析”入口，手动选择 MACHINESTATE CSV 后执行本地清洗、状态聚合、跨小时拆分与 Top 异常/机台统计。
   - 页面主体采用 KPI + Skia 汇报图表优先布局，当前包含状态占比环图、小时状态堆叠趋势/运行率折线、Top 异常横条图与 Top 影响机台停机结构图；图表支持 hover 高亮/浮层提示，单击后复用报表详情弹窗查看关键指标与明细表；小时明细默认折叠，AI 分析正文随内容自适应高度；生成过程中显示由 `IsBusy` 驱动的加载遮罩、旋转环和进度动效。
   - 使用 `Config.URL + /workflows/run` + `MachineStateKey` 调用独立 Dify Workflow，输入字段沿用报表中心的 `REPORT_TASK` 与 `REPORT_DATA_JSON`；`MachineStateKey` 为空时仍保存本地统计与提示，不生成真实 AI 分析。
-  - 分析结果保存到 `D:\DataAI\MachineStateAnalysis`，页面不展示历史侧栏；生成当前报告后支持重新 AI 分析、导出 Markdown 与打开目录。
+  - 分析结果保存到 `D:\DataAI\MachineStateAnalysis`，页面不展示历史侧栏；生成当前报告后支持重新 AI 分析、导出 PDF/Markdown 与打开目录。
 - **PerformanceMonitorView**：
   - 展示 CPU/进程、内存、磁盘、规则事件与 AI 分析历史。
   - 支持手动触发测试事件 `CPU_TOTAL_HIGH_TEST` 并立即分析。

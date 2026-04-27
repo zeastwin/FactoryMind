@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
@@ -97,57 +96,10 @@ namespace EW_Assistant.Services.Reports
         private void ExportPdf(ReportInfo info, string targetPath)
         {
             var bundle = BuildBundle(info);
-            var browserPath = TryResolvePdfBrowserPath();
-            if (string.IsNullOrWhiteSpace(browserPath))
-            {
-                throw new InvalidOperationException("未检测到可用于导出 PDF 的 Edge/Chrome 浏览器。建议先导出 HTML，或在系统中安装 Microsoft Edge。");
-            }
-
-            var tempDir = CreateTempExportDirectory();
-            try
-            {
-                var htmlPath = Path.Combine(tempDir, "report.html");
-                File.WriteAllText(htmlPath, bundle.StandaloneHtml, new UTF8Encoding(true));
-
-                EnsureTargetParentDirectory(targetPath);
-                if (File.Exists(targetPath))
-                {
-                    File.Delete(targetPath);
-                }
-
-                var htmlUri = new Uri(htmlPath).AbsoluteUri;
-                var arguments = string.Format(
-                    CultureInfo.InvariantCulture,
-                    "--headless --disable-gpu --allow-file-access-from-files --print-to-pdf=\"{0}\" \"{1}\"",
-                    targetPath,
-                    htmlUri);
-
-                using var process = new Process();
-                process.StartInfo = new ProcessStartInfo
-                {
-                    FileName = browserPath,
-                    Arguments = arguments,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    WindowStyle = ProcessWindowStyle.Hidden
-                };
-
-                process.Start();
-                if (!process.WaitForExit(45000))
-                {
-                    try { process.Kill(); } catch { }
-                    throw new InvalidOperationException("导出 PDF 超时，浏览器未在预期时间内完成渲染。");
-                }
-
-                if (process.ExitCode != 0 || !File.Exists(targetPath))
-                {
-                    throw new InvalidOperationException("浏览器返回失败，未能生成 PDF 文件。");
-                }
-            }
-            finally
-            {
-                TryDeleteDirectory(tempDir);
-            }
+            BrowserPdfExporter.ExportHtmlToPdf(
+                bundle.StandaloneHtml,
+                targetPath,
+                "未检测到可用于导出 PDF 的 Edge/Chrome 浏览器。建议先导出 HTML，或在系统中安装 Microsoft Edge。");
         }
 
         private ReportExportBundle BuildBundle(ReportInfo info)
@@ -286,21 +238,6 @@ namespace EW_Assistant.Services.Reports
             }
 
             return files;
-        }
-
-        private static string TryResolvePdfBrowserPath()
-        {
-            var candidates = new[]
-            {
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application", "msedge.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft", "Edge", "Application", "msedge.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Edge", "Application", "msedge.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Google", "Chrome", "Application", "chrome.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Google", "Chrome", "Application", "chrome.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Google", "Chrome", "Application", "chrome.exe")
-            };
-
-            return candidates.FirstOrDefault(File.Exists);
         }
 
         private static void TryDeleteDirectory(string path)
