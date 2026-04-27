@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using EW_Assistant.Domain.MachineStates;
 using EW_Assistant.Services.Reports;
 
@@ -11,11 +13,12 @@ namespace EW_Assistant.Services.MachineStates
     public enum MachineStateExportFormat
     {
         Pdf,
-        Markdown
+        Markdown,
+        Text
     }
 
     /// <summary>
-    /// 状态分析报告导出服务，支持 Markdown 原文与 PDF 版分析报告。
+    /// 状态分析报告导出服务，支持 PDF、Markdown 原文与纯文本报告。
     /// </summary>
     public class MachineStateExportService
     {
@@ -46,6 +49,9 @@ namespace EW_Assistant.Services.MachineStates
                 case MachineStateExportFormat.Markdown:
                     _storage.ExportReport(info, targetPath);
                     break;
+                case MachineStateExportFormat.Text:
+                    ExportText(info, targetPath);
+                    break;
                 default:
                     throw new InvalidOperationException("不支持的导出格式：" + format);
             }
@@ -58,6 +64,63 @@ namespace EW_Assistant.Services.MachineStates
                 html,
                 targetPath,
                 "未检测到可用于导出 PDF 的 Edge/Chrome 浏览器。建议先导出 Markdown，或在系统中安装 Microsoft Edge。");
+        }
+
+        private void ExportText(MachineStateReportInfo info, string targetPath)
+        {
+            var directory = Path.GetDirectoryName(targetPath);
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            File.WriteAllText(targetPath, RenderText(info), new UTF8Encoding(true));
+        }
+
+        private string RenderText(MachineStateReportInfo info)
+        {
+            var data = _storage.ReadDataSnapshot(info);
+            var analysisMarkdown = _storage.ReadAnalysisContent(info);
+            var sourceMarkdown = _storage.ReadReportContent(info);
+            if (string.IsNullOrWhiteSpace(analysisMarkdown))
+            {
+                analysisMarkdown = sourceMarkdown;
+            }
+
+            var sb = new StringBuilder();
+            AppendTextTitle(sb, info?.Title ?? "机台状态分析");
+            sb.AppendLine("时间范围：" + (info?.DateLabel ?? MachineStateMarkdownFormatter.FormatRange(data)));
+            sb.AppendLine("源文件：" + (data?.SourceFileName ?? info?.FileName ?? "未知"));
+            sb.AppendLine("导出时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            if (data != null)
+            {
+                sb.AppendLine("设备/工站/产线：" + data.DeviceCount + " 台 / " + data.StationCount + " 个 / " + data.LineCount + " 条");
+                sb.AppendLine("行数/有效片段：" + data.RowCount + " / " + data.ParsedRowCount);
+                sb.AppendLine();
+                AppendTextTitle(sb, "概览指标");
+                AppendTextPair(sb, "总观测时长", FormatDuration(data.TotalObservedSeconds));
+                AppendTextPair(sb, "运行率", FormatPercent(data.RunningRate) + "（" + FormatDuration(data.RunningSeconds) + "）");
+                AppendTextPair(sb, "待机/空闲率", FormatPercent(data.IdleRate) + "（" + FormatDuration(data.IdleSeconds) + "）");
+                AppendTextPair(sb, "异常停机率", FormatPercent(data.AbnormalRate) + "（" + FormatDuration(data.AbnormalSeconds) + "）");
+                AppendTextPair(sb, "计划停机占比", FormatPercent(data.PlannedDowntimeRate) + "（" + FormatDuration(data.PlannedDowntimeSeconds) + "）");
+                AppendTextPair(sb, "日常维护占比", FormatPercent(data.MaintenanceRate) + "（" + FormatDuration(data.MaintenanceSeconds) + "）");
+            }
+
+            sb.AppendLine();
+            AppendTextTitle(sb, "AI 分析");
+            sb.AppendLine(ToPlainText(analysisMarkdown));
+
+            if (data != null)
+            {
+                AppendTextStateSummary(sb, data);
+                AppendTextTopErrors(sb, data);
+                AppendTextTargets(sb, "重点机台", data.TopEntities);
+                AppendTextTargets(sb, "重点工站", data.TopStations);
+                AppendTextTargets(sb, "重点产线", data.TopLines);
+                AppendTextWarnings(sb, data.Warnings);
+            }
+
+            return NormalizeTextNewLines(sb.ToString().TrimEnd() + Environment.NewLine);
         }
 
         private string RenderHtml(MachineStateReportInfo info)
@@ -253,6 +316,178 @@ tr:nth-child(even) td{background:#fbfdff}
             }
             sb.AppendLine("</ul>");
             sb.AppendLine("</section>");
+        }
+
+        private static void AppendTextStateSummary(StringBuilder sb, MachineStateAnalysisData data)
+        {
+            var rows = (data.StateSummaries ?? new List<MachineStateStateSummary>()).Take(12).ToList();
+            if (rows.Count == 0)
+            {
+                return;
+            }
+
+            sb.AppendLine();
+            AppendTextTitle(sb, "状态占比");
+            foreach (var item in rows)
+            {
+                sb.AppendLine("- " + item.Category + "（" + item.StateCode + "）：" + item.Count + " 次，" + FormatDuration(item.DurationSeconds) + "，" + FormatPercent(item.Rate));
+            }
+        }
+
+        private static void AppendTextTopErrors(StringBuilder sb, MachineStateAnalysisData data)
+        {
+            var rows = (data.TopErrors ?? new List<MachineStateErrorSummary>()).Take(12).ToList();
+            if (rows.Count == 0)
+            {
+                return;
+            }
+
+            sb.AppendLine();
+            AppendTextTitle(sb, "Top 异常/停机");
+            foreach (var item in rows)
+            {
+                sb.AppendLine("- " + SafeText(item.ErrorMessage) + "：" + item.Count + " 次，" + FormatDuration(item.DurationSeconds) + "，" + FormatPercent(item.Rate) + "，类别 " + SafeText(item.Category) + "，代码 " + SafeText(item.ErrorCode));
+            }
+        }
+
+        private static void AppendTextTargets(StringBuilder sb, string title, IEnumerable<MachineStateTargetSummary> items)
+        {
+            var rows = (items ?? new List<MachineStateTargetSummary>()).Take(10).ToList();
+            if (rows.Count == 0)
+            {
+                return;
+            }
+
+            sb.AppendLine();
+            AppendTextTitle(sb, title);
+            foreach (var item in rows)
+            {
+                sb.AppendLine("- " + SafeText(item.Name) + "：" + item.Count + " 次，总停机 " + FormatDuration(item.DowntimeSeconds) +
+                              "，异常/停机 " + FormatDuration(item.AbnormalSeconds) +
+                              "，计划停机 " + FormatDuration(item.PlannedDowntimeSeconds) +
+                              "，日常维护 " + FormatDuration(item.MaintenanceSeconds));
+            }
+        }
+
+        private static void AppendTextWarnings(StringBuilder sb, IEnumerable<string> warnings)
+        {
+            var rows = (warnings ?? new List<string>()).Where(w => !string.IsNullOrWhiteSpace(w)).Take(20).ToList();
+            if (rows.Count == 0)
+            {
+                return;
+            }
+
+            sb.AppendLine();
+            AppendTextTitle(sb, "数据注意事项");
+            foreach (var warning in rows)
+            {
+                sb.AppendLine("- " + warning.Trim());
+            }
+        }
+
+        private static void AppendTextTitle(StringBuilder sb, string title)
+        {
+            sb.AppendLine(title);
+            sb.AppendLine(new string('=', Math.Max(4, (title ?? string.Empty).Length * 2)));
+        }
+
+        private static void AppendTextPair(StringBuilder sb, string label, string value)
+        {
+            sb.AppendLine(label + "：" + value);
+        }
+
+        private static string ToPlainText(string markdown)
+        {
+            if (string.IsNullOrWhiteSpace(markdown))
+            {
+                return "暂无分析正文。";
+            }
+
+            var lines = markdown.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            var sb = new StringBuilder();
+            var inFence = false;
+            var previousBlank = false;
+
+            foreach (var rawLine in lines)
+            {
+                var line = rawLine ?? string.Empty;
+                var trimmed = line.Trim();
+
+                if (trimmed.StartsWith("```", StringComparison.Ordinal))
+                {
+                    inFence = !inFence;
+                    continue;
+                }
+
+                if (!inFence && IsMarkdownTableSeparator(trimmed))
+                {
+                    continue;
+                }
+
+                var text = inFence ? line : FormatPlainMarkdownLine(line);
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    if (!previousBlank)
+                    {
+                        sb.AppendLine();
+                    }
+
+                    previousBlank = true;
+                    continue;
+                }
+
+                sb.AppendLine(text.TrimEnd());
+                previousBlank = false;
+            }
+
+            return sb.ToString().Trim();
+        }
+
+        private static string FormatPlainMarkdownLine(string line)
+        {
+            var text = (line ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return string.Empty;
+            }
+
+            text = Regex.Replace(text, @"^#{1,6}\s+", string.Empty);
+            text = Regex.Replace(text, @"^>\s?", string.Empty);
+            text = Regex.Replace(text, @"^\s*[-*+]\s+", "- ");
+            text = Regex.Replace(text, @"^\s*(\d+)[\.)]\s+", "$1. ");
+
+            if (text.Contains("|"))
+            {
+                text = text.Trim('|').Replace("|", "    ");
+            }
+
+            text = Regex.Replace(text, @"\[(.+?)\]\((https?://.+?)\)", "$1（$2）");
+            text = Regex.Replace(text, @"\*\*(.+?)\*\*", "$1");
+            text = Regex.Replace(text, @"__(.+?)__", "$1");
+            text = Regex.Replace(text, @"`(.+?)`", "$1");
+            text = Regex.Replace(text, @"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)", "$1");
+            return text.Trim();
+        }
+
+        private static bool IsMarkdownTableSeparator(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text) || !text.Contains("|"))
+            {
+                return false;
+            }
+
+            var normalized = text.Replace("|", string.Empty).Replace(":", string.Empty).Replace("-", string.Empty).Trim();
+            return normalized.Length == 0;
+        }
+
+        private static string NormalizeTextNewLines(string text)
+        {
+            return (text ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", Environment.NewLine);
+        }
+
+        private static string SafeText(string text)
+        {
+            return string.IsNullOrWhiteSpace(text) ? "无" : text.Trim();
         }
 
         private static string FormatDuration(double seconds)

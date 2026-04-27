@@ -116,7 +116,7 @@ namespace EW_Assistant.Views.MachineStates
             var dialog = new SaveFileDialog
             {
                 Title = "导出状态分析报告",
-                Filter = "PDF 文件 (*.pdf)|*.pdf|Markdown 文件 (*.md)|*.md",
+                Filter = "PDF 文件 (*.pdf)|*.pdf|Markdown 文件 (*.md)|*.md|纯文本文件 (*.txt)|*.txt",
                 FilterIndex = 1,
                 FileName = BuildDefaultExportFileName(info),
                 DefaultExt = ".pdf",
@@ -167,15 +167,34 @@ namespace EW_Assistant.Views.MachineStates
                 return MachineStateExportFormat.Markdown;
             }
 
+            if (filterIndex == 3)
+            {
+                return MachineStateExportFormat.Text;
+            }
+
             var extension = Path.GetExtension(fileName) ?? string.Empty;
-            return extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase)
-                ? MachineStateExportFormat.Pdf
+            if (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                return MachineStateExportFormat.Pdf;
+            }
+
+            return extension.Equals(".txt", StringComparison.OrdinalIgnoreCase)
+                ? MachineStateExportFormat.Text
                 : MachineStateExportFormat.Markdown;
         }
 
         private static string EnsureExportExtension(string fileName, MachineStateExportFormat format)
         {
-            var extension = format == MachineStateExportFormat.Pdf ? ".pdf" : ".md";
+            var extension = ".md";
+            if (format == MachineStateExportFormat.Pdf)
+            {
+                extension = ".pdf";
+            }
+            else if (format == MachineStateExportFormat.Text)
+            {
+                extension = ".txt";
+            }
+
             return Path.ChangeExtension(fileName, extension);
         }
 
