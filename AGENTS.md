@@ -64,11 +64,12 @@
 - 智能体运行约束：总开关 `EnableAgentControlModule` 默认 `true`；当其为 `false` 时，左侧“智能体控制”入口被隐藏，`/runtime/*` 本地 UI 运行时接口与 `UiCoarseVisionWorkflowService` 多轮任务流入口统一停用；底层 `WindowsUiTools` 也会返回“智能体控制模块已冻结”。
 - 配置校验约束：
   - `ConfigView` 保存时，上述关键字段不能为空（含 `MachineCode`、`User`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`）。
+  - `MachineStateLogPath` 为可选增强数据源；为空或找不到状态记录表时，报表按原产能/报警数据自动生成，不阻断、不提示缺表异常。
   - `EnablePerformanceMonitor=true` 时，`PerformanceKey` 必填。
   - `DiskUsageThresholdPercent` 允许范围 `1~100`。
   - `MachineCommandBaseUrl` 需为合法 HTTP/HTTPS 地址；`WorkHttpServerPrefix` 需为合法 HTTP/HTTPS 前缀，保存时会自动补齐协议，监听地址自动补尾部 `/`。
 - WPF 默认值（缺字段自动补齐）：
-  - 路径默认 `D:\`（含 `ProductionLogPath`、`AlarmLogPath`、`MachineStateLogPath`、`IoMapCsvPath`）
+  - 路径默认 `D:\`（含 `ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`）；`MachineStateLogPath` 默认为空，按可选增强数据源处理
   - `MCPServerIP` 默认 `127.0.0.1:8081`
   - `MachineCommandBaseUrl` 默认 `http://127.0.0.1:8081`
   - `WorkHttpServerPrefix` 默认 `http://127.0.0.1:8091/`
@@ -162,7 +163,7 @@
   - `UseOkNgSplitTables=true` 时改读 `{yyyy-MM-dd}-产品记录表.csv`（OK）与 `{yyyy-MM-dd}-抛料记录表.csv`（NG），优先日目录再回根目录。
   - 分表模式按时间列逐行累计到小时桶（0-23），超范围行丢弃。
 - 状态记录表 CSV（报表/状态分析解析器）：
-  - 报表生成按 `MachineStateLogPath` 查找 `yyyy-MM-dd-状态记录表.csv`，同时兼容日目录和 `MACHINESTATE` 命名。
+  - 报表生成按可选 `MachineStateLogPath` 查找 `yyyy-MM-dd-状态记录表.csv`，同时兼容日目录和 `MACHINESTATE` 命名；路径为空或无匹配文件时自动跳过状态增强。
   - 支持“事件型状态记录表”字段：`日期/设备当前状态/设备历史状态/设备状态改变时间/设备状态信息/设备状态代码/设备状态细节`；按状态改变时间排序，用下一条改变时间推导当前状态持续时长，最后一条默认延伸到当日 24:00。
   - 状态码按 `1=正常运行`、`2=空闲`、`5=LINEDOWN-报警` 纳入产能日报/周报；报表同时输出 UPH、Yield、Tossing 指标说明。
 - 报警 CSV（WPF/预警）：

@@ -167,7 +167,7 @@ namespace EW_Assistant.Services.Reports
             {
                 CreateKpi("总产量", FormatInt(data.DayTotal), "PASS " + FormatInt(data.DayPass) + " / FAIL " + FormatInt(data.DayFail), "#2563EB"),
                 CreateKpi("当日良率", FormatPercent(data.DayYield), "低良率小时 " + hours.Count(h => h.Total > 0 && h.Yield < 0.85) + " 个", "#16A34A"),
-                CreateKpi("UPH", FormatDouble(data.AvgUph), "运行 UPH " + (data.RunningUph > 0d ? FormatDouble(data.RunningUph) : "无状态记录"), "#0891B2"),
+                CreateKpi("UPH", FormatDouble(data.AvgUph), HasStateData(data.StateSummary) ? "运行 UPH " + FormatDouble(data.RunningUph) : "按有产出小时均值", "#0891B2"),
                 CreateKpi("Tossing", FormatInt(data.Tossing), "占比 " + FormatPercent(data.TossingRate), "#F97316"),
                 CreateKpi("活跃小时", data.ActiveHours + "/24", "稼动率 " + FormatPercent(data.ActiveRate), "#D97706"),
                 CreateKpi("产量波动", FormatPercent(data.Cv), BuildDowntimeHint(data.Downtimes), "#7C3AED")
@@ -377,7 +377,7 @@ namespace EW_Assistant.Services.Reports
             {
                 CreateKpi("周总产量", FormatInt(data.Total), "PASS " + FormatInt(data.Pass) + " / FAIL " + FormatInt(data.Fail), "#2563EB"),
                 CreateKpi("周整体良率", FormatPercent(data.Yield), "按全周总产量计算", "#16A34A"),
-                CreateKpi("平均 UPH", FormatDouble(data.AvgUph), "运行 UPH " + (data.RunningUph > 0d ? FormatDouble(data.RunningUph) : "无状态记录"), "#0891B2"),
+                CreateKpi("平均 UPH", FormatDouble(data.AvgUph), HasStateData(data.StateSummary) ? "运行 UPH " + FormatDouble(data.RunningUph) : "按有产出小时均值", "#0891B2"),
                 CreateKpi("Tossing", FormatInt(data.Tossing), "占比 " + FormatPercent(data.TossingRate), "#F97316"),
                 CreateKpi("周均良率", FormatPercent(data.AvgYield), "中位产量 " + FormatInt(data.MedianTotal), "#0891B2"),
                 CreateKpi("产量波动", FormatPercent(data.Volatility), BuildLastDayDeltaHint(data), "#7C3AED")
@@ -580,19 +580,35 @@ namespace EW_Assistant.Services.Reports
 
         private static DataTable BuildDailyProdTable(IList<DailyProdHourStat> hours)
         {
-            var table = CreateTable("时段", "PASS", "Tossing", "总量", "UPH", "Yield", "运行", "空闲", "LINEDOWN");
+            var hasStateData = HasStateData(hours);
+            var table = hasStateData
+                ? CreateTable("时段", "PASS", "Tossing", "总量", "UPH", "Yield", "运行", "空闲", "LINEDOWN")
+                : CreateTable("时段", "PASS", "Tossing", "总量", "UPH", "Yield");
             foreach (var item in hours)
             {
-                table.Rows.Add(
-                    HourRange(item.Hour),
-                    FormatInt(item.Pass),
-                    FormatInt(item.Tossing),
-                    FormatInt(item.Total),
-                    FormatDouble(item.Uph),
-                    FormatPercent(item.Yield),
-                    FormatDuration(item.RunningSeconds),
-                    FormatDuration(item.IdleSeconds),
-                    FormatDuration(item.LineDownSeconds));
+                if (hasStateData)
+                {
+                    table.Rows.Add(
+                        HourRange(item.Hour),
+                        FormatInt(item.Pass),
+                        FormatInt(item.Tossing),
+                        FormatInt(item.Total),
+                        FormatDouble(item.Uph),
+                        FormatPercent(item.Yield),
+                        FormatDuration(item.RunningSeconds),
+                        FormatDuration(item.IdleSeconds),
+                        FormatDuration(item.LineDownSeconds));
+                }
+                else
+                {
+                    table.Rows.Add(
+                        HourRange(item.Hour),
+                        FormatInt(item.Pass),
+                        FormatInt(item.Tossing),
+                        FormatInt(item.Total),
+                        FormatDouble(item.Uph),
+                        FormatPercent(item.Yield));
+                }
             }
 
             return table;
@@ -617,20 +633,37 @@ namespace EW_Assistant.Services.Reports
 
         private static DataTable BuildWeeklyProdTable(IList<WeeklyProdDay> days)
         {
-            var table = CreateTable("日期", "PASS", "Tossing", "总量", "UPH", "Yield", "运行", "空闲", "LINEDOWN", "备注");
+            var hasStateData = HasStateData(days);
+            var table = hasStateData
+                ? CreateTable("日期", "PASS", "Tossing", "总量", "UPH", "Yield", "运行", "空闲", "LINEDOWN", "备注")
+                : CreateTable("日期", "PASS", "Tossing", "总量", "UPH", "Yield", "备注");
             foreach (var item in days)
             {
-                table.Rows.Add(
-                    item.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                    FormatInt(item.Pass),
-                    FormatInt(item.Tossing),
-                    FormatInt(item.Total),
-                    FormatDouble(item.Uph),
-                    FormatPercent(item.Yield),
-                    FormatDuration(item.RunningSeconds),
-                    FormatDuration(item.IdleSeconds),
-                    FormatDuration(item.LineDownSeconds),
-                    string.IsNullOrWhiteSpace(item.Note) ? "正常" : item.Note);
+                if (hasStateData)
+                {
+                    table.Rows.Add(
+                        item.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        FormatInt(item.Pass),
+                        FormatInt(item.Tossing),
+                        FormatInt(item.Total),
+                        FormatDouble(item.Uph),
+                        FormatPercent(item.Yield),
+                        FormatDuration(item.RunningSeconds),
+                        FormatDuration(item.IdleSeconds),
+                        FormatDuration(item.LineDownSeconds),
+                        string.IsNullOrWhiteSpace(item.Note) ? "正常" : item.Note);
+                }
+                else
+                {
+                    table.Rows.Add(
+                        item.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        FormatInt(item.Pass),
+                        FormatInt(item.Tossing),
+                        FormatInt(item.Total),
+                        FormatDouble(item.Uph),
+                        FormatPercent(item.Yield),
+                        string.IsNullOrWhiteSpace(item.Note) ? "正常" : item.Note);
+                }
             }
 
             return table;
@@ -984,6 +1017,23 @@ namespace EW_Assistant.Services.Reports
             }
 
             return minutes.ToString("0.0", CultureInfo.InvariantCulture) + "m";
+        }
+
+        private static bool HasStateData(ReportMachineStateSummary state)
+        {
+            return state != null && state.TotalObservedSeconds > 0d;
+        }
+
+        private static bool HasStateData(IEnumerable<DailyProdHourStat> hours)
+        {
+            return (hours ?? new List<DailyProdHourStat>())
+                .Any(h => h.RunningSeconds + h.IdleSeconds + h.LineDownSeconds + h.StateUnknownSeconds > 0d);
+        }
+
+        private static bool HasStateData(IEnumerable<WeeklyProdDay> days)
+        {
+            return (days ?? new List<WeeklyProdDay>())
+                .Any(d => d.RunningSeconds + d.IdleSeconds + d.LineDownSeconds > 0d);
         }
     }
 }

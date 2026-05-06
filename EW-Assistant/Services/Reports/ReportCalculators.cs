@@ -208,11 +208,6 @@ namespace EW_Assistant.Services.Reports
 
             foreach (var warning in summary.Warnings.Take(8))
             {
-                if (warning.IndexOf("未找到状态记录表", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    continue;
-                }
-
                 warnings.Add("状态记录表：" + warning);
             }
         }

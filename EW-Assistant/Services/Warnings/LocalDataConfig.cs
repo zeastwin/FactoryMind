@@ -39,7 +39,7 @@ namespace EW_Assistant.Warnings
                 var cfg = ConfigService.Current;
                 if (cfg != null && !string.IsNullOrWhiteSpace(cfg.MachineStateLogPath))
                     return cfg.MachineStateLogPath;
-                return @"D:\Data\T66Data";
+                return string.Empty;
             }
         }
 

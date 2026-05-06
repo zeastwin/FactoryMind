@@ -34,6 +34,11 @@ namespace EW_Assistant.Services.Reports
                 SourceRoot = _root
             };
 
+            if (string.IsNullOrWhiteSpace(_root))
+            {
+                return summary;
+            }
+
             if (end <= start)
             {
                 summary.Warnings.Add("状态记录表读取时间范围无效。");
@@ -43,7 +48,6 @@ namespace EW_Assistant.Services.Reports
             var files = EnumerateFiles(start, end).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (files.Count == 0)
             {
-                summary.Warnings.Add("未找到状态记录表，期望文件名形如 yyyy-MM-dd-状态记录表.csv。");
                 ApplyRates(summary);
                 return summary;
             }

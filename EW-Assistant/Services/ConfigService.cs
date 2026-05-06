@@ -148,8 +148,7 @@ namespace EW_Assistant.Services
             if (string.IsNullOrWhiteSpace(cfg.AlarmLogPath))
                 cfg.AlarmLogPath = @"D:\";
 
-            if (string.IsNullOrWhiteSpace(cfg.MachineStateLogPath))
-                cfg.MachineStateLogPath = @"D:\";
+            cfg.MachineStateLogPath = cfg.MachineStateLogPath == null ? string.Empty : cfg.MachineStateLogPath.Trim();
 
             if (string.IsNullOrWhiteSpace(cfg.IoMapCsvPath))
                 cfg.IoMapCsvPath = @"D:\";

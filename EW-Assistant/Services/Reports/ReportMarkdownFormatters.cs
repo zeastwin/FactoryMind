@@ -52,7 +52,10 @@ namespace EW_Assistant.Services.Reports
             sb.AppendLine("| 总产量 | " + FormatInt(data.DayTotal) + " |");
             sb.AppendLine("| **良率** | **" + FormatPercent(data.DayYield) + "** |");
             sb.AppendLine("| UPH（有产出小时均值） | " + FormatDouble(data.AvgUph) + " |");
-            sb.AppendLine("| 运行 UPH | " + (data.RunningUph > 0d ? FormatDouble(data.RunningUph) : "无状态记录") + " |");
+            if (HasStateData(data.StateSummary))
+            {
+                sb.AppendLine("| 运行 UPH | " + FormatDouble(data.RunningUph) + " |");
+            }
             sb.AppendLine("| Tossing（抛料/不良） | " + FormatInt(data.Tossing) + " |");
             sb.AppendLine("| Tossing Rate | " + FormatPercent(data.TossingRate) + " |");
             sb.AppendLine("| **活跃小时** | **" + data.ActiveHours + " 小时** |");
@@ -92,9 +95,8 @@ namespace EW_Assistant.Services.Reports
 
         private static void AppendStateKpiRows(StringBuilder sb, ReportMachineStateSummary state)
         {
-            if (state == null || state.TotalObservedSeconds <= 0d)
+            if (!HasStateData(state))
             {
-                sb.AppendLine("| 状态记录表 | 未读取到有效状态记录 |");
                 return;
             }
 
@@ -114,9 +116,14 @@ namespace EW_Assistant.Services.Reports
 
         private static void AppendHourlyTable(StringBuilder sb, DailyProdData data)
         {
+            var hasStateData = HasStateData(data.StateSummary);
             sb.AppendLine("## 逐小时明细");
-            sb.AppendLine("| 时段 | PASS | Tossing | 总量 | UPH | Yield | 状态概况 |");
-            sb.AppendLine("|---|---:|---:|---:|---:|---:|---|");
+            sb.AppendLine(hasStateData
+                ? "| 时段 | PASS | Tossing | 总量 | UPH | Yield | 状态概况 |"
+                : "| 时段 | PASS | Tossing | 总量 | UPH | Yield |");
+            sb.AppendLine(hasStateData
+                ? "|---|---:|---:|---:|---:|---:|---|"
+                : "|---|---:|---:|---:|---:|---:|");
 
             foreach (var h in data.Hours.OrderBy(x => x.Hour))
             {
@@ -127,7 +134,10 @@ namespace EW_Assistant.Services.Reports
                 sb.Append(FormatInt(h.Total) + " | ");
                 sb.Append(FormatDouble(h.Uph) + " | ");
                 sb.Append(FormatPercent(h.Yield) + " |");
-                sb.Append(" " + BuildHourStateText(h) + " |");
+                if (hasStateData)
+                {
+                    sb.Append(" " + BuildHourStateText(h) + " |");
+                }
                 sb.AppendLine();
             }
 
@@ -186,6 +196,11 @@ namespace EW_Assistant.Services.Reports
             return "运行 " + FormatSeconds(h.RunningSeconds) +
                    "；空闲 " + FormatSeconds(h.IdleSeconds) +
                    "；LINEDOWN " + FormatSeconds(h.LineDownSeconds);
+        }
+
+        private static bool HasStateData(ReportMachineStateSummary state)
+        {
+            return state != null && state.TotalObservedSeconds > 0d;
         }
     }
 
@@ -301,7 +316,10 @@ namespace EW_Assistant.Services.Reports
             sb.AppendLine("| 总产量 | " + FormatInt(data.Total) + " | 一周内实际测试的总数量 |");
             sb.AppendLine("| 周整体良率 | " + FormatPercent(data.Yield) + " | 以一周总产量为基准的整体通过率 |");
             sb.AppendLine("| 平均 UPH | " + FormatDouble(data.AvgUph) + " | 总产量 / 有产出小时 |");
-            sb.AppendLine("| 运行 UPH | " + (data.RunningUph > 0d ? FormatDouble(data.RunningUph) : "无状态记录") + " | 总产量 / 状态记录表正常运行小时 |");
+            if (HasStateData(data.StateSummary))
+            {
+                sb.AppendLine("| 运行 UPH | " + FormatDouble(data.RunningUph) + " | 总产量 / 状态记录表正常运行小时 |");
+            }
             sb.AppendLine("| Tossing 总量 | " + FormatInt(data.Tossing) + " | FAIL/NG/抛料数量总和 |");
             sb.AppendLine("| Tossing Rate | " + FormatPercent(data.TossingRate) + " | Tossing / 总产量 |");
             sb.AppendLine("| 周均良率 | " + FormatPercent(data.AvgYield) + " | 7 天良率平均 |");
@@ -319,9 +337,14 @@ namespace EW_Assistant.Services.Reports
 
         private static void AppendDays(StringBuilder sb, WeeklyProdData data)
         {
+            var hasStateData = HasStateData(data.StateSummary);
             sb.AppendLine("## 日度表现");
-            sb.AppendLine("| 日期 | PASS | Tossing | 总量 | UPH | Yield | 运行 | 空闲 | LINEDOWN | 备注 |");
-            sb.AppendLine("|---|---:|---:|---:|---:|---:|---:|---:|---:|---|");
+            sb.AppendLine(hasStateData
+                ? "| 日期 | PASS | Tossing | 总量 | UPH | Yield | 运行 | 空闲 | LINEDOWN | 备注 |"
+                : "| 日期 | PASS | Tossing | 总量 | UPH | Yield | 备注 |");
+            sb.AppendLine(hasStateData
+                ? "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|"
+                : "|---|---:|---:|---:|---:|---:|---|");
             foreach (var d in data.Days.OrderBy(x => x.Date))
             {
                 sb.Append("| " + d.Date.ToString("yyyy-MM-dd") + " | ");
@@ -330,9 +353,12 @@ namespace EW_Assistant.Services.Reports
                 sb.Append(FormatInt(d.Total) + " | ");
                 sb.Append(FormatDouble(d.Uph) + " | ");
                 sb.Append(FormatPercent(d.Yield) + " | ");
-                sb.Append(FormatSeconds(d.RunningSeconds) + " | ");
-                sb.Append(FormatSeconds(d.IdleSeconds) + " | ");
-                sb.Append(FormatSeconds(d.LineDownSeconds) + " | ");
+                if (hasStateData)
+                {
+                    sb.Append(FormatSeconds(d.RunningSeconds) + " | ");
+                    sb.Append(FormatSeconds(d.IdleSeconds) + " | ");
+                    sb.Append(FormatSeconds(d.LineDownSeconds) + " | ");
+                }
                 sb.Append((string.IsNullOrWhiteSpace(d.Note) ? "正常" : d.Note) + " |");
                 sb.AppendLine();
             }
@@ -361,9 +387,8 @@ namespace EW_Assistant.Services.Reports
 
         private static void AppendStateKpiRows(StringBuilder sb, ReportMachineStateSummary state)
         {
-            if (state == null || state.TotalObservedSeconds <= 0d)
+            if (!HasStateData(state))
             {
-                sb.AppendLine("| 状态记录表 | 未读取到有效状态记录 | - |");
                 return;
             }
 
@@ -384,6 +409,11 @@ namespace EW_Assistant.Services.Reports
             }
 
             return mins.ToString("0.0", CultureInfo.InvariantCulture) + "m";
+        }
+
+        private static bool HasStateData(ReportMachineStateSummary state)
+        {
+            return state != null && state.TotalObservedSeconds > 0d;
         }
     }
 
