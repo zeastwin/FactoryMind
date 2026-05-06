@@ -11,6 +11,8 @@ namespace EW_Assistant.Domain.Reports
             Warnings = new List<string>();
             BestDays = new List<WeeklyProdDay>();
             WorstDays = new List<WeeklyProdDay>();
+            MetricDefinitions = new List<ReportMetricDefinition>();
+            StateSummary = new ReportMachineStateSummary();
         }
 
         public DateTime StartDate { get; set; }
@@ -27,6 +29,12 @@ namespace EW_Assistant.Domain.Reports
         public WeeklyProdDay LastDay { get; set; }
         public Delta LastDayDelta { get; set; }
 
+        public double AvgUph { get; set; }
+        public double RunningUph { get; set; }
+        public int Tossing { get; set; }
+        public double TossingRate { get; set; }
+        public IList<ReportMetricDefinition> MetricDefinitions { get; set; }
+        public ReportMachineStateSummary StateSummary { get; set; }
         public IList<WeeklyProdDay> BestDays { get; set; }
         public IList<WeeklyProdDay> WorstDays { get; set; }
         public IList<WeeklyProdDay> Days { get; set; }
@@ -40,6 +48,15 @@ namespace EW_Assistant.Domain.Reports
         public int Fail { get; set; }
         public int Total { get; set; }
         public double Yield { get; set; }
+        public int ActiveHours { get; set; }
+        public double Uph { get; set; }
+        public int Tossing { get; set; }
+        public double TossingRate { get; set; }
+        public double RunningSeconds { get; set; }
+        public double IdleSeconds { get; set; }
+        public double LineDownSeconds { get; set; }
+        public double RunningRate { get; set; }
+        public double LineDownRate { get; set; }
         public string Note { get; set; }
     }
 

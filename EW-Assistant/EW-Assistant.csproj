@@ -237,6 +237,7 @@
     <Compile Include="Services\Reports\ReportScheduler.cs" />
     <Compile Include="Services\Reports\ReportStorageService.cs" />
     <Compile Include="Services\Reports\ReportCalculators.cs" />
+    <Compile Include="Services\Reports\MachineStateReportReader.cs" />
     <Compile Include="Services\Reports\BrowserPdfExporter.cs" />
     <Compile Include="Services\Reports\ReportExportModels.cs" />
     <Compile Include="Services\Reports\ReportExportService.cs" />

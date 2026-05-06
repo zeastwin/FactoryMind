@@ -51,53 +51,152 @@ namespace EW_Assistant.Services.MachineStates
                                         .Select(NormalizeHeader)
                                         .ToArray();
                 var map = BuildIndexMap(headers);
-                AddMissingColumnWarnings(map, result.Warnings);
-
-                using (var parser = new TextFieldParser(reader))
+                if (IsStateChangeRecordFormat(map))
                 {
-                    parser.TextFieldType = FieldType.Delimited;
-                    parser.SetDelimiters(delimiter.ToString());
-                    parser.HasFieldsEnclosedInQuotes = true;
-                    parser.TrimWhiteSpace = false;
-
-                    var rowNumber = 1;
-                    while (!parser.EndOfData)
-                    {
-                        var dataRowNumber = rowNumber + 1;
-                        string[] cells;
-                        try
-                        {
-                            cells = parser.ReadFields();
-                        }
-                        catch (MalformedLineException ex)
-                        {
-                            AddWarning(result.Warnings, "第 " + dataRowNumber + " 行 CSV 格式异常，已跳过：" + ex.Message);
-                            rowNumber = dataRowNumber;
-                            continue;
-                        }
-
-                        rowNumber = dataRowNumber;
-                        if (cells == null || cells.Length == 0 || cells.All(string.IsNullOrWhiteSpace))
-                        {
-                            continue;
-                        }
-
-                        result.RowCount++;
-                        var record = BuildRecord(cells, map, dataRowNumber, result.Warnings);
-                        if (record != null)
-                        {
-                            result.Records.Add(record);
-                        }
-                    }
+                    ReadStateChangeRecordRows(reader, delimiter, map, result);
+                }
+                else
+                {
+                    AddMissingColumnWarnings(map, result.Warnings);
+                    ReadMachineStateRows(reader, delimiter, map, result);
                 }
             }
 
             if (result.Records.Count == 0)
             {
-                AddWarning(result.Warnings, "未解析到有效状态片段，请确认文件是否为 MACHINESTATE 导出。");
+                AddWarning(result.Warnings, "未解析到有效状态片段，请确认文件是否为 MACHINESTATE 或状态记录表导出。");
             }
 
             return result;
+        }
+
+        private static void ReadMachineStateRows(StreamReader reader, char delimiter, IDictionary<string, int> map, MachineStateReadResult result)
+        {
+            using (var parser = CreateParser(reader, delimiter))
+            {
+                var rowNumber = 1;
+                while (!parser.EndOfData)
+                {
+                    var dataRowNumber = rowNumber + 1;
+                    string[] cells;
+                    try
+                    {
+                        cells = parser.ReadFields();
+                    }
+                    catch (MalformedLineException ex)
+                    {
+                        AddWarning(result.Warnings, "第 " + dataRowNumber + " 行 CSV 格式异常，已跳过：" + ex.Message);
+                        rowNumber = dataRowNumber;
+                        continue;
+                    }
+
+                    rowNumber = dataRowNumber;
+                    if (cells == null || cells.Length == 0 || cells.All(string.IsNullOrWhiteSpace))
+                    {
+                        continue;
+                    }
+
+                    result.RowCount++;
+                    var record = BuildRecord(cells, map, dataRowNumber, result.Warnings);
+                    if (record != null)
+                    {
+                        result.Records.Add(record);
+                    }
+                }
+            }
+        }
+
+        private static void ReadStateChangeRecordRows(StreamReader reader, char delimiter, IDictionary<string, int> map, MachineStateReadResult result)
+        {
+            AddMissingStateChangeColumnWarnings(map, result.Warnings);
+
+            var rows = new List<StateChangeRow>();
+            using (var parser = CreateParser(reader, delimiter))
+            {
+                var rowNumber = 1;
+                while (!parser.EndOfData)
+                {
+                    var dataRowNumber = rowNumber + 1;
+                    string[] cells;
+                    try
+                    {
+                        cells = parser.ReadFields();
+                    }
+                    catch (MalformedLineException ex)
+                    {
+                        AddWarning(result.Warnings, "第 " + dataRowNumber + " 行 CSV 格式异常，已跳过：" + ex.Message);
+                        rowNumber = dataRowNumber;
+                        continue;
+                    }
+
+                    rowNumber = dataRowNumber;
+                    if (cells == null || cells.Length == 0 || cells.All(string.IsNullOrWhiteSpace))
+                    {
+                        continue;
+                    }
+
+                    result.RowCount++;
+                    var row = BuildStateChangeRow(cells, map, dataRowNumber, result.Warnings);
+                    if (row != null)
+                    {
+                        rows.Add(row);
+                    }
+                }
+            }
+
+            var ordered = rows
+                .Where(r => r.ChangeTime.HasValue && !string.IsNullOrWhiteSpace(r.CurrentState))
+                .GroupBy(r => r.ChangeTime.Value)
+                .Select(g => g.OrderBy(x => x.RowNumber).Last())
+                .OrderBy(r => r.ChangeTime.Value)
+                .ThenBy(r => r.RowNumber)
+                .ToList();
+
+            AddInitialHistoryRecord(result.Records, ordered);
+            for (var i = 0; i < ordered.Count; i++)
+            {
+                var row = ordered[i];
+                var start = row.ChangeTime.Value;
+                DateTime end;
+                if (i + 1 < ordered.Count)
+                {
+                    end = ordered[i + 1].ChangeTime.Value;
+                }
+                else
+                {
+                    var day = (row.Date ?? start.Date).Date;
+                    end = day.AddDays(1);
+                }
+
+                var duration = (end - start).TotalSeconds;
+                if (duration <= 0d)
+                {
+                    continue;
+                }
+
+                result.Records.Add(new MachineStateRecord
+                {
+                    RowNumber = row.RowNumber,
+                    StartTime = start,
+                    EndTime = end,
+                    DurationSeconds = duration,
+                    StateCode = row.CurrentState,
+                    MachineState = row.CurrentState,
+                    ErrorCode = row.StatusCode,
+                    ErrorMessage = row.StatusMessage,
+                    ErrorDetail = row.StatusDetail
+                });
+            }
+        }
+
+        private static TextFieldParser CreateParser(StreamReader reader, char delimiter)
+        {
+            var parser = new TextFieldParser(reader);
+            parser.TextFieldType = FieldType.Delimited;
+            parser.SetDelimiters(delimiter.ToString());
+            parser.HasFieldsEnclosedInQuotes = true;
+            parser.TrimWhiteSpace = false;
+            return parser;
         }
 
         private static MachineStateRecord BuildRecord(string[] cells, IDictionary<string, int> map, int rowNumber, IList<string> warnings)
@@ -146,6 +245,70 @@ namespace EW_Assistant.Services.MachineStates
             };
         }
 
+        private static StateChangeRow BuildStateChangeRow(string[] cells, IDictionary<string, int> map, int rowNumber, IList<string> warnings)
+        {
+            var date = ParseDate(GetCellAny(cells, map, "日期", "date", "day"));
+            var changeTime = ParseDateTimeWithFallbackDate(
+                GetCellAny(cells, map, "设备状态改变时间", "状态改变时间", "change_time", "changed_at", "state_change_time"),
+                date);
+            var currentState = Clean(GetCellAny(cells, map, "设备当前状态", "当前状态", "current_state", "currentstate"));
+
+            if (!changeTime.HasValue)
+            {
+                AddWarning(warnings, "第 " + rowNumber + " 行缺少有效状态改变时间，已跳过。");
+                return null;
+            }
+
+            if (string.IsNullOrWhiteSpace(currentState))
+            {
+                AddWarning(warnings, "第 " + rowNumber + " 行缺少设备当前状态，已跳过。");
+                return null;
+            }
+
+            return new StateChangeRow
+            {
+                RowNumber = rowNumber,
+                Date = date,
+                ChangeTime = changeTime,
+                CurrentState = currentState,
+                PreviousState = Clean(GetCellAny(cells, map, "设备历史状态", "历史状态", "previous_state", "previousstate")),
+                StatusMessage = Clean(GetCellAny(cells, map, "设备状态信息", "状态信息", "message", "status_message", "error_message")),
+                StatusCode = Clean(GetCellAny(cells, map, "设备状态代码", "状态代码", "code", "status_code", "error_code")),
+                StatusDetail = Clean(GetCellAny(cells, map, "设备状态细节", "状态细节", "detail", "status_detail", "error_detail"))
+            };
+        }
+
+        private static void AddInitialHistoryRecord(IList<MachineStateRecord> records, IList<StateChangeRow> ordered)
+        {
+            if (records == null || ordered == null || ordered.Count == 0)
+            {
+                return;
+            }
+
+            var first = ordered[0];
+            if (!first.ChangeTime.HasValue || string.IsNullOrWhiteSpace(first.PreviousState))
+            {
+                return;
+            }
+
+            var dayStart = (first.Date ?? first.ChangeTime.Value.Date).Date;
+            if (first.ChangeTime.Value <= dayStart)
+            {
+                return;
+            }
+
+            records.Add(new MachineStateRecord
+            {
+                RowNumber = first.RowNumber,
+                StartTime = dayStart,
+                EndTime = first.ChangeTime.Value,
+                DurationSeconds = (first.ChangeTime.Value - dayStart).TotalSeconds,
+                StateCode = first.PreviousState,
+                MachineState = first.PreviousState,
+                ErrorMessage = "首条状态记录前的历史状态"
+            });
+        }
+
         private static string ReadHeaderLine(StreamReader reader)
         {
             while (!reader.EndOfStream)
@@ -174,6 +337,30 @@ namespace EW_Assistant.Services.MachineStates
             return map;
         }
 
+        private static bool IsStateChangeRecordFormat(IDictionary<string, int> map)
+        {
+            return ContainsAny(map, "设备当前状态", "当前状态", "current_state", "currentstate") &&
+                   ContainsAny(map, "设备状态改变时间", "状态改变时间", "change_time", "changed_at", "state_change_time");
+        }
+
+        private static bool ContainsAny(IDictionary<string, int> map, params string[] names)
+        {
+            if (map == null || names == null)
+            {
+                return false;
+            }
+
+            foreach (var name in names)
+            {
+                if (map.ContainsKey(NormalizeHeader(name)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private static void AddMissingColumnWarnings(IDictionary<string, int> map, IList<string> warnings)
         {
             var required = new[]
@@ -197,6 +384,24 @@ namespace EW_Assistant.Services.MachineStates
             }
         }
 
+        private static void AddMissingStateChangeColumnWarnings(IDictionary<string, int> map, IList<string> warnings)
+        {
+            if (!ContainsAny(map, "日期", "date", "day"))
+            {
+                AddWarning(warnings, "状态记录表缺少字段：日期；将优先使用状态改变时间中的日期。");
+            }
+
+            if (!ContainsAny(map, "设备当前状态", "当前状态", "current_state", "currentstate"))
+            {
+                AddWarning(warnings, "状态记录表缺少字段：设备当前状态。");
+            }
+
+            if (!ContainsAny(map, "设备状态改变时间", "状态改变时间", "change_time", "changed_at", "state_change_time"))
+            {
+                AddWarning(warnings, "状态记录表缺少字段：设备状态改变时间。");
+            }
+        }
+
         private static string GetCell(string[] cells, IDictionary<string, int> map, string name)
         {
             int index;
@@ -206,6 +411,55 @@ namespace EW_Assistant.Services.MachineStates
             }
 
             return cells[index];
+        }
+
+        private static string GetCellAny(string[] cells, IDictionary<string, int> map, params string[] names)
+        {
+            if (names == null)
+            {
+                return null;
+            }
+
+            foreach (var name in names)
+            {
+                var value = GetCell(cells, map, name);
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    return value;
+                }
+            }
+
+            return null;
+        }
+
+        private static DateTime? ParseDate(string value)
+        {
+            var parsed = ParseDateTime(value);
+            return parsed.HasValue ? (DateTime?)parsed.Value.Date : null;
+        }
+
+        private static DateTime? ParseDateTimeWithFallbackDate(string value, DateTime? fallbackDate)
+        {
+            var parsed = ParseDateTime(value);
+            if (parsed.HasValue)
+            {
+                return parsed;
+            }
+
+            var text = Clean(value);
+            if (!fallbackDate.HasValue || string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            TimeSpan time;
+            if (TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out time) ||
+                TimeSpan.TryParse(text, CultureInfo.CurrentCulture, out time))
+            {
+                return fallbackDate.Value.Date + time;
+            }
+
+            return null;
         }
 
         private static DateTime? ParseDateTime(string value)
@@ -331,6 +585,18 @@ namespace EW_Assistant.Services.MachineStates
             {
                 warnings.Add("更多 CSV 解析警告已省略，请优先检查缺失时间或格式异常的行。");
             }
+        }
+
+        private sealed class StateChangeRow
+        {
+            public int RowNumber { get; set; }
+            public DateTime? Date { get; set; }
+            public DateTime? ChangeTime { get; set; }
+            public string CurrentState { get; set; }
+            public string PreviousState { get; set; }
+            public string StatusMessage { get; set; }
+            public string StatusCode { get; set; }
+            public string StatusDetail { get; set; }
         }
     }
 }

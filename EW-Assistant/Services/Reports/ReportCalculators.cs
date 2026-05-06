@@ -13,10 +13,12 @@ namespace EW_Assistant.Services.Reports
     public class DailyProdCalculator
     {
         private readonly ProductionCsvReader _reader;
+        private readonly MachineStateReportReader _stateReader;
 
-        public DailyProdCalculator(ProductionCsvReader reader = null)
+        public DailyProdCalculator(ProductionCsvReader reader = null, MachineStateReportReader stateReader = null)
         {
             _reader = reader ?? new ProductionCsvReader();
+            _stateReader = stateReader ?? new MachineStateReportReader();
         }
 
         /// <summary>
@@ -50,7 +52,10 @@ namespace EW_Assistant.Services.Reports
                         Pass = pass,
                         Fail = fail,
                         Total = total,
-                        Yield = yield
+                        Yield = yield,
+                        Uph = total,
+                        Tossing = fail,
+                        TossingRate = total > 0 ? (double)fail / total : 0d
                     });
                 }
 
@@ -59,9 +64,14 @@ namespace EW_Assistant.Services.Reports
                 data.DayFail = hours.Sum(x => x.Fail);
                 data.DayTotal = data.DayPass + data.DayFail;
                 data.DayYield = data.DayTotal > 0 ? (double)data.DayPass / data.DayTotal : 0d;
+                data.Tossing = data.DayFail;
+                data.TossingRate = data.DayTotal > 0 ? (double)data.Tossing / data.DayTotal : 0d;
                 data.ActiveHours = hours.Count(x => x.Total > 0);
+                data.AvgUph = data.ActiveHours > 0 ? data.DayTotal / (double)data.ActiveHours : 0d;
                 data.ActiveRate = 24 > 0 ? (double)data.ActiveHours / 24d : 0d;
                 data.Cv = CalculateCv(hours.Select(h => h.Total));
+                data.MetricDefinitions = BuildMetricDefinitions();
+                ApplyStateSummary(data, start, end);
 
                 MarkPeaksAndValleys(hours, data);
                 data.Downtimes = DetectDowntimes(hours);
@@ -76,6 +86,39 @@ namespace EW_Assistant.Services.Reports
             }
 
             return data;
+        }
+
+        private void ApplyStateSummary(DailyProdData data, DateTime start, DateTime end)
+        {
+            try
+            {
+                data.StateSummary = _stateReader.ReadRange(start, end);
+                var stateByHour = (data.StateSummary.Hours ?? new List<ReportMachineStateHourStat>())
+                    .ToDictionary(h => h.Hour, h => h);
+
+                foreach (var hour in data.Hours ?? new List<DailyProdHourStat>())
+                {
+                    ReportMachineStateHourStat stateHour;
+                    if (!stateByHour.TryGetValue(hour.Hour, out stateHour))
+                    {
+                        continue;
+                    }
+
+                    hour.RunningSeconds = stateHour.RunningSeconds;
+                    hour.IdleSeconds = stateHour.IdleSeconds;
+                    hour.LineDownSeconds = stateHour.LineDownSeconds;
+                    hour.StateUnknownSeconds = stateHour.OtherSeconds;
+                }
+
+                data.RunningUph = data.StateSummary.RunningSeconds > 0d
+                    ? data.DayTotal / (data.StateSummary.RunningSeconds / 3600d)
+                    : 0d;
+                AppendStateWarnings(data.Warnings, data.StateSummary);
+            }
+            catch (Exception ex)
+            {
+                data.Warnings.Add("读取状态记录表时发生错误：" + ex.Message);
+            }
         }
 
         /// <summary>
@@ -143,7 +186,37 @@ namespace EW_Assistant.Services.Reports
             return list.OrderByDescending(d => d.DurationHours).ThenBy(d => d.StartHour).ToList();
         }
 
-        /// <summary>
+        internal static IList<ReportMetricDefinition> BuildMetricDefinitions()
+        {
+            return new List<ReportMetricDefinition>
+            {
+                new ReportMetricDefinition { Name = "状态码 1", Description = "正常运行，设备处于有效生产/运行状态。" },
+                new ReportMetricDefinition { Name = "状态码 2", Description = "空闲，设备未处于生产运行，但也未进入 LINEDOWN 报警。" },
+                new ReportMetricDefinition { Name = "状态码 5", Description = "LINEDOWN-报警，设备因报警或异常进入停线状态。" },
+                new ReportMetricDefinition { Name = "UPH", Description = "Units Per Hour，按小时桶统计的单位小时产出；日报概览使用有产出小时的平均产出。" },
+                new ReportMetricDefinition { Name = "Yield", Description = "产能良率，按 PASS / (PASS + Tossing) 计算。" },
+                new ReportMetricDefinition { Name = "Tossing", Description = "抛料/不良数量，来自 FAIL、NG 或抛料记录。" }
+            };
+        }
+
+        internal static void AppendStateWarnings(IList<string> warnings, ReportMachineStateSummary summary)
+        {
+            if (warnings == null || summary == null || summary.Warnings == null)
+            {
+                return;
+            }
+
+            foreach (var warning in summary.Warnings.Take(8))
+            {
+                if (warning.IndexOf("未找到状态记录表", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    continue;
+                }
+
+                warnings.Add("状态记录表：" + warning);
+            }
+        }
+
     }
 
     /// <summary>
@@ -244,7 +317,6 @@ namespace EW_Assistant.Services.Reports
             return data;
         }
 
-        /// <summary>
     }
 
     internal static class DailyAlarmStatExtensions
@@ -265,10 +337,12 @@ namespace EW_Assistant.Services.Reports
     public class WeeklyProdCalculator
     {
         private readonly ProductionCsvReader _reader;
+        private readonly MachineStateReportReader _stateReader;
 
-        public WeeklyProdCalculator(ProductionCsvReader reader = null)
+        public WeeklyProdCalculator(ProductionCsvReader reader = null, MachineStateReportReader stateReader = null)
         {
             _reader = reader ?? new ProductionCsvReader();
+            _stateReader = stateReader ?? new MachineStateReportReader();
         }
 
         /// <summary>
@@ -293,6 +367,7 @@ namespace EW_Assistant.Services.Reports
                     var fail = rows.Sum(r => r.Fail);
                     var total = pass + fail;
                     var yield = total > 0 ? (double)pass / total : 0d;
+                    var activeHours = rows.Count(r => r.Pass + r.Fail > 0);
                     var warning = rows.Count == 0 ? "缺少当天产能数据" : string.Empty;
                     days.Add(new WeeklyProdDay
                     {
@@ -301,6 +376,10 @@ namespace EW_Assistant.Services.Reports
                         Fail = fail,
                         Total = total,
                         Yield = yield,
+                        ActiveHours = activeHours,
+                        Uph = activeHours > 0 ? total / (double)activeHours : 0d,
+                        Tossing = fail,
+                        TossingRate = total > 0 ? (double)fail / total : 0d,
                         Note = warning
                     });
                     if (!string.IsNullOrWhiteSpace(warning))
@@ -315,9 +394,15 @@ namespace EW_Assistant.Services.Reports
                 data.Fail = days.Sum(d => d.Fail);
                 data.Total = data.Pass + data.Fail;
                 data.Yield = data.Total > 0 ? (double)data.Pass / data.Total : 0d;
+                data.Tossing = data.Fail;
+                data.TossingRate = data.Total > 0 ? (double)data.Tossing / data.Total : 0d;
+                var totalActiveHours = days.Sum(d => d.ActiveHours);
+                data.AvgUph = totalActiveHours > 0 ? data.Total / (double)totalActiveHours : 0d;
                 data.AvgYield = days.Count > 0 ? days.Average(d => d.Yield) : 0d;
                 data.MedianTotal = ComputeMedian(days.Select(d => d.Total).ToList());
                 data.Volatility = ComputeCv(days.Select(d => d.Total));
+                data.MetricDefinitions = DailyProdCalculator.BuildMetricDefinitions();
+                ApplyStateSummary(data, start.Date, end.Date.AddDays(1));
                 data.LastDay = days.LastOrDefault();
                 if (days.Count > 0 && data.LastDay != null)
                 {
@@ -339,6 +424,40 @@ namespace EW_Assistant.Services.Reports
             }
 
             return data;
+        }
+
+        private void ApplyStateSummary(WeeklyProdData data, DateTime start, DateTime end)
+        {
+            try
+            {
+                data.StateSummary = _stateReader.ReadRange(start, end);
+                var stateByDay = (data.StateSummary.Days ?? new List<ReportMachineStateDayStat>())
+                    .ToDictionary(d => d.Date.Date, d => d);
+
+                foreach (var day in data.Days ?? new List<WeeklyProdDay>())
+                {
+                    ReportMachineStateDayStat stateDay;
+                    if (!stateByDay.TryGetValue(day.Date.Date, out stateDay))
+                    {
+                        continue;
+                    }
+
+                    day.RunningSeconds = stateDay.RunningSeconds;
+                    day.IdleSeconds = stateDay.IdleSeconds;
+                    day.LineDownSeconds = stateDay.LineDownSeconds;
+                    day.RunningRate = stateDay.RunningRate;
+                    day.LineDownRate = stateDay.LineDownRate;
+                }
+
+                data.RunningUph = data.StateSummary.RunningSeconds > 0d
+                    ? data.Total / (data.StateSummary.RunningSeconds / 3600d)
+                    : 0d;
+                DailyProdCalculator.AppendStateWarnings(data.Warnings, data.StateSummary);
+            }
+            catch (Exception ex)
+            {
+                data.Warnings.Add("读取状态记录表时发生错误：" + ex.Message);
+            }
         }
 
         private static int ComputeMedian(IList<int> list)

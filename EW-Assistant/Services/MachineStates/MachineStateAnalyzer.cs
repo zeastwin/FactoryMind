@@ -291,13 +291,13 @@ namespace EW_Assistant.Services.MachineStates
             switch ((code ?? string.Empty).Trim())
             {
                 case "1":
-                    return "运行";
+                    return "正常运行";
                 case "2":
-                    return "待机/空闲";
+                    return "空闲";
                 case "4":
                     return "日常维护";
                 case "5":
-                    return "异常/停机";
+                    return "LINEDOWN-报警";
                 default:
                     return "未知状态";
             }
@@ -308,11 +308,11 @@ namespace EW_Assistant.Services.MachineStates
             switch (category)
             {
                 case MachineStateCategory.Running:
-                    return "运行";
+                    return "正常运行";
                 case MachineStateCategory.Idle:
-                    return "待机/空闲";
+                    return "空闲";
                 case MachineStateCategory.Abnormal:
-                    return "异常/停机";
+                    return "LINEDOWN-报警";
                 case MachineStateCategory.PlannedDowntime:
                     return "计划停机";
                 case MachineStateCategory.Maintenance:

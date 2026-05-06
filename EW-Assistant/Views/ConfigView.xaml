@@ -374,6 +374,10 @@
 
                         <RowDefinition Height="Auto"/>
                         <!-- 46 AUTO Windows 推送 -->
+                        <RowDefinition Height="12"/>
+
+                        <RowDefinition Height="Auto"/>
+                        <!-- 48 状态记录表路径 -->
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="120"/>
@@ -636,6 +640,19 @@
                                    Foreground="#6B7280"
                                    FontSize="12"
                                    Text="AUTO 触发后通过 Windows 通知提醒，点击可直接打开应用并切到异常诊断页面。"/>
+                    </StackPanel>
+
+                    <!-- 状态记录表路径 -->
+                    <TextBlock Grid.Row="48" Grid.Column="0"
+                               Text="状态记录路径："
+                               VerticalAlignment="Center" Foreground="#374151"/>
+                    <StackPanel Grid.Row="48" Grid.Column="1" Orientation="Vertical">
+                        <TextBox Height="30" FontSize="13" Padding="8,4"
+                                 Text="{Binding MachineStateLogPath, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Margin="0,6,0,0"
+                                   Foreground="#6B7280"
+                                   FontSize="12"
+                                   Text="报表生成时按日期读取 yyyy-MM-dd-状态记录表.csv，并纳入运行/空闲/LINEDOWN 分析。"/>
                     </StackPanel>
 
                 </Grid>

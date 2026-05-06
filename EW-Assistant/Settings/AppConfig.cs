@@ -22,6 +22,13 @@ namespace EW_Assistant.Settings
             set { if (_alarmLogPath != value) { _alarmLogPath = value; OnPropertyChanged(); } }
         }
 
+        private string _machineStateLogPath = string.Empty;
+        public string MachineStateLogPath
+        {
+            get => _machineStateLogPath;
+            set { if (_machineStateLogPath != value) { _machineStateLogPath = value; OnPropertyChanged(); } }
+        }
+
         private string _ioMapCsvPath = string.Empty;
         public string IoMapCsvPath
         {
@@ -248,6 +255,7 @@ namespace EW_Assistant.Settings
 
             ProductionLogPath = source.ProductionLogPath;
             AlarmLogPath = source.AlarmLogPath;
+            MachineStateLogPath = source.MachineStateLogPath;
             IoMapCsvPath = source.IoMapCsvPath;
             MCPServerIP = source.MCPServerIP;
             MachineCommandBaseUrl = source.MachineCommandBaseUrl;

@@ -19,6 +19,7 @@ namespace EW_Assistant.Services.Reports
             sb.AppendLine();
 
             AppendKpiTable(sb, data);
+            AppendMetricDefinitions(sb, data.MetricDefinitions);
             AppendDowntimeAndPeaks(sb, data);
             AppendHourlyTable(sb, data);
 
@@ -50,8 +51,13 @@ namespace EW_Assistant.Services.Reports
             sb.AppendLine("| FAIL（不良） | " + FormatInt(data.DayFail) + " |");
             sb.AppendLine("| 总产量 | " + FormatInt(data.DayTotal) + " |");
             sb.AppendLine("| **良率** | **" + FormatPercent(data.DayYield) + "** |");
+            sb.AppendLine("| UPH（有产出小时均值） | " + FormatDouble(data.AvgUph) + " |");
+            sb.AppendLine("| 运行 UPH | " + (data.RunningUph > 0d ? FormatDouble(data.RunningUph) : "无状态记录") + " |");
+            sb.AppendLine("| Tossing（抛料/不良） | " + FormatInt(data.Tossing) + " |");
+            sb.AppendLine("| Tossing Rate | " + FormatPercent(data.TossingRate) + " |");
             sb.AppendLine("| **活跃小时** | **" + data.ActiveHours + " 小时** |");
             sb.AppendLine("| **近似稼动率** | **" + FormatPercent(data.ActiveRate) + "** |");
+            AppendStateKpiRows(sb, data.StateSummary);
 
             var peakText = BuildPeakValleyText(data.PeakHours);
             var valleyText = BuildPeakValleyText(data.ValleyHours);
@@ -62,6 +68,39 @@ namespace EW_Assistant.Services.Reports
             sb.AppendLine("| 最长停机窗口 | " + (string.IsNullOrWhiteSpace(downtimeText) ? "无" : downtimeText) + " |");
             sb.AppendLine("| 波动指数（CV） | " + FormatPercent(data.Cv) + " |");
             sb.AppendLine();
+        }
+
+        private static void AppendMetricDefinitions(StringBuilder sb, IList<ReportMetricDefinition> definitions)
+        {
+            if (definitions == null || definitions.Count == 0)
+            {
+                return;
+            }
+
+            sb.AppendLine("## 指标说明");
+            foreach (var item in definitions)
+            {
+                if (item == null || string.IsNullOrWhiteSpace(item.Name))
+                {
+                    continue;
+                }
+
+                sb.AppendLine("- **" + item.Name + "**：" + (item.Description ?? string.Empty));
+            }
+            sb.AppendLine();
+        }
+
+        private static void AppendStateKpiRows(StringBuilder sb, ReportMachineStateSummary state)
+        {
+            if (state == null || state.TotalObservedSeconds <= 0d)
+            {
+                sb.AppendLine("| 状态记录表 | 未读取到有效状态记录 |");
+                return;
+            }
+
+            sb.AppendLine("| 正常运行（状态码1） | " + FormatSeconds(state.RunningSeconds) + " / " + FormatPercent(state.RunningRate) + " |");
+            sb.AppendLine("| 空闲（状态码2） | " + FormatSeconds(state.IdleSeconds) + " / " + FormatPercent(state.IdleRate) + " |");
+            sb.AppendLine("| LINEDOWN-报警（状态码5） | " + FormatSeconds(state.LineDownSeconds) + " / " + FormatPercent(state.LineDownRate) + " |");
         }
 
         private static void AppendDowntimeAndPeaks(StringBuilder sb, DailyProdData data)
@@ -76,17 +115,19 @@ namespace EW_Assistant.Services.Reports
         private static void AppendHourlyTable(StringBuilder sb, DailyProdData data)
         {
             sb.AppendLine("## 逐小时明细");
-            sb.AppendLine("| 时段 | PASS | FAIL | 总量 | 良率(%) |");
-            sb.AppendLine("|---|---:|---:|---:|---:|");
+            sb.AppendLine("| 时段 | PASS | Tossing | 总量 | UPH | Yield | 状态概况 |");
+            sb.AppendLine("|---|---:|---:|---:|---:|---:|---|");
 
             foreach (var h in data.Hours.OrderBy(x => x.Hour))
             {
                 var time = string.Format(CultureInfo.InvariantCulture, "{0:00}:00–{1:00}:00", h.Hour, (h.Hour + 1) % 24);
                 sb.Append("| " + time + " | ");
                 sb.Append(FormatInt(h.Pass) + " | ");
-                sb.Append(FormatInt(h.Fail) + " | ");
+                sb.Append(FormatInt(h.Tossing) + " | ");
                 sb.Append(FormatInt(h.Total) + " | ");
+                sb.Append(FormatDouble(h.Uph) + " | ");
                 sb.Append(FormatPercent(h.Yield) + " |");
+                sb.Append(" " + BuildHourStateText(h) + " |");
                 sb.AppendLine();
             }
 
@@ -113,9 +154,38 @@ namespace EW_Assistant.Services.Reports
             return value.ToString("N0", CultureInfo.InvariantCulture);
         }
 
+        private static string FormatDouble(double value)
+        {
+            return value.ToString("0.0", CultureInfo.InvariantCulture);
+        }
+
         private static string FormatPercent(double value)
         {
             return (value * 100).ToString("0.00", CultureInfo.InvariantCulture) + "%";
+        }
+
+        private static string FormatSeconds(double seconds)
+        {
+            var mins = seconds / 60d;
+            if (mins >= 60d)
+            {
+                return (mins / 60d).ToString("0.0", CultureInfo.InvariantCulture) + "h";
+            }
+
+            return mins.ToString("0.0", CultureInfo.InvariantCulture) + "m";
+        }
+
+        private static string BuildHourStateText(DailyProdHourStat h)
+        {
+            var total = h.RunningSeconds + h.IdleSeconds + h.LineDownSeconds + h.StateUnknownSeconds;
+            if (total <= 0d)
+            {
+                return "无状态记录";
+            }
+
+            return "运行 " + FormatSeconds(h.RunningSeconds) +
+                   "；空闲 " + FormatSeconds(h.IdleSeconds) +
+                   "；LINEDOWN " + FormatSeconds(h.LineDownSeconds);
         }
     }
 
@@ -202,6 +272,7 @@ namespace EW_Assistant.Services.Reports
             sb.AppendLine("# 产能周报（" + data.StartDate.ToString("yyyy-MM-dd") + " ~ " + data.EndDate.ToString("yyyy-MM-dd") + "）");
             sb.AppendLine();
             AppendKpi(sb, data);
+            AppendMetricDefinitions(sb, data.MetricDefinitions);
             AppendDays(sb, data);
 
             if (!string.IsNullOrWhiteSpace(analysisMarkdown))
@@ -229,9 +300,14 @@ namespace EW_Assistant.Services.Reports
             sb.AppendLine("| FAIL 总量 | " + FormatInt(data.Fail) + " | 一周内不良品数量总和 |");
             sb.AppendLine("| 总产量 | " + FormatInt(data.Total) + " | 一周内实际测试的总数量 |");
             sb.AppendLine("| 周整体良率 | " + FormatPercent(data.Yield) + " | 以一周总产量为基准的整体通过率 |");
+            sb.AppendLine("| 平均 UPH | " + FormatDouble(data.AvgUph) + " | 总产量 / 有产出小时 |");
+            sb.AppendLine("| 运行 UPH | " + (data.RunningUph > 0d ? FormatDouble(data.RunningUph) : "无状态记录") + " | 总产量 / 状态记录表正常运行小时 |");
+            sb.AppendLine("| Tossing 总量 | " + FormatInt(data.Tossing) + " | FAIL/NG/抛料数量总和 |");
+            sb.AppendLine("| Tossing Rate | " + FormatPercent(data.TossingRate) + " | Tossing / 总产量 |");
             sb.AppendLine("| 周均良率 | " + FormatPercent(data.AvgYield) + " | 7 天良率平均 |");
             sb.AppendLine("| 中位产量 | " + FormatInt(data.MedianTotal) + " | 7 天日产量中位数 |");
             sb.AppendLine("| 产量波动 | " + FormatPercent(data.Volatility) + " | 日产量的变异系数（CV） |");
+            AppendStateKpiRows(sb, data.StateSummary);
             if (data.LastDay != null && data.LastDayDelta != null)
             {
                 sb.AppendLine("| 最后1天 vs 周均 | " +
@@ -244,23 +320,71 @@ namespace EW_Assistant.Services.Reports
         private static void AppendDays(StringBuilder sb, WeeklyProdData data)
         {
             sb.AppendLine("## 日度表现");
-            sb.AppendLine("| 日期 | PASS | FAIL | 总量 | 良率 | 备注 |");
-            sb.AppendLine("|---|---:|---:|---:|---:|---|");
+            sb.AppendLine("| 日期 | PASS | Tossing | 总量 | UPH | Yield | 运行 | 空闲 | LINEDOWN | 备注 |");
+            sb.AppendLine("|---|---:|---:|---:|---:|---:|---:|---:|---:|---|");
             foreach (var d in data.Days.OrderBy(x => x.Date))
             {
                 sb.Append("| " + d.Date.ToString("yyyy-MM-dd") + " | ");
                 sb.Append(FormatInt(d.Pass) + " | ");
-                sb.Append(FormatInt(d.Fail) + " | ");
+                sb.Append(FormatInt(d.Tossing) + " | ");
                 sb.Append(FormatInt(d.Total) + " | ");
+                sb.Append(FormatDouble(d.Uph) + " | ");
                 sb.Append(FormatPercent(d.Yield) + " | ");
+                sb.Append(FormatSeconds(d.RunningSeconds) + " | ");
+                sb.Append(FormatSeconds(d.IdleSeconds) + " | ");
+                sb.Append(FormatSeconds(d.LineDownSeconds) + " | ");
                 sb.Append((string.IsNullOrWhiteSpace(d.Note) ? "正常" : d.Note) + " |");
                 sb.AppendLine();
             }
             sb.AppendLine();
         }
 
+        private static void AppendMetricDefinitions(StringBuilder sb, IList<ReportMetricDefinition> definitions)
+        {
+            if (definitions == null || definitions.Count == 0)
+            {
+                return;
+            }
+
+            sb.AppendLine("## 指标说明");
+            foreach (var item in definitions)
+            {
+                if (item == null || string.IsNullOrWhiteSpace(item.Name))
+                {
+                    continue;
+                }
+
+                sb.AppendLine("- **" + item.Name + "**：" + (item.Description ?? string.Empty));
+            }
+            sb.AppendLine();
+        }
+
+        private static void AppendStateKpiRows(StringBuilder sb, ReportMachineStateSummary state)
+        {
+            if (state == null || state.TotalObservedSeconds <= 0d)
+            {
+                sb.AppendLine("| 状态记录表 | 未读取到有效状态记录 | - |");
+                return;
+            }
+
+            sb.AppendLine("| 正常运行（状态码1） | " + FormatSeconds(state.RunningSeconds) + " / " + FormatPercent(state.RunningRate) + " | 一周内状态记录表累计 |");
+            sb.AppendLine("| 空闲（状态码2） | " + FormatSeconds(state.IdleSeconds) + " / " + FormatPercent(state.IdleRate) + " | 一周内状态记录表累计 |");
+            sb.AppendLine("| LINEDOWN-报警（状态码5） | " + FormatSeconds(state.LineDownSeconds) + " / " + FormatPercent(state.LineDownRate) + " | 一周内状态记录表累计 |");
+        }
+
         private static string FormatInt(int value) => value.ToString("N0", CultureInfo.InvariantCulture);
+        private static string FormatDouble(double value) => value.ToString("0.0", CultureInfo.InvariantCulture);
         private static string FormatPercent(double value) => (value * 100).ToString("0.00", CultureInfo.InvariantCulture) + "%";
+        private static string FormatSeconds(double seconds)
+        {
+            var mins = seconds / 60d;
+            if (mins >= 60d)
+            {
+                return (mins / 60d).ToString("0.0", CultureInfo.InvariantCulture) + "h";
+            }
+
+            return mins.ToString("0.0", CultureInfo.InvariantCulture) + "m";
+        }
     }
 
     public static class WeeklyAlarmReportMarkdownFormatter

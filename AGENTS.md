@@ -55,7 +55,7 @@
 ## 运行与配置
 - WPF 配置文件：`D:\AppConfig.json`（`ConfigService` 读写）。
 - WPF 字段清单：
-  - 数据路径与服务：`ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`、`MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`
+  - 数据路径与服务：`ProductionLogPath`、`AlarmLogPath`、`MachineStateLogPath`、`IoMapCsvPath`、`MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`
   - UI 显示：`TitleBarText`
   - 业务标识：`MachineCode`、`User`
   - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`BrainKey`、`ExecutorKey`、`ReportKey`、`MachineStateKey`、`EarlyWarningKey`、`PerformanceKey`
@@ -68,7 +68,7 @@
   - `DiskUsageThresholdPercent` 允许范围 `1~100`。
   - `MachineCommandBaseUrl` 需为合法 HTTP/HTTPS 地址；`WorkHttpServerPrefix` 需为合法 HTTP/HTTPS 前缀，保存时会自动补齐协议，监听地址自动补尾部 `/`。
 - WPF 默认值（缺字段自动补齐）：
-  - 路径默认 `D:\`
+  - 路径默认 `D:\`（含 `ProductionLogPath`、`AlarmLogPath`、`MachineStateLogPath`、`IoMapCsvPath`）
   - `MCPServerIP` 默认 `127.0.0.1:8081`
   - `MachineCommandBaseUrl` 默认 `http://127.0.0.1:8081`
   - `WorkHttpServerPrefix` 默认 `http://127.0.0.1:8091/`
@@ -161,6 +161,10 @@
   - `PASS/FAIL` 列按别名识别（如 `pass/良品/ok`、`fail/不良/ng/抛料`）。
   - `UseOkNgSplitTables=true` 时改读 `{yyyy-MM-dd}-产品记录表.csv`（OK）与 `{yyyy-MM-dd}-抛料记录表.csv`（NG），优先日目录再回根目录。
   - 分表模式按时间列逐行累计到小时桶（0-23），超范围行丢弃。
+- 状态记录表 CSV（报表/状态分析解析器）：
+  - 报表生成按 `MachineStateLogPath` 查找 `yyyy-MM-dd-状态记录表.csv`，同时兼容日目录和 `MACHINESTATE` 命名。
+  - 支持“事件型状态记录表”字段：`日期/设备当前状态/设备历史状态/设备状态改变时间/设备状态信息/设备状态代码/设备状态细节`；按状态改变时间排序，用下一条改变时间推导当前状态持续时长，最后一条默认延伸到当日 24:00。
+  - 状态码按 `1=正常运行`、`2=空闲`、`5=LINEDOWN-报警` 纳入产能日报/周报；报表同时输出 UPH、Yield、Tossing 指标说明。
 - 报警 CSV（WPF/预警）：
   - `flatFileLayout=true`：按日目录 `yyyy-MM-dd` 扫描；
   - `flatFileLayout=false`：按根目录扫描符合 `yyyy-MM-dd.csv` 或 `yyyy-MM-dd-报警记录表.csv` 的文件；
@@ -170,7 +174,7 @@
   - 页面手动选择单个 CSV，不做目录自动扫描或定时补齐。
   - 使用 `CsvEncoding.OpenReader` + `TextFieldParser` 读取，支持带引号字段。
   - 核心字段为 `start_time/end_time/time_in_state/state/d.machine_state/entity/station/line/rfid/d.code/d.error_message/d.error_detail`。
-  - 状态语义当前按 `1=运行`、`2=待机/空闲`、`4=日常维护`、`5=异常/停机` 处理；`Plan downtime/plan downtime` 单独归为计划停机。
+  - 状态语义当前按 `1=正常运行`、`2=空闲`、`4=日常维护`、`5=LINEDOWN-报警` 处理；`Plan downtime/plan downtime` 单独归为计划停机。
   - 有起始时间的状态片段会按持续时长拆分到小时桶；缺少 `end_time` 时优先按 `start_time + time_in_state` 补齐，缺少有效时长的行跳过并写入 warning。
 - IO 映射（MCP）：
   - `IoMapRepository.LoadFromXlsx` 读取 `IoMapCsvPath` 指定 Excel（默认首工作表，表头行=1）。
@@ -230,7 +234,7 @@
   - 本地库存管理（文件仓储），支持备件 CRUD 与入库/出库/调整、流水查看。
 - **ConfigView**：
   - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
-  - 设置页提供 `MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`、各业务 Key（含 `MachineStateKey`）、`MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule`、`EnableAutoWindowsNotification` 等配置入口；本地路由链路使用 `BrainKey` 与 `ExecutorKey` 分别调用主脑与执行器 workflow。
+  - 设置页提供 `ProductionLogPath`、`AlarmLogPath`、`MachineStateLogPath`、`MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`、各业务 Key（含 `MachineStateKey`）、`MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule`、`EnableAutoWindowsNotification` 等配置入口；本地路由链路使用 `BrainKey` 与 `ExecutorKey` 分别调用主脑与执行器 workflow。
   - `TitleBarText` 用于主窗体顶部标题栏中间文案，保存后会通过 `ConfigChanged` 动态生效。
   - `MachineCommandBaseUrl` 供机台控制页与 McpServer 机台命令工具共用；`WorkHttpServerPrefix` 供主窗体本地 `WorkHttpServer` 监听使用，这两项保存后需重启程序生效。
   - `MachineCode` 作为 AUTO 分析统一机台编码来源，也作为智能体控制独立链路的默认机台标识来源；`User` 作为 Dify 调用统一用户标识来源。
@@ -265,8 +269,8 @@
   - 日报：`{Type}_{yyyy-MM-dd}.md`
   - 周报：`{Type}_{start~end}.md`
 - 生成链路：
-  - `ReportCalculators` 本地聚合 CSV
-  - `ReportPromptBuilders` 组装任务 + 数据 JSON
+  - `ReportCalculators` 本地聚合产能/报警 CSV；产能日报与产能周报会额外按 `MachineStateLogPath` 聚合状态记录表，生成正常运行、空闲、LINEDOWN、UPH、Yield、Tossing 摘要。
+  - `ReportPromptBuilders` 组装任务 + 数据 JSON，并在产能类报表 prompt 中固定说明状态码与 UPH/Yield/Tossing 定义。
   - `LlmWorkflowClient` 调用 `URL/workflows/run`（`ReportKey`）
   - `ReportMarkdownFormatters` 合成最终 Markdown
 - 调度策略：

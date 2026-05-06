@@ -31,6 +31,18 @@ namespace EW_Assistant.Warnings
             }
         }
 
+        /// <summary>状态记录表 CSV 根目录，优先取配置文件。</summary>
+        public static string MachineStateCsvRoot
+        {
+            get
+            {
+                var cfg = ConfigService.Current;
+                if (cfg != null && !string.IsNullOrWhiteSpace(cfg.MachineStateLogPath))
+                    return cfg.MachineStateLogPath;
+                return @"D:\Data\T66Data";
+            }
+        }
+
         /// <summary>
         /// 是否启用报警文件层级模式（flatFileLayout=true）。
         /// </summary>
