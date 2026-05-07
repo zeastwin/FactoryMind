@@ -4,7 +4,9 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using EW_Assistant.Domain.Reports;
 using Newtonsoft.Json;
 
@@ -15,11 +17,11 @@ namespace EW_Assistant.Services.Reports
         Package,
         Html,
         Pdf,
-        Markdown
+        Text
     }
 
     /// <summary>
-    /// 报表导出服务：支持导出图文包、HTML、PDF 和原始 Markdown。
+    /// 报表导出服务：支持导出图文包、HTML、PDF 和纯文本。
     /// </summary>
     public class ReportExportService
     {
@@ -55,8 +57,8 @@ namespace EW_Assistant.Services.Reports
                 case ReportExportFormat.Pdf:
                     ExportPdf(info, targetPath);
                     break;
-                case ReportExportFormat.Markdown:
-                    _storage.ExportReportFile(info, targetPath);
+                case ReportExportFormat.Text:
+                    ExportText(info, targetPath);
                     break;
                 default:
                     throw new InvalidOperationException("不支持的导出格式：" + format);
@@ -100,6 +102,13 @@ namespace EW_Assistant.Services.Reports
                 bundle.StandaloneHtml,
                 targetPath,
                 "未检测到可用于导出 PDF 的 Edge/Chrome 浏览器。建议先导出 HTML，或在系统中安装 Microsoft Edge。");
+        }
+
+        private void ExportText(ReportInfo info, string targetPath)
+        {
+            var bundle = BuildBundle(info);
+            EnsureTargetParentDirectory(targetPath);
+            File.WriteAllText(targetPath, BuildPlainTextReport(bundle), new UTF8Encoding(true));
         }
 
         private ReportExportBundle BuildBundle(ReportInfo info)
@@ -184,12 +193,12 @@ namespace EW_Assistant.Services.Reports
 
             if (!string.IsNullOrWhiteSpace(bundle.SourceMarkdown))
             {
-                File.WriteAllText(Path.Combine(rootDir, "report.md"), bundle.SourceMarkdown, new UTF8Encoding(true));
+                File.WriteAllText(Path.Combine(rootDir, "report.txt"), BuildPlainTextReport(bundle), new UTF8Encoding(true));
             }
 
             if (!string.IsNullOrWhiteSpace(bundle.AnalysisMarkdown))
             {
-                File.WriteAllText(Path.Combine(rootDir, "analysis.md"), bundle.AnalysisMarkdown, new UTF8Encoding(true));
+                File.WriteAllText(Path.Combine(rootDir, "analysis.txt"), MarkdownPlainTextConverter.Convert(bundle.AnalysisMarkdown), new UTF8Encoding(true));
             }
 
             if (!string.IsNullOrWhiteSpace(bundle.DataJson))
@@ -224,8 +233,8 @@ namespace EW_Assistant.Services.Reports
         private static IList<string> BuildIncludedFiles(ReportExportBundle bundle, bool includeChartAssets)
         {
             var files = new List<string> { "report.html" };
-            if (!string.IsNullOrWhiteSpace(bundle.SourceMarkdown)) files.Add("report.md");
-            if (!string.IsNullOrWhiteSpace(bundle.AnalysisMarkdown)) files.Add("analysis.md");
+            if (!string.IsNullOrWhiteSpace(bundle.SourceMarkdown)) files.Add("report.txt");
+            if (!string.IsNullOrWhiteSpace(bundle.AnalysisMarkdown)) files.Add("analysis.txt");
             if (!string.IsNullOrWhiteSpace(bundle.DataJson)) files.Add("data.json");
             files.Add("manifest.json");
 
@@ -238,6 +247,205 @@ namespace EW_Assistant.Services.Reports
             }
 
             return files;
+        }
+
+        private static string BuildPlainTextReport(ReportExportBundle bundle)
+        {
+            if (bundle == null)
+            {
+                return string.Empty;
+            }
+
+            var sections = new List<string>();
+            var header = BuildPlainTextHeader(bundle.Info);
+            if (!string.IsNullOrWhiteSpace(header))
+            {
+                sections.Add(header);
+            }
+
+            var reportText = MarkdownPlainTextConverter.Convert(bundle.SourceMarkdown);
+            if (!string.IsNullOrWhiteSpace(reportText))
+            {
+                sections.Add(reportText);
+            }
+            else
+            {
+                var analysisText = MarkdownPlainTextConverter.Convert(bundle.AnalysisMarkdown);
+                if (!string.IsNullOrWhiteSpace(analysisText))
+                {
+                    sections.Add("AI 分析正文" + Environment.NewLine + analysisText);
+                }
+            }
+
+            return string.Join(Environment.NewLine + Environment.NewLine, sections.Where(s => !string.IsNullOrWhiteSpace(s))).Trim() +
+                   Environment.NewLine;
+        }
+
+        private static string BuildPlainTextHeader(ReportInfo info)
+        {
+            if (info == null)
+            {
+                return string.Empty;
+            }
+
+            var lines = new List<string>();
+            if (!string.IsNullOrWhiteSpace(info.Title))
+            {
+                lines.Add(info.Title.Trim());
+            }
+
+            if (!string.IsNullOrWhiteSpace(info.TypeDisplayName))
+            {
+                lines.Add("报表类型：" + info.TypeDisplayName.Trim());
+            }
+
+            if (!string.IsNullOrWhiteSpace(info.DateLabel))
+            {
+                lines.Add("统计周期：" + info.DateLabel.Trim());
+            }
+
+            lines.Add("生成时间：" + info.GeneratedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+            lines.Add("导出时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+            return string.Join(Environment.NewLine, lines);
+        }
+
+        private static class MarkdownPlainTextConverter
+        {
+            public static string Convert(string markdown)
+            {
+                if (string.IsNullOrWhiteSpace(markdown))
+                {
+                    return string.Empty;
+                }
+
+                var lines = markdown.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+                var sb = new StringBuilder();
+                var inCodeBlock = false;
+                var pendingBlank = false;
+
+                foreach (var rawLine in lines)
+                {
+                    var line = rawLine ?? string.Empty;
+                    var trimmed = line.Trim();
+
+                    if (trimmed.StartsWith("```", StringComparison.Ordinal))
+                    {
+                        inCodeBlock = !inCodeBlock;
+                        continue;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(trimmed))
+                    {
+                        pendingBlank = sb.Length > 0;
+                        continue;
+                    }
+
+                    if (pendingBlank && sb.Length > 0)
+                    {
+                        sb.AppendLine();
+                        pendingBlank = false;
+                    }
+
+                    if (!inCodeBlock && IsMarkdownTableSeparator(trimmed))
+                    {
+                        continue;
+                    }
+
+                    var text = inCodeBlock
+                        ? line.TrimEnd()
+                        : ConvertLine(trimmed);
+
+                    if (!string.IsNullOrWhiteSpace(text))
+                    {
+                        sb.AppendLine(text);
+                    }
+                }
+
+                return TrimTrailingBlankLines(sb.ToString());
+            }
+
+            private static string ConvertLine(string line)
+            {
+                if (LooksLikeMarkdownTableRow(line))
+                {
+                    return string.Join("\t", SplitMarkdownTableRow(line).Select(CleanInlineMarkdown).Where(c => !string.IsNullOrWhiteSpace(c)));
+                }
+
+                line = Regex.Replace(line, @"^#{1,6}\s+", string.Empty);
+                line = Regex.Replace(line, @"^>\s?", string.Empty);
+                line = Regex.Replace(line, @"^\s*[-*+]\s+", "- ");
+                line = Regex.Replace(line, @"^\s*(\d+)[.)]\s+", "$1. ");
+                return CleanInlineMarkdown(line);
+            }
+
+            private static string CleanInlineMarkdown(string text)
+            {
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    return string.Empty;
+                }
+
+                var cleaned = text.Trim();
+                cleaned = Regex.Replace(cleaned, @"!\[(.*?)\]\((.*?)\)", "$1");
+                cleaned = Regex.Replace(cleaned, @"\[(.*?)\]\((.*?)\)", m =>
+                {
+                    var label = m.Groups[1].Value;
+                    var url = m.Groups[2].Value;
+                    return string.IsNullOrWhiteSpace(url) ? label : label + " (" + url + ")";
+                });
+                cleaned = cleaned.Replace("**", string.Empty)
+                                 .Replace("__", string.Empty)
+                                 .Replace("`", string.Empty);
+                cleaned = Regex.Replace(cleaned, @"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)", "$1");
+                cleaned = Regex.Replace(cleaned, @"(?<!_)_(?!_)(.+?)(?<!_)_(?!_)", "$1");
+                cleaned = Regex.Replace(cleaned, @"<[^>]+>", string.Empty);
+                cleaned = WebUtility.HtmlDecode(cleaned);
+                return Regex.Replace(cleaned, @"[ \t]+", " ").Trim();
+            }
+
+            private static bool LooksLikeMarkdownTableRow(string line)
+            {
+                return !string.IsNullOrWhiteSpace(line) &&
+                       line.IndexOf('|') >= 0 &&
+                       (line.StartsWith("|", StringComparison.Ordinal) || line.EndsWith("|", StringComparison.Ordinal));
+            }
+
+            private static bool IsMarkdownTableSeparator(string line)
+            {
+                if (!LooksLikeMarkdownTableRow(line))
+                {
+                    return false;
+                }
+
+                var cells = SplitMarkdownTableRow(line);
+                return cells.Count > 0 && cells.All(c => Regex.IsMatch(c.Trim(), @"^:?-{3,}:?$"));
+            }
+
+            private static IList<string> SplitMarkdownTableRow(string line)
+            {
+                var normalized = line.Trim();
+                if (normalized.StartsWith("|", StringComparison.Ordinal))
+                {
+                    normalized = normalized.Substring(1);
+                }
+
+                if (normalized.EndsWith("|", StringComparison.Ordinal))
+                {
+                    normalized = normalized.Substring(0, normalized.Length - 1);
+                }
+
+                return normalized.Split('|').Select(c => c.Trim()).ToList();
+            }
+
+            private static string TrimTrailingBlankLines(string value)
+            {
+                if (string.IsNullOrEmpty(value))
+                {
+                    return string.Empty;
+                }
+
+                return value.TrimEnd('\r', '\n', ' ', '\t');
+            }
         }
 
         private static void TryDeleteDirectory(string path)

@@ -103,8 +103,9 @@ namespace EW_Assistant.Views.Reports
             try
             {
                 var format = ReportWindowHelper.ResolveExportFormat(dialog.FilterIndex, dialog.FileName);
-                _exportService.Export(_reportInfo, format, dialog.FileName);
-                MainWindow.PostProgramInfo("报表已导出：" + dialog.FileName, "ok");
+                var targetPath = ReportWindowHelper.NormalizeExportFilePath(format, dialog.FileName);
+                _exportService.Export(_reportInfo, format, targetPath);
+                MainWindow.PostProgramInfo("报表已导出：" + targetPath, "ok");
             }
             catch (Exception ex)
             {

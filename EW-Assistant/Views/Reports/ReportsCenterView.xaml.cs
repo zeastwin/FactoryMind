@@ -78,10 +78,11 @@ namespace EW_Assistant.Views.Reports
             }
 
             var format = ReportWindowHelper.ResolveExportFormat(dialog.FilterIndex, dialog.FileName);
+            var targetPath = ReportWindowHelper.NormalizeExportFilePath(format, dialog.FileName);
             string error;
-            if (_viewModel.TryExportReport(info, format, dialog.FileName, out error))
+            if (_viewModel.TryExportReport(info, format, targetPath, out error))
             {
-                MainWindow.PostProgramInfo("报表已导出：" + dialog.FileName, "ok");
+                MainWindow.PostProgramInfo("报表已导出：" + targetPath, "ok");
             }
             else
             {

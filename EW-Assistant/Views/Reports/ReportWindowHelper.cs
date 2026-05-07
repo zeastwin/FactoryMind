@@ -9,7 +9,7 @@ namespace EW_Assistant.Views.Reports
 {
     internal static class ReportWindowHelper
     {
-        private const string ExportFilter = "图文报表包 (*.zip)|*.zip|HTML 文件 (*.html)|*.html|PDF 文件 (*.pdf)|*.pdf|Markdown 文件 (*.md)|*.md";
+        private const string ExportFilter = "图文报表包 (*.zip)|*.zip|HTML 文件 (*.html)|*.html|PDF 文件 (*.pdf)|*.pdf|纯文本文件 (*.txt)|*.txt";
 
         public static SaveFileDialog CreateExportDialog(ReportInfo info, string title)
         {
@@ -34,7 +34,7 @@ namespace EW_Assistant.Views.Reports
                 case 3:
                     return ReportExportFormat.Pdf;
                 case 4:
-                    return ReportExportFormat.Markdown;
+                    return ReportExportFormat.Text;
             }
 
             var extension = Path.GetExtension(fileName) ?? string.Empty;
@@ -54,7 +54,39 @@ namespace EW_Assistant.Views.Reports
                 return ReportExportFormat.Pdf;
             }
 
-            return ReportExportFormat.Markdown;
+            return ReportExportFormat.Text;
+        }
+
+        public static string NormalizeExportFilePath(ReportExportFormat format, string fileName)
+        {
+            if (string.IsNullOrWhiteSpace(fileName))
+            {
+                return fileName;
+            }
+
+            var extension = Path.GetExtension(fileName) ?? string.Empty;
+            switch (format)
+            {
+                case ReportExportFormat.Package:
+                    return extension.Equals(".zip", StringComparison.OrdinalIgnoreCase)
+                        ? fileName
+                        : Path.ChangeExtension(fileName, ".zip");
+                case ReportExportFormat.Html:
+                    return extension.Equals(".html", StringComparison.OrdinalIgnoreCase) ||
+                           extension.Equals(".htm", StringComparison.OrdinalIgnoreCase)
+                        ? fileName
+                        : Path.ChangeExtension(fileName, ".html");
+                case ReportExportFormat.Pdf:
+                    return extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase)
+                        ? fileName
+                        : Path.ChangeExtension(fileName, ".pdf");
+                case ReportExportFormat.Text:
+                    return extension.Equals(".txt", StringComparison.OrdinalIgnoreCase)
+                        ? fileName
+                        : Path.ChangeExtension(fileName, ".txt");
+                default:
+                    return fileName;
+            }
         }
 
         public static bool TryRevealInExplorer(string filePath, out string errorMessage)
@@ -92,7 +124,7 @@ namespace EW_Assistant.Views.Reports
                 baseName = "report";
             }
 
-            return baseName + ".zip";
+            return baseName;
         }
     }
 }

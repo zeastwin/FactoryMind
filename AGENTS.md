@@ -210,7 +210,7 @@
   - 展示 CPU/进程、内存、磁盘、规则事件与 AI 分析历史。
   - 支持手动触发测试事件 `CPU_TOTAL_HIGH_TEST` 并立即分析。
 - **ReportsCenterView**：
-  - 浏览/生成/重生成/导出 `DailyProd`、`DailyAlarm`、`WeeklyProd`、`WeeklyAlarm` Markdown 报表。
+  - 浏览/生成/重生成 `DailyProd`、`DailyAlarm`、`WeeklyProd`、`WeeklyAlarm` 报表；内部仍以 Markdown 存储，用户导出支持图文包、HTML、PDF 与纯文本 TXT。
 - **WarningCenterView**：
   - 规则引擎 + 工单 + AI 分析。
   - 页面仅负责展示与人工处理；后台 `WarningMonitorService` 每 10 秒检查产能/报警文件写入时间，变更后重算并异步补齐 AI 分析。
@@ -274,6 +274,7 @@
   - `ReportPromptBuilders` 组装任务 + 数据 JSON，并在产能类报表 prompt 中固定说明状态码与 UPH/Yield/Tossing 定义。
   - `LlmWorkflowClient` 调用 `URL/workflows/run`（`ReportKey`）
   - `ReportMarkdownFormatters` 合成最终 Markdown
+  - `ReportExportService` 对外导出图文包、HTML、PDF 与纯文本 TXT；图文包内的正文与分析文本使用 `.txt`，不再输出 `.md`
 - 调度策略：
   - `ReportScheduler` 每 30 分钟检查一次
   - 检查最近 3 天窗口（含今天），自动跳过当天日报，仅补历史日报
