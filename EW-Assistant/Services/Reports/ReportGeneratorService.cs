@@ -196,6 +196,7 @@ namespace EW_Assistant.Services.Reports
                     LogGenerationStarted(type, start, end);
                     promptText = BuildPromptTraceText(prompt);
                     var analysisMd = await _llm.GenerateMarkdownAsync(prompt.ReportTask, prompt.ReportDataJson, token).ConfigureAwait(false);
+                    analysisMd = NormalizeAnalysisMarkdown(type, analysisMd);
                     var fullMd = renderMarkdown(data, analysisMd);
                     var path = savePackage(fullMd, analysisMd, prompt.ReportDataJson);
 
@@ -304,6 +305,17 @@ namespace EW_Assistant.Services.Reports
             }
 
             return sb.Length > 0 ? sb.ToString() : null;
+        }
+
+        private static string NormalizeAnalysisMarkdown(ReportType type, string analysisMarkdown)
+        {
+            if (string.IsNullOrWhiteSpace(analysisMarkdown))
+            {
+                return string.Empty;
+            }
+
+            var extracted = ReportAnalysisMarkdownExtractor.Extract(type, analysisMarkdown);
+            return !string.IsNullOrWhiteSpace(extracted) ? extracted.Trim() : analysisMarkdown.Trim();
         }
 
         private static string GetDailyProdSkipReason(DailyProdData data)

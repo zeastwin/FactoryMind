@@ -40,7 +40,7 @@ namespace EW_Assistant.Services.Reports
             var sb = new StringBuilder();
             sb.AppendLine(string.Format("你是一名工厂产能分析师，请基于本地 CSV 统计结果编写 **{0:yyyy-MM-dd} 的当日产能报表分析**。", data.Date));
             sb.AppendLine("报表页中的 KPI、图表、逐小时明细已经由本地程序生成；你只负责输出“AI 分析正文”，不要重复抄写表格或逐项罗列 JSON。");
-            sb.AppendLine("数据来源包括生产 CSV，以及可选的状态记录表；本地已计算出逐小时产能、UPH、Yield、Tossing、状态时长、峰值/低谷、停机窗口等结构化字段。");
+            sb.AppendLine("数据来源包括生产 CSV，以及可选的状态记录表；本地已计算出逐小时产能、UPH、Yield、Tossing、状态时长、峰值/低谷、无产出窗口等结构化字段。");
             sb.AppendLine("状态码说明：1=正常运行，2=空闲，5=LINEDOWN-报警；UPH 为单位小时产出，Yield=PASS/(PASS+Tossing)，Tossing 为 FAIL/NG/抛料数量。");
             sb.AppendLine("你需要输出以下章节（只做文字分析，不再调用工具）：");
             sb.AppendLine("1) ## 趋势洞察：结合峰值/低谷/状态记录表的运行/空闲/LINEDOWN、UPH、低良率与 Tossing 时段，给出 4-6 条业务可读的洞察。");
@@ -49,9 +49,11 @@ namespace EW_Assistant.Services.Reports
             sb.AppendLine();
             sb.AppendLine("写作要求：");
             sb.AppendLine("- 使用中文商务语气，避免开发术语；");
+            sb.AppendLine("- 正文优先使用中文指标名，英文缩写只在必要时作为括注出现；");
             sb.AppendLine("- 结论必须基于提供的 JSON 数据，不要编造；");
             sb.AppendLine("- 重点关注运行/空闲/LINEDOWN 对 UPH、Yield、Tossing 的影响，以及可执行的改进措施；");
-            sb.AppendLine("- 不要输出总标题，不要重复“概览指标/逐小时明细”等固定章节名。");
+            sb.AppendLine("- 不要输出总标题，不要重复“概览指标/逐小时明细”等固定章节名；");
+            sb.AppendLine("- Downtimes 表示连续无产出的小时窗口，不等同于状态记录表中的 LINEDOWN 停线报警。");
             sb.AppendLine();
             sb.AppendLine("下方提供当日的 JSON 数据，请充分利用。");
 
@@ -139,7 +141,7 @@ namespace EW_Assistant.Services.Reports
             sb.AppendLine("2) ## 重点洞察：结合 bestDays/worstDays/趋势，以及运行/空闲/LINEDOWN 对产能的影响，给 4-6 条洞察。");
             sb.AppendLine("3) ## 风险与改进：给 2-4 条措施，明确验证指标。");
             sb.AppendLine("4) ## 数据注意事项：引用 warnings（无则写“无”）。");
-            sb.AppendLine("要求：中文商务语气，依据 JSON，不要编造，条理清晰，不要重复固定 KPI 表和日度表。");
+            sb.AppendLine("要求：中文商务语气，依据 JSON，不要编造，条理清晰，不要重复固定 KPI 表和日度表；正文优先使用中文指标名，英文缩写只在必要时作为括注出现。");
             return sb.ToString();
         }
     }

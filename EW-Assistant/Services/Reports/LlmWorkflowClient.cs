@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using EW_Assistant.Services;
@@ -112,7 +113,44 @@ namespace EW_Assistant.Services.Reports
                 }
             }
 
-            return text.Trim();
+            return StripReasoningBlocks(text).Trim();
+        }
+
+        private static string StripReasoningBlocks(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return string.Empty;
+            }
+
+            var cleaned = text;
+            foreach (var tag in new[] { "think", "thinking", "reasoning" })
+            {
+                cleaned = Regex.Replace(
+                    cleaned,
+                    "<" + tag + @"\b[^>]*>.*?</" + tag + ">",
+                    string.Empty,
+                    RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            }
+
+            return StripUnclosedReasoningBlock(cleaned);
+        }
+
+        private static string StripUnclosedReasoningBlock(string text)
+        {
+            var index = text.IndexOf("<think", StringComparison.OrdinalIgnoreCase);
+            if (index < 0)
+            {
+                return text;
+            }
+
+            var nextHeading = text.IndexOf("\n## ", index, StringComparison.Ordinal);
+            if (nextHeading >= 0)
+            {
+                return (text.Substring(0, index) + text.Substring(nextHeading + 1)).Trim();
+            }
+
+            return text.Substring(0, index).Trim();
         }
     }
 }

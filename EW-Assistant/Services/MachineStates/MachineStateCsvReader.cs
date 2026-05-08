@@ -443,6 +443,12 @@ namespace EW_Assistant.Services.MachineStates
             var parsed = ParseDateTime(value);
             if (parsed.HasValue)
             {
+                if (fallbackDate.HasValue && parsed.Value.Date != fallbackDate.Value.Date)
+                {
+                    // 状态记录表的“日期”列是业务日期；部分导出会在改变时间里带入错误日期，仅时间有效。
+                    return fallbackDate.Value.Date + parsed.Value.TimeOfDay;
+                }
+
                 return parsed;
             }
 

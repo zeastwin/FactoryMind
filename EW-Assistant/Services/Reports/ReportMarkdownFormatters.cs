@@ -56,8 +56,8 @@ namespace EW_Assistant.Services.Reports
             {
                 sb.AppendLine("| 运行 UPH | " + FormatDouble(data.RunningUph) + " |");
             }
-            sb.AppendLine("| Tossing（抛料/不良） | " + FormatInt(data.Tossing) + " |");
-            sb.AppendLine("| Tossing Rate | " + FormatPercent(data.TossingRate) + " |");
+            sb.AppendLine("| 抛料/不良（Tossing） | " + FormatInt(data.Tossing) + " |");
+            sb.AppendLine("| 抛料率 | " + FormatPercent(data.TossingRate) + " |");
             sb.AppendLine("| **活跃小时** | **" + data.ActiveHours + " 小时** |");
             sb.AppendLine("| **近似稼动率** | **" + FormatPercent(data.ActiveRate) + "** |");
             AppendStateKpiRows(sb, data.StateSummary);
@@ -68,7 +68,7 @@ namespace EW_Assistant.Services.Reports
 
             sb.AppendLine("| 峰值小时 | " + (string.IsNullOrWhiteSpace(peakText) ? "无" : peakText) + " |");
             sb.AppendLine("| 低谷小时 | " + (string.IsNullOrWhiteSpace(valleyText) ? "无" : valleyText) + " |");
-            sb.AppendLine("| 最长停机窗口 | " + (string.IsNullOrWhiteSpace(downtimeText) ? "无" : downtimeText) + " |");
+            sb.AppendLine("| 最长无产出窗口 | " + (string.IsNullOrWhiteSpace(downtimeText) ? "无" : downtimeText) + " |");
             sb.AppendLine("| 波动指数（CV） | " + FormatPercent(data.Cv) + " |");
             sb.AppendLine();
         }
@@ -102,14 +102,14 @@ namespace EW_Assistant.Services.Reports
 
             sb.AppendLine("| 正常运行（状态码1） | " + FormatSeconds(state.RunningSeconds) + " / " + FormatPercent(state.RunningRate) + " |");
             sb.AppendLine("| 空闲（状态码2） | " + FormatSeconds(state.IdleSeconds) + " / " + FormatPercent(state.IdleRate) + " |");
-            sb.AppendLine("| LINEDOWN-报警（状态码5） | " + FormatSeconds(state.LineDownSeconds) + " / " + FormatPercent(state.LineDownRate) + " |");
+            sb.AppendLine("| 停线报警（状态码5/LINEDOWN） | " + FormatSeconds(state.LineDownSeconds) + " / " + FormatPercent(state.LineDownRate) + " |");
         }
 
         private static void AppendDowntimeAndPeaks(StringBuilder sb, DailyProdData data)
         {
             if (data.Downtimes != null && data.Downtimes.Count > 0)
             {
-                sb.AppendLine("> 停机窗口：" + BuildDowntimeText(data.Downtimes));
+                sb.AppendLine("> 无产出窗口：" + BuildDowntimeText(data.Downtimes));
                 sb.AppendLine();
             }
         }
@@ -119,8 +119,8 @@ namespace EW_Assistant.Services.Reports
             var hasStateData = HasStateData(data.StateSummary);
             sb.AppendLine("## 逐小时明细");
             sb.AppendLine(hasStateData
-                ? "| 时段 | PASS | Tossing | 总量 | UPH | Yield | 状态概况 |"
-                : "| 时段 | PASS | Tossing | 总量 | UPH | Yield |");
+                ? "| 时段 | PASS | 抛料/不良 | 总量 | UPH | 良率 | 状态概况 |"
+                : "| 时段 | PASS | 抛料/不良 | 总量 | UPH | 良率 |");
             sb.AppendLine(hasStateData
                 ? "|---|---:|---:|---:|---:|---:|---|"
                 : "|---|---:|---:|---:|---:|---:|");
@@ -195,7 +195,7 @@ namespace EW_Assistant.Services.Reports
 
             return "运行 " + FormatSeconds(h.RunningSeconds) +
                    "；空闲 " + FormatSeconds(h.IdleSeconds) +
-                   "；LINEDOWN " + FormatSeconds(h.LineDownSeconds);
+                   "；停线报警 " + FormatSeconds(h.LineDownSeconds);
         }
 
         private static bool HasStateData(ReportMachineStateSummary state)
@@ -320,8 +320,8 @@ namespace EW_Assistant.Services.Reports
             {
                 sb.AppendLine("| 运行 UPH | " + FormatDouble(data.RunningUph) + " | 总产量 / 状态记录表正常运行小时 |");
             }
-            sb.AppendLine("| Tossing 总量 | " + FormatInt(data.Tossing) + " | FAIL/NG/抛料数量总和 |");
-            sb.AppendLine("| Tossing Rate | " + FormatPercent(data.TossingRate) + " | Tossing / 总产量 |");
+            sb.AppendLine("| 抛料/不良总量（Tossing） | " + FormatInt(data.Tossing) + " | FAIL/NG/抛料数量总和 |");
+            sb.AppendLine("| 抛料率 | " + FormatPercent(data.TossingRate) + " | 抛料/不良 / 总产量 |");
             sb.AppendLine("| 周均良率 | " + FormatPercent(data.AvgYield) + " | 7 天良率平均 |");
             sb.AppendLine("| 中位产量 | " + FormatInt(data.MedianTotal) + " | 7 天日产量中位数 |");
             sb.AppendLine("| 产量波动 | " + FormatPercent(data.Volatility) + " | 日产量的变异系数（CV） |");
@@ -340,8 +340,8 @@ namespace EW_Assistant.Services.Reports
             var hasStateData = HasStateData(data.StateSummary);
             sb.AppendLine("## 日度表现");
             sb.AppendLine(hasStateData
-                ? "| 日期 | PASS | Tossing | 总量 | UPH | Yield | 运行 | 空闲 | LINEDOWN | 备注 |"
-                : "| 日期 | PASS | Tossing | 总量 | UPH | Yield | 备注 |");
+                ? "| 日期 | PASS | 抛料/不良 | 总量 | UPH | 良率 | 运行 | 空闲 | 停线报警 | 备注 |"
+                : "| 日期 | PASS | 抛料/不良 | 总量 | UPH | 良率 | 备注 |");
             sb.AppendLine(hasStateData
                 ? "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|"
                 : "|---|---:|---:|---:|---:|---:|---|");
@@ -394,7 +394,7 @@ namespace EW_Assistant.Services.Reports
 
             sb.AppendLine("| 正常运行（状态码1） | " + FormatSeconds(state.RunningSeconds) + " / " + FormatPercent(state.RunningRate) + " | 一周内状态记录表累计 |");
             sb.AppendLine("| 空闲（状态码2） | " + FormatSeconds(state.IdleSeconds) + " / " + FormatPercent(state.IdleRate) + " | 一周内状态记录表累计 |");
-            sb.AppendLine("| LINEDOWN-报警（状态码5） | " + FormatSeconds(state.LineDownSeconds) + " / " + FormatPercent(state.LineDownRate) + " | 一周内状态记录表累计 |");
+            sb.AppendLine("| 停线报警（状态码5/LINEDOWN） | " + FormatSeconds(state.LineDownSeconds) + " / " + FormatPercent(state.LineDownRate) + " | 一周内状态记录表累计 |");
         }
 
         private static string FormatInt(int value) => value.ToString("N0", CultureInfo.InvariantCulture);

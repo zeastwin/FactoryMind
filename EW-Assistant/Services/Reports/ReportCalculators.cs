@@ -146,7 +146,7 @@ namespace EW_Assistant.Services.Reports
         }
 
         /// <summary>
-        /// 检测连续无产出的时段，输出按时长降序的停机窗口。
+        /// 检测连续无产出的时段，输出按时长降序的无产出窗口。
         /// </summary>
         private static IList<DowntimeWindow> DetectDowntimes(IList<DailyProdHourStat> hours)
         {
@@ -192,10 +192,10 @@ namespace EW_Assistant.Services.Reports
             {
                 new ReportMetricDefinition { Name = "状态码 1", Description = "正常运行，设备处于有效生产/运行状态。" },
                 new ReportMetricDefinition { Name = "状态码 2", Description = "空闲，设备未处于生产运行，但也未进入 LINEDOWN 报警。" },
-                new ReportMetricDefinition { Name = "状态码 5", Description = "LINEDOWN-报警，设备因报警或异常进入停线状态。" },
-                new ReportMetricDefinition { Name = "UPH", Description = "Units Per Hour，按小时桶统计的单位小时产出；日报概览使用有产出小时的平均产出。" },
-                new ReportMetricDefinition { Name = "Yield", Description = "产能良率，按 PASS / (PASS + Tossing) 计算。" },
-                new ReportMetricDefinition { Name = "Tossing", Description = "抛料/不良数量，来自 FAIL、NG 或抛料记录。" }
+                new ReportMetricDefinition { Name = "状态码 5", Description = "停线报警（LINEDOWN），设备因报警或异常进入停线状态。" },
+                new ReportMetricDefinition { Name = "单位小时产出（UPH）", Description = "按小时桶统计的单位小时产出；日报概览使用有产出小时的平均产出。" },
+                new ReportMetricDefinition { Name = "良率（Yield）", Description = "产能良率，按 PASS / (PASS + 抛料/不良) 计算。" },
+                new ReportMetricDefinition { Name = "抛料/不良（Tossing）", Description = "抛料/不良数量，来自 FAIL、NG 或抛料记录。" }
             };
         }
 

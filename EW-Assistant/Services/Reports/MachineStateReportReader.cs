@@ -58,7 +58,8 @@ namespace EW_Assistant.Services.Reports
                 try
                 {
                     var read = _reader.Read(file);
-                    var data = _analyzer.Analyze(read);
+                    var clippedRead = ClipReadResult(read, start, end);
+                    var data = _analyzer.Analyze(clippedRead);
                     Merge(summary, data, start, end, topAlarms);
                 }
                 catch (Exception ex)
@@ -76,6 +77,83 @@ namespace EW_Assistant.Services.Reports
             summary.Days = summary.Days.OrderBy(d => d.Date).ToList();
             ApplyRates(summary);
             return summary;
+        }
+
+        private static MachineStateReadResult ClipReadResult(MachineStateReadResult source, DateTime start, DateTime end)
+        {
+            var result = new MachineStateReadResult();
+            if (source == null)
+            {
+                return result;
+            }
+
+            result.SourceFilePath = source.SourceFilePath;
+            result.SourceFileName = source.SourceFileName;
+            result.SourceHash = source.SourceHash;
+            result.RowCount = source.RowCount;
+
+            foreach (var warning in source.Warnings ?? new List<string>())
+            {
+                result.Warnings.Add(warning);
+            }
+
+            foreach (var record in source.Records ?? new List<MachineStateRecord>())
+            {
+                var clipped = ClipRecord(record, start, end);
+                if (clipped != null)
+                {
+                    result.Records.Add(clipped);
+                }
+            }
+
+            return result;
+        }
+
+        private static MachineStateRecord ClipRecord(MachineStateRecord record, DateTime start, DateTime end)
+        {
+            if (record == null || record.DurationSeconds <= 0d)
+            {
+                return null;
+            }
+
+            DateTime? recordStart = record.StartTime;
+            DateTime? recordEnd = record.EndTime;
+            if (!recordEnd.HasValue && recordStart.HasValue)
+            {
+                recordEnd = recordStart.Value.AddSeconds(record.DurationSeconds);
+            }
+            if (!recordStart.HasValue && recordEnd.HasValue)
+            {
+                recordStart = recordEnd.Value.AddSeconds(-record.DurationSeconds);
+            }
+            if (!recordStart.HasValue || !recordEnd.HasValue)
+            {
+                return null;
+            }
+
+            var clippedStart = recordStart.Value < start ? start : recordStart.Value;
+            var clippedEnd = recordEnd.Value > end ? end : recordEnd.Value;
+            if (clippedEnd <= clippedStart)
+            {
+                return null;
+            }
+
+            return new MachineStateRecord
+            {
+                RowNumber = record.RowNumber,
+                StartTime = clippedStart,
+                EndTime = clippedEnd,
+                DurationSeconds = (clippedEnd - clippedStart).TotalSeconds,
+                StateCode = record.StateCode,
+                MachineState = record.MachineState,
+                Entity = record.Entity,
+                Station = record.Station,
+                Line = record.Line,
+                Rfid = record.Rfid,
+                ErrorCode = record.ErrorCode,
+                ErrorMessage = record.ErrorMessage,
+                ErrorDetail = record.ErrorDetail
+            };
         }
 
         private IEnumerable<string> EnumerateFiles(DateTime start, DateTime end)

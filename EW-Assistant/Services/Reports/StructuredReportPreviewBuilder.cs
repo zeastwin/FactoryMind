@@ -168,7 +168,7 @@ namespace EW_Assistant.Services.Reports
                 CreateKpi("总产量", FormatInt(data.DayTotal), "PASS " + FormatInt(data.DayPass) + " / FAIL " + FormatInt(data.DayFail), "#2563EB"),
                 CreateKpi("当日良率", FormatPercent(data.DayYield), "低良率小时 " + hours.Count(h => h.Total > 0 && h.Yield < 0.85) + " 个", "#16A34A"),
                 CreateKpi("UPH", FormatDouble(data.AvgUph), HasStateData(data.StateSummary) ? "运行 UPH " + FormatDouble(data.RunningUph) : "按有产出小时均值", "#0891B2"),
-                CreateKpi("Tossing", FormatInt(data.Tossing), "占比 " + FormatPercent(data.TossingRate), "#F97316"),
+                CreateKpi("抛料/不良", FormatInt(data.Tossing), "占比 " + FormatPercent(data.TossingRate), "#F97316"),
                 CreateKpi("活跃小时", data.ActiveHours + "/24", "稼动率 " + FormatPercent(data.ActiveRate), "#D97706"),
                 CreateKpi("产量波动", FormatPercent(data.Cv), BuildDowntimeHint(data.Downtimes), "#7C3AED")
             };
@@ -378,7 +378,7 @@ namespace EW_Assistant.Services.Reports
                 CreateKpi("周总产量", FormatInt(data.Total), "PASS " + FormatInt(data.Pass) + " / FAIL " + FormatInt(data.Fail), "#2563EB"),
                 CreateKpi("周整体良率", FormatPercent(data.Yield), "按全周总产量计算", "#16A34A"),
                 CreateKpi("平均 UPH", FormatDouble(data.AvgUph), HasStateData(data.StateSummary) ? "运行 UPH " + FormatDouble(data.RunningUph) : "按有产出小时均值", "#0891B2"),
-                CreateKpi("Tossing", FormatInt(data.Tossing), "占比 " + FormatPercent(data.TossingRate), "#F97316"),
+                CreateKpi("抛料/不良", FormatInt(data.Tossing), "占比 " + FormatPercent(data.TossingRate), "#F97316"),
                 CreateKpi("周均良率", FormatPercent(data.AvgYield), "中位产量 " + FormatInt(data.MedianTotal), "#0891B2"),
                 CreateKpi("产量波动", FormatPercent(data.Volatility), BuildLastDayDeltaHint(data), "#7C3AED")
             };
@@ -582,8 +582,8 @@ namespace EW_Assistant.Services.Reports
         {
             var hasStateData = HasStateData(hours);
             var table = hasStateData
-                ? CreateTable("时段", "PASS", "Tossing", "总量", "UPH", "Yield", "运行", "空闲", "LINEDOWN")
-                : CreateTable("时段", "PASS", "Tossing", "总量", "UPH", "Yield");
+                ? CreateTable("时段", "PASS", "抛料/不良", "总量", "UPH", "良率", "运行", "空闲", "停线报警")
+                : CreateTable("时段", "PASS", "抛料/不良", "总量", "UPH", "良率");
             foreach (var item in hours)
             {
                 if (hasStateData)
@@ -635,8 +635,8 @@ namespace EW_Assistant.Services.Reports
         {
             var hasStateData = HasStateData(days);
             var table = hasStateData
-                ? CreateTable("日期", "PASS", "Tossing", "总量", "UPH", "Yield", "运行", "空闲", "LINEDOWN", "备注")
-                : CreateTable("日期", "PASS", "Tossing", "总量", "UPH", "Yield", "备注");
+                ? CreateTable("日期", "PASS", "抛料/不良", "总量", "UPH", "良率", "运行", "空闲", "停线报警", "备注")
+                : CreateTable("日期", "PASS", "抛料/不良", "总量", "UPH", "良率", "备注");
             foreach (var item in days)
             {
                 if (hasStateData)
@@ -928,11 +928,11 @@ namespace EW_Assistant.Services.Reports
         {
             if (windows == null || windows.Count == 0)
             {
-                return "当天未识别到连续停机窗口";
+                return "当天未识别到连续无产出窗口";
             }
 
             var longest = windows.OrderByDescending(w => w.DurationHours).ThenBy(w => w.StartHour).First();
-            return "最长停机 " + HourRange(longest.StartHour, longest.EndHour) + "，持续 " + longest.DurationHours + " 小时";
+            return "最长无产出 " + HourRange(longest.StartHour, longest.EndHour) + "，持续 " + longest.DurationHours + " 小时";
         }
 
         private static string BuildLastDayDeltaHint(WeeklyProdData data)
