@@ -6,7 +6,7 @@ namespace EW_Assistant.Services
     {
         public static AiAnalysisRecord Build(string content, DateTime timestamp)
         {
-            var normalized = content ?? string.Empty;
+            var normalized = DifyOutputSanitizer.Clean(content);
             var severity = InferSeverity(normalized);
             return new AiAnalysisRecord
             {

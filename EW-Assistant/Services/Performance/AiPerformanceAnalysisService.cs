@@ -74,7 +74,7 @@ namespace EW_Assistant.Services
                         if (!string.IsNullOrWhiteSpace(answer))
                             return answer;
 
-                        return string.IsNullOrWhiteSpace(body) ? string.Empty : body;
+                        return string.IsNullOrWhiteSpace(body) ? string.Empty : DifyOutputSanitizer.Clean(body);
                     }
                 }
             }
@@ -185,10 +185,10 @@ namespace EW_Assistant.Services
             {
                 var obj = JObject.Parse(body);
                 var answer = (string)obj["answer"];
-                if (!string.IsNullOrWhiteSpace(answer)) return answer;
+                if (!string.IsNullOrWhiteSpace(answer)) return DifyOutputSanitizer.Clean(answer);
 
                 var outputText = (string)obj["output_text"];
-                if (!string.IsNullOrWhiteSpace(outputText)) return outputText;
+                if (!string.IsNullOrWhiteSpace(outputText)) return DifyOutputSanitizer.Clean(outputText);
 
                 var data = obj["data"] as JObject;
                 if (data != null)
@@ -197,7 +197,7 @@ namespace EW_Assistant.Services
                     if (outputs != null)
                     {
                         var result = (string)outputs["result"] ?? (string)outputs["text"] ?? (string)outputs["answer"];
-                        if (!string.IsNullOrWhiteSpace(result)) return result;
+                        if (!string.IsNullOrWhiteSpace(result)) return DifyOutputSanitizer.Clean(result);
                     }
                 }
             }

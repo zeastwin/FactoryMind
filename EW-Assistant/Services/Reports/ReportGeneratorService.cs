@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using EW_Assistant.Domain.Reports;
 using EW_Assistant;
 using EW_Assistant.Diagnostics;
+using EW_Assistant.Services;
 
 namespace EW_Assistant.Services.Reports
 {
@@ -309,6 +310,7 @@ namespace EW_Assistant.Services.Reports
 
         private static string NormalizeAnalysisMarkdown(ReportType type, string analysisMarkdown)
         {
+            analysisMarkdown = DifyOutputSanitizer.Clean(analysisMarkdown);
             if (string.IsNullOrWhiteSpace(analysisMarkdown))
             {
                 return string.Empty;

@@ -119,7 +119,7 @@ namespace EW_Assistant.Services.Warnings
 
                         if (!string.IsNullOrWhiteSpace(body))
                         {
-                            return Success(body);
+                            return Success(DifyOutputSanitizer.Clean(body));
                         }
 
                         return Failure("AI 未返回有效分析结果。");
@@ -177,10 +177,10 @@ namespace EW_Assistant.Services.Warnings
             {
                 var obj = JObject.Parse(body);
                 var answer = (string)obj["answer"];
-                if (!string.IsNullOrWhiteSpace(answer)) return answer;
+                if (!string.IsNullOrWhiteSpace(answer)) return DifyOutputSanitizer.Clean(answer);
 
                 var outputText = (string)obj["output_text"];
-                if (!string.IsNullOrWhiteSpace(outputText)) return outputText;
+                if (!string.IsNullOrWhiteSpace(outputText)) return DifyOutputSanitizer.Clean(outputText);
 
                 var data = obj["data"] as JObject;
                 if (data != null)
@@ -189,7 +189,7 @@ namespace EW_Assistant.Services.Warnings
                     if (outputs != null)
                     {
                         var result = (string)outputs["result"] ?? (string)outputs["text"] ?? (string)outputs["answer"];
-                        if (!string.IsNullOrWhiteSpace(result)) return result;
+                        if (!string.IsNullOrWhiteSpace(result)) return DifyOutputSanitizer.Clean(result);
                     }
                 }
             }
@@ -268,10 +268,11 @@ namespace EW_Assistant.Services.Warnings
 
         private static WarningAnalysisResult Success(string markdown)
         {
+            var cleaned = DifyOutputSanitizer.Clean(markdown);
             return new WarningAnalysisResult
             {
-                IsSuccess = !string.IsNullOrWhiteSpace(markdown),
-                Markdown = markdown ?? string.Empty,
+                IsSuccess = !string.IsNullOrWhiteSpace(cleaned),
+                Markdown = cleaned,
                 ErrorMessage = string.Empty,
                 IsTerminalFailure = false
             };

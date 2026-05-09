@@ -77,9 +77,10 @@ namespace EW_Assistant.Services
             // 包裹 replace 回调：替换 UI 的同时，重置累计文本
             void ReplaceSink(string full)
             {
+                var cleaned = full == null ? null : DifyOutputSanitizer.Clean(full);
                 answerSb.Clear();
-                if (full != null) answerSb.Append(full);
-                onReplaceAll?.Invoke(full);
+                if (cleaned != null) answerSb.Append(cleaned);
+                onReplaceAll?.Invoke(cleaned);
             }
 
             // 包裹 complete 回调：写一次完整 Q/A 日志
@@ -89,7 +90,7 @@ namespace EW_Assistant.Services
                 {
                     hasCompleted = true;
                     var elapsed = (DateTime.Now - startAt).TotalSeconds;
-                    WriteLog($"Q: {questionLog}{Environment.NewLine}A: {answerSb}{Environment.NewLine}[耗时]{elapsed:F2}s");
+                    WriteLog($"Q: {questionLog}{Environment.NewLine}A: {DifyOutputSanitizer.Clean(answerSb.ToString())}{Environment.NewLine}[耗时]{elapsed:F2}s");
                 }
                 onComplete?.Invoke();
             }

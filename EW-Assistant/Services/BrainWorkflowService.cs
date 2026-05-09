@@ -71,11 +71,11 @@ namespace EW_Assistant.Services
 
             var decision = AgentControlValueHelper.NormalizeDecision(resultToken.Value<string>("decision"));
             var executorKey = (resultToken.Value<string>("executor_key") ?? string.Empty).Trim();
-            var executorGoal = (resultToken.Value<string>("executor_goal") ?? string.Empty).Trim();
+            var executorGoal = DifyOutputSanitizer.Clean(resultToken.Value<string>("executor_goal"));
             var commandCatalogMode = (resultToken.Value<string>("command_catalog_mode") ?? string.Empty).Trim();
             var completionContractJson = NormalizeCompletionContractJson(resultToken["completion_contract_json"]);
-            var userReply = (resultToken.Value<string>("user_reply") ?? string.Empty).Trim();
-            var reason = (resultToken.Value<string>("reason") ?? string.Empty).Trim();
+            var userReply = DifyOutputSanitizer.Clean(resultToken.Value<string>("user_reply"));
+            var reason = DifyOutputSanitizer.Clean(resultToken.Value<string>("reason"));
 
             if (!string.Equals(decision, "run_executor", StringComparison.OrdinalIgnoreCase))
             {

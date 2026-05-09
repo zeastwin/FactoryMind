@@ -608,7 +608,7 @@ namespace EW_Assistant.Views
                     st.UiBuilder.Append(piece);
 
                 // 流式阶段只更新轻量文本（TextBlock）
-                msg.StreamText = st.UiBuilder.ToString();
+                msg.StreamText = DifyOutputSanitizer.StripReasoningBlocks(st.UiBuilder.ToString());
                 ScrollToEndThrottled();
             });
 
@@ -620,11 +620,12 @@ namespace EW_Assistant.Views
         /// <summary>直接添加最终 Markdown（不走流式）。</summary>
         public void AddBotMarkdownFinal(string md)
         {
+            var cleaned = DifyOutputSanitizer.Clean(md);
             Messages.Add(new MessageItem
             {
                 IsUser = false,
                 Timestamp = DateTime.Now,
-                Markdown = md,
+                Markdown = cleaned,
                 StreamText = null,
                 IsFinal = true
             });
@@ -683,7 +684,7 @@ namespace EW_Assistant.Views
                     Dispatcher.BeginInvoke(new Action(() => AppendAssistantToken(target, token)), DispatcherPriority.Background);
                     return;
                 }
-                target.Markdown = (target.Markdown ?? string.Empty) + token;
+                target.Markdown = DifyOutputSanitizer.Clean((target.Markdown ?? string.Empty) + token);
                 target.Touch();
                 ScrollToEndThrottled();
                 return;
@@ -708,14 +709,14 @@ namespace EW_Assistant.Views
                     Dispatcher.BeginInvoke(new Action(() => ReplaceAssistantMarkdown(target, markdown)), DispatcherPriority.Background);
                     return;
                 }
-                target.Markdown = markdown;
+                target.Markdown = DifyOutputSanitizer.Clean(markdown);
                 target.Touch();
                 ScrollToEndThrottled();
                 return;
             }
 
             // 原子设置“整段替换”快照，交由 UI 线程一次性覆盖
-            Interlocked.Exchange(ref st.ReplaceSnapshot, markdown);
+            Interlocked.Exchange(ref st.ReplaceSnapshot, DifyOutputSanitizer.Clean(markdown));
             st.Flusher.Request();
         }
 
@@ -739,7 +740,7 @@ namespace EW_Assistant.Views
                     st.UiBuilder.Append(piece);
 
                 // 关键：完成时才给 Markdown，并切换 IsFinal
-                var finalText = st.UiBuilder.ToString();
+                var finalText = DifyOutputSanitizer.Clean(st.UiBuilder.ToString());
                 target.Markdown = finalText;
                 target.StreamText = null;   // 可置空以节省内存
                 target.IsFinal = true;      // 触发模板切换到 MdXaml

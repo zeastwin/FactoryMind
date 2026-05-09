@@ -229,7 +229,7 @@ namespace EW_Assistant.Services
                     ? outputs.Value<string>("text")
                     : outputs?["text"]?.ToString(Formatting.None);
 
-            return TryExtractDecisionSummary(resultJson);
+            return TryExtractDecisionSummary(DifyOutputSanitizer.Clean(resultJson));
         }
 
         private static string TryExtractRuntimeCommandSummaryFromEvent(UiCoarseVisionWorkflowStreamEvent evt)
@@ -238,7 +238,7 @@ namespace EW_Assistant.Services
             var body = outputs?["body"]?.Type == JTokenType.String
                 ? outputs.Value<string>("body")
                 : outputs?["body"]?.ToString(Formatting.None);
-            var summary = TryExtractRuntimeCommandSummary(body);
+            var summary = TryExtractRuntimeCommandSummary(DifyOutputSanitizer.Clean(body));
             if (!string.IsNullOrWhiteSpace(summary))
                 return summary;
 
@@ -250,6 +250,7 @@ namespace EW_Assistant.Services
             if (string.IsNullOrWhiteSpace(resultJson))
                 return string.Empty;
 
+            resultJson = DifyOutputSanitizer.Clean(resultJson);
             try
             {
                 var token = JToken.Parse(resultJson);
@@ -419,7 +420,7 @@ namespace EW_Assistant.Services
                 if (token == null || token.Type == JTokenType.Null)
                     continue;
 
-                var value = NormalizeSingleLine(token.Type == JTokenType.String ? token.Value<string>() : token.ToString(Formatting.None));
+                var value = NormalizeSingleLine(DifyOutputSanitizer.Clean(token.Type == JTokenType.String ? token.Value<string>() : token.ToString(Formatting.None)));
                 if (!string.IsNullOrWhiteSpace(value))
                     return value;
             }

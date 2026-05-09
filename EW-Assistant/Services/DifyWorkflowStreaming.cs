@@ -366,10 +366,10 @@ namespace EW_Assistant.Net
                                                          ?? ExtractText(outputs, textOnly: false);
                                     if (!string.IsNullOrWhiteSpace(workflowFinalText))
                                     {
-                                        finalText = workflowFinalText;
+                                        finalText = DifyOutputSanitizer.Clean(workflowFinalText);
                                     }
 
-                                    handle.FinalText = finalText ?? string.Empty;
+                                    handle.FinalText = DifyOutputSanitizer.Clean(finalText);
 
                                     if (aiView != null)
                                         Ui(() => aiView.AddBotMarkdownFinal(string.IsNullOrWhiteSpace(handle.FinalText)
@@ -510,7 +510,7 @@ namespace EW_Assistant.Net
                     return null;
             }
 
-            if (token.Type == JTokenType.String) return token.ToString();
+            if (token.Type == JTokenType.String) return DifyOutputSanitizer.Clean(token.ToString());
 
             if (token is JObject obj)
             {
@@ -525,10 +525,10 @@ namespace EW_Assistant.Net
                 // 任意字符串字段
                 foreach (var p in obj.Properties())
                     if (p.Value.Type == JTokenType.String)
-                        return p.Value.ToString();
+                        return DifyOutputSanitizer.Clean(p.Value.ToString());
 
                 // 兜底：允许返回紧凑 JSON（仅当 textOnly=false）
-                return textOnly ? null : obj.ToString(Formatting.None);
+                return textOnly ? null : DifyOutputSanitizer.Clean(obj.ToString(Formatting.None));
             }
 
             if (token is JArray arr)
@@ -542,7 +542,7 @@ namespace EW_Assistant.Net
             }
 
             // 允许在兜底阶段把数字也转成字符串
-            return textOnly ? null : token.ToString();
+            return textOnly ? null : DifyOutputSanitizer.Clean(token.ToString());
         }
 
 

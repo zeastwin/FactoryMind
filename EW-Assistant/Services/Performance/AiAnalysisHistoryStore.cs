@@ -81,6 +81,7 @@ namespace EW_Assistant.Services
                     var list = JsonConvert.DeserializeObject<List<AiAnalysisRecord>>(json);
                     if (list != null)
                     {
+                        SanitizeRecords(list);
                         list.Sort((a, b) => b.Timestamp.CompareTo(a.Timestamp));
                         TrimOldInternal(list, DateTime.Now);
                         TrimMaxInternal(list);
@@ -95,6 +96,21 @@ namespace EW_Assistant.Services
             }
 
             return new List<AiAnalysisRecord>();
+        }
+
+        private static void SanitizeRecords(List<AiAnalysisRecord> records)
+        {
+            if (records == null)
+                return;
+
+            foreach (var record in records)
+            {
+                if (record == null)
+                    continue;
+
+                record.Content = DifyOutputSanitizer.Clean(record.Content);
+                record.Summary = BuildSummary(record.Content);
+            }
         }
 
         private void SaveToDisk()
@@ -153,6 +169,18 @@ namespace EW_Assistant.Services
                 ? Path.Combine("D:\\", "DataAI")
                 : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DataAI");
             return Path.Combine(baseDir, "performance_ai_history.json");
+        }
+
+        private static string BuildSummary(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return "无分析内容";
+
+            var normalized = text.Replace("\r", " ").Replace("\n", " ").Trim();
+            if (normalized.Length <= 120)
+                return normalized;
+
+            return normalized.Substring(0, 120) + "...";
         }
 
         private void ReportPersistenceIssue(ref DateTime lastReportedAt, string message, Exception ex)

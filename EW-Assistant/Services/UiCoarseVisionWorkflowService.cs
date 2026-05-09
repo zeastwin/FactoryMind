@@ -212,16 +212,16 @@ namespace EW_Assistant.Services
         private static string ExtractResultJson(FileWorkflowResult workflowResult)
         {
             if (workflowResult?.Outputs == null)
-                return workflowResult?.OutputText ?? string.Empty;
+                return DifyOutputSanitizer.Clean(workflowResult?.OutputText);
 
             var token = workflowResult.Outputs["result_json"] ?? workflowResult.Outputs["text"];
             if (token == null || token.Type == JTokenType.Null)
-                return workflowResult.OutputText ?? workflowResult.Outputs.ToString(Formatting.None);
+                return DifyOutputSanitizer.Clean(workflowResult.OutputText ?? workflowResult.Outputs.ToString(Formatting.None));
 
             if (token.Type == JTokenType.String)
-                return token.Value<string>() ?? string.Empty;
+                return DifyOutputSanitizer.Clean(token.Value<string>());
 
-            return token.ToString(Formatting.None);
+            return DifyOutputSanitizer.Clean(token.ToString(Formatting.None));
         }
 
         private static string ExtractErrorMessage(FileWorkflowResult workflowResult)

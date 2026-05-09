@@ -205,6 +205,7 @@
     <Compile Include="Services\ExceptionDiagnosisTemplateService.cs" />
     <Compile Include="Services\DocumentMindMapParser.cs" />
     <Compile Include="Services\DocumentChecklistParser.cs" />
+    <Compile Include="Services\DifyOutputSanitizer.cs" />
     <Compile Include="Services\ExecutorRegistryService.cs" />
     <Compile Include="Services\FileWorkflowClient.cs" />
     <Compile Include="Services\UiTaskRouterService.cs" />

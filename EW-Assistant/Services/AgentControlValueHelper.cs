@@ -48,7 +48,7 @@ namespace EW_Assistant.Services
             if (value is JObject || value is JArray)
                 return value;
 
-            var text = value?.ToString();
+            var text = DifyOutputSanitizer.Clean(value?.ToString());
             if (string.IsNullOrWhiteSpace(text))
                 return fallback;
 

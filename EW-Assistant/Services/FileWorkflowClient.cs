@@ -393,7 +393,7 @@ namespace EW_Assistant.Services
             var text = outputFieldName != null ? outputs[outputFieldName]?.ToString() : null;
             if (string.IsNullOrWhiteSpace(text))
                 text = outputs.ToString(Formatting.None);
-            return text;
+            return DifyOutputSanitizer.Clean(text);
         }
 
         private static string TruncateForStorage(string value, int maxChars)

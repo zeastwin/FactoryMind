@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using EW_Assistant.Domain.MachineStates;
+using EW_Assistant.Services;
 using Newtonsoft.Json;
 
 namespace EW_Assistant.Services.MachineStates
@@ -62,6 +63,7 @@ namespace EW_Assistant.Services.MachineStates
 
             Directory.CreateDirectory(Root);
             var path = BuildReportPath(data);
+            analysisMarkdown = DifyOutputSanitizer.Clean(analysisMarkdown);
             var markdown = MachineStateMarkdownFormatter.Render(data, analysisMarkdown);
             File.WriteAllText(path, markdown, Encoding.UTF8);
             File.WriteAllText(BuildArtifactPath(path, ".analysis.md"), analysisMarkdown ?? string.Empty, Encoding.UTF8);
@@ -81,7 +83,7 @@ namespace EW_Assistant.Services.MachineStates
 
         public string ReadAnalysisContent(MachineStateReportInfo info)
         {
-            return ReadArtifactContent(info, ".analysis.md");
+            return DifyOutputSanitizer.Clean(ReadArtifactContent(info, ".analysis.md"));
         }
 
         public MachineStateAnalysisData ReadDataSnapshot(MachineStateReportInfo info)

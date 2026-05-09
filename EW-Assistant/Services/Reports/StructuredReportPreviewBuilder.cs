@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Windows.Media;
 using EW_Assistant.Domain.Reports;
+using EW_Assistant.Services;
 using Newtonsoft.Json;
 
 namespace EW_Assistant.Services.Reports
@@ -110,7 +111,7 @@ namespace EW_Assistant.Services.Reports
                 var analysis = _storage.ReadReportAnalysisContent(info);
                 if (!string.IsNullOrWhiteSpace(analysis))
                 {
-                    return analysis.Trim();
+                    return DifyOutputSanitizer.Clean(analysis);
                 }
             }
             catch
@@ -122,7 +123,7 @@ namespace EW_Assistant.Services.Reports
             if (!string.IsNullOrWhiteSpace(extracted))
             {
                 needsRegenerateHint = true;
-                return extracted.Trim();
+                return DifyOutputSanitizer.Clean(extracted);
             }
 
             needsRegenerateHint = true;

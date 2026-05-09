@@ -1,3 +1,4 @@
+using EW_Assistant.Services;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -86,15 +87,22 @@ namespace EW_Assistant.Warnings
                     var items = JsonSerializer.Deserialize<List<WarningAnalysisRecord>>(json, s_jsonOptions);
                     if (items == null) return;
 
+                    var sanitized = false;
                     foreach (var item in items)
                     {
                         if (item != null && !string.IsNullOrWhiteSpace(item.Key))
                         {
+                            var cleanedMarkdown = DifyOutputSanitizer.Clean(item.AiMarkdown);
+                            if (!string.Equals(item.AiMarkdown, cleanedMarkdown, StringComparison.Ordinal))
+                            {
+                                item.AiMarkdown = cleanedMarkdown;
+                                sanitized = true;
+                            }
                             _records[item.Key] = item;
                         }
                     }
 
-                    if (PruneUnsafe(DateTime.Now))
+                    if (PruneUnsafe(DateTime.Now) || sanitized)
                     {
                         SaveUnsafe();
                     }
@@ -161,6 +169,7 @@ namespace EW_Assistant.Warnings
 
                 var now = DateTime.Now;
                 record.UpdatedAt = now;
+                record.AiMarkdown = DifyOutputSanitizer.Clean(record.AiMarkdown);
                 _records[record.Key] = record;
                 PruneUnsafe(now);
                 if (saveImmediately)
