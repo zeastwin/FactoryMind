@@ -1494,6 +1494,7 @@ namespace EW_Assistant
 
             try { PostProgramInfo("正在退出，停止后台任务...", "info"); } catch { }
             PerformApplicationShutdownCleanup();
+            StartBackgroundShutdownCleanup();
             StartShutdownWatchdog();
         }
 
@@ -1510,7 +1511,35 @@ namespace EW_Assistant
             try { AutoWindowsNotificationService.Dispose(); } catch { }
             try { Services.ConfigService.ConfigChanged -= ConfigService_ConfigChanged; } catch { }
             try { Net.WorkHttpServer.Instance.Stop(); } catch { }
-            try { _mcpHost.Stop(LogMcpMessage); } catch { }
+        }
+
+        private void StartBackgroundShutdownCleanup()
+        {
+            var cleanupThread = new Thread(() =>
+            {
+                try
+                {
+                    // MCP 子进程停止可能等待数秒，放到独立线程收尾，避免关闭窗口时卡住 UI 线程。
+                    _mcpHost.Stop();
+                }
+                catch
+                {
+                    // 退出阶段忽略清理异常。
+                }
+            })
+            {
+                IsBackground = false,
+                Name = "AssistantShutdownCleanup"
+            };
+
+            try
+            {
+                cleanupThread.Start();
+            }
+            catch
+            {
+                // 启动清理线程失败时交给退出兜底处理。
+            }
         }
 
         private static void StartShutdownWatchdog()
