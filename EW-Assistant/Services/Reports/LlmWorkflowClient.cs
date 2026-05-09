@@ -86,10 +86,7 @@ namespace EW_Assistant.Services.Reports
             var outputs = data["outputs"] as JObject;
             if (outputs == null) return respText;
 
-            var answer = outputs.Value<string>("text")
-                         ?? outputs.Value<string>("output")
-                         ?? outputs.ToString(Formatting.None);
-            return answer;
+            return DifyOutputSanitizer.ExtractVisibleText(outputs, "text", "output", "answer", "result");
         }
 
         private static string NormalizeMarkdown(string md)

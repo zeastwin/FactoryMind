@@ -138,9 +138,9 @@ namespace EW_Assistant.Services
 
             string text = value switch
             {
-                string raw => raw,
-                JToken token => token.ToString(Formatting.Indented),
-                _ => JsonConvert.SerializeObject(value, Formatting.Indented)
+                string raw => DifyOutputSanitizer.Clean(raw),
+                JToken token => DifyOutputSanitizer.CleanToken(token, Formatting.Indented),
+                _ => DifyOutputSanitizer.Clean(JsonConvert.SerializeObject(value, Formatting.Indented))
             };
 
             if (string.IsNullOrWhiteSpace(text))

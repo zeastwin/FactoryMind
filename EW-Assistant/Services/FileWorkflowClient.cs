@@ -162,7 +162,7 @@ namespace EW_Assistant.Services
 
                     var one = evtBuf.ToString();
                     evtBuf.Clear();
-                    var storedRawJson = TruncateForStorage(one, MaxStoredRawEventChars);
+                    var storedRawJson = TruncateForStorage(DifyOutputSanitizer.Clean(one), MaxStoredRawEventChars);
                     AppendLineWithLimit(rawResponse, storedRawJson, MaxStoredRawResponseChars, ref rawResponseTruncated);
 
                     JObject evt;
@@ -376,7 +376,7 @@ namespace EW_Assistant.Services
             return new FileWorkflowResult
             {
                 Succeeded = true,
-                RawResponse = TruncateForStorage(respText, MaxStoredRawResponseChars),
+                RawResponse = TruncateForStorage(DifyOutputSanitizer.Clean(respText), MaxStoredRawResponseChars),
                 WorkflowRunId = data.Value<string>("workflow_run_id") ?? root.Value<string>("workflow_run_id"),
                 TaskId = data.Value<string>("task_id") ?? root.Value<string>("task_id"),
                 Outputs = outputs,
@@ -390,10 +390,17 @@ namespace EW_Assistant.Services
             if (outputs == null)
                 return null;
 
-            var text = outputFieldName != null ? outputs[outputFieldName]?.ToString() : null;
-            if (string.IsNullOrWhiteSpace(text))
-                text = outputs.ToString(Formatting.None);
-            return DifyOutputSanitizer.Clean(text);
+            if (!string.IsNullOrWhiteSpace(outputFieldName) &&
+                outputs.TryGetValue(outputFieldName, out var explicitOutput) &&
+                explicitOutput != null &&
+                explicitOutput.Type != JTokenType.Null)
+            {
+                return explicitOutput.Type == JTokenType.String
+                    ? DifyOutputSanitizer.Clean(explicitOutput.Value<string>())
+                    : DifyOutputSanitizer.CleanToken(explicitOutput);
+            }
+
+            return DifyOutputSanitizer.ExtractVisibleText(outputs, "text", "answer", "result", "output", "message", "output_text");
         }
 
         private static string TruncateForStorage(string value, int maxChars)

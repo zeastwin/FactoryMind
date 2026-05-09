@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -38,6 +39,19 @@ namespace EW_Assistant.Diagnostics
         };
         private static readonly ConcurrentDictionary<string, byte> PendingCsvFlushPaths =
             new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> ReasoningFieldNames =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "think",
+                "thinking",
+                "thought",
+                "thoughts",
+                "reasoning",
+                "reasoning_content",
+                "reasoningContent",
+                "chain_of_thought",
+                "chainOfThought"
+            };
         private static readonly TimeSpan ActiveTraceWindow = TimeSpan.FromMinutes(30);
         private static readonly TimeSpan CompletedTraceAttachWindow = TimeSpan.FromSeconds(15);
         private static readonly TimeSpan StateRetentionWindow = TimeSpan.FromDays(7);
@@ -2607,21 +2621,127 @@ namespace EW_Assistant.Diagnostics
 
                     try
                     {
-                        var reparsed = JToken.Parse(text);
+                        var reparsed = SanitizeReasoningTokenForLog(JToken.Parse(text));
                         return reparsed.ToString(Formatting.Indented);
                     }
                     catch
                     {
-                        return text;
+                        return StripReasoningBlocksForLog(text);
                     }
                 }
 
-                return token.ToString(Formatting.Indented);
+                return SanitizeReasoningTokenForLog(token).ToString(Formatting.Indented);
             }
             catch
             {
                 return token.ToString();
             }
+        }
+
+        private static JToken SanitizeReasoningTokenForLog(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null)
+            {
+                return JValue.CreateNull();
+            }
+
+            if (token.Type == JTokenType.Object)
+            {
+                var result = new JObject();
+                foreach (var property in ((JObject)token).Properties())
+                {
+                    if (IsReasoningFieldName(property.Name))
+                    {
+                        continue;
+                    }
+
+                    result[property.Name] = SanitizeReasoningTokenForLog(property.Value);
+                }
+
+                return result;
+            }
+
+            if (token.Type == JTokenType.Array)
+            {
+                var result = new JArray();
+                foreach (var item in (JArray)token)
+                {
+                    result.Add(SanitizeReasoningTokenForLog(item));
+                }
+
+                return result;
+            }
+
+            if (token.Type == JTokenType.String)
+            {
+                var text = token.Value<string>();
+                if (TryParseJsonLikeForReasoningSanitizer(text, out var parsed))
+                {
+                    return SanitizeReasoningTokenForLog(parsed);
+                }
+
+                return new JValue(StripReasoningBlocksForLog(text));
+            }
+
+            return token.DeepClone();
+        }
+
+        private static bool IsReasoningFieldName(string propertyName)
+        {
+            return !string.IsNullOrWhiteSpace(propertyName) &&
+                   ReasoningFieldNames.Contains(propertyName.Trim());
+        }
+
+        private static bool TryParseJsonLikeForReasoningSanitizer(string text, out JToken token)
+        {
+            token = null;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return false;
+            }
+
+            var trimmed = text.Trim();
+            if (!((trimmed.StartsWith("{", StringComparison.Ordinal) && trimmed.EndsWith("}", StringComparison.Ordinal)) ||
+                  (trimmed.StartsWith("[", StringComparison.Ordinal) && trimmed.EndsWith("]", StringComparison.Ordinal))))
+            {
+                return false;
+            }
+
+            try
+            {
+                token = JToken.Parse(trimmed);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static string StripReasoningBlocksForLog(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return text ?? string.Empty;
+            }
+
+            var cleaned = Regex.Replace(
+                text,
+                "<\\s*(think|thinking|reasoning)\\b[^>]*>.*?</\\s*(think|thinking|reasoning)\\s*>",
+                string.Empty,
+                RegexOptions.IgnoreCase | RegexOptions.Singleline);
+
+            cleaned = Regex.Replace(
+                cleaned,
+                "<\\s*(think|thinking|reasoning)\\b[^>]*>.*$",
+                string.Empty,
+                RegexOptions.IgnoreCase | RegexOptions.Singleline);
+
+            return Regex.Replace(
+                cleaned,
+                "</\\s*(think|thinking|reasoning)\\s*>",
+                string.Empty,
+                RegexOptions.IgnoreCase | RegexOptions.Singleline);
         }
 
         private static void EnsureDir(string path)

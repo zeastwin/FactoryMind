@@ -205,7 +205,7 @@ namespace EW_Assistant.Services
                     var outputs = data["outputs"] as JObject;
                     if (outputs != null)
                     {
-                        var result = (string)outputs["result"] ?? (string)outputs["text"] ?? (string)outputs["answer"];
+                        var result = DifyOutputSanitizer.ExtractVisibleText(outputs, "result", "text", "answer", "output");
                         if (!string.IsNullOrWhiteSpace(result)) return DifyOutputSanitizer.Clean(result);
                     }
                 }
@@ -270,7 +270,7 @@ namespace EW_Assistant.Services
             var head = string.Format("Status={0}", status);
             var decodedPreview = DecodeUnicode(preview);
             var answer = string.IsNullOrWhiteSpace(decodedPreview) ? "无解析结果" : Truncate(decodedPreview.Replace(Environment.NewLine, " "), 200);
-            var decoded = DecodeUnicode(body);
+            var decoded = DifyOutputSanitizer.Clean(DecodeUnicode(body));
             var raw = string.IsNullOrWhiteSpace(decoded) ? "无响应体" : Truncate(decoded, 500);
             return string.Format("{0} | AnswerPreview={1} | RawBody={2}", head, answer, raw);
         }

@@ -428,8 +428,7 @@ namespace EW_Assistant.Net
 
                                     var outputs = d?["outputs"];
                                     // workflow_finished 的 outputs 才是最终事实来源；若存在有效输出，应覆盖前面缓存。
-                                    var workflowFinalText = outputs?["text"]?.ToString()
-                                                         ?? ExtractText(outputs, textOnly: false);
+                                    var workflowFinalText = DifyOutputSanitizer.ExtractVisibleText(outputs, "text", "answer", "result", "output", "message");
                                     if (!string.IsNullOrWhiteSpace(workflowFinalText))
                                     {
                                         finalText = DifyOutputSanitizer.Clean(workflowFinalText);
@@ -590,7 +589,7 @@ namespace EW_Assistant.Net
             if (token is JObject obj)
             {
                 // 常见键优先
-                foreach (var k in new[] { "text", "answer", "result", "output", "message" })
+                foreach (var k in new[] { "text", "answer", "result", "output", "message", "output_text" })
                     if (obj.TryGetValue(k, out var v))
                     {
                         var s = ExtractText(v, textOnly);
@@ -599,11 +598,16 @@ namespace EW_Assistant.Net
 
                 // 任意字符串字段
                 foreach (var p in obj.Properties())
+                {
+                    if (DifyOutputSanitizer.IsReasoningFieldName(p.Name))
+                        continue;
+
                     if (p.Value.Type == JTokenType.String)
                         return DifyOutputSanitizer.Clean(p.Value.ToString());
+                }
 
                 // 兜底：允许返回紧凑 JSON（仅当 textOnly=false）
-                return textOnly ? null : DifyOutputSanitizer.Clean(obj.ToString(Formatting.None));
+                return textOnly ? null : DifyOutputSanitizer.CleanToken(obj);
             }
 
             if (token is JArray arr)
@@ -760,7 +764,7 @@ namespace EW_Assistant.Net
                 source,
                 nodeType = data.Value<string>("node_type"),
                 title = data.Value<string>("title"),
-                raw = data.ToString(Formatting.None)
+                raw = DifyOutputSanitizer.CleanToken(data)
             };
             AutoClearAlarmAudit.MarkClearMachineAlarmsDetectedInWorkflow(
                 autoTraceId,

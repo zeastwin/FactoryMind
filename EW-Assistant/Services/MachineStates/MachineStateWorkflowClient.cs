@@ -95,9 +95,7 @@ namespace EW_Assistant.Services.MachineStates
                 return respText;
             }
 
-            return outputs.Value<string>("text")
-                   ?? outputs.Value<string>("output")
-                   ?? outputs.ToString(Formatting.None);
+            return DifyOutputSanitizer.ExtractVisibleText(outputs, "text", "output", "answer", "result");
         }
 
         private static string NormalizeMarkdown(string markdown)

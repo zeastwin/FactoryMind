@@ -170,7 +170,7 @@ namespace EW_Assistant.Services
 
                     WriteLog(
                         $"Q: {questionLog}" + Environment.NewLine +
-                        $"A(partial): {answerSb}" + Environment.NewLine +
+                        $"A(partial): {DifyOutputSanitizer.Clean(answerSb.ToString())}" + Environment.NewLine +
                         tail
                     );
                     hasCompleted = true;
@@ -183,7 +183,7 @@ namespace EW_Assistant.Services
                 if (!hasCompleted)
                 {
                     var elapsed = (DateTime.Now - startAt).TotalSeconds;
-                    WriteLog($"Q: {questionLog}{Environment.NewLine}A(partial): {answerSb}{Environment.NewLine}[耗时]{elapsed:F2}s");
+                    WriteLog($"Q: {questionLog}{Environment.NewLine}A(partial): {DifyOutputSanitizer.Clean(answerSb.ToString())}{Environment.NewLine}[耗时]{elapsed:F2}s");
                 }
             }
         }

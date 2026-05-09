@@ -242,7 +242,7 @@ namespace EW_Assistant.Services
             if (!string.IsNullOrWhiteSpace(summary))
                 return summary;
 
-            return TryExtractRuntimeCommandSummary(outputs?.ToString(Formatting.None));
+            return TryExtractRuntimeCommandSummary(DifyOutputSanitizer.CleanToken(outputs));
         }
 
         private static string TryExtractDecisionSummary(string resultJson)
@@ -420,7 +420,7 @@ namespace EW_Assistant.Services
                 if (token == null || token.Type == JTokenType.Null)
                     continue;
 
-                var value = NormalizeSingleLine(DifyOutputSanitizer.Clean(token.Type == JTokenType.String ? token.Value<string>() : token.ToString(Formatting.None)));
+                var value = NormalizeSingleLine(token.Type == JTokenType.String ? DifyOutputSanitizer.Clean(token.Value<string>()) : DifyOutputSanitizer.CleanToken(token));
                 if (!string.IsNullOrWhiteSpace(value))
                     return value;
             }

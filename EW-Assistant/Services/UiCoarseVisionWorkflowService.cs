@@ -216,12 +216,12 @@ namespace EW_Assistant.Services
 
             var token = workflowResult.Outputs["result_json"] ?? workflowResult.Outputs["text"];
             if (token == null || token.Type == JTokenType.Null)
-                return DifyOutputSanitizer.Clean(workflowResult.OutputText ?? workflowResult.Outputs.ToString(Formatting.None));
+                return DifyOutputSanitizer.Clean(workflowResult.OutputText ?? DifyOutputSanitizer.CleanToken(workflowResult.Outputs));
 
             if (token.Type == JTokenType.String)
                 return DifyOutputSanitizer.Clean(token.Value<string>());
 
-            return DifyOutputSanitizer.Clean(token.ToString(Formatting.None));
+            return DifyOutputSanitizer.CleanToken(token);
         }
 
         private static string ExtractErrorMessage(FileWorkflowResult workflowResult)
@@ -501,7 +501,12 @@ namespace EW_Assistant.Services
                 if (source != null)
                 {
                     foreach (var property in source.Properties())
+                    {
+                        if (DifyOutputSanitizer.IsReasoningFieldName(property.Name))
+                            continue;
+
                         result[property.Name] = SanitizeTokenForLog(property.Value, property.Name);
+                    }
                 }
 
                 return result;
@@ -536,7 +541,7 @@ namespace EW_Assistant.Services
                 if (TryParseJsonLikeString(text, out var parsed))
                     return SanitizeTokenForLog(parsed, propertyName);
 
-                return new JValue(SanitizeStringForLog(text, propertyName));
+                return new JValue(SanitizeStringForLog(DifyOutputSanitizer.Clean(text), propertyName));
             }
 
             return token.DeepClone();
