@@ -28,6 +28,7 @@ using EW_Assistant.Warnings;
 using System.Windows.Threading;
 using EW_Assistant.Diagnostics;
 using EW_Assistant.Services;
+using EW_Assistant.Services.Warnings;
 
 namespace EW_Assistant
 {
@@ -302,6 +303,8 @@ namespace EW_Assistant
         private readonly ReportScheduler _reportScheduler;
         private readonly CancellationTokenSource _reportSchedulerCts = new CancellationTokenSource();
         private const string DefaultHeaderTitle = "T66-TCT Program Powered By EW AI";
+        private const int ShutdownWatchdogDelayMs = 8000;
+        private int _shutdownStarted;
         public MainWindow()
         {
             InitializeComponent();
@@ -328,13 +331,7 @@ namespace EW_Assistant
             // 应用退出统一停止
             Application.Current.Exit += (_, __) =>
             {
-                try { _serverCts.Cancel(); } catch { }
-                try { _reportSchedulerCts.Cancel(); } catch { }
-                try { _autoDemoTimer.Stop(); } catch { }
-                try { AutoWindowsNotificationService.Dispose(); } catch { }
-                try { Services.ConfigService.ConfigChanged -= ConfigService_ConfigChanged; } catch { }
-                Net.WorkHttpServer.Instance.Stop();
-                _mcpHost.Stop(LogMcpMessage);
+                BeginApplicationShutdown();
             };
 
             // 预创建 AI 助手页以提前初始化全局实例，避免首次打开时延迟
@@ -1458,7 +1455,14 @@ namespace EW_Assistant
 
         private void CloseButton_Click(object sender, RoutedEventArgs e)
         {
+            BeginApplicationShutdown();
             Application.Current?.Shutdown();
+        }
+
+        protected override void OnClosing(CancelEventArgs e)
+        {
+            BeginApplicationShutdown();
+            base.OnClosing(e);
         }
 
         protected override void OnClosed(EventArgs e)
@@ -1467,13 +1471,62 @@ namespace EW_Assistant
 
             try
             {
-                AutoWindowsNotificationService.Dispose();
+                BeginApplicationShutdown();
+                if (ReferenceEquals(Instance, this))
+                {
+                    Instance = null;
+                }
+
                 Application.Current?.Shutdown();
             }
             catch
             {
                 // 主窗体关闭时，无论是否存在隐藏附属窗体，都强制结束整个 WPF 应用。
             }
+        }
+
+        private void BeginApplicationShutdown()
+        {
+            if (Interlocked.Exchange(ref _shutdownStarted, 1) == 1)
+            {
+                return;
+            }
+
+            try { PostProgramInfo("正在退出，停止后台任务...", "info"); } catch { }
+            PerformApplicationShutdownCleanup();
+            StartShutdownWatchdog();
+        }
+
+        private void PerformApplicationShutdownCleanup()
+        {
+            try { _serverCts?.Cancel(); } catch { }
+            try { _reportSchedulerCts.Cancel(); } catch { }
+            try { _autoDemoTimer.Stop(); } catch { }
+            try { Net.DifyWorkflowClient.RequestShutdown(); } catch { }
+            try { AIAssistantView.GlobalInstance?.StopAllBackgroundWork(); } catch { }
+            try { WarningMonitorService.Instance.Stop(); } catch { }
+            try { PerformanceAutoAnalysisService.Instance.Stop(); } catch { }
+            try { PerformanceMonitorService.Instance.Stop(); } catch { }
+            try { AutoWindowsNotificationService.Dispose(); } catch { }
+            try { Services.ConfigService.ConfigChanged -= ConfigService_ConfigChanged; } catch { }
+            try { Net.WorkHttpServer.Instance.Stop(); } catch { }
+            try { _mcpHost.Stop(LogMcpMessage); } catch { }
+        }
+
+        private static void StartShutdownWatchdog()
+        {
+            Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(ShutdownWatchdogDelayMs).ConfigureAwait(false);
+                    Environment.Exit(0);
+                }
+                catch
+                {
+                    // 兜底退出失败时不再抛出，避免退出阶段产生新异常。
+                }
+            });
         }
 
         public static void OpenExceptionDiagnosisFromNotification()

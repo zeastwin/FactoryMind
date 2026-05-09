@@ -27,7 +27,10 @@ namespace EW_Assistant.Net
         // ====== 并发闸门（一次只跑一个问答）======
         private static readonly TimeSpan AutoWorkflowHardTimeout = TimeSpan.FromMinutes(5);
         private static readonly SemaphoreSlim _gate = new(1, 1);
+        private static readonly object _currentRunSync = new object();
         private static volatile bool _isBusy = false;
+        private static volatile bool _shutdownRequested = false;
+        private static CancellationTokenSource _currentRunCts = null;
         private static string _currentTaskId = null;
         private static string _currentRunId = null;
 
@@ -61,6 +64,11 @@ namespace EW_Assistant.Net
             string autoTraceId = null,
             CancellationToken ct = default)
         {
+            if (_shutdownRequested)
+            {
+                return null;
+            }
+
             var cfg = EW_Assistant.Services.ConfigService.Current;
             if (string.IsNullOrWhiteSpace(cfg?.URL) || string.IsNullOrWhiteSpace(cfg?.AutoKey))
             {
@@ -80,6 +88,7 @@ namespace EW_Assistant.Net
             {
                 using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 linkedCts.CancelAfter(AutoWorkflowHardTimeout);
+                RegisterCurrentRunCts(linkedCts);
                 var handle = await RunWorkflowStreamingAsync(
                     baseUrl: cfg.URL + "/workflows/run",
                     apiKey: cfg.AutoKey,
@@ -96,6 +105,7 @@ namespace EW_Assistant.Net
             }
             finally
             {
+                ClearCurrentRunCts();
                 _currentTaskId = null;
                 _currentRunId = null;
                 _isBusy = false;
@@ -115,6 +125,16 @@ namespace EW_Assistant.Net
             bool onlyMajorNodes = true,
             string autoTraceId = null)
         {
+            if (_shutdownRequested)
+            {
+                return new AutoStartAttemptResult
+                {
+                    Accepted = false,
+                    RejectReason = "shutting_down",
+                    Message = "程序正在退出，已拒绝新的 AUTO 分析。"
+                };
+            }
+
             var cfg = EW_Assistant.Services.ConfigService.Current;
             if (cfg == null || string.IsNullOrWhiteSpace(cfg.URL) || string.IsNullOrWhiteSpace(cfg.AutoKey))
             {
@@ -146,6 +166,7 @@ namespace EW_Assistant.Net
                 using var timeoutCts = new CancellationTokenSource(AutoWorkflowHardTimeout);
                 try
                 {
+                    RegisterCurrentRunCts(timeoutCts);
                     await RunWorkflowStreamingAsync(
                         baseUrl: cfg.URL + "/workflows/run",
                         apiKey: cfg.AutoKey,
@@ -160,7 +181,9 @@ namespace EW_Assistant.Net
                 }
                 catch (OperationCanceledException)
                 {
-                    var timeoutMessage = "AUTO 分析超时，已在 " + FormatElapsed(AutoWorkflowHardTimeout) + " 后中止。";
+                    var timeoutMessage = _shutdownRequested
+                        ? "AUTO 分析已因程序退出取消。"
+                        : "AUTO 分析超时，已在 " + FormatElapsed(AutoWorkflowHardTimeout) + " 后中止。";
                     AutoClearAlarmAudit.MarkWorkflowDispatchFailed(autoTraceId, timeoutMessage);
                     MainWindow.NotifyAutoDispatchFailed(autoTraceId, timeoutMessage);
                     Post(timeoutMessage, "warn");
@@ -174,6 +197,7 @@ namespace EW_Assistant.Net
                 }
                 finally
                 {
+                    ClearCurrentRunCts();
                     _currentTaskId = null;
                     _currentRunId = null;
                     _isBusy = false;
@@ -187,6 +211,48 @@ namespace EW_Assistant.Net
                 RejectReason = string.Empty,
                 Message = "accepted"
             };
+        }
+
+        public static void RequestShutdown()
+        {
+            _shutdownRequested = true;
+
+            CancellationTokenSource cts;
+            lock (_currentRunSync)
+            {
+                cts = _currentRunCts;
+            }
+
+            try { cts?.Cancel(); } catch { }
+
+            if (!string.IsNullOrWhiteSpace(_currentTaskId))
+            {
+                _ = StopCurrentAsyncAuto();
+            }
+        }
+
+        private static void RegisterCurrentRunCts(CancellationTokenSource cts)
+        {
+            if (cts == null)
+                return;
+
+            lock (_currentRunSync)
+            {
+                _currentRunCts = cts;
+            }
+
+            if (_shutdownRequested)
+            {
+                try { cts.Cancel(); } catch { }
+            }
+        }
+
+        private static void ClearCurrentRunCts()
+        {
+            lock (_currentRunSync)
+            {
+                _currentRunCts = null;
+            }
         }
 
         /// <summary>
@@ -460,24 +526,33 @@ namespace EW_Assistant.Net
         /// </summary>
         public static async Task<bool> StopCurrentAsyncAuto()
         {
-            var taskId = _currentTaskId;
-            if (string.IsNullOrEmpty(taskId)) return false;
+            try
+            {
+                var taskId = _currentTaskId;
+                if (string.IsNullOrEmpty(taskId)) return false;
 
-            var cfg = ConfigService.Current;
-            if (cfg == null || string.IsNullOrWhiteSpace(cfg.URL) || string.IsNullOrWhiteSpace(cfg.AutoKey))
+                var cfg = ConfigService.Current;
+                if (cfg == null || string.IsNullOrWhiteSpace(cfg.URL) || string.IsNullOrWhiteSpace(cfg.AutoKey))
+                    return false;
+
+                var baseUrl = cfg.URL.TrimEnd('/');
+                var url = $"{baseUrl}/workflows/tasks/{taskId}/stop";
+                using var client = new HttpClient();
+                using var req = new HttpRequestMessage(HttpMethod.Post, url);
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", cfg.AutoKey);
+                req.Content = new StringContent(JsonConvert.SerializeObject(new { user = ResolveUser() }), Encoding.UTF8, "application/json");
+
+                using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                using var resp = await client.SendAsync(req, stopCts.Token).ConfigureAwait(false);
+                var ok = resp.IsSuccessStatusCode;
+                if (ok) Post("⏹ 已请求停止当前任务", "warn");
+                return ok;
+            }
+            catch (Exception ex)
+            {
+                WriteLog("停止当前 AUTO 任务失败：" + ex.Message);
                 return false;
-
-            var baseUrl = cfg.URL.TrimEnd('/');
-            var url = $"{baseUrl}/workflows/tasks/{taskId}/stop";
-            using var client = new HttpClient();
-            using var req = new HttpRequestMessage(HttpMethod.Post, url);
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", cfg.AutoKey);
-            req.Content = new StringContent(JsonConvert.SerializeObject(new { user = ResolveUser() }), Encoding.UTF8, "application/json");
-
-            using var resp = await client.SendAsync(req, default).ConfigureAwait(false);
-            var ok = resp.IsSuccessStatusCode;
-            if (ok) Post("⏹ 已请求停止当前任务", "warn");
-            return ok;
+            }
         }
         // 本地函数
         static bool ShouldReportNode(JObject data, bool onlyMajor)

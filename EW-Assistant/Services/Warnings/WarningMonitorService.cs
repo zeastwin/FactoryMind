@@ -71,6 +71,7 @@ namespace EW_Assistant.Services.Warnings
         private WarningMonitorSnapshot _snapshot;
         private AiWarningAnalysisService _aiService;
         private Timer _refreshTimer;
+        private CancellationTokenSource _stopCts = new CancellationTokenSource();
         private DateTime _lastAlarmWriteTime = DateTime.MinValue;
         private DateTime _lastProdWriteTime = DateTime.MinValue;
         private int _isStarted;
@@ -102,6 +103,11 @@ namespace EW_Assistant.Services.Warnings
 
             lock (_lock)
             {
+                if (_stopCts.IsCancellationRequested)
+                {
+                    _stopCts = new CancellationTokenSource();
+                }
+
                 _analysisCache.Load();
                 _options = WarningRuleOptions.Normalize(ConfigService.Current?.WarningOptions);
                 _aiService = new AiWarningAnalysisService();
@@ -121,6 +127,15 @@ namespace EW_Assistant.Services.Warnings
             }
 
             ConfigService.ConfigChanged -= OnConfigChanged;
+            try
+            {
+                _stopCts.Cancel();
+            }
+            catch
+            {
+                // 忽略退出阶段的取消异常
+            }
+
             var timer = Interlocked.Exchange(ref _refreshTimer, null);
             try
             {
@@ -142,12 +157,22 @@ namespace EW_Assistant.Services.Warnings
 
         public Task RefreshNowAsync(bool force = false)
         {
-            return RefreshCoreAsync(force);
+            return RefreshCoreAsync(force, GetStopToken());
         }
 
         public async Task AnalyzeMissingWarningsAsync()
         {
+            await AnalyzeMissingWarningsAsync(GetStopToken()).ConfigureAwait(false);
+        }
+
+        private async Task AnalyzeMissingWarningsAsync(CancellationToken token)
+        {
             if (_disposed || Volatile.Read(ref _isStarted) == 0)
+            {
+                return;
+            }
+
+            if (token.IsCancellationRequested)
             {
                 return;
             }
@@ -177,12 +202,14 @@ namespace EW_Assistant.Services.Warnings
 
                 foreach (var item in pendingItems)
                 {
+                    token.ThrowIfCancellationRequested();
+
                     if (item == null || string.IsNullOrWhiteSpace(item.Key))
                     {
                         continue;
                     }
 
-                    var result = await _aiService.AnalyzeAsync(item).ConfigureAwait(false);
+                    var result = await _aiService.AnalyzeAsync(item, token).ConfigureAwait(false);
                     WarningMonitorSnapshot snapshotToPublish = null;
 
                     lock (_lock)
@@ -216,10 +243,15 @@ namespace EW_Assistant.Services.Warnings
                     }
                 }
 
+                token.ThrowIfCancellationRequested();
                 if (anyAnalysisSaved)
                 {
                     _analysisCache.Save();
                 }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                // 程序退出或服务停止时取消在途分析，不作为失败提示。
             }
             catch (Exception ex)
             {
@@ -293,9 +325,14 @@ namespace EW_Assistant.Services.Warnings
             var _ = RefreshNowAsync(true);
         }
 
-        private async Task RefreshCoreAsync(bool force)
+        private async Task RefreshCoreAsync(bool force, CancellationToken token)
         {
             if (_disposed || Volatile.Read(ref _isStarted) == 0)
+            {
+                return;
+            }
+
+            if (token.IsCancellationRequested)
             {
                 return;
             }
@@ -331,6 +368,7 @@ namespace EW_Assistant.Services.Warnings
                     return;
                 }
 
+                token.ThrowIfCancellationRequested();
                 var now = DateTime.Now;
                 IList<WarningTicketRecord> newTickets;
                 WarningMonitorSnapshot snapshotToPublish;
@@ -350,9 +388,14 @@ namespace EW_Assistant.Services.Warnings
                     _snapshot = snapshotToPublish;
                 }
 
+                token.ThrowIfCancellationRequested();
                 PublishSnapshot(snapshotToPublish);
                 BroadcastNewTickets(newTickets);
-                await AnalyzeMissingWarningsAsync().ConfigureAwait(false);
+                await AnalyzeMissingWarningsAsync(token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                // 停止服务时取消本轮刷新，不记录为异常。
             }
             catch (Exception ex)
             {
@@ -362,6 +405,12 @@ namespace EW_Assistant.Services.Warnings
             {
                 Interlocked.Exchange(ref _isRefreshing, 0);
             }
+        }
+
+        private CancellationToken GetStopToken()
+        {
+            var cts = _stopCts;
+            return cts == null ? CancellationToken.None : cts.Token;
         }
 
         private List<WarningItem> BuildWarningsUnsafe(DateTime now)

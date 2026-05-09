@@ -754,6 +754,19 @@ namespace EW_Assistant.Views
 
         public void ClearAll()
         {
+            StopAllBackgroundWork();
+            ProgressItems.Clear();
+            _progressIndex.Clear();
+            CurrentRunningTitle = string.Empty;
+            IsProgressVisible = false;
+            Messages.Clear();
+            InputText = string.Empty;
+            ClearSelectedImageAttachment();
+            InitializeDifyAdapter();
+        }
+
+        public void StopAllBackgroundWork()
+        {
             try { _cts?.Cancel(); } catch { }
             _ = _dify?.TryStopAsync();
             _cts = null;
@@ -764,14 +777,6 @@ namespace EW_Assistant.Views
                 try { if (kv.Flusher != null) kv.Flusher.Dispose(); } catch { }
             }
             _streamStates.Clear();
-            ProgressItems.Clear();
-            _progressIndex.Clear();
-            CurrentRunningTitle = string.Empty;
-            IsProgressVisible = false;
-            Messages.Clear();
-            InputText = string.Empty;
-            ClearSelectedImageAttachment();
-            InitializeDifyAdapter();
         }
 
         private void SetSelectedImageAttachment(string filePath)

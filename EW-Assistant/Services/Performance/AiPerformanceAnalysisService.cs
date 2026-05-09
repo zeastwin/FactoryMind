@@ -36,6 +36,8 @@ namespace EW_Assistant.Services
 
         public async Task<string> AnalyzeAsync(AiAnalysisContext context, CancellationToken token = default(CancellationToken))
         {
+            token.ThrowIfCancellationRequested();
+
             if (context == null) return string.Empty;
 
             if (string.IsNullOrWhiteSpace(_baseUrl) || string.IsNullOrWhiteSpace(_apiKey))
@@ -63,7 +65,9 @@ namespace EW_Assistant.Services
 
                     using (var resp = await _http.SendAsync(req, token).ConfigureAwait(false))
                     {
+                        token.ThrowIfCancellationRequested();
                         var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                        token.ThrowIfCancellationRequested();
                         var preview = TryExtractAnswer(body);
                         AppendLog("Response", url, BuildFriendlyResponseLog(resp, preview, body));
 
@@ -77,6 +81,11 @@ namespace EW_Assistant.Services
                         return string.IsNullOrWhiteSpace(body) ? string.Empty : DifyOutputSanitizer.Clean(body);
                     }
                 }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                AppendLog("Exception", url, "性能 AI 请求已取消。");
+                throw;
             }
             catch (TaskCanceledException)
             {

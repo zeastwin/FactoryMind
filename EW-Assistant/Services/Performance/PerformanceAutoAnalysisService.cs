@@ -34,6 +34,7 @@ namespace EW_Assistant.Services
         private readonly AiAnalysisContextBuilder _contextBuilder = new AiAnalysisContextBuilder();
         private readonly AiAnalysisHistoryStore _historyStore = AiAnalysisHistoryStore.Instance;
         private AiPerformanceAnalysisService _aiService;
+        private CancellationTokenSource _stopCts = new CancellationTokenSource();
         private bool _started;
         private bool _isAnalyzing;
         private bool _hasPending;
@@ -60,6 +61,8 @@ namespace EW_Assistant.Services
             {
                 if (_started)
                     return;
+                if (_stopCts.IsCancellationRequested)
+                    _stopCts = new CancellationTokenSource();
                 _started = true;
             }
 
@@ -73,6 +76,8 @@ namespace EW_Assistant.Services
                 if (!_started)
                     return;
                 _started = false;
+                _hasPending = false;
+                try { _stopCts.Cancel(); } catch { }
             }
 
             _monitorService.PerformanceEventsRaised -= OnPerformanceEventsRaised;
@@ -109,7 +114,7 @@ namespace EW_Assistant.Services
                 return;
             }
 
-            _ = AnalyzeWithPendingAsync(context);
+            _ = AnalyzeWithPendingAsync(context, GetStopToken());
         }
 
         private bool TryMarkTrigger(IReadOnlyList<PerformanceEvent> eventsList, DateTime now)
@@ -215,16 +220,27 @@ namespace EW_Assistant.Services
             return string.Concat(type, "|", related);
         }
 
-        private async Task AnalyzeWithPendingAsync(AiAnalysisContext context)
+        private async Task AnalyzeWithPendingAsync(AiAnalysisContext context, CancellationToken stopToken)
         {
             while (true)
             {
                 AiAnalysisRecord record;
                 try
                 {
+                    stopToken.ThrowIfCancellationRequested();
                     using var timeoutCts = new CancellationTokenSource(AnalysisTimeout);
-                    var result = await _aiService.AnalyzeAsync(context, timeoutCts.Token).ConfigureAwait(false);
+                    using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(timeoutCts.Token, stopToken);
+                    var result = await _aiService.AnalyzeAsync(context, linkedCts.Token).ConfigureAwait(false);
                     record = AiAnalysisRecordBuilder.Build(result, DateTime.Now);
+                }
+                catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
+                {
+                    lock (_syncRoot)
+                    {
+                        _isAnalyzing = false;
+                        _hasPending = false;
+                    }
+                    return;
                 }
                 catch (OperationCanceledException)
                 {
@@ -236,12 +252,29 @@ namespace EW_Assistant.Services
                     record = AiAnalysisRecordBuilder.Build("调用 AI 分析出错：" + ex.Message, DateTime.Now);
                 }
 
+                if (stopToken.IsCancellationRequested)
+                {
+                    lock (_syncRoot)
+                    {
+                        _isAnalyzing = false;
+                        _hasPending = false;
+                    }
+                    return;
+                }
+
                 _historyStore.Append(record);
                 AnalysisCompleted?.Invoke(this, new AiAnalysisCompletedEventArgs(record));
 
                 bool shouldContinue;
                 lock (_syncRoot)
                 {
+                    if (!_started || stopToken.IsCancellationRequested)
+                    {
+                        _isAnalyzing = false;
+                        _hasPending = false;
+                        return;
+                    }
+
                     if (_hasPending)
                     {
                         _hasPending = false;
@@ -257,6 +290,7 @@ namespace EW_Assistant.Services
                 if (!shouldContinue)
                     return;
 
+                stopToken.ThrowIfCancellationRequested();
                 var nextContext = BuildContext();
                 if (nextContext == null)
                 {
@@ -269,6 +303,12 @@ namespace EW_Assistant.Services
 
                 context = nextContext;
             }
+        }
+
+        private CancellationToken GetStopToken()
+        {
+            var cts = _stopCts;
+            return cts == null ? CancellationToken.None : cts.Token;
         }
 
         public void Dispose()

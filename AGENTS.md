@@ -50,6 +50,7 @@
 - 核心后台流程：
   - WPF 启动时会初始化库存模块、按配置启动性能监控与性能自动分析。
   - 主窗体启动 `WorkHttpServer`（读取 `WorkHttpServerPrefix`，默认 `http://127.0.0.1:8091/`）、托管同目录 `McpServer\McpServer.exe`、预创建 AI 助手页面、初始化报表并每 30 分钟补齐基础报表；预警后台监控由 `WarningMonitorService` 常驻执行，不依赖预警页是否打开。
+  - 主窗体退出时统一取消本地 HTTP、报表调度、AUTO/聊天/预警/性能在途 AI 任务并停止 MCP 子进程；若退出清理长时间未完成，8 秒后执行进程级兜底退出，避免后台残留 `assistant` 进程。
   - `McpServerProcessHost` 拉起 MCP 前会终止机器上其他同名进程，保证使用当前目录版本。
 
 ## 运行与配置

@@ -11,6 +11,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace EW_Assistant.Services.Warnings
@@ -51,8 +52,10 @@ namespace EW_Assistant.Services.Warnings
         /// <summary>
         /// 调用 Dify Workflow 对单条预警进行分析，返回 Markdown 文本。
         /// </summary>
-        public async Task<WarningAnalysisResult> AnalyzeAsync(WarningItem warning)
+        public async Task<WarningAnalysisResult> AnalyzeAsync(WarningItem warning, CancellationToken token = default(CancellationToken))
         {
+            token.ThrowIfCancellationRequested();
+
             if (warning == null)
             {
                 return Failure("预警内容为空，无法生成分析。");
@@ -99,9 +102,11 @@ namespace EW_Assistant.Services.Warnings
 
                     req.Content = new StringContent(json, Encoding.UTF8, "application/json");
 
-                    using (var resp = await _http.SendAsync(req).ConfigureAwait(false))
+                    using (var resp = await _http.SendAsync(req, token).ConfigureAwait(false))
                     {
+                        token.ThrowIfCancellationRequested();
                         var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                        token.ThrowIfCancellationRequested();
 
                         var preview = TryExtractAnswer(body);
                         AppendLog("Response", url, BuildFriendlyResponseLog(resp, preview, body));
@@ -125,6 +130,11 @@ namespace EW_Assistant.Services.Warnings
                         return Failure("AI 未返回有效分析结果。");
                     }
                 }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                AppendLog("Exception", _baseUrl.TrimEnd('/') + "/workflows/run", "预警 AI 请求已取消。");
+                throw;
             }
             catch (TaskCanceledException)
             {
