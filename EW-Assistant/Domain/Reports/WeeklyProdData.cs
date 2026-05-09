@@ -39,6 +39,21 @@ namespace EW_Assistant.Domain.Reports
         public IList<WeeklyProdDay> WorstDays { get; set; }
         public IList<WeeklyProdDay> Days { get; set; }
         public IList<string> Warnings { get; set; }
+
+        public bool HasStateData
+        {
+            get { return StateSummary != null && StateSummary.TotalObservedSeconds > 0d; }
+        }
+
+        public bool ShouldSerializeStateSummary()
+        {
+            return HasStateData;
+        }
+
+        public bool ShouldSerializeRunningUph()
+        {
+            return HasStateData;
+        }
     }
 
     public class WeeklyProdDay

@@ -64,7 +64,7 @@
 - 智能体运行约束：总开关 `EnableAgentControlModule` 默认 `true`；当其为 `false` 时，左侧“智能体控制”入口被隐藏，`/runtime/*` 本地 UI 运行时接口与 `UiCoarseVisionWorkflowService` 多轮任务流入口统一停用；底层 `WindowsUiTools` 也会返回“智能体控制模块已冻结”。
 - 配置校验约束：
   - `ConfigView` 保存时，上述关键字段不能为空（含 `MachineCode`、`User`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`）。
-  - `MachineStateLogPath` 为可选增强数据源；为空或找不到状态记录表时，报表按原产能/报警数据自动生成，不阻断、不提示缺表异常。
+  - `MachineStateLogPath` 为可选增强数据源；为空或找不到状态记录表时，产能报表按普通产能模板生成，不展示、不传入状态摘要，不阻断、不提示缺表异常。
   - `EnablePerformanceMonitor=true` 时，`PerformanceKey` 必填。
   - `DiskUsageThresholdPercent` 允许范围 `1~100`。
   - `MachineCommandBaseUrl` 需为合法 HTTP/HTTPS 地址；`WorkHttpServerPrefix` 需为合法 HTTP/HTTPS 前缀，保存时会自动补齐协议，监听地址自动补尾部 `/`。
@@ -165,7 +165,7 @@
 - 状态记录表 CSV（报表/状态分析解析器）：
   - 报表生成按可选 `MachineStateLogPath` 查找 `yyyy-MM-dd-状态记录表.csv`，同时兼容日目录和 `MACHINESTATE` 命名；路径为空或无匹配文件时自动跳过状态增强。
   - 支持“事件型状态记录表”字段：`日期/设备当前状态/设备历史状态/设备状态改变时间/设备状态信息/设备状态代码/设备状态细节`；按状态改变时间排序，用下一条改变时间推导当前状态持续时长，最后一条默认延伸到当日 24:00。
-  - 状态码按 `1=正常运行`、`2=空闲`、`5=LINEDOWN-报警` 纳入产能日报/周报；报表同时输出 UPH、Yield、Tossing 指标说明。
+  - 仅当状态记录表实际读到有效状态时，状态码才按 `1=正常运行`、`2=空闲`、`5=LINEDOWN-报警` 纳入状态增强产能日报/周报；无状态数据时保留原普通产能报表说辞，只输出 UPH、Yield、Tossing 等产能指标说明。
 - 报警 CSV（WPF/预警）：
   - `flatFileLayout=true`：按日目录 `yyyy-MM-dd` 扫描；
   - `flatFileLayout=false`：按根目录扫描符合 `yyyy-MM-dd.csv` 或 `yyyy-MM-dd-报警记录表.csv` 的文件；
@@ -270,8 +270,8 @@
   - 日报：`{Type}_{yyyy-MM-dd}.md`
   - 周报：`{Type}_{start~end}.md`
 - 生成链路：
-  - `ReportCalculators` 本地聚合产能/报警 CSV；产能日报与产能周报会额外按 `MachineStateLogPath` 聚合状态记录表，生成正常运行、空闲、LINEDOWN、UPH、Yield、Tossing 摘要。
-  - `ReportPromptBuilders` 组装任务 + 数据 JSON，并在产能类报表 prompt 中固定说明状态码与 UPH/Yield/Tossing 定义。
+  - `ReportCalculators` 本地聚合产能/报警 CSV；产能日报与产能周报会按 `MachineStateLogPath` 尝试聚合状态记录表，只有实际读到有效状态时才生成正常运行、空闲、LINEDOWN 与运行 UPH 摘要。
+  - `ReportPromptBuilders` 组装任务 + 数据 JSON；产能类报表按 `HasStateData` 分为普通产能模板与状态增强模板，普通模板不发送 `stateSummary/runningUph`，状态增强模板才说明状态码与运行 UPH。
   - `LlmWorkflowClient` 调用 `URL/workflows/run`（`ReportKey`）
   - `ReportMarkdownFormatters` 合成最终 Markdown
   - `ReportExportService` 对外导出图文包、HTML、PDF 与纯文本 TXT；图文包内的正文与分析文本使用 `.txt`，不再输出 `.md`

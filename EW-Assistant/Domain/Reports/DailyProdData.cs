@@ -41,6 +41,21 @@ namespace EW_Assistant.Domain.Reports
         public IList<ReportMetricDefinition> MetricDefinitions { get; set; }
         public ReportMachineStateSummary StateSummary { get; set; }
         public IList<string> Warnings { get; set; }
+
+        public bool HasStateData
+        {
+            get { return StateSummary != null && StateSummary.TotalObservedSeconds > 0d; }
+        }
+
+        public bool ShouldSerializeStateSummary()
+        {
+            return HasStateData;
+        }
+
+        public bool ShouldSerializeRunningUph()
+        {
+            return HasStateData;
+        }
     }
 
     public class DailyProdHourStat

@@ -70,8 +70,8 @@ namespace EW_Assistant.Services.Reports
                 data.AvgUph = data.ActiveHours > 0 ? data.DayTotal / (double)data.ActiveHours : 0d;
                 data.ActiveRate = 24 > 0 ? (double)data.ActiveHours / 24d : 0d;
                 data.Cv = CalculateCv(hours.Select(h => h.Total));
-                data.MetricDefinitions = BuildMetricDefinitions();
                 ApplyStateSummary(data, start, end);
+                data.MetricDefinitions = BuildMetricDefinitions(data.HasStateData);
 
                 MarkPeaksAndValleys(hours, data);
                 data.Downtimes = DetectDowntimes(hours);
@@ -186,17 +186,24 @@ namespace EW_Assistant.Services.Reports
             return list.OrderByDescending(d => d.DurationHours).ThenBy(d => d.StartHour).ToList();
         }
 
-        internal static IList<ReportMetricDefinition> BuildMetricDefinitions()
+        internal static IList<ReportMetricDefinition> BuildMetricDefinitions(bool includeStateMetrics = false)
         {
-            return new List<ReportMetricDefinition>
+            var definitions = new List<ReportMetricDefinition>();
+            if (includeStateMetrics)
             {
-                new ReportMetricDefinition { Name = "状态码 1", Description = "正常运行，设备处于有效生产/运行状态。" },
-                new ReportMetricDefinition { Name = "状态码 2", Description = "空闲，设备未处于生产运行，但也未进入 LINEDOWN 报警。" },
-                new ReportMetricDefinition { Name = "状态码 5", Description = "停线报警（LINEDOWN），设备因报警或异常进入停线状态。" },
-                new ReportMetricDefinition { Name = "单位小时产出（UPH）", Description = "按小时桶统计的单位小时产出；日报概览使用有产出小时的平均产出。" },
-                new ReportMetricDefinition { Name = "良率（Yield）", Description = "产能良率，按 PASS / (PASS + 抛料/不良) 计算。" },
-                new ReportMetricDefinition { Name = "抛料/不良（Tossing）", Description = "抛料/不良数量，来自 FAIL、NG 或抛料记录。" }
-            };
+                definitions.Add(new ReportMetricDefinition { Name = "状态码 1", Description = "正常运行，设备处于有效生产/运行状态。" });
+                definitions.Add(new ReportMetricDefinition { Name = "状态码 2", Description = "空闲，设备未处于生产运行，但也未进入 LINEDOWN 报警。" });
+                definitions.Add(new ReportMetricDefinition { Name = "状态码 5", Description = "停线报警（LINEDOWN），设备因报警或异常进入停线状态。" });
+            }
+
+            definitions.Add(new ReportMetricDefinition { Name = "单位小时产出（UPH）", Description = "按小时桶统计的单位小时产出；无状态记录时按有产出小时计算均值。" });
+            if (includeStateMetrics)
+            {
+                definitions.Add(new ReportMetricDefinition { Name = "运行 UPH", Description = "总产量 / 状态记录表正常运行小时，用于衡量有效运行期间的产出能力。" });
+            }
+            definitions.Add(new ReportMetricDefinition { Name = "良率（Yield）", Description = "产能良率，按 PASS / (PASS + 抛料/不良) 计算。" });
+            definitions.Add(new ReportMetricDefinition { Name = "抛料/不良（Tossing）", Description = "抛料/不良数量，来自 FAIL、NG 或抛料记录。" });
+            return definitions;
         }
 
         internal static void AppendStateWarnings(IList<string> warnings, ReportMachineStateSummary summary)
@@ -396,8 +403,8 @@ namespace EW_Assistant.Services.Reports
                 data.AvgYield = days.Count > 0 ? days.Average(d => d.Yield) : 0d;
                 data.MedianTotal = ComputeMedian(days.Select(d => d.Total).ToList());
                 data.Volatility = ComputeCv(days.Select(d => d.Total));
-                data.MetricDefinitions = DailyProdCalculator.BuildMetricDefinitions();
                 ApplyStateSummary(data, start.Date, end.Date.AddDays(1));
+                data.MetricDefinitions = DailyProdCalculator.BuildMetricDefinitions(data.HasStateData);
                 data.LastDay = days.LastOrDefault();
                 if (days.Count > 0 && data.LastDay != null)
                 {

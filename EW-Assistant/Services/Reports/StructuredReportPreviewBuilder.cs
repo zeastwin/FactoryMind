@@ -163,12 +163,23 @@ namespace EW_Assistant.Services.Reports
         private void BuildDailyProd(StructuredReportPreview preview, DailyProdData data)
         {
             var hours = (data.Hours ?? new List<DailyProdHourStat>()).OrderBy(x => x.Hour).ToList();
+            var hasStateData = HasStateData(data.StateSummary);
 
-            preview.Kpis = new List<ReportPreviewKpi>
+            preview.Kpis = hasStateData
+                ? new List<ReportPreviewKpi>
+                {
+                    CreateKpi("总产量", FormatInt(data.DayTotal), "PASS " + FormatInt(data.DayPass) + " / FAIL " + FormatInt(data.DayFail), "#2563EB"),
+                    CreateKpi("当日良率", FormatPercent(data.DayYield), "低良率小时 " + hours.Count(h => h.Total > 0 && h.Yield < 0.85) + " 个", "#16A34A"),
+                    CreateKpi("UPH", FormatDouble(data.AvgUph), "运行 UPH " + FormatDouble(data.RunningUph), "#0891B2"),
+                    CreateKpi("正常运行", FormatPercent(data.StateSummary.RunningRate), FormatDuration(data.StateSummary.RunningSeconds), "#16A34A"),
+                    CreateKpi("空闲", FormatPercent(data.StateSummary.IdleRate), FormatDuration(data.StateSummary.IdleSeconds), "#EAB308"),
+                    CreateKpi("停线报警", FormatPercent(data.StateSummary.LineDownRate), FormatDuration(data.StateSummary.LineDownSeconds), "#DC2626")
+                }
+                : new List<ReportPreviewKpi>
             {
                 CreateKpi("总产量", FormatInt(data.DayTotal), "PASS " + FormatInt(data.DayPass) + " / FAIL " + FormatInt(data.DayFail), "#2563EB"),
                 CreateKpi("当日良率", FormatPercent(data.DayYield), "低良率小时 " + hours.Count(h => h.Total > 0 && h.Yield < 0.85) + " 个", "#16A34A"),
-                CreateKpi("UPH", FormatDouble(data.AvgUph), HasStateData(data.StateSummary) ? "运行 UPH " + FormatDouble(data.RunningUph) : "按有产出小时均值", "#0891B2"),
+                CreateKpi("UPH", FormatDouble(data.AvgUph), "按有产出小时均值", "#0891B2"),
                 CreateKpi("抛料/不良", FormatInt(data.Tossing), "占比 " + FormatPercent(data.TossingRate), "#F97316"),
                 CreateKpi("活跃小时", data.ActiveHours + "/24", "稼动率 " + FormatPercent(data.ActiveRate), "#D97706"),
                 CreateKpi("产量波动", FormatPercent(data.Cv), BuildDowntimeHint(data.Downtimes), "#7C3AED")
@@ -227,7 +238,18 @@ namespace EW_Assistant.Services.Reports
                     CreateMetric("FAIL", FormatInt(h.Fail), "#F97316")))
                 .ToList();
 
-            preview.TertiaryChart = new ReportChartDefinition
+            preview.TertiaryChart = hasStateData
+                ? new ReportChartDefinition
+                {
+                    Title = "运行 / 空闲 / LINEDOWN 占比",
+                    Subtitle = "来自状态记录表，和产能无产出窗口独立看待",
+                    Kind = ReportChartKind.Donut,
+                    ValueFormat = ReportChartValueFormat.DurationMinutes,
+                    CenterText = FormatDuration(data.StateSummary.TotalObservedSeconds),
+                    CenterSubtext = "状态覆盖",
+                    EmptyHint = "当天没有状态记录分布。"
+                }
+                : new ReportChartDefinition
             {
                 Title = "PASS / FAIL 占比",
                 Subtitle = "从日维度看整体产出结构",
@@ -237,31 +259,22 @@ namespace EW_Assistant.Services.Reports
                 CenterSubtext = "整体良率",
                 EmptyHint = "当天没有产出记录。"
             };
-            preview.TertiaryChart.Series.Add(CreateSeries("PASS", "#2563EB", new[] { (double)data.DayPass }));
-            preview.TertiaryChart.Series.Add(CreateSeries("FAIL", "#F97316", new[] { (double)data.DayFail }));
-            preview.TertiaryChart.DataPoints = new List<ReportChartDataPoint>
+            if (hasStateData)
             {
-                CreateDataPoint(
-                    "PASS",
-                    "PASS 占比详情",
-                    "PASS 总数 " + FormatInt(data.DayPass) + "，占总产量 " + FormatPercent(data.DayTotal > 0 ? data.DayPass / (double)data.DayTotal : 0d) + "。",
-                    BuildSingleRowTable(
-                        new[] { "类型", "数量", "占比" },
-                        "PASS", FormatInt(data.DayPass), FormatPercent(data.DayTotal > 0 ? data.DayPass / (double)data.DayTotal : 0d)),
-                    CreateMetric("数量", FormatInt(data.DayPass), "#2563EB"),
-                    CreateMetric("占比", FormatPercent(data.DayTotal > 0 ? data.DayPass / (double)data.DayTotal : 0d), "#2563EB")),
-                CreateDataPoint(
-                    "FAIL",
-                    "FAIL 占比详情",
-                    "FAIL 总数 " + FormatInt(data.DayFail) + "，占总产量 " + FormatPercent(data.DayTotal > 0 ? data.DayFail / (double)data.DayTotal : 0d) + "。",
-                    BuildSingleRowTable(
-                        new[] { "类型", "数量", "占比" },
-                        "FAIL", FormatInt(data.DayFail), FormatPercent(data.DayTotal > 0 ? data.DayFail / (double)data.DayTotal : 0d)),
-                    CreateMetric("数量", FormatInt(data.DayFail), "#F97316"),
-                    CreateMetric("占比", FormatPercent(data.DayTotal > 0 ? data.DayFail / (double)data.DayTotal : 0d), "#F97316"))
-            };
+                foreach (var item in BuildStateDistributionSeries(data.StateSummary))
+                {
+                    preview.TertiaryChart.Series.Add(item);
+                }
+                preview.TertiaryChart.DataPoints = BuildStateDistributionDataPoints(data.StateSummary, "当日状态分布");
+            }
+            else
+            {
+                preview.TertiaryChart.Series.Add(CreateSeries("PASS", "#2563EB", new[] { (double)data.DayPass }));
+                preview.TertiaryChart.Series.Add(CreateSeries("FAIL", "#F97316", new[] { (double)data.DayFail }));
+                preview.TertiaryChart.DataPoints = BuildPassFailDataPoints(data.DayPass, data.DayFail, "PASS 占比详情", "FAIL 占比详情");
+            }
 
-            preview.DetailTitle = "24 小时产能明细";
+            preview.DetailTitle = hasStateData ? "24 小时产能与状态明细" : "24 小时产能明细";
             preview.DetailTable = BuildDailyProdTable(hours);
 
             AppendWarnings(preview.Notes, data.Warnings);
@@ -373,12 +386,23 @@ namespace EW_Assistant.Services.Reports
         private void BuildWeeklyProd(StructuredReportPreview preview, WeeklyProdData data)
         {
             var days = (data.Days ?? new List<WeeklyProdDay>()).OrderBy(x => x.Date).ToList();
+            var hasStateData = HasStateData(data.StateSummary);
 
-            preview.Kpis = new List<ReportPreviewKpi>
+            preview.Kpis = hasStateData
+                ? new List<ReportPreviewKpi>
+                {
+                    CreateKpi("周总产量", FormatInt(data.Total), "PASS " + FormatInt(data.Pass) + " / FAIL " + FormatInt(data.Fail), "#2563EB"),
+                    CreateKpi("周整体良率", FormatPercent(data.Yield), "按全周总产量计算", "#16A34A"),
+                    CreateKpi("平均 UPH", FormatDouble(data.AvgUph), "运行 UPH " + FormatDouble(data.RunningUph), "#0891B2"),
+                    CreateKpi("正常运行", FormatPercent(data.StateSummary.RunningRate), FormatDuration(data.StateSummary.RunningSeconds), "#16A34A"),
+                    CreateKpi("空闲", FormatPercent(data.StateSummary.IdleRate), FormatDuration(data.StateSummary.IdleSeconds), "#EAB308"),
+                    CreateKpi("停线报警", FormatPercent(data.StateSummary.LineDownRate), FormatDuration(data.StateSummary.LineDownSeconds), "#DC2626")
+                }
+                : new List<ReportPreviewKpi>
             {
                 CreateKpi("周总产量", FormatInt(data.Total), "PASS " + FormatInt(data.Pass) + " / FAIL " + FormatInt(data.Fail), "#2563EB"),
                 CreateKpi("周整体良率", FormatPercent(data.Yield), "按全周总产量计算", "#16A34A"),
-                CreateKpi("平均 UPH", FormatDouble(data.AvgUph), HasStateData(data.StateSummary) ? "运行 UPH " + FormatDouble(data.RunningUph) : "按有产出小时均值", "#0891B2"),
+                CreateKpi("平均 UPH", FormatDouble(data.AvgUph), "按有产出小时均值", "#0891B2"),
                 CreateKpi("抛料/不良", FormatInt(data.Tossing), "占比 " + FormatPercent(data.TossingRate), "#F97316"),
                 CreateKpi("周均良率", FormatPercent(data.AvgYield), "中位产量 " + FormatInt(data.MedianTotal), "#0891B2"),
                 CreateKpi("产量波动", FormatPercent(data.Volatility), BuildLastDayDeltaHint(data), "#7C3AED")
@@ -442,7 +466,18 @@ namespace EW_Assistant.Services.Reports
                     CreateMetric("备注", string.IsNullOrWhiteSpace(d.Note) ? "正常" : d.Note, "#64748B")))
                 .ToList();
 
-            preview.TertiaryChart = new ReportChartDefinition
+            preview.TertiaryChart = hasStateData
+                ? new ReportChartDefinition
+                {
+                    Title = "运行 / 空闲 / LINEDOWN 占比",
+                    Subtitle = "来自状态记录表，和产能趋势分开呈现",
+                    Kind = ReportChartKind.Donut,
+                    ValueFormat = ReportChartValueFormat.DurationMinutes,
+                    CenterText = FormatDuration(data.StateSummary.TotalObservedSeconds),
+                    CenterSubtext = "状态覆盖",
+                    EmptyHint = "当前周报没有状态记录分布。"
+                }
+                : new ReportChartDefinition
             {
                 Title = "PASS / FAIL 占比",
                 Subtitle = "从周维度看整体产出结构",
@@ -452,31 +487,22 @@ namespace EW_Assistant.Services.Reports
                 CenterSubtext = "周整体良率",
                 EmptyHint = "当前周报没有 PASS / FAIL 分布。"
             };
-            preview.TertiaryChart.Series.Add(CreateSeries("PASS", "#2563EB", new[] { (double)data.Pass }));
-            preview.TertiaryChart.Series.Add(CreateSeries("FAIL", "#F97316", new[] { (double)data.Fail }));
-            preview.TertiaryChart.DataPoints = new List<ReportChartDataPoint>
+            if (hasStateData)
             {
-                CreateDataPoint(
-                    "PASS",
-                    "周 PASS 占比详情",
-                    "本周 PASS 总数 " + FormatInt(data.Pass) + "，占比 " + FormatPercent(data.Total > 0 ? data.Pass / (double)data.Total : 0d) + "。",
-                    BuildSingleRowTable(
-                        new[] { "类型", "数量", "占比" },
-                        "PASS", FormatInt(data.Pass), FormatPercent(data.Total > 0 ? data.Pass / (double)data.Total : 0d)),
-                    CreateMetric("数量", FormatInt(data.Pass), "#2563EB"),
-                    CreateMetric("占比", FormatPercent(data.Total > 0 ? data.Pass / (double)data.Total : 0d), "#2563EB")),
-                CreateDataPoint(
-                    "FAIL",
-                    "周 FAIL 占比详情",
-                    "本周 FAIL 总数 " + FormatInt(data.Fail) + "，占比 " + FormatPercent(data.Total > 0 ? data.Fail / (double)data.Total : 0d) + "。",
-                    BuildSingleRowTable(
-                        new[] { "类型", "数量", "占比" },
-                        "FAIL", FormatInt(data.Fail), FormatPercent(data.Total > 0 ? data.Fail / (double)data.Total : 0d)),
-                    CreateMetric("数量", FormatInt(data.Fail), "#F97316"),
-                    CreateMetric("占比", FormatPercent(data.Total > 0 ? data.Fail / (double)data.Total : 0d), "#F97316"))
-            };
+                foreach (var item in BuildStateDistributionSeries(data.StateSummary))
+                {
+                    preview.TertiaryChart.Series.Add(item);
+                }
+                preview.TertiaryChart.DataPoints = BuildStateDistributionDataPoints(data.StateSummary, "本周状态分布");
+            }
+            else
+            {
+                preview.TertiaryChart.Series.Add(CreateSeries("PASS", "#2563EB", new[] { (double)data.Pass }));
+                preview.TertiaryChart.Series.Add(CreateSeries("FAIL", "#F97316", new[] { (double)data.Fail }));
+                preview.TertiaryChart.DataPoints = BuildPassFailDataPoints(data.Pass, data.Fail, "周 PASS 占比详情", "周 FAIL 占比详情");
+            }
 
-            preview.DetailTitle = "日度产能明细";
+            preview.DetailTitle = hasStateData ? "日度产能与状态明细" : "日度产能明细";
             preview.DetailTable = BuildWeeklyProdTable(days);
 
             AppendWarnings(preview.Notes, data.Warnings);
@@ -761,6 +787,88 @@ namespace EW_Assistant.Services.Reports
             }
 
             return result;
+        }
+
+        private static IList<ReportChartSeriesDefinition> BuildStateDistributionSeries(ReportMachineStateSummary state)
+        {
+            var result = new List<ReportChartSeriesDefinition>();
+            if (!HasStateData(state))
+            {
+                return result;
+            }
+
+            result.Add(CreateSeries("正常运行", "#16A34A", new[] { state.RunningSeconds / 60d }));
+            result.Add(CreateSeries("空闲", "#EAB308", new[] { state.IdleSeconds / 60d }));
+            result.Add(CreateSeries("LINEDOWN", "#DC2626", new[] { state.LineDownSeconds / 60d }));
+            if (state.OtherSeconds > 0d)
+            {
+                result.Add(CreateSeries("其他", "#94A3B8", new[] { state.OtherSeconds / 60d }));
+            }
+
+            return result;
+        }
+
+        private static IList<ReportChartDataPoint> BuildStateDistributionDataPoints(ReportMachineStateSummary state, string scopeText)
+        {
+            var result = new List<ReportChartDataPoint>();
+            if (!HasStateData(state))
+            {
+                return result;
+            }
+
+            result.Add(BuildStateDistributionDataPoint(scopeText, "正常运行", state.RunningSeconds, state.RunningRate, "#16A34A"));
+            result.Add(BuildStateDistributionDataPoint(scopeText, "空闲", state.IdleSeconds, state.IdleRate, "#EAB308"));
+            result.Add(BuildStateDistributionDataPoint(scopeText, "LINEDOWN", state.LineDownSeconds, state.LineDownRate, "#DC2626"));
+            if (state.OtherSeconds > 0d)
+            {
+                var otherRate = state.TotalObservedSeconds > 0d ? state.OtherSeconds / state.TotalObservedSeconds : 0d;
+                result.Add(BuildStateDistributionDataPoint(scopeText, "其他", state.OtherSeconds, otherRate, "#94A3B8"));
+            }
+
+            return result;
+        }
+
+        private static ReportChartDataPoint BuildStateDistributionDataPoint(string scopeText, string label, double seconds, double rate, string colorHex)
+        {
+            return CreateDataPoint(
+                label,
+                scopeText + " " + label + " 详情",
+                label + " 累计 " + FormatDuration(seconds) + "，占状态覆盖时长 " + FormatPercent(rate) + "。",
+                BuildSingleRowTable(
+                    new[] { "状态", "时长", "占比" },
+                    label,
+                    FormatDuration(seconds),
+                    FormatPercent(rate)),
+                CreateMetric("时长", FormatDuration(seconds), colorHex),
+                CreateMetric("占比", FormatPercent(rate), colorHex));
+        }
+
+        private static IList<ReportChartDataPoint> BuildPassFailDataPoints(int pass, int fail, string passTitle, string failTitle)
+        {
+            var total = pass + fail;
+            var passRate = total > 0 ? pass / (double)total : 0d;
+            var failRate = total > 0 ? fail / (double)total : 0d;
+            return new List<ReportChartDataPoint>
+            {
+                CreateDataPoint(
+                    "PASS",
+                    passTitle,
+                    "PASS 总数 " + FormatInt(pass) + "，占总产量 " + FormatPercent(passRate) + "。",
+                    BuildSingleRowTable(
+                        new[] { "类型", "数量", "占比" },
+                        "PASS", FormatInt(pass), FormatPercent(passRate)),
+                    CreateMetric("数量", FormatInt(pass), "#2563EB"),
+                    CreateMetric("占比", FormatPercent(passRate), "#2563EB")),
+                CreateDataPoint(
+                    "FAIL",
+                    failTitle,
+                    "FAIL 总数 " + FormatInt(fail) + "，占总产量 " + FormatPercent(failRate) + "。",
+                    BuildSingleRowTable(
+                        new[] { "类型", "数量", "占比" },
+                        "FAIL", FormatInt(fail), FormatPercent(failRate)),
+                    CreateMetric("数量", FormatInt(fail), "#F97316"),
+                    CreateMetric("占比", FormatPercent(failRate), "#F97316"))
+            };
         }
 
         private static ReportPreviewKpi CreateKpi(string title, string value, string hint, string colorHex)

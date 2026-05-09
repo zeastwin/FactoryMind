@@ -20,7 +20,7 @@ namespace EW_Assistant.Services.Reports
                     {
                         var modernDailyProd = ExtractBetween(
                             markdown,
-                            new[] { "## 趋势洞察" },
+                            new[] { "## 产能趋势", "## 状态与产能洞察", "## 趋势洞察" },
                             new[] { "\n## 注意事项" });
                         if (!string.IsNullOrWhiteSpace(modernDailyProd))
                         {
@@ -57,7 +57,7 @@ namespace EW_Assistant.Services.Reports
         {
             var modern = ExtractBetween(
                 markdown,
-                new[] { "## AI 周度总结" },
+                new[] { "## 周度产能总结", "## 状态增强周度总结", "## AI 周度总结" },
                 new[] { "\n## 异常/缺失" });
             if (!string.IsNullOrWhiteSpace(modern))
             {
