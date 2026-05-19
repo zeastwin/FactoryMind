@@ -274,6 +274,12 @@
     <Compile Include="Views\MachineStates\MachineStateAnalysisView.xaml.cs">
       <DependentUpon>MachineStateAnalysisView.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Views\Processes\ProcessAnalysisView.xaml.cs">
+      <DependentUpon>ProcessAnalysisView.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\Processes\ProcessSwitchWindow.xaml.cs">
+      <DependentUpon>ProcessSwitchWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Views\Reports\ReportChartDrawingHelper.cs" />
     <Compile Include="Views\Reports\ReportChartDrilldownWindow.xaml.cs">
       <DependentUpon>ReportChartDrilldownWindow.xaml</DependentUpon>
@@ -328,6 +334,14 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\MachineStates\MachineStateAnalysisView.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\Processes\ProcessAnalysisView.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\Processes\ProcessSwitchWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

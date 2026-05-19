@@ -44,7 +44,7 @@
 ## 不需要编译验证
 
 ## 仓库总览
-- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口当前显示 11 个导航入口：主页 Dashboard、AI 助手、AI 文档、产能看板、报警看板、状态分析、异常诊断、报表中心、预警中心、智能体控制、设置；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
+- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口当前显示 12 个导航入口：主页 Dashboard、AI 助手、AI 文档、产能看板、报警看板、状态分析、工艺分析、异常诊断、报表中心、预警中心、智能体控制、设置；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
 - `McpServer`：.NET 8 `net8.0-windows` 可执行 + 托盘程序，使用 MCP HTTP Transport 暴露工具（产能、报警、融合分析、IO、机台命令）。
 - `Tools/AutoWorkflowStabilityTool`：.NET 8 控制台测试工具，按当前本地 `WorkHttpServer` 入口连续触发 AUTO 流程并等待 `AutoClearAlarm` 本地日志落盘，用于做 20 次稳定性回归。
 - 核心后台流程：
@@ -210,6 +210,10 @@
   - 页面主体采用 KPI + Skia 汇报图表优先布局，当前包含状态占比环图、小时状态堆叠趋势/运行率折线、Top 异常横条图与 Top 影响机台停机结构图；图表支持 hover 高亮/浮层提示，单击后复用报表详情弹窗查看关键指标与明细表；小时明细默认折叠，AI 分析正文随内容自适应高度；生成过程中显示由 `IsBusy` 驱动的加载遮罩、旋转环和进度动效。
   - 使用 `Config.URL + /workflows/run` + `MachineStateKey` 调用独立 Dify Workflow，输入字段沿用报表中心的 `REPORT_TASK` 与 `REPORT_DATA_JSON`；`MachineStateKey` 为空时仍保存本地统计与提示，不生成真实 AI 分析。
   - 分析结果保存到 `D:\DataAI\MachineStateAnalysis`，页面不展示历史侧栏；生成当前报告后支持重新 AI 分析、导出 PDF/Markdown/纯文本与打开目录。
+- **ProcessAnalysisView**：
+  - 左侧“工艺分析”入口，定位为通用设备工艺分析平台的工艺适配框架。
+  - 当前首个适配工艺为 `B2B`，页面展示 B2B 关键影响因素、管控标准/参数与分析框架占位；视觉/报警相关内容暂不纳入。
+  - 页面提供“切换工艺”窗口，当前仅开放 B2B，预留后续工艺适配入口；该模块不写入 `AppConfig.json`。
 - **ReportsCenterView**：
   - 浏览/生成/重生成 `DailyProd`、`DailyAlarm`、`WeeklyProd`、`WeeklyAlarm` 报表；内部仍以 Markdown 存储，用户导出支持图文包、HTML、PDF 与纯文本 TXT。
 - **WarningCenterView**：

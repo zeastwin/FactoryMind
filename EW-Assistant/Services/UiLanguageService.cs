@@ -34,6 +34,7 @@ namespace EW_Assistant.Services
             ["产能看板"] = "Production Board",
             ["报警看板"] = "Alarm Board",
             ["状态分析"] = "State Analysis",
+            ["工艺分析"] = "Process Analysis",
             ["异常诊断"] = "Exception Diagnosis",
             ["报表中心"] = "Reports",
             ["预警中心"] = "Warning Center",
