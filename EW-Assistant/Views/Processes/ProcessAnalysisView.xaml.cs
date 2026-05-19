@@ -156,8 +156,7 @@ namespace EW_Assistant.Views.Processes
             AnalysisStages.Add(new ProcessAnalysisStage
             {
                 StepIndex = "1",
-                Title = "未启用",
-                Description = "数据项 / 规则 / 输出"
+                Title = "未启用"
             });
             DataSourceStatusText = "未接入";
             RuleStatusText = "未启用";
@@ -179,26 +178,22 @@ namespace EW_Assistant.Views.Processes
             AnalysisStages.Add(new ProcessAnalysisStage
             {
                 StepIndex = "1",
-                Title = "数据接入",
-                Description = "压力 / 位移 / 速度 / CT"
+                Title = "数据接入"
             });
             AnalysisStages.Add(new ProcessAnalysisStage
             {
                 StepIndex = "2",
-                Title = "规则判定",
-                Description = "窗口 / 跳变 / 精度 / 水平度"
+                Title = "规则判定"
             });
             AnalysisStages.Add(new ProcessAnalysisStage
             {
                 StepIndex = "3",
-                Title = "诊断输出",
-                Description = "异常因子 / 参数漂移 / 改善项"
+                Title = "诊断输出"
             });
             AnalysisStages.Add(new ProcessAnalysisStage
             {
                 StepIndex = "4",
-                Title = "改善闭环",
-                Description = "参数复核 / 标准固化"
+                Title = "改善闭环"
             });
 
             HighAttentionCount = KeyFactors.Count(x => string.Equals(x.HeatText, "高关注", System.StringComparison.Ordinal));
@@ -273,7 +268,6 @@ namespace EW_Assistant.Views.Processes
     {
         public string StepIndex { get; set; } = string.Empty;
         public string Title { get; set; } = string.Empty;
-        public string Description { get; set; } = string.Empty;
     }
 
     public sealed class ProcessRiskHighlight

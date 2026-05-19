@@ -215,11 +215,6 @@
                                                        Margin="0,10,0,0"
                                                        FontWeight="SemiBold"
                                                        Foreground="#111827"/>
-                                            <TextBlock Text="{Binding Description}"
-                                                       Margin="0,6,0,0"
-                                                       FontSize="12"
-                                                       Foreground="#64748B"
-                                                       TextWrapping="Wrap"/>
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>

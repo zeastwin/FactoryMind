@@ -2583,17 +2583,22 @@ namespace EW_Assistant
         private void BtnToggleAiInfoSize_Click(object sender, RoutedEventArgs e)
         {
             _aiInfoPanelExpanded = !_aiInfoPanelExpanded;
-            ApplyAiInfoDrawerLayout();
-            _ = Dispatcher.BeginInvoke(new Action(ScrollAiInfoListToLast), DispatcherPriority.Background);
+            ApplyAiInfoDrawerLayout(animate: true);
+            _ = Dispatcher.BeginInvoke(new Action(ScrollAiInfoListToLast), DispatcherPriority.ContextIdle);
         }
 
-        private void ApplyAiInfoDrawerLayout()
+        private void ApplyAiInfoDrawerLayout(bool animate = false)
         {
             if (AiInfoDrawer == null)
                 return;
 
+            var currentWidth = AiInfoDrawer.ActualWidth > 0 ? AiInfoDrawer.ActualWidth : AiInfoDrawer.Width;
+            var currentHeight = AiInfoDrawer.ActualHeight > 0 ? AiInfoDrawer.ActualHeight : AiInfoDrawer.Height;
+            var currentMargin = AiInfoDrawer.Margin;
+
             AiInfoDrawer.BeginAnimation(FrameworkElement.WidthProperty, null);
             AiInfoDrawer.BeginAnimation(FrameworkElement.HeightProperty, null);
+            AiInfoDrawer.BeginAnimation(FrameworkElement.MarginProperty, null);
             AiInfoDrawer.HorizontalAlignment = HorizontalAlignment.Left;
             AiInfoDrawer.VerticalAlignment = VerticalAlignment.Bottom;
 
@@ -2601,22 +2606,70 @@ namespace EW_Assistant
             var viewportHeight = GetAiInfoViewportHeight();
             var availableWidth = viewportWidth > 0 ? Math.Max(AiInfoMinWidth, viewportWidth - 40d) : AiInfoNormalWidth;
             var availableHeight = viewportHeight > 0 ? Math.Max(AiInfoMinHeight, viewportHeight - 32d) : AiInfoNormalHeight;
+            double targetWidth;
+            double targetHeight;
+            Thickness targetMargin;
 
             if (_aiInfoPanelExpanded)
             {
-                AiInfoDrawer.Margin = new Thickness(20, 0, 20, 16);
-                AiInfoDrawer.Width = availableWidth;
-                AiInfoDrawer.Height = availableHeight;
+                targetMargin = new Thickness(20, 0, 20, 16);
+                targetWidth = availableWidth;
+                targetHeight = availableHeight;
             }
             else
             {
-                AiInfoDrawer.Margin = new Thickness(20, 0, 0, 16);
-                AiInfoDrawer.Width = Math.Min(AiInfoNormalWidth, availableWidth);
-                AiInfoDrawer.Height = Math.Min(AiInfoNormalHeight, availableHeight);
+                targetMargin = new Thickness(20, 0, 0, 16);
+                targetWidth = Math.Min(AiInfoNormalWidth, availableWidth);
+                targetHeight = Math.Min(AiInfoNormalHeight, availableHeight);
             }
 
             if (BtnToggleAiInfoSize != null)
                 BtnToggleAiInfoSize.Content = _aiInfoPanelExpanded ? "还原窗口" : "放大页面";
+
+            if (!animate || AiInfoDrawer.Visibility != Visibility.Visible)
+            {
+                AiInfoDrawer.Margin = targetMargin;
+                AiInfoDrawer.Width = targetWidth;
+                AiInfoDrawer.Height = targetHeight;
+                return;
+            }
+
+            if (double.IsNaN(currentWidth) || currentWidth <= 0)
+                currentWidth = targetWidth;
+            if (double.IsNaN(currentHeight) || currentHeight <= 0)
+                currentHeight = targetHeight;
+
+            AiInfoDrawer.Margin = targetMargin;
+            AiInfoDrawer.Width = targetWidth;
+            AiInfoDrawer.Height = targetHeight;
+
+            var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var duration = TimeSpan.FromMilliseconds(360);
+            var widthAnimation = new DoubleAnimation(currentWidth, targetWidth, duration)
+            {
+                EasingFunction = easing,
+                FillBehavior = FillBehavior.Stop
+            };
+            var heightAnimation = new DoubleAnimation(currentHeight, targetHeight, duration)
+            {
+                EasingFunction = easing,
+                FillBehavior = FillBehavior.Stop
+            };
+            var marginAnimation = new ThicknessAnimation(currentMargin, targetMargin, duration)
+            {
+                EasingFunction = easing,
+                FillBehavior = FillBehavior.Stop
+            };
+
+            heightAnimation.Completed += (_, __) =>
+            {
+                if (_aiInfoPanelOpen)
+                    ScrollAiInfoListToLast();
+            };
+
+            AiInfoDrawer.BeginAnimation(FrameworkElement.WidthProperty, widthAnimation);
+            AiInfoDrawer.BeginAnimation(FrameworkElement.HeightProperty, heightAnimation);
+            AiInfoDrawer.BeginAnimation(FrameworkElement.MarginProperty, marginAnimation);
         }
 
         private double GetAiInfoHiddenOffset()
