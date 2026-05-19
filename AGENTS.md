@@ -192,7 +192,7 @@
 ## 核心模块速览
 - **AIAssistantView**：
   - AI 助手不再作为常规页面导航入口展示；主窗口顶部模块栏最右侧保留独立“AI助手”按钮，点击后从右侧滑出承载该视图。
-  - 右侧抽屉外层负责标题、收起与清空操作；`AIAssistantView` 内部不再自带独立卡片标题壳，报表快捷入口收拢为“报表”下拉菜单。
+  - 右侧抽屉外层负责标题、收起与清空操作，初始宽度约为当前窗口内容区宽度的 40%，支持拖动左侧边缘临时调整宽度；`AIAssistantView` 内部不再自带独立卡片标题壳，报表快捷入口收拢为“报表”下拉菜单。
   - 基于 `DifyChatAdapter` 调用 `Config.URL + /chat-messages`（`ChatKey`），SSE 流式输出，支持 token 合并与整段替换。
   - 支持流程节点进度卡片（`workflow_started/node_started/node_finished/message_end`）。
   - `HistoryLimit` 默认 10，达到后清空旧消息；`Stop` 会调用 `/chat-messages/{task}/stop`。

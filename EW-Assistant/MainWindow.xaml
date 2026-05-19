@@ -760,6 +760,27 @@
             </Border.RenderTransform>
 
             <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border x:Name="AiAssistantResizeGrip"
+                        Grid.Column="0"
+                        Background="Transparent"
+                        Cursor="SizeWE"
+                        ToolTip="拖动调整 AI 助手宽度"
+                        MouseLeftButtonDown="AiAssistantResizeGrip_MouseLeftButtonDown"
+                        MouseMove="AiAssistantResizeGrip_MouseMove"
+                        MouseLeftButtonUp="AiAssistantResizeGrip_MouseLeftButtonUp">
+                    <Border HorizontalAlignment="Center"
+                            Width="2"
+                            Margin="0,12"
+                            Background="#D8DEE9"
+                            Opacity="0.72"/>
+                </Border>
+
+                <Grid Grid.Column="1">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
@@ -800,6 +821,7 @@
                 <Grid x:Name="AiAssistantHost"
                       Grid.Row="1"
                       Background="#F6F7FB"/>
+                </Grid>
             </Grid>
         </Border>
 

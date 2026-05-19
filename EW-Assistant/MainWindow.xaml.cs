@@ -293,6 +293,14 @@ namespace EW_Assistant
         private DateTime _lastStatusBarLogUpdatedAt = DateTime.MinValue;
         private bool _aiInfoPanelOpen;
         private bool _aiAssistantPanelOpen;
+        private const double AiAssistantFallbackWidth = 520d;
+        private const double AiAssistantInitialWidthRatio = 0.4d;
+        private const double AiAssistantMinWidth = 360d;
+        private const double AiAssistantMaxWidth = 1100d;
+        private bool _aiAssistantWidthInitialized;
+        private bool _isAiAssistantResizing;
+        private Point _aiAssistantResizeStartPoint;
+        private double _aiAssistantResizeStartWidth = AiAssistantFallbackWidth;
         private string _currentAutoTraceId = string.Empty;
         private DateTime? _currentAutoStartedAt;
         private DateTime? _currentAutoFinishedAt;
@@ -1977,6 +1985,62 @@ namespace EW_Assistant
             StatusText = "已清空 AI 助手对话";
         }
 
+        private void AiAssistantResizeGrip_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (AiAssistantDrawer == null)
+                return;
+
+            _isAiAssistantResizing = true;
+            _aiAssistantResizeStartPoint = e.GetPosition(this);
+            _aiAssistantResizeStartWidth = GetAiAssistantCurrentWidth();
+            AiAssistantDrawer.BeginAnimation(FrameworkElement.WidthProperty, null);
+
+            if (sender is UIElement element)
+                element.CaptureMouse();
+
+            e.Handled = true;
+        }
+
+        private void AiAssistantResizeGrip_MouseMove(object sender, MouseEventArgs e)
+        {
+            if (!_isAiAssistantResizing || AiAssistantDrawer == null)
+                return;
+
+            if (e.LeftButton != MouseButtonState.Pressed)
+            {
+                FinishAiAssistantResize(sender);
+                return;
+            }
+
+            var currentPoint = e.GetPosition(this);
+            var delta = _aiAssistantResizeStartPoint.X - currentPoint.X;
+            var nextWidth = ClampDouble(
+                _aiAssistantResizeStartWidth + delta,
+                AiAssistantMinWidth,
+                GetAiAssistantMaxWidth());
+
+            AiAssistantDrawer.Width = nextWidth;
+            e.Handled = true;
+        }
+
+        private void AiAssistantResizeGrip_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            FinishAiAssistantResize(sender);
+            e.Handled = true;
+        }
+
+        private void FinishAiAssistantResize(object sender)
+        {
+            if (!_isAiAssistantResizing)
+                return;
+
+            _isAiAssistantResizing = false;
+            NormalizeAiAssistantDrawerWidth();
+
+            if (sender is UIElement element && element.IsMouseCaptured)
+                element.ReleaseMouseCapture();
+        }
+
         private void ToggleAiAssistantPanel()
         {
             if (_aiAssistantPanelOpen)
@@ -1996,17 +2060,20 @@ namespace EW_Assistant
             if (_aiInfoPanelOpen)
                 CloseAiInfoPanel();
 
+            EnsureAiAssistantInitialWidth();
+            NormalizeAiAssistantDrawerWidth();
             EnsureAiAssistantPanelContent();
             _aiAssistantPanelOpen = true;
             AiAssistantDrawer.Visibility = Visibility.Visible;
             AiAssistantDrawer.Opacity = 0;
-            AiAssistantDrawerTransform.X = 560;
+            var hiddenOffset = GetAiAssistantHiddenOffset();
+            AiAssistantDrawerTransform.X = hiddenOffset;
 
             var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(170))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             };
-            var slide = new DoubleAnimation(560, 0, TimeSpan.FromMilliseconds(240))
+            var slide = new DoubleAnimation(hiddenOffset, 0, TimeSpan.FromMilliseconds(240))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             };
@@ -2021,11 +2088,13 @@ namespace EW_Assistant
                 return;
 
             _aiAssistantPanelOpen = false;
+            NormalizeAiAssistantDrawerWidth();
+            var hiddenOffset = GetAiAssistantHiddenOffset();
             var fade = new DoubleAnimation(AiAssistantDrawer.Opacity, 0, TimeSpan.FromMilliseconds(130))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
             };
-            var slide = new DoubleAnimation(AiAssistantDrawerTransform.X, 560, TimeSpan.FromMilliseconds(180))
+            var slide = new DoubleAnimation(AiAssistantDrawerTransform.X, hiddenOffset, TimeSpan.FromMilliseconds(180))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
             };
@@ -2038,6 +2107,83 @@ namespace EW_Assistant
 
             AiAssistantDrawer.BeginAnimation(UIElement.OpacityProperty, fade);
             AiAssistantDrawerTransform.BeginAnimation(TranslateTransform.XProperty, slide);
+        }
+
+        private void EnsureAiAssistantInitialWidth()
+        {
+            if (_aiAssistantWidthInitialized || AiAssistantDrawer == null)
+                return;
+
+            var viewportWidth = GetAiAssistantViewportWidth();
+            var initialWidth = viewportWidth > 0
+                ? viewportWidth * AiAssistantInitialWidthRatio
+                : AiAssistantFallbackWidth;
+
+            AiAssistantDrawer.BeginAnimation(FrameworkElement.WidthProperty, null);
+            AiAssistantDrawer.Width = ClampDouble(
+                initialWidth,
+                AiAssistantMinWidth,
+                GetAiAssistantMaxWidth());
+            _aiAssistantWidthInitialized = true;
+        }
+
+        private void NormalizeAiAssistantDrawerWidth()
+        {
+            if (AiAssistantDrawer == null)
+                return;
+
+            AiAssistantDrawer.BeginAnimation(FrameworkElement.WidthProperty, null);
+            AiAssistantDrawer.Width = ClampDouble(
+                GetAiAssistantCurrentWidth(),
+                AiAssistantMinWidth,
+                GetAiAssistantMaxWidth());
+        }
+
+        private double GetAiAssistantCurrentWidth()
+        {
+            if (AiAssistantDrawer == null)
+                return AiAssistantFallbackWidth;
+
+            var width = AiAssistantDrawer.Width;
+            if (double.IsNaN(width) || width <= 0)
+                width = AiAssistantDrawer.ActualWidth;
+
+            return width > 0 ? width : AiAssistantFallbackWidth;
+        }
+
+        private double GetAiAssistantHiddenOffset()
+        {
+            return GetAiAssistantCurrentWidth() + 40d;
+        }
+
+        private double GetAiAssistantMaxWidth()
+        {
+            var hostWidth = GetAiAssistantViewportWidth();
+
+            if (hostWidth <= 0)
+                return AiAssistantMaxWidth;
+
+            return Math.Max(
+                AiAssistantMinWidth,
+                Math.Min(AiAssistantMaxWidth, hostWidth - 96d));
+        }
+
+        private double GetAiAssistantViewportWidth()
+        {
+            var hostWidth = RightHost?.ActualWidth ?? 0d;
+            if (hostWidth <= 0)
+                hostWidth = ActualWidth;
+
+            return hostWidth;
+        }
+
+        private static double ClampDouble(double value, double min, double max)
+        {
+            if (value < min)
+                return min;
+            if (value > max)
+                return max;
+            return value;
         }
 
         private void EnsureAiAssistantPanelContent()
