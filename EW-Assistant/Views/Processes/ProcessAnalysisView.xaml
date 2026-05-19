@@ -24,12 +24,6 @@
             <Setter Property="Foreground" Value="#111827"/>
         </Style>
 
-        <Style x:Key="MutedTextStyle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#64748B"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-        </Style>
-
         <Style x:Key="ActionButtonStyle" TargetType="Button">
             <Setter Property="Height" Value="34"/>
             <Setter Property="MinWidth" Value="104"/>
@@ -85,26 +79,23 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <StackPanel>
-                    <TextBlock Text="工艺分析"
-                               FontSize="22"
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding CurrentProcessName}"
+                               FontSize="26"
                                FontWeight="SemiBold"
                                Foreground="#0F172A"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="当前工艺："
-                                   Foreground="#64748B"/>
-                        <TextBlock Text="{Binding CurrentProcessName}"
-                                   FontWeight="SemiBold"
-                                   Foreground="#2563EB"/>
-                        <Border Margin="12,0,0,0"
-                                Padding="8,2"
-                                Background="#ECFDF5"
-                                CornerRadius="4">
-                            <TextBlock Text="{Binding CurrentProcessStatus}"
-                                       FontSize="12"
-                                       Foreground="#047857"/>
-                        </Border>
-                    </StackPanel>
+                    <TextBlock Text="工艺分析"
+                               Margin="12,5,0,0"
+                               FontSize="15"
+                               Foreground="#64748B"/>
+                    <Border Margin="14,4,0,0"
+                            Padding="9,3"
+                            Background="#ECFDF5"
+                            CornerRadius="4">
+                        <TextBlock Text="{Binding CurrentProcessStatus}"
+                                   FontSize="12"
+                                   Foreground="#047857"/>
+                    </Border>
                 </StackPanel>
 
                 <Button Grid.Column="1"
@@ -117,9 +108,9 @@
 
         <Grid Grid.Row="1" Margin="12,0,12,12">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="300"/>
-                <ColumnDefinition Width="12"/>
                 <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="280"/>
             </Grid.ColumnDefinitions>
 
             <Grid Grid.Column="0">
@@ -129,15 +120,44 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <Border Grid.Row="0" Style="{StaticResource PanelBorderStyle}">
-                    <StackPanel>
-                        <TextBlock Text="工艺适配"
-                                   Style="{StaticResource SectionTitleStyle}"/>
-                        <TextBlock Text="{Binding CurrentProcessDescription}"
-                                   Margin="0,8,0,0"
-                                   Style="{StaticResource MutedTextStyle}"/>
-                    </StackPanel>
-                </Border>
+                <primitives:UniformGrid Grid.Row="0" Columns="3">
+                    <Border Margin="0,0,8,0" Style="{StaticResource PanelBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="因子数量"
+                                       Foreground="#64748B"
+                                       FontSize="12"/>
+                            <TextBlock Text="{Binding KeyFactors.Count}"
+                                       Margin="0,8,0,0"
+                                       FontSize="24"
+                                       FontWeight="SemiBold"
+                                       Foreground="#0F172A"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Margin="4,0" Style="{StaticResource PanelBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="数据源"
+                                       Foreground="#64748B"
+                                       FontSize="12"/>
+                            <TextBlock Text="待接入"
+                                       Margin="0,8,0,0"
+                                       FontSize="24"
+                                       FontWeight="SemiBold"
+                                       Foreground="#92400E"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Margin="8,0,0,0" Style="{StaticResource PanelBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="规则状态"
+                                       Foreground="#64748B"
+                                       FontSize="12"/>
+                            <TextBlock Text="待确认"
+                                       Margin="0,8,0,0"
+                                       FontSize="24"
+                                       FontWeight="SemiBold"
+                                       Foreground="#92400E"/>
+                        </StackPanel>
+                    </Border>
+                </primitives:UniformGrid>
 
                 <Border Grid.Row="2" Style="{StaticResource PanelBorderStyle}">
                     <Grid>
@@ -146,36 +166,32 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Text="适配清单"
+                        <TextBlock Text="关键影响因素"
                                    Style="{StaticResource SectionTitleStyle}"/>
 
-                        <ListBox Grid.Row="1"
-                                 Margin="0,10,0,0"
-                                 ItemsSource="{Binding ProcessOptions}"
-                                 BorderThickness="0"
-                                 Background="Transparent"
-                                 IsHitTestVisible="False">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Margin="0,0,0,8"
-                                            Padding="10"
-                                            Background="#F8FAFC"
-                                            BorderBrush="#E5E7EB"
-                                            BorderThickness="1"
-                                            CornerRadius="6">
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Name}"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="#111827"/>
-                                            <TextBlock Text="{Binding Status}"
-                                                       Margin="0,4,0,0"
-                                                       FontSize="12"
-                                                       Foreground="#64748B"/>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
+                        <DataGrid Grid.Row="1"
+                                  Margin="0,12,0,0"
+                                  ItemsSource="{Binding KeyFactors}"
+                                  AutoGenerateColumns="False"
+                                  CanUserAddRows="False"
+                                  CanUserDeleteRows="False"
+                                  CanUserResizeRows="False"
+                                  IsReadOnly="True"
+                                  HeadersVisibility="Column"
+                                  GridLinesVisibility="Horizontal"
+                                  BorderBrush="#E5E7EB"
+                                  RowHeaderWidth="0"
+                                  Background="White"
+                                  AlternatingRowBackground="#F8FAFC">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="影响因子"
+                                                    Width="1.05*"
+                                                    Binding="{Binding Factor}"/>
+                                <DataGridTextColumn Header="管控标准 / 参数"
+                                                    Width="1.7*"
+                                                    Binding="{Binding ControlStandard}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
                     </Grid>
                 </Border>
             </Grid>
@@ -183,8 +199,6 @@
             <Grid Grid.Column="2">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
-                    <RowDefinition Height="12"/>
-                    <RowDefinition Height="210"/>
                 </Grid.RowDefinitions>
 
                 <Border Grid.Row="0" Style="{StaticResource PanelBorderStyle}">
@@ -194,83 +208,30 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
-                        <DockPanel>
-                            <TextBlock Text="B2B 关键影响因素"
-                                       Style="{StaticResource SectionTitleStyle}"
-                                       DockPanel.Dock="Left"/>
-                            <TextBlock Text="框架占位"
-                                       Foreground="#64748B"
-                                       FontSize="12"
-                                       VerticalAlignment="Center"
-                                       DockPanel.Dock="Right"/>
-                        </DockPanel>
-
-                        <DataGrid Grid.Row="1"
-                                  Margin="0,12,0,0"
-                                  ItemsSource="{Binding KeyFactors}"
-                                  AutoGenerateColumns="False"
-                                  CanUserAddRows="False"
-                                  CanUserDeleteRows="False"
-                                  IsReadOnly="True"
-                                  HeadersVisibility="Column"
-                                  GridLinesVisibility="Horizontal"
-                                  BorderBrush="#E5E7EB"
-                                  RowHeaderWidth="0"
-                                  Background="White"
-                                  AlternatingRowBackground="#F8FAFC">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="关键影响因子"
-                                                    Width="1.15*"
-                                                    Binding="{Binding Factor}"/>
-                                <DataGridTextColumn Header="管控标准/参数"
-                                                    Width="1.6*"
-                                                    Binding="{Binding ControlStandard}"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </Grid>
-                </Border>
-
-                <Border Grid.Row="2" Style="{StaticResource PanelBorderStyle}">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-
-                        <TextBlock Text="分析框架"
+                        <TextBlock Text="分析链路"
                                    Style="{StaticResource SectionTitleStyle}"/>
 
                         <ItemsControl Grid.Row="1"
                                       Margin="0,12,0,0"
                                       ItemsSource="{Binding AnalysisStages}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <primitives:UniformGrid Columns="3"/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Margin="0,0,10,0"
+                                    <Border Margin="0,0,0,10"
                                             Padding="12"
                                             Background="#F8FAFC"
                                             BorderBrush="#E5E7EB"
                                             BorderThickness="1"
                                             CornerRadius="6">
-                                        <Grid>
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="Auto"/>
-                                                <RowDefinition Height="*"/>
-                                            </Grid.RowDefinitions>
+                                        <StackPanel>
                                             <TextBlock Text="{Binding Title}"
                                                        FontWeight="SemiBold"
                                                        Foreground="#111827"/>
-                                            <TextBlock Grid.Row="1"
-                                                       Text="{Binding Description}"
-                                                       Margin="0,8,0,0"
+                                            <TextBlock Text="{Binding Description}"
+                                                       Margin="0,6,0,0"
                                                        Foreground="#64748B"
                                                        FontSize="13"
                                                        TextWrapping="Wrap"/>
-                                        </Grid>
+                                        </StackPanel>
                                     </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

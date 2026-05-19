@@ -45,20 +45,6 @@ namespace EW_Assistant.Views.Processes
         }
         private string _currentProcessStatus = string.Empty;
 
-        public string CurrentProcessDescription
-        {
-            get => _currentProcessDescription;
-            private set
-            {
-                if (_currentProcessDescription == value)
-                    return;
-
-                _currentProcessDescription = value ?? string.Empty;
-                OnPropertyChanged(nameof(CurrentProcessDescription));
-            }
-        }
-        private string _currentProcessDescription = string.Empty;
-
         public ProcessAnalysisView()
         {
             InitializeComponent();
@@ -88,16 +74,16 @@ namespace EW_Assistant.Views.Processes
             {
                 Code = "B2B",
                 Name = "B2B",
-                Status = "已适配框架",
-                Description = "首个适配工艺，用于沉淀设备工艺分析的数据项、管控标准和分析流程。",
+                Status = "已启用",
+                Description = "设备组装工艺",
                 IsAvailable = true
             });
             ProcessOptions.Add(new ProcessDefinition
             {
                 Code = "FUTURE-1",
-                Name = "预留工艺",
-                Status = "待适配",
-                Description = "后续新增工艺时复用同一套工艺分析框架。",
+                Name = "待新增工艺",
+                Status = "未启用",
+                Description = "待新增",
                 IsAvailable = false
             });
         }
@@ -109,7 +95,6 @@ namespace EW_Assistant.Views.Processes
 
             CurrentProcessName = process.Name;
             CurrentProcessStatus = process.Status;
-            CurrentProcessDescription = process.Description;
 
             KeyFactors.Clear();
             AnalysisStages.Clear();
@@ -122,8 +107,8 @@ namespace EW_Assistant.Views.Processes
 
             AnalysisStages.Add(new ProcessAnalysisStage
             {
-                Title = "待适配",
-                Description = "该工艺尚未建立分析字段、规则和数据入口。"
+                Title = "未启用",
+                Description = "数据项 / 规则 / 输出"
             });
         }
 
@@ -132,42 +117,42 @@ namespace EW_Assistant.Views.Processes
             KeyFactors.Add(new ProcessFactorItem
             {
                 Factor = "组装压力",
-                ControlStandard = "35、45N（+-1N）自定义"
+                ControlStandard = "35 / 45 N, ±1 N"
             });
             KeyFactors.Add(new ProcessFactorItem
             {
                 Factor = "组装对位精度",
-                ControlStandard = "+-0.05mm"
+                ControlStandard = "±0.05 mm"
             });
             KeyFactors.Add(new ProcessFactorItem
             {
                 Factor = "校准精度",
-                ControlStandard = "+-0.02mm"
+                ControlStandard = "±0.02 mm"
             });
             KeyFactors.Add(new ProcessFactorItem
             {
                 Factor = "组装水平度",
-                ControlStandard = "均匀度标准"
+                ControlStandard = "均匀度待确认"
             });
             KeyFactors.Add(new ProcessFactorItem
             {
                 Factor = "组装速度",
-                ControlStandard = "1-2mm/s"
+                ControlStandard = "1-2 mm/s"
             });
             KeyFactors.Add(new ProcessFactorItem
             {
                 Factor = "吸嘴刚性与底座支持刚性",
-                ControlStandard = "待定"
+                ControlStandard = "待确认"
             });
             KeyFactors.Add(new ProcessFactorItem
             {
                 Factor = "压力曲线与跳变点",
-                ControlStandard = "有跳变点，跳变位置 15-20N，跳变幅度待定"
+                ControlStandard = "15-20 N 跳变点，幅度待确认"
             });
             KeyFactors.Add(new ProcessFactorItem
             {
                 Factor = "压力与模组位置相互监控",
-                ControlStandard = "待定"
+                ControlStandard = "待确认"
             });
             KeyFactors.Add(new ProcessFactorItem
             {
@@ -177,23 +162,23 @@ namespace EW_Assistant.Views.Processes
             KeyFactors.Add(new ProcessFactorItem
             {
                 Factor = "CT",
-                ControlStandard = "单个 B2B 工艺 CT"
+                ControlStandard = "单工艺 CT"
             });
 
             AnalysisStages.Add(new ProcessAnalysisStage
             {
                 Title = "数据接入",
-                Description = "先预留压力、位移、速度、补偿值、尺寸和 CT 的接入口，后续再绑定实际文件或设备接口。"
+                Description = "压力 / 位移 / 速度 / CT"
             });
             AnalysisStages.Add(new ProcessAnalysisStage
             {
-                Title = "规则窗口",
-                Description = "围绕压力窗口、跳变点、对位精度、水平度和节拍波动建立 B2B 专属判定规则。"
+                Title = "规则判定",
+                Description = "窗口 / 跳变 / 精度 / 水平度"
             });
             AnalysisStages.Add(new ProcessAnalysisStage
             {
-                Title = "分析输出",
-                Description = "输出关键因子异常、参数漂移、工单差异和改善建议，视觉报警相关内容暂不纳入。"
+                Title = "诊断输出",
+                Description = "异常因子 / 参数漂移 / 改善项"
             });
         }
 

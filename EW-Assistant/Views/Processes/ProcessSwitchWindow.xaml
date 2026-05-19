@@ -65,7 +65,7 @@
                        FontSize="20"
                        FontWeight="SemiBold"
                        Foreground="#0F172A"/>
-            <TextBlock Text="当前仅开放 B2B，后续工艺会复用同一套分析框架。"
+            <TextBlock Text="选择当前分析工艺。"
                        Margin="0,6,0,0"
                        Foreground="#64748B"
                        TextWrapping="Wrap"/>

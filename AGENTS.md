@@ -211,9 +211,9 @@
   - 使用 `Config.URL + /workflows/run` + `MachineStateKey` 调用独立 Dify Workflow，输入字段沿用报表中心的 `REPORT_TASK` 与 `REPORT_DATA_JSON`；`MachineStateKey` 为空时仍保存本地统计与提示，不生成真实 AI 分析。
   - 分析结果保存到 `D:\DataAI\MachineStateAnalysis`，页面不展示历史侧栏；生成当前报告后支持重新 AI 分析、导出 PDF/Markdown/纯文本与打开目录。
 - **ProcessAnalysisView**：
-  - 顶部模块栏“工艺分析”入口，定位为通用设备工艺分析平台的工艺适配框架，也是当前默认启动页。
-  - 当前首个适配工艺为 `B2B`，页面展示 B2B 关键影响因素、管控标准/参数与分析框架占位；视觉/报警相关内容暂不纳入。
-  - 页面提供“切换工艺”窗口，当前仅开放 B2B，预留后续工艺适配入口；该模块不写入 `AppConfig.json`。
+  - 顶部模块栏“工艺分析”入口，也是当前默认启动页，页面按工艺工作台组织。
+  - 当前启用工艺为 `B2B`，页面聚焦关键影响因素、管控标准/参数、数据接入状态与分析链路。
+  - 页面提供“切换工艺”窗口，当前仅开放 B2B；该模块不写入 `AppConfig.json`。
 - **ReportsCenterView**：
   - 浏览/生成/重生成 `DailyProd`、`DailyAlarm`、`WeeklyProd`、`WeeklyAlarm` 报表；内部仍以 Markdown 存储，用户导出支持图文包、HTML、PDF 与纯文本 TXT。
 - **WarningCenterView**：
