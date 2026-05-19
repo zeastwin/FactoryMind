@@ -261,6 +261,8 @@ namespace EW_Assistant
         private DateTime? _currentAutoStartedAt;
         private DateTime? _currentAutoFinishedAt;
 
+        public double CurrentPageTitleFontSize => UiLanguageService.IsEnglish(_activeUiLanguage) ? 24d : 28d;
+
         public bool IsAgentControlEntryEnabled
         {
             get => _isAgentControlEntryEnabled;
@@ -302,6 +304,7 @@ namespace EW_Assistant
         private readonly ReportGeneratorService _reportGenerator;
         private readonly ReportScheduler _reportScheduler;
         private readonly CancellationTokenSource _reportSchedulerCts = new CancellationTokenSource();
+        private string _activeUiLanguage = UiLanguageService.Chinese;
         private const string DefaultHeaderTitle = "T66-TCT Program Powered By EW AI";
         private const int ShutdownWatchdogDelayMs = 8000;
         private int _shutdownStarted;
@@ -312,6 +315,8 @@ namespace EW_Assistant
             DataContext = this;
             InitializeAutoDemoCard();
             var currentConfig = Services.ConfigService.Current ?? Services.ConfigService.Load();
+            _activeUiLanguage = UiLanguageService.Normalize(currentConfig?.UiLanguage);
+            SafeNotifyPropertyChanged(nameof(CurrentPageTitleFontSize));
             ApplyHeaderTitleFromConfig(currentConfig);
             ApplyAgentControlEntryState(currentConfig, emitInfoLog: false);
             Services.ConfigService.ConfigChanged += ConfigService_ConfigChanged;
@@ -1579,7 +1584,9 @@ namespace EW_Assistant
         {
             if (sender is RadioButton rb)
             {
-                var key = rb.Content?.ToString()?.Trim();
+                var key = rb.CommandParameter?.ToString()?.Trim();
+                if (string.IsNullOrWhiteSpace(key))
+                    key = rb.Content?.ToString()?.Trim();
                 if (!string.IsNullOrEmpty(key))
                     NavigateByContent(key);
             }
@@ -1681,6 +1688,7 @@ namespace EW_Assistant
             if (string.IsNullOrWhiteSpace(label) || view == null)
                 return;
 
+            UiLanguageService.ApplyStaticText(view, new AppConfig { UiLanguage = _activeUiLanguage });
             _viewCache[label] = new WeakReference<UIElement>(view);
         }
 
@@ -1712,7 +1720,7 @@ namespace EW_Assistant
 
         private void UpdateNavTitle(string label)
         {
-            CurrentPageTitle = label;
+            CurrentPageTitle = LocalizeActiveUi(label);
 
             if (NavTitlePanel == null || NavTitleTransform == null)
                 return;
@@ -1737,6 +1745,13 @@ namespace EW_Assistant
 
             NavTitlePanel.BeginAnimation(UIElement.OpacityProperty, fade);
             NavTitleTransform.BeginAnimation(TranslateTransform.YProperty, slide);
+        }
+
+        private string LocalizeActiveUi(string chineseText)
+        {
+            return UiLanguageService.IsEnglish(_activeUiLanguage)
+                ? UiLanguageService.TranslateToEnglish(chineseText)
+                : (chineseText ?? string.Empty);
         }
 
         // ===== 日志相关静态字段 =====

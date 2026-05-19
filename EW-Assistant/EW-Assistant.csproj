@@ -410,6 +410,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Services\DifyChatAdapter.cs" />
+    <Compile Include="Services\UiLanguageService.cs" />
     <Compile Include="Views\AIAssistantView.xaml.cs">
       <DependentUpon>AIAssistantView.xaml</DependentUpon>
     </Compile>

@@ -78,6 +78,13 @@ namespace EW_Assistant.Settings
             set { if (_titleBarText != value) { _titleBarText = value; OnPropertyChanged(); } }
         }
 
+        private string _uiLanguage = "zh-CN";
+        public string UiLanguage
+        {
+            get => _uiLanguage;
+            set { if (_uiLanguage != value) { _uiLanguage = value; OnPropertyChanged(); } }
+        }
+
         private string _user = string.Empty;
         public string User
         {
@@ -263,6 +270,7 @@ namespace EW_Assistant.Settings
             URL = source.URL;
             AutoKey = source.AutoKey;
             TitleBarText = source.TitleBarText;
+            UiLanguage = source.UiLanguage;
             User = source.User;
             MachineCode = source.MachineCode;
             ChatKey = source.ChatKey;

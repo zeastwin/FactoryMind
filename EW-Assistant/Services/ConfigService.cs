@@ -169,6 +169,7 @@ namespace EW_Assistant.Services
                 cfg.ExecutorKey = string.Empty;
             if (cfg.TitleBarText == null)
                 cfg.TitleBarText = "T66-TCT Program Powered By EW AI";
+            cfg.UiLanguage = UiLanguageService.Normalize(cfg.UiLanguage);
             if (string.IsNullOrWhiteSpace(cfg.User))
                 cfg.User = Environment.MachineName;
             if (cfg.MachineCode == null)
@@ -241,6 +242,15 @@ namespace EW_Assistant.Services
                 current = Load();
 
             return current?.EnableAutoWindowsNotification ?? true;
+        }
+
+        public static bool IsEnglishUi(AppConfig cfg = null)
+        {
+            var current = cfg ?? _current;
+            if (current == null)
+                current = Load();
+
+            return UiLanguageService.IsEnglish(current);
         }
 
         public static bool HasSettingsEditPassword(AppConfig cfg = null)

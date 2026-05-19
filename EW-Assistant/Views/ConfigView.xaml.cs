@@ -14,13 +14,17 @@ namespace EW_Assistant.Views
         private const int MinSettingsPasswordLength = 4;
         private bool _isEditUnlocked;
         private bool _hasInitializedLockState;
+        private readonly string _activeUiLanguage;
 
         public AppConfig Config { get; private set; }
 
         public ConfigView()
         {
             InitializeComponent();
+            _activeUiLanguage = UiLanguageService.Normalize(ConfigService.Current?.UiLanguage);
             LoadEditableConfig(ConfigService.Current);
+            UiLanguageService.ApplyStaticText(this, BuildActiveUiConfig());
+            RefreshUiLanguageControls();
         }
 
         private void LoadEditableConfig(AppConfig source)
@@ -48,6 +52,7 @@ namespace EW_Assistant.Views
             }
 
             SyncSecurityControls(editable);
+            RefreshUiLanguageControls();
         }
 
         private void BtnSave_Click(object sender, RoutedEventArgs e)
@@ -109,11 +114,15 @@ namespace EW_Assistant.Views
                     return;
                 }
 
+                var previousLanguage = ConfigService.Current?.UiLanguage;
+                saveModel.UiLanguage = UiLanguageService.Normalize(saveModel.UiLanguage);
+
                 ConfigService.Save(saveModel);
                 _isEditUnlocked = !ConfigService.HasSettingsEditPassword(saveModel);
                 LoadEditableConfig(ConfigService.Current);
+                UiLanguageService.ApplyStaticText(this, BuildActiveUiConfig());
                 MainWindow.PostProgramInfo(
-               $"配置已保存：{ConfigService.FilePath}。IP/端口相关修改请重启程序后生效。", "ok");
+                    BuildSaveSuccessMessage(previousLanguage, saveModel.UiLanguage), "ok");
             }
             catch (Exception ex)
             {
@@ -128,6 +137,7 @@ namespace EW_Assistant.Views
                 var fresh = ConfigService.Load();
                 _isEditUnlocked = !ConfigService.HasSettingsEditPassword(fresh);
                 LoadEditableConfig(fresh);
+                UiLanguageService.ApplyStaticText(this, BuildActiveUiConfig());
 
                 // 走信息流
                 MainWindow.PostProgramInfo(
@@ -197,6 +207,25 @@ namespace EW_Assistant.Views
             ApplyEditLockState();
         }
 
+        private void BtnToggleUiLanguage_Click(object sender, RoutedEventArgs e)
+        {
+            if (!CanEditConfig())
+            {
+                MainWindow.PostProgramInfo("当前设置页已锁定，请先输入密码解锁后再切换界面语言。", "warn");
+                return;
+            }
+
+            if (Config == null)
+                return;
+
+            Config.UiLanguage = UiLanguageService.IsEnglish(Config)
+                ? UiLanguageService.Chinese
+                : UiLanguageService.English;
+
+            RefreshUiLanguageControls();
+            MainWindow.PostProgramInfo("界面语言已选择，保存配置并重启程序后生效。", "info");
+        }
+
         private void SyncSecurityControls(AppConfig source)
         {
             var hasPasswordProtection = ConfigService.HasSettingsEditPassword(source);
@@ -237,6 +266,11 @@ namespace EW_Assistant.Views
                 ConfigEditorHost.IsEnabled = canEdit;
             }
 
+            if (LanguageSettingsPanel != null)
+            {
+                LanguageSettingsPanel.IsEnabled = canEdit;
+            }
+
             if (BtnSave != null)
             {
                 BtnSave.IsEnabled = canEdit;
@@ -268,7 +302,9 @@ namespace EW_Assistant.Views
 
             if (TxtSecurityStatus != null)
             {
-                TxtSecurityStatus.Text = BuildSecurityStatusText(hasPersistedPasswordProtection, willEnablePasswordProtection, canEdit);
+                TxtSecurityStatus.Text = UiLanguageService.Text(
+                    BuildSecurityStatusText(hasPersistedPasswordProtection, willEnablePasswordProtection, canEdit),
+                    BuildActiveUiConfig());
             }
         }
 
@@ -330,6 +366,41 @@ namespace EW_Assistant.Views
 
             validationMessage = "已启用设置页密码保护，请先输入新密码并确认。";
             return false;
+        }
+
+        private void RefreshUiLanguageControls()
+        {
+            if (Config == null)
+                return;
+
+            Config.UiLanguage = UiLanguageService.Normalize(Config.UiLanguage);
+            var selectedEnglish = UiLanguageService.IsEnglish(Config);
+            var displayConfig = BuildActiveUiConfig();
+
+            if (BtnToggleUiLanguage != null)
+            {
+                var text = selectedEnglish ? "切换为中文版" : "切换为英文版";
+                BtnToggleUiLanguage.Content = UiLanguageService.Text(text, displayConfig);
+            }
+        }
+
+        private AppConfig BuildActiveUiConfig()
+        {
+            return new AppConfig { UiLanguage = _activeUiLanguage };
+        }
+
+        private static string BuildSaveSuccessMessage(string previousLanguage, string savedLanguage)
+        {
+            var languageChanged = !string.Equals(
+                UiLanguageService.Normalize(previousLanguage),
+                UiLanguageService.Normalize(savedLanguage),
+                StringComparison.Ordinal);
+
+            var languageNote = languageChanged
+                ? "界面语言修改请重启程序后生效；"
+                : string.Empty;
+
+            return $"配置已保存：{ConfigService.FilePath}。{languageNote}IP/端口相关修改请重启程序后生效。";
         }
     }
 }

@@ -634,43 +634,44 @@
                                            Foreground="#9CA3AF"
                                            Margin="0,0,0,4"/>
                                 <TextBlock Text="{Binding CurrentPageTitle, RelativeSource={RelativeSource AncestorType=Window}}"
-                                           FontSize="28"
+                                           FontSize="{Binding CurrentPageTitleFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                            FontWeight="SemiBold"
                                            Foreground="#111827"
-                                           TextTrimming="CharacterEllipsis"
+                                           TextWrapping="Wrap"
+                                           LineHeight="28"
                                            VerticalAlignment="Bottom"/>
                             </StackPanel>
                         </Border>
                         <RadioButton x:Name="NavDashboardButton" GroupName="Nav" Style="{StaticResource SidebarNavStyle}" IsChecked="True"
-                                     Content="总览" Checked="NavItem_Checked" Tag="&#xE770;"/>
+                                     Content="总览" CommandParameter="总览" Checked="NavItem_Checked" Tag="&#xE770;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
-                                     Content="AI助手" Checked="NavItem_Checked" Tag="&#xE7FD;"/>
+                                     Content="AI助手" CommandParameter="AI助手" Checked="NavItem_Checked" Tag="&#xE7FD;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
-                                     Content="AI文档" Checked="NavItem_Checked" Tag="&#xE8EF;"/>
+                                     Content="AI文档" CommandParameter="AI文档" Checked="NavItem_Checked" Tag="&#xE8EF;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
-                                     Content="产能看板" Checked="NavItem_Checked" Tag="&#xE9D2;"/>
+                                     Content="产能看板" CommandParameter="产能看板" Checked="NavItem_Checked" Tag="&#xE9D2;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
-                                     Content="报警看板" Checked="NavItem_Checked" Tag="&#xE81F;"/>
+                                     Content="报警看板" CommandParameter="报警看板" Checked="NavItem_Checked" Tag="&#xE81F;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
-                                     Content="状态分析" Checked="NavItem_Checked" Tag="&#xE9D2;"/>
+                                     Content="状态分析" CommandParameter="状态分析" Checked="NavItem_Checked" Tag="&#xE9D2;"/>
                         <RadioButton x:Name="NavExceptionDiagnosisButton" GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
-                                     Content="异常诊断" Checked="NavItem_Checked" Tag="&#xE9CE;"/>
+                                     Content="异常诊断" CommandParameter="异常诊断" Checked="NavItem_Checked" Tag="&#xE9CE;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
-                                     Content="性能监控" Checked="NavItem_Checked" Tag="&#xE9F9;"/>
+                                     Content="性能监控" CommandParameter="性能监控" Checked="NavItem_Checked" Tag="&#xE9F9;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
-                                     Content="报表中心" Checked="NavItem_Checked" Tag="&#xE9D9;"/>
+                                     Content="报表中心" CommandParameter="报表中心" Checked="NavItem_Checked" Tag="&#xE9D9;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
-                                     Content="预警中心" Checked="NavItem_Checked" Tag="&#xE7BA;"/>
+                                     Content="预警中心" CommandParameter="预警中心" Checked="NavItem_Checked" Tag="&#xE7BA;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
-                                     Content="机台控制" Checked="NavItem_Checked" Tag="&#xE707;"/>
+                                     Content="机台控制" CommandParameter="机台控制" Checked="NavItem_Checked" Tag="&#xE707;"/>
                         <RadioButton x:Name="NavAgentControlButton" GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Visibility="{Binding IsAgentControlEntryEnabled, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}"
                                      IsEnabled="{Binding IsAgentControlEntryEnabled, RelativeSource={RelativeSource AncestorType=Window}}"
-                                     Content="智能体控制" Checked="NavItem_Checked" Tag="&#xE8A5;"/>
+                                     Content="智能体控制" CommandParameter="智能体控制" Checked="NavItem_Checked" Tag="&#xE8A5;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
-                                     Content="库存管理" Checked="NavItem_Checked" Tag="&#xE142;"/>
+                                     Content="库存管理" CommandParameter="库存管理" Checked="NavItem_Checked" Tag="&#xE142;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
-                                     Content="设置" Checked="NavItem_Checked" Tag="&#xE713;"/>
+                                     Content="设置" CommandParameter="设置" Checked="NavItem_Checked" Tag="&#xE713;"/>
                     </StackPanel>
                 </ScrollViewer>
             </Border>

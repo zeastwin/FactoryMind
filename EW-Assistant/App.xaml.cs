@@ -11,11 +11,23 @@ namespace EW_Assistant
 {
     public partial class App : Application
     {
+        private static readonly DependencyProperty UiLocalizedProperty =
+            DependencyProperty.RegisterAttached(
+                "UiLocalized",
+                typeof(bool),
+                typeof(App),
+                new PropertyMetadata(false));
+
+
         public App()
         {
             // 非 UI 线程的兜底
             AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
             TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
+            EventManager.RegisterClassHandler(
+                typeof(Window),
+                FrameworkElement.LoadedEvent,
+                new RoutedEventHandler(Window_Loaded));
         }
 
         protected override void OnStartup(StartupEventArgs e)
@@ -50,6 +62,19 @@ namespace EW_Assistant
             {
                 // 后台监控失败时不阻断主流程
             }
+        }
+
+        private static void Window_Loaded(object sender, RoutedEventArgs e)
+        {
+            var window = sender as Window;
+            if (window == null)
+                return;
+
+            if ((bool)window.GetValue(UiLocalizedProperty))
+                return;
+
+            window.SetValue(UiLocalizedProperty, true);
+            UiLanguageService.ApplyStaticText(window, ConfigService.Current);
         }
 
         private void Application_DispatcherUnhandledException(
