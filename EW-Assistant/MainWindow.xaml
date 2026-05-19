@@ -210,7 +210,7 @@
                                         </Border.Effect>
                                     </Border>
 
-                                    <Border x:Name="Pill" CornerRadius="10" RenderTransformOrigin="0.5,0.5">
+	                                    <Border x:Name="Pill" CornerRadius="10" RenderTransformOrigin="0.5,0.5">
                                         <Border.Background>
                                             <SolidColorBrush x:Name="PillBrush" Color="#00FFFFFF"/>
                                         </Border.Background>
@@ -253,10 +253,18 @@
                                                 </TextBlock.Foreground>
                                             </TextBlock>
                                         </StackPanel>
-                                    </StackPanel>
-                                </Grid>
+	                                    </StackPanel>
+	                                </Grid>
 
-                                <VisualStateManager.VisualStateGroups>
+                                    <Border x:Name="ActiveLine"
+                                            Height="3"
+                                            Margin="18,0,18,-1"
+                                            VerticalAlignment="Bottom"
+                                            Background="#3B82F6"
+                                            CornerRadius="2"
+                                            Opacity="0"/>
+	
+	                                <VisualStateManager.VisualStateGroups>
                                     <VisualStateGroup x:Name="CommonStates">
                                         <VisualState x:Name="Normal"/>
                                         <VisualState x:Name="MouseOver">
@@ -343,11 +351,15 @@
                                                                 Storyboard.TargetProperty="Color"
                                                                 To="#111827"
                                                                 Duration="0:0:0.22"/>
-                                                <DoubleAnimation Storyboard.TargetName="Glow"
+	                                                <DoubleAnimation Storyboard.TargetName="Glow"
+	                                                                 Storyboard.TargetProperty="Opacity"
+	                                                                 To="0"
+	                                                                 Duration="0:0:0.22"/>
+                                                <DoubleAnimation Storyboard.TargetName="ActiveLine"
                                                                  Storyboard.TargetProperty="Opacity"
                                                                  To="0"
-                                                                 Duration="0:0:0.22"/>
-                                                <DoubleAnimation Storyboard.TargetName="PillScale"
+                                                                 Duration="0:0:0.18"/>
+	                                                <DoubleAnimation Storyboard.TargetName="PillScale"
                                                                  Storyboard.TargetProperty="ScaleX"
                                                                  To="1"
                                                                  Duration="0:0:0.22"/>
@@ -387,11 +399,15 @@
                                                                 Storyboard.TargetProperty="Color"
                                                                 To="#0B1220"
                                                                 Duration="0:0:0.24"/>
-                                                <DoubleAnimation Storyboard.TargetName="Glow"
+	                                                <DoubleAnimation Storyboard.TargetName="Glow"
+	                                                                 Storyboard.TargetProperty="Opacity"
+	                                                                 To="0.85"
+	                                                                 Duration="0:0:0.24"/>
+                                                <DoubleAnimation Storyboard.TargetName="ActiveLine"
                                                                  Storyboard.TargetProperty="Opacity"
-                                                                 To="0.85"
-                                                                 Duration="0:0:0.24"/>
-                                                <DoubleAnimation Storyboard.TargetName="PillScale"
+                                                                 To="1"
+                                                                 Duration="0:0:0.20"/>
+	                                                <DoubleAnimation Storyboard.TargetName="PillScale"
                                                                  Storyboard.TargetProperty="ScaleX"
                                                                  To="1.05"
                                                                  Duration="0:0:0.24"/>
@@ -736,7 +752,14 @@
         </Border>
 
         <!-- 主内容容器 -->
-        <Grid x:Name="RightHost" Grid.Row="2" Background="WhiteSmoke"/>
+        <Grid x:Name="RightHost"
+              Grid.Row="2"
+              Background="WhiteSmoke"
+              ClipToBounds="True">
+            <Grid.RenderTransform>
+                <TranslateTransform x:Name="RightHostTransform"/>
+            </Grid.RenderTransform>
+        </Grid>
 
         <!-- AI 助手抽屉：点击顶部右侧按钮后从右侧滑出 -->
         <Border x:Name="AiAssistantDrawer"
@@ -961,6 +984,110 @@
             </Grid>
         </Border>
 
+        <!-- 系统状态抽屉：点击底部状态栏右侧区域后向上滑出 -->
+        <Border x:Name="SystemStatusDrawer"
+                Grid.Row="2"
+                Panel.ZIndex="22"
+                Width="430"
+                Height="258"
+                Margin="0,0,20,16"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Background="White"
+                BorderBrush="#CBD5E1"
+                BorderThickness="1"
+                CornerRadius="10"
+                Opacity="0"
+                Visibility="Collapsed">
+            <Border.Effect>
+                <DropShadowEffect Color="#33000000" BlurRadius="20" ShadowDepth="0" Opacity="0.32"/>
+            </Border.Effect>
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="SystemStatusDrawerTransform" Y="300"/>
+            </Border.RenderTransform>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0"
+                        Padding="12,10"
+                        BorderBrush="#E5E7EB"
+                        BorderThickness="0,0,0,1">
+                    <DockPanel LastChildFill="True">
+                        <Button Content="收起"
+                                DockPanel.Dock="Right"
+                                Style="{StaticResource AiInfoPanelButtonStyle}"
+                                Click="CloseSystemStatusPanel_Click"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="系统状态"
+                                       FontSize="16"
+                                       FontWeight="SemiBold"
+                                       Foreground="#0F172A"/>
+                            <TextBlock Text="{Binding SystemStatusUpdatedText}"
+                                       Margin="10,1,0,0"
+                                       FontSize="12"
+                                       Foreground="#64748B"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <Grid Grid.Row="1" Margin="14">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="10"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="10"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Row="0" Grid.Column="0" Padding="12" Background="#F8FAFC" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="8">
+                        <StackPanel>
+                            <TextBlock Text="Dify" Foreground="#64748B" FontSize="12"/>
+                            <TextBlock Text="{Binding SystemDifyStatusText}" Margin="0,6,0,0" FontWeight="SemiBold" Foreground="#111827" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Row="0" Grid.Column="2" Padding="12" Background="#F8FAFC" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="8">
+                        <StackPanel>
+                            <TextBlock Text="MCP" Foreground="#64748B" FontSize="12"/>
+                            <TextBlock Text="{Binding SystemMcpStatusText}" Margin="0,6,0,0" FontWeight="SemiBold" Foreground="#111827" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Row="2" Grid.Column="0" Padding="12" Background="#F8FAFC" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="8">
+                        <StackPanel>
+                            <TextBlock Text="工艺" Foreground="#64748B" FontSize="12"/>
+                            <TextBlock Text="{Binding SystemProcessStatusText}" Margin="0,6,0,0" FontWeight="SemiBold" Foreground="#111827" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Row="2" Grid.Column="2" Padding="12" Background="#F8FAFC" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="8">
+                        <StackPanel>
+                            <TextBlock Text="日志" Foreground="#64748B" FontSize="12"/>
+                            <TextBlock Text="{Binding SystemLogStatusText}" Margin="0,6,0,0" FontWeight="SemiBold" Foreground="#111827" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Row="4" Grid.ColumnSpan="3" Padding="12" Background="#EEF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="8">
+                        <DockPanel>
+                            <TextBlock Text="运行链路"
+                                       DockPanel.Dock="Left"
+                                       Foreground="#1E40AF"
+                                       FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding SystemRuntimeStatusText}"
+                                       DockPanel.Dock="Right"
+                                       Foreground="#1D4ED8"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Border>
+
         <!-- 底部状态栏：左侧 log 区节流展示最新运行日志，点击后打开运行信息抽屉；右侧预留其他入口 -->
         <Border x:Name="StatusLogBar"
                 Grid.Row="3"
@@ -1009,7 +1136,26 @@
                     </Grid>
                 </Border>
 
-                <Border Grid.Column="1" Background="Transparent"/>
+                <Border x:Name="SystemStatusOpenArea"
+                        Grid.Column="1"
+                        Background="Transparent"
+                        Cursor="Hand"
+                        Padding="12,0"
+                        ToolTip="点击查看系统状态"
+                        MouseLeftButtonUp="SystemStatusOpenArea_MouseLeftButtonUp">
+                    <DockPanel LastChildFill="False" HorizontalAlignment="Right">
+                        <TextBlock Text="系统状态"
+                                   Foreground="#CBD5E1"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding SystemRuntimeStatusText}"
+                                   Margin="12,0,0,0"
+                                   Foreground="#94A3B8"
+                                   FontSize="12"
+                                   VerticalAlignment="Center"/>
+                    </DockPanel>
+                </Border>
             </Grid>
         </Border>
     </Grid>

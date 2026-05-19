@@ -238,6 +238,96 @@ namespace EW_Assistant
         }
         private string _statusBarLogTimeText = "--:--:--";
 
+        public string SystemDifyStatusText
+        {
+            get => _systemDifyStatusText;
+            private set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_systemDifyStatusText, next, StringComparison.Ordinal))
+                    return;
+
+                _systemDifyStatusText = next;
+                SafeNotifyPropertyChanged(nameof(SystemDifyStatusText));
+            }
+        }
+        private string _systemDifyStatusText = "未检查";
+
+        public string SystemMcpStatusText
+        {
+            get => _systemMcpStatusText;
+            private set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_systemMcpStatusText, next, StringComparison.Ordinal))
+                    return;
+
+                _systemMcpStatusText = next;
+                SafeNotifyPropertyChanged(nameof(SystemMcpStatusText));
+            }
+        }
+        private string _systemMcpStatusText = "未检查";
+
+        public string SystemProcessStatusText
+        {
+            get => _systemProcessStatusText;
+            private set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_systemProcessStatusText, next, StringComparison.Ordinal))
+                    return;
+
+                _systemProcessStatusText = next;
+                SafeNotifyPropertyChanged(nameof(SystemProcessStatusText));
+            }
+        }
+        private string _systemProcessStatusText = "B2B 已启用";
+
+        public string SystemLogStatusText
+        {
+            get => _systemLogStatusText;
+            private set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_systemLogStatusText, next, StringComparison.Ordinal))
+                    return;
+
+                _systemLogStatusText = next;
+                SafeNotifyPropertyChanged(nameof(SystemLogStatusText));
+            }
+        }
+        private string _systemLogStatusText = "UI 日志";
+
+        public string SystemRuntimeStatusText
+        {
+            get => _systemRuntimeStatusText;
+            private set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_systemRuntimeStatusText, next, StringComparison.Ordinal))
+                    return;
+
+                _systemRuntimeStatusText = next;
+                SafeNotifyPropertyChanged(nameof(SystemRuntimeStatusText));
+            }
+        }
+        private string _systemRuntimeStatusText = "链路待命";
+
+        public string SystemStatusUpdatedText
+        {
+            get => _systemStatusUpdatedText;
+            private set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_systemStatusUpdatedText, next, StringComparison.Ordinal))
+                    return;
+
+                _systemStatusUpdatedText = next;
+                SafeNotifyPropertyChanged(nameof(SystemStatusUpdatedText));
+            }
+        }
+        private string _systemStatusUpdatedText = string.Empty;
+
         /// <summary>顶部标题栏中间文案。</summary>
         public string HeaderTitleText
         {
@@ -283,6 +373,8 @@ namespace EW_Assistant
         private bool _aiInfoPanelOpen;
         private bool _aiInfoPanelExpanded;
         private bool _aiAssistantPanelOpen;
+        private bool _systemStatusPanelOpen;
+        private int _navigationTransitionVersion;
         private const double AiInfoNormalWidth = 760d;
         private const double AiInfoNormalHeight = 340d;
         private const double AiInfoMinWidth = 420d;
@@ -355,6 +447,7 @@ namespace EW_Assistant
             SafeNotifyPropertyChanged(nameof(CurrentPageTitleFontSize));
             ApplyHeaderTitleFromConfig(currentConfig);
             ApplyAgentControlEntryState(currentConfig, emitInfoLog: false);
+            ApplySystemStatusSnapshot(currentConfig);
             Services.ConfigService.ConfigChanged += ConfigService_ConfigChanged;
             _reportGenerator = new ReportGeneratorService(_reportStorage, new LlmWorkflowClient());
             _reportScheduler = new ReportScheduler(_reportStorage, _reportGenerator);
@@ -422,6 +515,7 @@ namespace EW_Assistant
                 ApplyHeaderTitleFromConfig(cfg);
                 ApplyAgentControlEntryState(cfg, emitInfoLog: true);
                 ApplyAutoNotificationState(cfg);
+                ApplySystemStatusSnapshot(cfg);
                 if (_reportScheduler != null)
                 {
                     _reportScheduler.ResetAutoGenerationSuspension();
@@ -434,6 +528,7 @@ namespace EW_Assistant
                     ApplyHeaderTitleFromConfig(cfg);
                     ApplyAgentControlEntryState(cfg, emitInfoLog: true);
                     ApplyAutoNotificationState(cfg);
+                    ApplySystemStatusSnapshot(cfg);
                     if (_reportScheduler != null)
                     {
                         _reportScheduler.ResetAutoGenerationSuspension();
@@ -446,6 +541,29 @@ namespace EW_Assistant
         {
             var title = cfg?.TitleBarText;
             HeaderTitleText = title == null ? DefaultHeaderTitle : title;
+        }
+
+        private void ApplySystemStatusSnapshot(AppConfig cfg)
+        {
+            if (cfg == null)
+            {
+                cfg = Services.ConfigService.Current ?? Services.ConfigService.Load();
+            }
+
+            SystemDifyStatusText = !string.IsNullOrWhiteSpace(cfg?.URL)
+                ? "已配置"
+                : "未配置";
+
+            SystemMcpStatusText = !string.IsNullOrWhiteSpace(cfg?.MCPServerIP)
+                ? cfg.MCPServerIP.Trim()
+                : "未配置";
+
+            SystemProcessStatusText = "B2B 已启用";
+            SystemLogStatusText = "UI 日志已启用";
+
+            var agentEnabled = Services.ConfigService.IsAgentControlModuleEnabled(cfg);
+            SystemRuntimeStatusText = agentEnabled ? "运行链路待命" : "智能体冻结";
+            SystemStatusUpdatedText = DateTime.Now.ToString("HH:mm:ss");
         }
 
         private void ApplyAgentControlEntryState(AppConfig cfg, bool emitInfoLog)
@@ -1648,10 +1766,74 @@ namespace EW_Assistant
                 view = CreateView(label);
                 CacheView(label, view);
             }
+            UpdateNavTitle(label);
+
+            if (RightHost == null)
+                return;
+
+            var currentView = RightHost.Children.Count == 1 ? RightHost.Children[0] : null;
+            if (ReferenceEquals(currentView, view))
+                return;
+
+            var transitionId = ++_navigationTransitionVersion;
+            if (RightHost.Children.Count == 0)
+            {
+                ShowContentViewWithAnimation(view, transitionId);
+                return;
+            }
+
+            RightHost.BeginAnimation(UIElement.OpacityProperty, null);
+            RightHostTransform?.BeginAnimation(TranslateTransform.YProperty, null);
+
+            var fadeOut = new DoubleAnimation(RightHost.Opacity, 0, TimeSpan.FromMilliseconds(80))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+            };
+            var slideOut = new DoubleAnimation(0, -6, TimeSpan.FromMilliseconds(80))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+            };
+
+            fadeOut.Completed += (_, __) =>
+            {
+                if (transitionId != _navigationTransitionVersion)
+                    return;
+
+                ShowContentViewWithAnimation(view, transitionId);
+            };
+
+            RightHost.BeginAnimation(UIElement.OpacityProperty, fadeOut);
+            RightHostTransform?.BeginAnimation(TranslateTransform.YProperty, slideOut);
+        }
+
+        private void ShowContentViewWithAnimation(UIElement view, int transitionId)
+        {
+            if (RightHost == null || view == null || transitionId != _navigationTransitionVersion)
+                return;
+
+            DetachElementFromParent(view);
             RightHost.Children.Clear();
             RightHost.Children.Add(view);
+            RightHost.BeginAnimation(UIElement.OpacityProperty, null);
+            RightHost.Opacity = 0;
 
-            UpdateNavTitle(label);
+            if (RightHostTransform != null)
+            {
+                RightHostTransform.BeginAnimation(TranslateTransform.YProperty, null);
+                RightHostTransform.Y = 14;
+            }
+
+            var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            var slideIn = new DoubleAnimation(14, 0, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+
+            RightHost.BeginAnimation(UIElement.OpacityProperty, fadeIn);
+            RightHostTransform?.BeginAnimation(TranslateTransform.YProperty, slideIn);
         }
 
         private void ActivateAndNavigateToExceptionDiagnosis()
@@ -1968,6 +2150,11 @@ namespace EW_Assistant
             ToggleAiInfoPanel();
         }
 
+        private void SystemStatusOpenArea_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            ToggleSystemStatusPanel();
+        }
+
         private void AiAssistantButton_Click(object sender, RoutedEventArgs e)
         {
             ToggleAiAssistantPanel();
@@ -2231,6 +2418,90 @@ namespace EW_Assistant
             CloseAiInfoPanel();
         }
 
+        private void CloseSystemStatusPanel_Click(object sender, RoutedEventArgs e)
+        {
+            CloseSystemStatusPanel();
+        }
+
+        private void ToggleSystemStatusPanel()
+        {
+            if (_systemStatusPanelOpen)
+            {
+                CloseSystemStatusPanel();
+                return;
+            }
+
+            OpenSystemStatusPanel();
+        }
+
+        private void OpenSystemStatusPanel()
+        {
+            if (SystemStatusDrawer == null || SystemStatusDrawerTransform == null)
+                return;
+
+            if (_aiInfoPanelOpen)
+                CloseAiInfoPanel();
+            if (_aiAssistantPanelOpen)
+                CloseAiAssistantPanel();
+
+            ApplySystemStatusSnapshot(Services.ConfigService.Current);
+            _systemStatusPanelOpen = true;
+            SystemStatusDrawer.Visibility = Visibility.Visible;
+            SystemStatusDrawer.Opacity = 0;
+            var hiddenOffset = GetSystemStatusHiddenOffset();
+            SystemStatusDrawerTransform.Y = hiddenOffset;
+
+            var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(170))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            var slide = new DoubleAnimation(hiddenOffset, 0, TimeSpan.FromMilliseconds(230))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+
+            SystemStatusDrawer.BeginAnimation(UIElement.OpacityProperty, fade);
+            SystemStatusDrawerTransform.BeginAnimation(TranslateTransform.YProperty, slide);
+        }
+
+        private void CloseSystemStatusPanel()
+        {
+            if (SystemStatusDrawer == null || SystemStatusDrawerTransform == null)
+                return;
+
+            _systemStatusPanelOpen = false;
+            var hiddenOffset = GetSystemStatusHiddenOffset();
+            var fade = new DoubleAnimation(SystemStatusDrawer.Opacity, 0, TimeSpan.FromMilliseconds(130))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+            };
+            var slide = new DoubleAnimation(SystemStatusDrawerTransform.Y, hiddenOffset, TimeSpan.FromMilliseconds(170))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+            };
+
+            slide.Completed += (_, __) =>
+            {
+                if (!_systemStatusPanelOpen)
+                    SystemStatusDrawer.Visibility = Visibility.Collapsed;
+            };
+
+            SystemStatusDrawer.BeginAnimation(UIElement.OpacityProperty, fade);
+            SystemStatusDrawerTransform.BeginAnimation(TranslateTransform.YProperty, slide);
+        }
+
+        private double GetSystemStatusHiddenOffset()
+        {
+            if (SystemStatusDrawer == null)
+                return 300d;
+
+            var height = SystemStatusDrawer.Height;
+            if (double.IsNaN(height) || height <= 0)
+                height = SystemStatusDrawer.ActualHeight;
+
+            return (height > 0 ? height : 258d) + 40d;
+        }
+
         private void ToggleAiInfoPanel()
         {
             if (_aiInfoPanelOpen)
@@ -2249,6 +2520,8 @@ namespace EW_Assistant
 
             if (_aiAssistantPanelOpen)
                 CloseAiAssistantPanel();
+            if (_systemStatusPanelOpen)
+                CloseSystemStatusPanel();
 
             ApplyAiInfoDrawerLayout();
             _aiInfoPanelOpen = true;

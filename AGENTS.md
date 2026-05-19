@@ -44,7 +44,7 @@
 ## 不需要编译验证
 
 ## 仓库总览
-- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口顶部横向模块栏当前显示 10 个常规导航入口：工艺分析、AI 文档、产能看板、报警看板、状态分析、异常诊断、报表中心、预警中心、智能体控制、设置；AI 助手作为模块栏最右侧独立按钮展示，点击后从右侧滑出；“工艺分析”是当前默认启动页；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
+- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口顶部横向模块栏当前显示 10 个常规导航入口：工艺分析、AI 文档、产能看板、报警看板、状态分析、异常诊断、报表中心、预警中心、智能体控制、设置；常规模块切换通过 `RightHost` 统一执行淡入与轻微滑入动画，顶部模块选中态包含底部光条；AI 助手作为模块栏最右侧独立按钮展示，点击后从右侧滑出；“工艺分析”是当前默认启动页；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
 - `McpServer`：.NET 8 `net8.0-windows` 可执行 + 托盘程序，使用 MCP HTTP Transport 暴露工具（产能、报警、融合分析、IO、机台命令）。
 - `Tools/AutoWorkflowStabilityTool`：.NET 8 控制台测试工具，按当前本地 `WorkHttpServer` 入口连续触发 AUTO 流程并等待 `AutoClearAlarm` 本地日志落盘，用于做 20 次稳定性回归。
 - 核心后台流程：
@@ -133,7 +133,7 @@
 ## 日志与本地数据
 - WPF 日志目录：
   - UI 信息流：`D:\Data\AiLog\UI\yyyy-MM-dd.log`
-  - “运行信息”不常驻页面；最新日志通过主窗口底部状态栏左侧约 1/3 的 log 区节流刷新，只能点击该左侧 log 区从左下方向上滑出完整列表，状态栏右侧约 2/3 区域预留给其他入口。
+  - “运行信息”不常驻页面；最新日志通过主窗口底部状态栏左侧约 1/3 的 log 区节流刷新，只能点击该左侧 log 区从左下方向上滑出完整列表；状态栏右侧约 2/3 区域为“系统状态”入口，点击后从右下方向上滑出系统状态卡片。
   - 上滑列表支持放大/还原、复制，可多选后点击“复制选中”、右键菜单复制、或使用 `Ctrl+C`。
   - 聊天：`D:\Data\AiLog\Chat\yyyy-MM-dd.txt`
   - 自动分析：`D:\Data\AiLog\Auto\yyyy-MM-dd.txt`
@@ -212,8 +212,8 @@
   - 分析结果保存到 `D:\DataAI\MachineStateAnalysis`，页面不展示历史侧栏；生成当前报告后支持重新 AI 分析、导出 PDF/Markdown/纯文本与打开目录。
 - **ProcessAnalysisView**：
   - 顶部模块栏“工艺分析”入口，也是当前默认启动页，页面按工艺工作台组织。
-  - 当前启用工艺为 `B2B`，页面聚焦关键影响因素、管控标准/参数、数据接入状态与分析链路。
-  - 页面提供“切换工艺”窗口，当前仅开放 B2B；该模块不写入 `AppConfig.json`。
+  - 当前启用工艺为 `B2B`，页面聚焦因子数量、高关注项、数据源状态、规则状态、B2B 工艺链路、关键影响因素与风险热度；关键影响因素表保持两列，风险热度通过首列色条和右侧热度面板表达。
+  - 页面提供“工艺库”窗口用于切换工艺，当前仅开放 B2B；该模块不写入 `AppConfig.json`。
 - **ReportsCenterView**：
   - 浏览/生成/重生成 `DailyProd`、`DailyAlarm`、`WeeklyProd`、`WeeklyAlarm` 报表；内部仍以 Markdown 存储，用户导出支持图文包、HTML、PDF 与纯文本 TXT。
 - **WarningCenterView**：
