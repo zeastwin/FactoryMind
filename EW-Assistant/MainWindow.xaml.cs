@@ -1771,39 +1771,12 @@ namespace EW_Assistant
             if (RightHost == null)
                 return;
 
-            var currentView = RightHost.Children.Count == 1 ? RightHost.Children[0] : null;
+            var currentView = RightHost.Children.Count > 0 ? RightHost.Children[RightHost.Children.Count - 1] : null;
             if (ReferenceEquals(currentView, view))
                 return;
 
             var transitionId = ++_navigationTransitionVersion;
-            if (RightHost.Children.Count == 0)
-            {
-                ShowContentViewWithAnimation(view, transitionId);
-                return;
-            }
-
-            RightHost.BeginAnimation(UIElement.OpacityProperty, null);
-            RightHostTransform?.BeginAnimation(TranslateTransform.YProperty, null);
-
-            var fadeOut = new DoubleAnimation(RightHost.Opacity, 0, TimeSpan.FromMilliseconds(80))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
-            };
-            var slideOut = new DoubleAnimation(0, -6, TimeSpan.FromMilliseconds(80))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
-            };
-
-            fadeOut.Completed += (_, __) =>
-            {
-                if (transitionId != _navigationTransitionVersion)
-                    return;
-
-                ShowContentViewWithAnimation(view, transitionId);
-            };
-
-            RightHost.BeginAnimation(UIElement.OpacityProperty, fadeOut);
-            RightHostTransform?.BeginAnimation(TranslateTransform.YProperty, slideOut);
+            ShowContentViewWithAnimation(view, transitionId);
         }
 
         private void ShowContentViewWithAnimation(UIElement view, int transitionId)
@@ -1811,28 +1784,65 @@ namespace EW_Assistant
             if (RightHost == null || view == null || transitionId != _navigationTransitionVersion)
                 return;
 
-            DetachElementFromParent(view);
-            RightHost.Children.Clear();
-            RightHost.Children.Add(view);
-            RightHost.BeginAnimation(UIElement.OpacityProperty, null);
-            RightHost.Opacity = 0;
+            var outgoingViews = RightHost.Children
+                .Cast<UIElement>()
+                .Where(child => !ReferenceEquals(child, view))
+                .ToList();
 
+            RightHost.BeginAnimation(UIElement.OpacityProperty, null);
+            RightHost.Opacity = 1;
             if (RightHostTransform != null)
             {
                 RightHostTransform.BeginAnimation(TranslateTransform.YProperty, null);
-                RightHostTransform.Y = 14;
+                RightHostTransform.Y = outgoingViews.Count > 0 ? 5 : 0;
             }
 
-            var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160))
+            DetachElementFromParent(view);
+            RightHost.Children.Add(view);
+            Panel.SetZIndex(view, 10);
+
+            foreach (var outgoingView in outgoingViews)
+            {
+                outgoingView.BeginAnimation(UIElement.OpacityProperty, null);
+                outgoingView.Opacity = 1;
+                Panel.SetZIndex(outgoingView, 0);
+            }
+
+            if (outgoingViews.Count == 0)
+            {
+                view.BeginAnimation(UIElement.OpacityProperty, null);
+                view.Opacity = 1;
+                return;
+            }
+
+            view.BeginAnimation(UIElement.OpacityProperty, null);
+            view.Opacity = 0;
+
+            var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             };
-            var slideIn = new DoubleAnimation(14, 0, TimeSpan.FromMilliseconds(180))
+            fadeIn.Completed += (_, __) =>
+            {
+                if (transitionId != _navigationTransitionVersion)
+                    return;
+
+                foreach (var outgoingView in outgoingViews)
+                {
+                    if (RightHost.Children.Contains(outgoingView))
+                        RightHost.Children.Remove(outgoingView);
+                }
+
+                view.Opacity = 1;
+                Panel.SetZIndex(view, 0);
+            };
+
+            var slideIn = new DoubleAnimation(5, 0, TimeSpan.FromMilliseconds(150))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             };
 
-            RightHost.BeginAnimation(UIElement.OpacityProperty, fadeIn);
+            view.BeginAnimation(UIElement.OpacityProperty, fadeIn);
             RightHostTransform?.BeginAnimation(TranslateTransform.YProperty, slideIn);
         }
 
