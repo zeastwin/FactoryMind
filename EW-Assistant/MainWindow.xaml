@@ -17,7 +17,7 @@
         <shell:WindowChrome ResizeBorderThickness="0,6,6,6" />
     </shell:WindowChrome.WindowChrome>
 
-    <!-- ===== 左侧栏配色与样式（仿图风格） ===== -->
+    <!-- ===== 模块栏配色与样式 ===== -->
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
 
@@ -178,23 +178,25 @@
             </DataTemplate.Triggers>
         </DataTemplate>
 
-        <!-- 左侧背景的轻微渐变 -->
+        <!-- 模块栏背景的轻微渐变 -->
         <LinearGradientBrush x:Key="SideBgBrush" StartPoint="0,0" EndPoint="0,1">
             <GradientStop Color="#FAFBFF" Offset="0"/>
             <GradientStop Color="#F6F8FC" Offset="1"/>
         </LinearGradientBrush>
 
-        <!-- 导航按钮（胶囊 + 圆形图标） -->
+        <!-- 顶部模块导航按钮（胶囊 + 圆形图标） -->
         <Style x:Key="SidebarNavStyle" TargetType="RadioButton">
             <Setter Property="Foreground" Value="#111827"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="0"/>
+            <Setter Property="MinWidth" Value="76"/>
+            <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Border Background="Transparent">
-                            <Grid Margin="12,6,12,0" x:Name="Root">
+                            <Grid Margin="2,0,2,0" x:Name="Root">
                                 <Grid>
                                     <Border x:Name="Glow" CornerRadius="16" Margin="-6" Opacity="0">
                                         <Border.Background>
@@ -208,7 +210,7 @@
                                         </Border.Effect>
                                     </Border>
 
-                                    <Border x:Name="Pill" CornerRadius="12" RenderTransformOrigin="0.5,0.5">
+                                    <Border x:Name="Pill" CornerRadius="10" RenderTransformOrigin="0.5,0.5">
                                         <Border.Background>
                                             <SolidColorBrush x:Name="PillBrush" Color="#00FFFFFF"/>
                                         </Border.Background>
@@ -217,8 +219,8 @@
                                         </Border.RenderTransform>
                                     </Border>
 
-                                    <StackPanel Orientation="Horizontal" Margin="12,8,12,8">
-                                        <Grid Width="32" Height="32">
+                                    <StackPanel Orientation="Horizontal" Margin="8,5,10,5">
+                                        <Grid Width="24" Height="24">
                                             <Ellipse x:Name="IconCircle" StrokeThickness="1.5" RenderTransformOrigin="0.5,0.5">
                                                 <Ellipse.Fill>
                                                     <SolidColorBrush x:Name="IconFill" Color="#00FFFFFF"/>
@@ -233,7 +235,7 @@
                                             <TextBlock x:Name="Glyph"
                                                        FontFamily="Segoe MDL2 Assets"
                                                        Text="{TemplateBinding Tag}"
-                                                       FontSize="13"
+                                                       FontSize="11"
                                                        HorizontalAlignment="Center"
                                                        VerticalAlignment="Center">
                                                 <TextBlock.Foreground>
@@ -241,11 +243,11 @@
                                                 </TextBlock.Foreground>
                                             </TextBlock>
                                         </Grid>
-                                        <StackPanel Orientation="Vertical" VerticalAlignment="Center" Margin="12,0,0,0">
+                                        <StackPanel Orientation="Vertical" VerticalAlignment="Center" Margin="6,0,0,0">
                                             <TextBlock x:Name="Label"
                                                        Text="{TemplateBinding Content}"
                                                        VerticalAlignment="Center"
-                                                       FontSize="15">
+                                                       FontSize="12">
                                                 <TextBlock.Foreground>
                                                     <SolidColorBrush x:Name="LabelBrush" Color="#111827"/>
                                                 </TextBlock.Foreground>
@@ -489,12 +491,57 @@
             </Setter>
         </Style>
 
+        <Style x:Key="AiInfoPanelButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="MinWidth" Value="72"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Background" Value="#F8FAFC"/>
+            <Setter Property="Foreground" Value="#111827"/>
+            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#EEF2F7"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#E2E8F0"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="AiInfoLogListItemStyle" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Top"/>
+        </Style>
+
     </Window.Resources>
 
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="36"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="34"/>
         </Grid.RowDefinitions>
 
         <!-- 自定义标题栏：可拖动 -->
@@ -561,47 +608,47 @@
             </Grid>
         </Border>
 
-        <!-- 主体：左侧栏 + 内容区 -->
-        <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="220"/>
-                <!-- 左侧栏 -->
-                <ColumnDefinition Width="*"/>
-                <!-- 主内容 -->
-            </Grid.ColumnDefinitions>
+        <!-- 顶部横向模块栏 -->
+        <Border Grid.Row="1"
+                Background="{StaticResource SideBgBrush}"
+                BorderBrush="#E5E7EB"
+                BorderThickness="0,0,0,1"
+                Padding="10,6">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
 
-            <!-- 左侧栏 -->
-            <Border Grid.Column="0"
-                    Background="{StaticResource SideBgBrush}"
-                    BorderBrush="#E5E7EB"
-                    BorderThickness="0,0,1,0">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="0,8,0,12">
-                        <Border Margin="12,8,12,12"
-                                Padding="20,14"
-                                CornerRadius="18"
-                                Background="#F5F7FF">
-                            <Border.Effect>
-                                <DropShadowEffect Color="#1A000000" BlurRadius="16" ShadowDepth="2" Opacity="0.30"/>
-                            </Border.Effect>
-                            <StackPanel x:Name="NavTitlePanel" Orientation="Vertical" Margin="2,0,0,0" Opacity="1">
-                                <StackPanel.RenderTransform>
-                                    <TranslateTransform x:Name="NavTitleTransform" Y="0"/>
-                                </StackPanel.RenderTransform>
-                                <TextBlock Text="当前模块"
-                                           FontSize="11"
-                                           FontWeight="Normal"
-                                           Foreground="#9CA3AF"
-                                           Margin="0,0,0,4"/>
-                                <TextBlock Text="{Binding CurrentPageTitle, RelativeSource={RelativeSource AncestorType=Window}}"
-                                           FontSize="{Binding CurrentPageTitleFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
-                                           FontWeight="SemiBold"
-                                           Foreground="#111827"
-                                           TextWrapping="Wrap"
-                                           LineHeight="28"
-                                           VerticalAlignment="Bottom"/>
-                            </StackPanel>
-                        </Border>
+                <Border Padding="10,5"
+                        CornerRadius="8"
+                        Background="#F5F7FF"
+                        BorderBrush="#E5E7EB"
+                        BorderThickness="1"
+                        VerticalAlignment="Center">
+                    <StackPanel x:Name="NavTitlePanel" Orientation="Horizontal" Opacity="1">
+                        <StackPanel.RenderTransform>
+                            <TranslateTransform x:Name="NavTitleTransform" Y="0"/>
+                        </StackPanel.RenderTransform>
+                        <TextBlock Text="当前模块"
+                                   FontSize="12"
+                                   Foreground="#64748B"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding CurrentPageTitle, RelativeSource={RelativeSource AncestorType=Window}}"
+                                   Margin="8,0,0,0"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="#111827"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+
+                <ScrollViewer Grid.Column="1"
+                              Margin="12,0,0,0"
+                              HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Disabled"
+                              CanContentScroll="False">
+                    <StackPanel Orientation="Horizontal">
                         <RadioButton x:Name="NavDashboardButton" GroupName="Nav" Style="{StaticResource SidebarNavStyle}" IsChecked="True"
                                      Content="主页" CommandParameter="主页" Checked="NavItem_Checked" Tag="&#xE770;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
@@ -630,10 +677,190 @@
                                      Content="设置" CommandParameter="设置" Checked="NavItem_Checked" Tag="&#xE713;"/>
                     </StackPanel>
                 </ScrollViewer>
-            </Border>
+            </Grid>
+        </Border>
 
-            <!-- 右侧主内容容器 -->
-            <Grid x:Name="RightHost" Grid.Column="1" Background="WhiteSmoke"/>
-        </Grid>
+        <!-- 主内容容器 -->
+        <Grid x:Name="RightHost" Grid.Row="2" Background="WhiteSmoke"/>
+
+        <!-- AI 运行信息抽屉：点击底部状态栏后向上滑出 -->
+        <Border x:Name="AiInfoDrawer"
+                Grid.Row="2"
+                Panel.ZIndex="20"
+                Width="760"
+                Height="340"
+                Margin="0,0,20,16"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Background="White"
+                BorderBrush="#CBD5E1"
+                BorderThickness="1"
+                CornerRadius="10"
+                Opacity="0"
+                Visibility="Collapsed">
+            <Border.Effect>
+                <DropShadowEffect Color="#33000000" BlurRadius="20" ShadowDepth="0" Opacity="0.32"/>
+            </Border.Effect>
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="AiInfoDrawerTransform" Y="360"/>
+            </Border.RenderTransform>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0"
+                        Padding="12,10"
+                        BorderBrush="#E5E7EB"
+                        BorderThickness="0,0,0,1">
+                    <DockPanel LastChildFill="True">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="复制选中"
+                                    Style="{StaticResource AiInfoPanelButtonStyle}"
+                                    Click="BtnCopyAiInfo_Click"/>
+                            <Button Content="复制全部"
+                                    Margin="8,0,0,0"
+                                    Style="{StaticResource AiInfoPanelButtonStyle}"
+                                    Click="BtnCopyAllAiInfo_Click"/>
+                            <Button Content="清空"
+                                    Margin="8,0,0,0"
+                                    Style="{StaticResource AiInfoPanelButtonStyle}"
+                                    Click="BtnClearAiInfo_Click"/>
+                            <Button Content="收起"
+                                    Margin="8,0,0,0"
+                                    Style="{StaticResource AiInfoPanelButtonStyle}"
+                                    Click="CloseAiInfoPanel_Click"/>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="AI运行信息"
+                                       FontSize="16"
+                                       FontWeight="SemiBold"
+                                       Foreground="#0F172A"/>
+                            <TextBlock Text="{Binding InfoItems.Count, StringFormat=共 {0} 条}"
+                                       Margin="10,1,0,0"
+                                       FontSize="12"
+                                       Foreground="#64748B"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <ListBox x:Name="AiInfoList"
+                         Grid.Row="1"
+                         ItemsSource="{Binding InfoItems}"
+                         ItemContainerStyle="{StaticResource AiInfoLogListItemStyle}"
+                         SelectionMode="Extended"
+                         BorderThickness="0"
+                         Background="Transparent"
+                         FontSize="13"
+                         PreviewKeyDown="AiInfoList_PreviewKeyDown"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.CanContentScroll="True"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling">
+                    <ListBox.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="复制选中" Click="BtnCopyAiInfo_Click"/>
+                            <MenuItem Header="复制全部" Click="BtnCopyAllAiInfo_Click"/>
+                            <Separator/>
+                            <MenuItem Header="清空" Click="BtnClearAiInfo_Click"/>
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
+
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border x:Name="Row"
+                                    BorderBrush="#EEF2F7"
+                                    BorderThickness="0,0,0,1"
+                                    Padding="12,4"
+                                    Background="#FFFFFF">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="74"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock Text="{Binding Time, StringFormat={}{0:HH:mm:ss}}"
+                                               FontSize="12"
+                                               Foreground="#64748B"
+                                               VerticalAlignment="Top"
+                                               Margin="0,1,10,0"/>
+                                    <TextBlock x:Name="ContentText"
+                                               Grid.Column="1"
+                                               Text="{Binding Text}"
+                                               TextWrapping="Wrap"
+                                               LineHeight="18"
+                                               Foreground="#111827"/>
+                                </Grid>
+                            </Border>
+
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Level}" Value="ok">
+                                    <Setter TargetName="ContentText" Property="Foreground" Value="#047857"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Level}" Value="warn">
+                                    <Setter TargetName="ContentText" Property="Foreground" Value="#92400E"/>
+                                    <Setter TargetName="Row" Property="Background" Value="#FFFBEB"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Level}" Value="error">
+                                    <Setter TargetName="ContentText" Property="Foreground" Value="#B91C1C"/>
+                                    <Setter TargetName="Row" Property="Background" Value="#FEF2F2"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+        </Border>
+
+        <!-- 底部状态栏：节流展示最新 AI 运行日志 -->
+        <Border x:Name="StatusLogBar"
+                Grid.Row="3"
+                Panel.ZIndex="30"
+                Background="#0F172A"
+                BorderBrush="#1E293B"
+                BorderThickness="0,1,0,0"
+                Cursor="Hand"
+                MouseLeftButtonUp="StatusLogBar_MouseLeftButtonUp"
+                ToolTip="点击查看 AI 运行信息">
+            <Grid Margin="12,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0"
+                           Text="AI运行信息"
+                           Foreground="#CBD5E1"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1"
+                           Text="{Binding StatusBarLogTimeText}"
+                           Margin="12,0,10,0"
+                           Foreground="#94A3B8"
+                           FontSize="12"
+                           VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2"
+                           Text="{Binding StatusBarLogText}"
+                           Foreground="#F8FAFC"
+                           FontSize="12.5"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="3"
+                           Text="{Binding StatusText}"
+                           Margin="16,0,0,0"
+                           MaxWidth="320"
+                           Foreground="#94A3B8"
+                           FontSize="12"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+            </Grid>
+        </Border>
     </Grid>
 </Window>

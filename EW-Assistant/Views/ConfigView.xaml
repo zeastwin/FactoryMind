@@ -616,7 +616,7 @@
                         <TextBlock Margin="0,6,0,0"
                                    Foreground="#6B7280"
                                    FontSize="12"
-                                   Text="关闭后会隐藏左侧“智能体控制”入口，并停止本地 UI 自动化与粗识别图像联调入口。"/>
+                                   Text="关闭后会隐藏顶部模块栏“智能体控制”入口，并停止本地 UI 自动化与粗识别图像联调入口。"/>
                     </StackPanel>
 
                     <!-- AUTO Windows 推送 -->

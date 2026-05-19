@@ -27,6 +27,7 @@ namespace EW_Assistant.Services
             ["复制选中"] = "Copy Selected",
             ["复制全部"] = "Copy All",
             ["清空"] = "Clear",
+            ["收起"] = "Collapse",
 
             ["主页"] = "Home",
             ["AI助手"] = "AI Assistant",
@@ -93,7 +94,7 @@ namespace EW_Assistant.Services
             ["本地路由分别使用 Brain Key 和 Executor Key。"] = "Local routing uses Brain Key and Executor Key separately.",
             ["状态分析模块使用 MachineState Key；为空时仍可生成本地统计，但不会生成 AI 分析。"] = "State Analysis uses MachineState Key. If empty, local stats still work but AI analysis is skipped.",
             ["开启后仅记录 ClearMachineAlarms 调用，不向机台下发真实清除报警命令。"] = "When enabled, ClearMachineAlarms is logged only and no real alarm-clear command is sent.",
-            ["关闭后会隐藏左侧“智能体控制”入口，并停止本地 UI 自动化与粗识别图像联调入口。"] = "When disabled, the Agent Control entry is hidden and local UI automation/runtime entry points are stopped.",
+            ["关闭后会隐藏顶部模块栏“智能体控制”入口，并停止本地 UI 自动化与粗识别图像联调入口。"] = "When disabled, the Agent Control entry is hidden and local UI automation/runtime entry points are stopped.",
             ["AUTO 触发后通过 Windows 通知提醒，点击可直接打开应用并切到异常诊断页面。"] = "After AUTO triggers, Windows toast opens the app directly on Exception Diagnosis.",
             ["报表生成时按日期读取 yyyy-MM-dd-状态记录表.csv，并纳入运行/空闲/LINEDOWN 分析。"] = "Reports read yyyy-MM-dd-状态记录表.csv by date and include running/idle/LINEDOWN analysis.",
 

@@ -220,6 +220,36 @@ namespace EW_Assistant
         }
         private string _statusText = "就绪";
 
+        public string StatusBarLogText
+        {
+            get => _statusBarLogText;
+            private set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_statusBarLogText, next, StringComparison.Ordinal))
+                    return;
+
+                _statusBarLogText = next;
+                SafeNotifyPropertyChanged(nameof(StatusBarLogText));
+            }
+        }
+        private string _statusBarLogText = "等待 AI 运行信息";
+
+        public string StatusBarLogTimeText
+        {
+            get => _statusBarLogTimeText;
+            private set
+            {
+                var next = value ?? string.Empty;
+                if (string.Equals(_statusBarLogTimeText, next, StringComparison.Ordinal))
+                    return;
+
+                _statusBarLogTimeText = next;
+                SafeNotifyPropertyChanged(nameof(StatusBarLogTimeText));
+            }
+        }
+        private string _statusBarLogTimeText = "--:--:--";
+
         /// <summary>顶部标题栏中间文案。</summary>
         public string HeaderTitleText
         {
@@ -254,9 +284,14 @@ namespace EW_Assistant
         private const int AutoFeedMaxItems = 3;
         private const int SwRestore = 9;
         private readonly DispatcherTimer _autoDemoTimer = new DispatcherTimer();
+        private readonly DispatcherTimer _statusLogFlushTimer = new DispatcherTimer();
         private readonly List<AutoStageState> _autoStageStates = new List<AutoStageState>();
         private readonly HashSet<string> _autoToolCallKeys = new HashSet<string>(StringComparer.Ordinal);
         private readonly Dictionary<string, AutoPendingTrace> _autoPendingTraces = new Dictionary<string, AutoPendingTrace>(StringComparer.OrdinalIgnoreCase);
+        private static readonly TimeSpan StatusLogMinUpdateInterval = TimeSpan.FromMilliseconds(900);
+        private ProgramInfoItem _pendingStatusBarLogItem;
+        private DateTime _lastStatusBarLogUpdatedAt = DateTime.MinValue;
+        private bool _aiInfoPanelOpen;
         private string _currentAutoTraceId = string.Empty;
         private DateTime? _currentAutoStartedAt;
         private DateTime? _currentAutoFinishedAt;
@@ -312,6 +347,7 @@ namespace EW_Assistant
             Instance = this;
             DataContext = this;
             InitializeAutoDemoCard();
+            InitializeStatusLogBar();
             var currentConfig = Services.ConfigService.Current ?? Services.ConfigService.Load();
             _activeUiLanguage = UiLanguageService.Normalize(currentConfig?.UiLanguage);
             SafeNotifyPropertyChanged(nameof(CurrentPageTitleFontSize));
@@ -368,6 +404,13 @@ namespace EW_Assistant
 
             await InitializeReportsAsync();
             _ = StartReportSchedulerLoopAsync();
+        }
+
+        private void InitializeStatusLogBar()
+        {
+            _statusLogFlushTimer.Interval = StatusLogMinUpdateInterval;
+            _statusLogFlushTimer.Tick -= StatusLogFlushTimer_Tick;
+            _statusLogFlushTimer.Tick += StatusLogFlushTimer_Tick;
         }
 
         private void ConfigService_ConfigChanged(object sender, AppConfig cfg)
@@ -1844,17 +1887,237 @@ namespace EW_Assistant
         // ===== 本地实现 =====
         private void AppendInfo(string text, string level)
         {
-            InfoItems.Add(new ProgramInfoItem
+            var item = new ProgramInfoItem
             {
                 Time = DateTime.Now,
                 Text = text,
                 Level = (level ?? "info").ToLowerInvariant()
-            });
+            };
+
+            InfoItems.Add(item);
 
             // 控制上限，避免越积越多
             const int MaxItems = 200;
             while (InfoItems.Count > MaxItems)
                 InfoItems.RemoveAt(0);
+
+            QueueStatusBarLog(item);
+            if (_aiInfoPanelOpen)
+                _ = Dispatcher.BeginInvoke(new Action(ScrollAiInfoListToLast), DispatcherPriority.Background);
+        }
+
+        private void QueueStatusBarLog(ProgramInfoItem item)
+        {
+            if (item == null)
+                return;
+
+            var now = DateTime.Now;
+            var elapsed = now - _lastStatusBarLogUpdatedAt;
+            if (!_statusLogFlushTimer.IsEnabled && elapsed >= StatusLogMinUpdateInterval)
+            {
+                ApplyStatusBarLog(item);
+                return;
+            }
+
+            _pendingStatusBarLogItem = item;
+            if (!_statusLogFlushTimer.IsEnabled)
+            {
+                var remaining = StatusLogMinUpdateInterval - elapsed;
+                _statusLogFlushTimer.Interval = remaining > TimeSpan.Zero ? remaining : StatusLogMinUpdateInterval;
+                _statusLogFlushTimer.Start();
+            }
+        }
+
+        private void StatusLogFlushTimer_Tick(object sender, EventArgs e)
+        {
+            var item = _pendingStatusBarLogItem;
+            _pendingStatusBarLogItem = null;
+            _statusLogFlushTimer.Stop();
+            _statusLogFlushTimer.Interval = StatusLogMinUpdateInterval;
+
+            if (item == null)
+                return;
+
+            ApplyStatusBarLog(item);
+        }
+
+        private void ApplyStatusBarLog(ProgramInfoItem item)
+        {
+            if (item == null)
+                return;
+
+            StatusBarLogTimeText = item.Time.ToString("HH:mm:ss");
+            StatusBarLogText = (item.Text ?? string.Empty)
+                .Replace(Environment.NewLine, " ")
+                .Replace('\r', ' ')
+                .Replace('\n', ' ');
+            _lastStatusBarLogUpdatedAt = DateTime.Now;
+        }
+
+        private void StatusLogBar_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            ToggleAiInfoPanel();
+        }
+
+        private void CloseAiInfoPanel_Click(object sender, RoutedEventArgs e)
+        {
+            CloseAiInfoPanel();
+        }
+
+        private void ToggleAiInfoPanel()
+        {
+            if (_aiInfoPanelOpen)
+            {
+                CloseAiInfoPanel();
+                return;
+            }
+
+            OpenAiInfoPanel();
+        }
+
+        private void OpenAiInfoPanel()
+        {
+            if (AiInfoDrawer == null || AiInfoDrawerTransform == null)
+                return;
+
+            _aiInfoPanelOpen = true;
+            AiInfoDrawer.Visibility = Visibility.Visible;
+            AiInfoDrawer.Opacity = 0;
+            AiInfoDrawerTransform.Y = 360;
+
+            var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            var slide = new DoubleAnimation(360, 0, TimeSpan.FromMilliseconds(240))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+
+            AiInfoDrawer.BeginAnimation(UIElement.OpacityProperty, fade);
+            AiInfoDrawerTransform.BeginAnimation(TranslateTransform.YProperty, slide);
+            _ = Dispatcher.BeginInvoke(new Action(ScrollAiInfoListToLast), DispatcherPriority.Background);
+        }
+
+        private void CloseAiInfoPanel()
+        {
+            if (AiInfoDrawer == null || AiInfoDrawerTransform == null)
+                return;
+
+            _aiInfoPanelOpen = false;
+            var fade = new DoubleAnimation(AiInfoDrawer.Opacity, 0, TimeSpan.FromMilliseconds(140))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+            };
+            var slide = new DoubleAnimation(AiInfoDrawerTransform.Y, 360, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+            };
+
+            slide.Completed += (_, __) =>
+            {
+                if (!_aiInfoPanelOpen)
+                    AiInfoDrawer.Visibility = Visibility.Collapsed;
+            };
+
+            AiInfoDrawer.BeginAnimation(UIElement.OpacityProperty, fade);
+            AiInfoDrawerTransform.BeginAnimation(TranslateTransform.YProperty, slide);
+        }
+
+        private void ScrollAiInfoListToLast()
+        {
+            if (AiInfoList == null || InfoItems.Count == 0)
+                return;
+
+            AiInfoList.ScrollIntoView(InfoItems[InfoItems.Count - 1]);
+        }
+
+        private void BtnClearAiInfo_Click(object sender, RoutedEventArgs e)
+        {
+            InfoItems.Clear();
+            _pendingStatusBarLogItem = null;
+            _statusLogFlushTimer.Stop();
+            _statusLogFlushTimer.Interval = StatusLogMinUpdateInterval;
+            StatusBarLogTimeText = DateTime.Now.ToString("HH:mm:ss");
+            StatusBarLogText = "AI 运行信息已清空";
+            _lastStatusBarLogUpdatedAt = DateTime.Now;
+            StatusText = "已清空 AI 运行信息";
+        }
+
+        private void BtnCopyAiInfo_Click(object sender, RoutedEventArgs e)
+        {
+            CopySelectedAiInfoItems();
+        }
+
+        private void BtnCopyAllAiInfo_Click(object sender, RoutedEventArgs e)
+        {
+            CopyAiInfoItems(InfoItems, "已复制全部 AI 运行信息");
+        }
+
+        private void AiInfoList_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.C && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            {
+                CopySelectedAiInfoItems();
+                e.Handled = true;
+            }
+        }
+
+        private void CopySelectedAiInfoItems()
+        {
+            var selected = AiInfoList == null
+                ? new List<ProgramInfoItem>()
+                : AiInfoList.SelectedItems.Cast<ProgramInfoItem>().ToList();
+
+            if (selected.Count == 0 && AiInfoList?.SelectedItem is ProgramInfoItem item)
+            {
+                selected.Add(item);
+            }
+
+            CopyAiInfoItems(selected, $"已复制 {selected.Count} 条 AI 运行信息");
+        }
+
+        private void CopyAiInfoItems(IEnumerable<ProgramInfoItem> items, string successText)
+        {
+            var list = items == null
+                ? new List<ProgramInfoItem>()
+                : items.Where(x => x != null).ToList();
+
+            if (list.Count == 0)
+            {
+                StatusText = "没有可复制的 AI 运行信息";
+                return;
+            }
+
+            try
+            {
+                Clipboard.SetText(BuildInfoClipboardText(list), TextDataFormat.UnicodeText);
+                StatusText = successText;
+            }
+            catch (Exception ex)
+            {
+                StatusText = "复制失败：" + ex.Message;
+            }
+        }
+
+        private static string BuildInfoClipboardText(IEnumerable<ProgramInfoItem> items)
+        {
+            var sb = new StringBuilder();
+            foreach (var item in items)
+            {
+                if (item == null)
+                    continue;
+
+                if (sb.Length > 0)
+                    sb.AppendLine();
+
+                sb.Append('[')
+                  .Append(item.Time.ToString("yyyy-MM-dd HH:mm:ss"))
+                  .Append("] ")
+                  .Append(item.Text ?? string.Empty);
+            }
+
+            return sb.ToString();
         }
 
         public event PropertyChangedEventHandler PropertyChanged;

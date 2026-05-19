@@ -44,7 +44,7 @@
 ## 不需要编译验证
 
 ## 仓库总览
-- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口当前显示 12 个导航入口：主页 Dashboard、AI 助手、AI 文档、产能看板、报警看板、状态分析、工艺分析、异常诊断、报表中心、预警中心、智能体控制、设置；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
+- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口顶部横向模块栏当前显示 12 个导航入口：主页 Dashboard、AI 助手、AI 文档、产能看板、报警看板、状态分析、工艺分析、异常诊断、报表中心、预警中心、智能体控制、设置；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
 - `McpServer`：.NET 8 `net8.0-windows` 可执行 + 托盘程序，使用 MCP HTTP Transport 暴露工具（产能、报警、融合分析、IO、机台命令）。
 - `Tools/AutoWorkflowStabilityTool`：.NET 8 控制台测试工具，按当前本地 `WorkHttpServer` 入口连续触发 AUTO 流程并等待 `AutoClearAlarm` 本地日志落盘，用于做 20 次稳定性回归。
 - 核心后台流程：
@@ -69,7 +69,7 @@
   - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`BrainKey`、`ExecutorKey`、`ReportKey`、`MachineStateKey`、`EarlyWarningKey`、`PerformanceKey`
   - 开关与选项：`EnablePerformanceMonitor`、`EnableAutoWindowsNotification`、`DiskUsageThresholdPercent`、`EnableAgentControlModule`、`ClearMachineAlarmsShadowMode`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
   - 设置保护：`SettingsEditPasswordHash`（仅保存设置页编辑密码哈希，不保存明文）
-- 智能体运行约束：总开关 `EnableAgentControlModule` 默认 `true`；当其为 `false` 时，左侧“智能体控制”入口被隐藏，`/runtime/*` 本地 UI 运行时接口与 `UiCoarseVisionWorkflowService` 多轮任务流入口统一停用；底层 `WindowsUiTools` 也会返回“智能体控制模块已冻结”。
+- 智能体运行约束：总开关 `EnableAgentControlModule` 默认 `true`；当其为 `false` 时，顶部模块栏“智能体控制”入口被隐藏，`/runtime/*` 本地 UI 运行时接口与 `UiCoarseVisionWorkflowService` 多轮任务流入口统一停用；底层 `WindowsUiTools` 也会返回“智能体控制模块已冻结”。
 - 配置校验约束：
   - `ConfigView` 保存时，上述关键字段不能为空（含 `MachineCode`、`User`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`）。
   - `MachineStateLogPath` 为可选增强数据源；为空或找不到状态记录表时，产能报表按普通产能模板生成，不展示、不传入状态摘要，不阻断、不提示缺表异常。
@@ -133,7 +133,8 @@
 ## 日志与本地数据
 - WPF 日志目录：
   - UI 信息流：`D:\Data\AiLog\UI\yyyy-MM-dd.log`
-  - “AI运行信息”列表作为主页主体展示，不再作为主窗体右侧常驻栏；列表支持复制，可多选后点击“复制选中”、右键菜单复制、或使用 `Ctrl+C`。
+  - “AI运行信息”不常驻页面；最新日志通过主窗口底部状态栏节流刷新，点击底部日志后从下方向上滑出完整列表。
+  - 上滑列表支持复制，可多选后点击“复制选中”、右键菜单复制、或使用 `Ctrl+C`。
   - 聊天：`D:\Data\AiLog\Chat\yyyy-MM-dd.txt`
   - 自动分析：`D:\Data\AiLog\Auto\yyyy-MM-dd.txt`
   - AUTO 清除报警审计：`D:\Data\AiLog\AutoClearAlarm\yyyy-MM-dd.log`，每条固定输出 3 个模块：`1. 异常触发`、`2. 调用的McpTool`、`3. 最终回答`；其中 McpTool 模块按时间顺序输出面向客户的中文摘要，如对象、动作、结果、失败项
@@ -197,8 +198,7 @@
   - `DocumentMindMapParser` 与 `DocumentChecklistParser` 通过 `FileWorkflowClient` 调用文件型 Workflow（`DocumentKey`）。
   - 支持拖拽/选文件、思维导图平移缩放、Checklist 生成、导出。
 - **DashboardView**：
-  - 当前作为主页日志页，仅展示“AI运行信息”紧凑日志列表。
-  - 日志按时间 + 内容展示，支持复制选中、复制全部、清空和 `Ctrl+C`；不再承载产能/报警概览卡片或 Skia 图表。
+  - 当前作为轻量主页，仅显示平台标识；不再承载“AI运行信息”、产能/报警概览卡片或 Skia 图表。
 - **ProductionBoardView**：
   - 大屏产能看板：周趋势、当日 24 小时、TOP 统计、低良率提示。
   - 仅在查看“今天”时执行自动刷新（10 秒）。
@@ -206,12 +206,12 @@
   - 报警周趋势、小时分布、类别 TOP、时长占比、明细联动。
   - 支持近 7 天日期切换，默认 10 秒自动刷新（查看非今天时默认不自动刷）。
 - **MachineStateAnalysisView**：
-  - 左侧“状态分析”入口，手动选择 MACHINESTATE CSV 后执行本地清洗、状态聚合、跨小时拆分与 Top 异常/机台统计。
+  - 顶部模块栏“状态分析”入口，手动选择 MACHINESTATE CSV 后执行本地清洗、状态聚合、跨小时拆分与 Top 异常/机台统计。
   - 页面主体采用 KPI + Skia 汇报图表优先布局，当前包含状态占比环图、小时状态堆叠趋势/运行率折线、Top 异常横条图与 Top 影响机台停机结构图；图表支持 hover 高亮/浮层提示，单击后复用报表详情弹窗查看关键指标与明细表；小时明细默认折叠，AI 分析正文随内容自适应高度；生成过程中显示由 `IsBusy` 驱动的加载遮罩、旋转环和进度动效。
   - 使用 `Config.URL + /workflows/run` + `MachineStateKey` 调用独立 Dify Workflow，输入字段沿用报表中心的 `REPORT_TASK` 与 `REPORT_DATA_JSON`；`MachineStateKey` 为空时仍保存本地统计与提示，不生成真实 AI 分析。
   - 分析结果保存到 `D:\DataAI\MachineStateAnalysis`，页面不展示历史侧栏；生成当前报告后支持重新 AI 分析、导出 PDF/Markdown/纯文本与打开目录。
 - **ProcessAnalysisView**：
-  - 左侧“工艺分析”入口，定位为通用设备工艺分析平台的工艺适配框架。
+  - 顶部模块栏“工艺分析”入口，定位为通用设备工艺分析平台的工艺适配框架。
   - 当前首个适配工艺为 `B2B`，页面展示 B2B 关键影响因素、管控标准/参数与分析框架占位；视觉/报警相关内容暂不纳入。
   - 页面提供“切换工艺”窗口，当前仅开放 B2B，预留后续工艺适配入口；该模块不写入 `AppConfig.json`。
 - **ReportsCenterView**：
@@ -229,7 +229,7 @@
   - 首轮观察、执行后截图与视觉验收统一下沉到 Dify workflow 内部，通过 HTTP 节点调用本机 `/runtime/capture`、`/runtime/observe`、`/runtime/command` 完成；observe 默认应优先使用 `detailLevel=decision_light`，只有排障或需要完整现场时再切 `full`。
   - `full_screen` 观察时，OCR 在整屏识别无结果后会额外对目标窗口做一次局部放大识别；运行时 OCR 异常会回写到 `ocr.error`，不再静默吞掉。
 - **AgentControlView**：
-  - 智能体控制页面主导航入口受 `EnableAgentControlModule` 控制；关闭后左侧入口隐藏，页面不可进入。
+  - 智能体控制页面主导航入口受 `EnableAgentControlModule` 控制；关闭后顶部模块栏入口隐藏，页面不可进入。
   - 页面当前只保留多轮任务流入口：顶部展示模块/MCP 状态，下方直接承载 `UiRuntimeView`；旧控制台、审批/排队入口、桌面视觉配置、手工观察/控制/验收测试台均已移除。
 - **AgentAutomationService**：
   - 当前已收缩为模块状态门禁，仅提供 `ModuleEnabled` 判断智能体控制模块是否冻结。
@@ -242,7 +242,7 @@
   - `MachineCode` 作为 AUTO 分析统一机台编码来源，也作为智能体控制独立链路的默认机台标识来源；`User` 作为 Dify 调用统一用户标识来源。
   - `BrainKey` 当前用于 `UiRuntimeView` 的 Brain workflow 通道，`ExecutorKey` 用于本地路由后的 executor workflow 通道。
   - `ClearMachineAlarmsShadowMode` 用于控制 `McpServer` 侧设备动作类 MCP tool（机台命令与 `IoCommand` 写入）是否只记录审计、不实际下发命令；对 LLM 侧仍保持正常成功返回。
-  - `EnableAgentControlModule=false` 时，设置页会隐藏左侧“智能体控制”入口，并同步停用多轮任务流入口与 McpServer 本地 UI 运行时接口。
+  - `EnableAgentControlModule=false` 时，设置页会隐藏顶部模块栏“智能体控制”入口，并同步停用多轮任务流入口与 McpServer 本地 UI 运行时接口。
   - 设置页支持编辑密码保护：当 `SettingsEditPasswordHash` 非空时，进入设置页后默认锁定，需输入密码解锁后才能保存配置；设置页只保存密码哈希，不保存明文。
   - `EnableAutoWindowsNotification=false` 时，AUTO 触发后不再弹 Windows 通知，且现有托盘通知图标会被回收。
   - 多轮任务流 Workflow 输入固定为：`inputs.goal` 与 `inputs.command_catalog`；其中 `command_catalog` 固定由源码服务 `UiCommandCatalogService` 生成，并以 JSON 字符串形式传入 Dify，不落地到 `AppConfig.json`。当前页面默认使用通用 compact catalog（mouse/keyboard/window/shell）。
