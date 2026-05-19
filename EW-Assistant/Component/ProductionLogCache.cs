@@ -9,7 +9,7 @@ using System.Text;
 namespace EW_Assistant.Services
 {
     /// <summary>
-    /// 最近 N 天产能 CSV 的集中读取与缓存，供 Dashboard/ProductionBoard 复用。
+    /// 最近 N 天产能 CSV 的集中读取与缓存，供产能看板等模块复用。
     /// </summary>
     public static class ProductionLogCache
     {

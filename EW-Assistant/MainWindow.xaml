@@ -688,8 +688,8 @@
                               VerticalScrollBarVisibility="Disabled"
                               CanContentScroll="False">
                     <StackPanel Orientation="Horizontal">
-                        <RadioButton x:Name="NavDashboardButton" GroupName="Nav" Style="{StaticResource SidebarNavStyle}" IsChecked="True"
-                                     Content="主页" CommandParameter="主页" Checked="NavItem_Checked" Tag="&#xE770;"/>
+                        <RadioButton x:Name="NavProcessAnalysisButton" GroupName="Nav" Style="{StaticResource SidebarNavStyle}" IsChecked="True"
+                                     Content="工艺分析" CommandParameter="工艺分析" Checked="NavItem_Checked" Tag="&#xE9D9;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Content="AI文档" CommandParameter="AI文档" Checked="NavItem_Checked" Tag="&#xE8EF;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
@@ -698,8 +698,6 @@
                                      Content="报警看板" CommandParameter="报警看板" Checked="NavItem_Checked" Tag="&#xE81F;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Content="状态分析" CommandParameter="状态分析" Checked="NavItem_Checked" Tag="&#xE9D2;"/>
-                        <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
-                                     Content="工艺分析" CommandParameter="工艺分析" Checked="NavItem_Checked" Tag="&#xE9D9;"/>
                         <RadioButton x:Name="NavExceptionDiagnosisButton" GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Content="异常诊断" CommandParameter="异常诊断" Checked="NavItem_Checked" Tag="&#xE9CE;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
@@ -825,14 +823,14 @@
             </Grid>
         </Border>
 
-        <!-- AI 运行信息抽屉：点击底部状态栏后向上滑出 -->
+        <!-- 运行信息抽屉：点击底部状态栏 log 后向上滑出 -->
         <Border x:Name="AiInfoDrawer"
                 Grid.Row="2"
                 Panel.ZIndex="20"
                 Width="760"
                 Height="340"
-                Margin="0,0,20,16"
-                HorizontalAlignment="Right"
+                Margin="20,0,0,16"
+                HorizontalAlignment="Left"
                 VerticalAlignment="Bottom"
                 Background="White"
                 BorderBrush="#CBD5E1"
@@ -870,6 +868,11 @@
                                     Margin="8,0,0,0"
                                     Style="{StaticResource AiInfoPanelButtonStyle}"
                                     Click="BtnClearAiInfo_Click"/>
+                            <Button x:Name="BtnToggleAiInfoSize"
+                                    Content="放大页面"
+                                    Margin="8,0,0,0"
+                                    Style="{StaticResource AiInfoPanelButtonStyle}"
+                                    Click="BtnToggleAiInfoSize_Click"/>
                             <Button Content="收起"
                                     Margin="8,0,0,0"
                                     Style="{StaticResource AiInfoPanelButtonStyle}"
@@ -877,7 +880,7 @@
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="AI运行信息"
+                            <TextBlock Text="运行信息"
                                        FontSize="16"
                                        FontWeight="SemiBold"
                                        Foreground="#0F172A"/>
@@ -958,50 +961,55 @@
             </Grid>
         </Border>
 
-        <!-- 底部状态栏：节流展示最新 AI 运行日志 -->
+        <!-- 底部状态栏：左侧 log 区节流展示最新运行日志，点击后打开运行信息抽屉；右侧预留其他入口 -->
         <Border x:Name="StatusLogBar"
                 Grid.Row="3"
                 Panel.ZIndex="30"
                 Background="#0F172A"
                 BorderBrush="#1E293B"
-                BorderThickness="0,1,0,0"
-                Cursor="Hand"
-                MouseLeftButtonUp="StatusLogBar_MouseLeftButtonUp"
-                ToolTip="点击查看 AI 运行信息">
-            <Grid Margin="12,0">
+                BorderThickness="0,1,0,0">
+            <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="2*"/>
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Grid.Column="0"
-                           Text="AI运行信息"
-                           Foreground="#CBD5E1"
-                           FontSize="12"
-                           FontWeight="SemiBold"
-                           VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1"
-                           Text="{Binding StatusBarLogTimeText}"
-                           Margin="12,0,10,0"
-                           Foreground="#94A3B8"
-                           FontSize="12"
-                           VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2"
-                           Text="{Binding StatusBarLogText}"
-                           Foreground="#F8FAFC"
-                           FontSize="12.5"
-                           VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis"/>
-                <TextBlock Grid.Column="3"
-                           Text="{Binding StatusText}"
-                           Margin="16,0,0,0"
-                           MaxWidth="320"
-                           Foreground="#94A3B8"
-                           FontSize="12"
-                           VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis"/>
+                <Border x:Name="StatusLogOpenArea"
+                        Grid.Column="0"
+                        Background="Transparent"
+                        Cursor="Hand"
+                        Padding="12,0"
+                        ToolTip="点击查看运行信息"
+                        MouseLeftButtonUp="StatusLogOpenArea_MouseLeftButtonUp">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0"
+                                   Text="运行信息"
+                                   Foreground="#CBD5E1"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding StatusBarLogTimeText}"
+                                   Margin="12,0,10,0"
+                                   Foreground="#94A3B8"
+                                   FontSize="12"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding StatusBarLogText}"
+                                   Foreground="#F8FAFC"
+                                   FontSize="12.5"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Column="1" Background="Transparent"/>
             </Grid>
         </Border>
     </Grid>

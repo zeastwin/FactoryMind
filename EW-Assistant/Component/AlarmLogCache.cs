@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 namespace EW_Assistant.Warnings
 {
     /// <summary>
-    /// 最近 N 天报警 CSV 的读取与缓存，统一供 Dashboard/AlarmView 使用。
+    /// 最近 N 天报警 CSV 的读取与缓存，统一供报警看板等模块使用。
     /// </summary>
     public static class AlarmLogCache
     {

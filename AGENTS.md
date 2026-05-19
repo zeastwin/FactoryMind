@@ -44,7 +44,7 @@
 ## 不需要编译验证
 
 ## 仓库总览
-- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口顶部横向模块栏当前显示 11 个常规导航入口：主页 Dashboard、AI 文档、产能看板、报警看板、状态分析、工艺分析、异常诊断、报表中心、预警中心、智能体控制、设置；AI 助手作为模块栏最右侧独立按钮展示，点击后从右侧滑出；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
+- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口顶部横向模块栏当前显示 10 个常规导航入口：工艺分析、AI 文档、产能看板、报警看板、状态分析、异常诊断、报表中心、预警中心、智能体控制、设置；AI 助手作为模块栏最右侧独立按钮展示，点击后从右侧滑出；“工艺分析”是当前默认启动页；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
 - `McpServer`：.NET 8 `net8.0-windows` 可执行 + 托盘程序，使用 MCP HTTP Transport 暴露工具（产能、报警、融合分析、IO、机台命令）。
 - `Tools/AutoWorkflowStabilityTool`：.NET 8 控制台测试工具，按当前本地 `WorkHttpServer` 入口连续触发 AUTO 流程并等待 `AutoClearAlarm` 本地日志落盘，用于做 20 次稳定性回归。
 - 核心后台流程：
@@ -133,8 +133,8 @@
 ## 日志与本地数据
 - WPF 日志目录：
   - UI 信息流：`D:\Data\AiLog\UI\yyyy-MM-dd.log`
-  - “AI运行信息”不常驻页面；最新日志通过主窗口底部状态栏节流刷新，点击底部日志后从下方向上滑出完整列表。
-  - 上滑列表支持复制，可多选后点击“复制选中”、右键菜单复制、或使用 `Ctrl+C`。
+  - “运行信息”不常驻页面；最新日志通过主窗口底部状态栏左侧约 1/3 的 log 区节流刷新，只能点击该左侧 log 区从左下方向上滑出完整列表，状态栏右侧约 2/3 区域预留给其他入口。
+  - 上滑列表支持放大/还原、复制，可多选后点击“复制选中”、右键菜单复制、或使用 `Ctrl+C`。
   - 聊天：`D:\Data\AiLog\Chat\yyyy-MM-dd.txt`
   - 自动分析：`D:\Data\AiLog\Auto\yyyy-MM-dd.txt`
   - AUTO 清除报警审计：`D:\Data\AiLog\AutoClearAlarm\yyyy-MM-dd.log`，每条固定输出 3 个模块：`1. 异常触发`、`2. 调用的McpTool`、`3. 最终回答`；其中 McpTool 模块按时间顺序输出面向客户的中文摘要，如对象、动作、结果、失败项
@@ -199,8 +199,6 @@
 - **DocumentAiView**：
   - `DocumentMindMapParser` 与 `DocumentChecklistParser` 通过 `FileWorkflowClient` 调用文件型 Workflow（`DocumentKey`）。
   - 支持拖拽/选文件、思维导图平移缩放、Checklist 生成、导出。
-- **DashboardView**：
-  - 当前作为轻量主页，仅显示平台标识；不再承载“AI运行信息”、产能/报警概览卡片或 Skia 图表。
 - **ProductionBoardView**：
   - 大屏产能看板：周趋势、当日 24 小时、TOP 统计、低良率提示。
   - 仅在查看“今天”时执行自动刷新（10 秒）。
@@ -213,7 +211,7 @@
   - 使用 `Config.URL + /workflows/run` + `MachineStateKey` 调用独立 Dify Workflow，输入字段沿用报表中心的 `REPORT_TASK` 与 `REPORT_DATA_JSON`；`MachineStateKey` 为空时仍保存本地统计与提示，不生成真实 AI 分析。
   - 分析结果保存到 `D:\DataAI\MachineStateAnalysis`，页面不展示历史侧栏；生成当前报告后支持重新 AI 分析、导出 PDF/Markdown/纯文本与打开目录。
 - **ProcessAnalysisView**：
-  - 顶部模块栏“工艺分析”入口，定位为通用设备工艺分析平台的工艺适配框架。
+  - 顶部模块栏“工艺分析”入口，定位为通用设备工艺分析平台的工艺适配框架，也是当前默认启动页。
   - 当前首个适配工艺为 `B2B`，页面展示 B2B 关键影响因素、管控标准/参数与分析框架占位；视觉/报警相关内容暂不纳入。
   - 页面提供“切换工艺”窗口，当前仅开放 B2B，预留后续工艺适配入口；该模块不写入 `AppConfig.json`。
 - **ReportsCenterView**：

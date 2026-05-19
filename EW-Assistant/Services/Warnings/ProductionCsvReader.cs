@@ -20,7 +20,7 @@ namespace EW_Assistant.Warnings
             _root = string.IsNullOrWhiteSpace(root) ? LocalDataConfig.ProductionCsvRoot : root;
         }
 
-        /// <summary>取最近 24 小时产能，便于 Dashboard/看板快速刷新。</summary>
+        /// <summary>取最近 24 小时产能，便于看板快速刷新。</summary>
         public IList<ProductionHourRecord> GetLast24HoursProduction(DateTime now)
         {
             return GetProductionRange(now.AddHours(-24), now);

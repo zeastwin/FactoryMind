@@ -208,18 +208,6 @@ namespace EW_Assistant
         }
         private string _autoDemoTaskText = "等待分配";
 
-        /// <summary>底部状态栏文本。</summary>
-        public string StatusText
-        {
-            get => _statusText;
-            set
-            {
-                _statusText = value;
-                SafeNotifyPropertyChanged(nameof(StatusText));
-            }
-        }
-        private string _statusText = "就绪";
-
         public string StatusBarLogText
         {
             get => _statusBarLogText;
@@ -233,7 +221,7 @@ namespace EW_Assistant
                 SafeNotifyPropertyChanged(nameof(StatusBarLogText));
             }
         }
-        private string _statusBarLogText = "等待 AI 运行信息";
+        private string _statusBarLogText = "等待运行信息";
 
         public string StatusBarLogTimeText
         {
@@ -277,9 +265,10 @@ namespace EW_Assistant
                 SafeNotifyPropertyChanged(nameof(CurrentPageTitle));
             }
         }
-        private string _currentPageTitle = "主页";
+        private string _currentPageTitle = "工艺分析";
         private const string ExceptionDiagnosisPageLabel = "异常诊断";
         private const string AgentControlPageLabel = "智能体控制";
+        private const string ProcessAnalysisPageLabel = "工艺分析";
         private const string AutoAuditStateRoot = @"D:\DataAI";
         private const int AutoFeedMaxItems = 3;
         private const int SwRestore = 9;
@@ -292,7 +281,12 @@ namespace EW_Assistant
         private ProgramInfoItem _pendingStatusBarLogItem;
         private DateTime _lastStatusBarLogUpdatedAt = DateTime.MinValue;
         private bool _aiInfoPanelOpen;
+        private bool _aiInfoPanelExpanded;
         private bool _aiAssistantPanelOpen;
+        private const double AiInfoNormalWidth = 760d;
+        private const double AiInfoNormalHeight = 340d;
+        private const double AiInfoMinWidth = 420d;
+        private const double AiInfoMinHeight = 260d;
         private const double AiAssistantFallbackWidth = 520d;
         private const double AiAssistantInitialWidthRatio = 0.4d;
         private const double AiAssistantMinWidth = 360d;
@@ -324,13 +318,12 @@ namespace EW_Assistant
         // 主导航映射：标签 -> 对应视图的工厂方法
         private readonly Dictionary<string, Func<UIElement>> _routes = new Dictionary<string, Func<UIElement>>()
         {
-            ["主页"] = () => new DashboardView() ,
             ["AI助手"] = () => new AIAssistantView(),
             ["AI文档"] = () => new DocumentAiView(),
             ["产能看板"] = () => new ProductionBoardView(),
             ["报警看板"] = () => new AlarmView(),
             ["状态分析"] = () => new MachineStateAnalysisView(),
-            ["工艺分析"] = () => new ProcessAnalysisView(),
+            [ProcessAnalysisPageLabel] = () => new ProcessAnalysisView(),
             [ExceptionDiagnosisPageLabel] = () => new ExceptionDiagnosisView(),
             ["报表中心"] = () => new ReportsCenterView(),
             ["预警中心"] = () => new WarningCenterView(),
@@ -388,7 +381,7 @@ namespace EW_Assistant
                 var ai = new EW_Assistant.Views.AIAssistantView();  // 这一步会设置 GlobalInstance
                 CacheView("AI助手", ai);
             }
-            NavigateByContent("主页");
+            NavigateByContent(ProcessAnalysisPageLabel);
             Loaded += MainWindow_Loaded;
         }
 
@@ -465,14 +458,14 @@ namespace EW_Assistant
             {
                 if (NavAgentControlButton != null && NavAgentControlButton.IsChecked == true)
                 {
-                    if (NavDashboardButton != null)
-                        NavDashboardButton.IsChecked = true;
+                    if (NavProcessAnalysisButton != null)
+                        NavProcessAnalysisButton.IsChecked = true;
                     else
-                        NavigateByContent("主页");
+                        NavigateByContent(ProcessAnalysisPageLabel);
                 }
                 else if (string.Equals(CurrentPageTitle, AgentControlPageLabel, StringComparison.Ordinal))
                 {
-                    NavigateByContent("主页");
+                    NavigateByContent(ProcessAnalysisPageLabel);
                 }
             }
 
@@ -1963,7 +1956,14 @@ namespace EW_Assistant
             _lastStatusBarLogUpdatedAt = DateTime.Now;
         }
 
-        private void StatusLogBar_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        private void UpdateStatusBarMessage(string text)
+        {
+            StatusBarLogTimeText = DateTime.Now.ToString("HH:mm:ss");
+            StatusBarLogText = text ?? string.Empty;
+            _lastStatusBarLogUpdatedAt = DateTime.Now;
+        }
+
+        private void StatusLogOpenArea_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
             ToggleAiInfoPanel();
         }
@@ -1982,7 +1982,7 @@ namespace EW_Assistant
         {
             EnsureAiAssistantPanelContent();
             AIAssistantView.GlobalInstance?.ClearAll();
-            StatusText = "已清空 AI 助手对话";
+            UpdateStatusBarMessage("已清空 AI 助手对话");
         }
 
         private void AiAssistantResizeGrip_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -2250,16 +2250,18 @@ namespace EW_Assistant
             if (_aiAssistantPanelOpen)
                 CloseAiAssistantPanel();
 
+            ApplyAiInfoDrawerLayout();
             _aiInfoPanelOpen = true;
             AiInfoDrawer.Visibility = Visibility.Visible;
             AiInfoDrawer.Opacity = 0;
-            AiInfoDrawerTransform.Y = 360;
+            var hiddenOffset = GetAiInfoHiddenOffset();
+            AiInfoDrawerTransform.Y = hiddenOffset;
 
             var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             };
-            var slide = new DoubleAnimation(360, 0, TimeSpan.FromMilliseconds(240))
+            var slide = new DoubleAnimation(hiddenOffset, 0, TimeSpan.FromMilliseconds(240))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             };
@@ -2275,11 +2277,12 @@ namespace EW_Assistant
                 return;
 
             _aiInfoPanelOpen = false;
+            var hiddenOffset = GetAiInfoHiddenOffset();
             var fade = new DoubleAnimation(AiInfoDrawer.Opacity, 0, TimeSpan.FromMilliseconds(140))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
             };
-            var slide = new DoubleAnimation(AiInfoDrawerTransform.Y, 360, TimeSpan.FromMilliseconds(180))
+            var slide = new DoubleAnimation(AiInfoDrawerTransform.Y, hiddenOffset, TimeSpan.FromMilliseconds(180))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
             };
@@ -2292,6 +2295,75 @@ namespace EW_Assistant
 
             AiInfoDrawer.BeginAnimation(UIElement.OpacityProperty, fade);
             AiInfoDrawerTransform.BeginAnimation(TranslateTransform.YProperty, slide);
+        }
+
+        private void BtnToggleAiInfoSize_Click(object sender, RoutedEventArgs e)
+        {
+            _aiInfoPanelExpanded = !_aiInfoPanelExpanded;
+            ApplyAiInfoDrawerLayout();
+            _ = Dispatcher.BeginInvoke(new Action(ScrollAiInfoListToLast), DispatcherPriority.Background);
+        }
+
+        private void ApplyAiInfoDrawerLayout()
+        {
+            if (AiInfoDrawer == null)
+                return;
+
+            AiInfoDrawer.BeginAnimation(FrameworkElement.WidthProperty, null);
+            AiInfoDrawer.BeginAnimation(FrameworkElement.HeightProperty, null);
+            AiInfoDrawer.HorizontalAlignment = HorizontalAlignment.Left;
+            AiInfoDrawer.VerticalAlignment = VerticalAlignment.Bottom;
+
+            var viewportWidth = GetAiInfoViewportWidth();
+            var viewportHeight = GetAiInfoViewportHeight();
+            var availableWidth = viewportWidth > 0 ? Math.Max(AiInfoMinWidth, viewportWidth - 40d) : AiInfoNormalWidth;
+            var availableHeight = viewportHeight > 0 ? Math.Max(AiInfoMinHeight, viewportHeight - 32d) : AiInfoNormalHeight;
+
+            if (_aiInfoPanelExpanded)
+            {
+                AiInfoDrawer.Margin = new Thickness(20, 0, 20, 16);
+                AiInfoDrawer.Width = availableWidth;
+                AiInfoDrawer.Height = availableHeight;
+            }
+            else
+            {
+                AiInfoDrawer.Margin = new Thickness(20, 0, 0, 16);
+                AiInfoDrawer.Width = Math.Min(AiInfoNormalWidth, availableWidth);
+                AiInfoDrawer.Height = Math.Min(AiInfoNormalHeight, availableHeight);
+            }
+
+            if (BtnToggleAiInfoSize != null)
+                BtnToggleAiInfoSize.Content = _aiInfoPanelExpanded ? "还原窗口" : "放大页面";
+        }
+
+        private double GetAiInfoHiddenOffset()
+        {
+            if (AiInfoDrawer == null)
+                return AiInfoNormalHeight + 40d;
+
+            var height = AiInfoDrawer.Height;
+            if (double.IsNaN(height) || height <= 0)
+                height = AiInfoDrawer.ActualHeight;
+
+            return (height > 0 ? height : AiInfoNormalHeight) + 40d;
+        }
+
+        private double GetAiInfoViewportWidth()
+        {
+            var width = RightHost?.ActualWidth ?? 0d;
+            if (width <= 0)
+                width = ActualWidth;
+
+            return width;
+        }
+
+        private double GetAiInfoViewportHeight()
+        {
+            var height = RightHost?.ActualHeight ?? 0d;
+            if (height <= 0)
+                height = ActualHeight;
+
+            return height;
         }
 
         private void ScrollAiInfoListToLast()
@@ -2308,10 +2380,7 @@ namespace EW_Assistant
             _pendingStatusBarLogItem = null;
             _statusLogFlushTimer.Stop();
             _statusLogFlushTimer.Interval = StatusLogMinUpdateInterval;
-            StatusBarLogTimeText = DateTime.Now.ToString("HH:mm:ss");
-            StatusBarLogText = "AI 运行信息已清空";
-            _lastStatusBarLogUpdatedAt = DateTime.Now;
-            StatusText = "已清空 AI 运行信息";
+            UpdateStatusBarMessage("运行信息已清空");
         }
 
         private void BtnCopyAiInfo_Click(object sender, RoutedEventArgs e)
@@ -2321,7 +2390,7 @@ namespace EW_Assistant
 
         private void BtnCopyAllAiInfo_Click(object sender, RoutedEventArgs e)
         {
-            CopyAiInfoItems(InfoItems, "已复制全部 AI 运行信息");
+            CopyAiInfoItems(InfoItems, "已复制全部运行信息");
         }
 
         private void AiInfoList_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -2344,7 +2413,7 @@ namespace EW_Assistant
                 selected.Add(item);
             }
 
-            CopyAiInfoItems(selected, $"已复制 {selected.Count} 条 AI 运行信息");
+            CopyAiInfoItems(selected, $"已复制 {selected.Count} 条运行信息");
         }
 
         private void CopyAiInfoItems(IEnumerable<ProgramInfoItem> items, string successText)
@@ -2355,18 +2424,18 @@ namespace EW_Assistant
 
             if (list.Count == 0)
             {
-                StatusText = "没有可复制的 AI 运行信息";
+                UpdateStatusBarMessage("没有可复制的运行信息");
                 return;
             }
 
             try
             {
                 Clipboard.SetText(BuildInfoClipboardText(list), TextDataFormat.UnicodeText);
-                StatusText = successText;
+                UpdateStatusBarMessage(successText);
             }
             catch (Exception ex)
             {
-                StatusText = "复制失败：" + ex.Message;
+                UpdateStatusBarMessage("复制失败：" + ex.Message);
             }
         }
 
