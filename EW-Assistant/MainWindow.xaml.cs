@@ -1,5 +1,4 @@
 using EW_Assistant.Views;
-using EW_Assistant.Views.Inventory;
 using EW_Assistant.Views.MachineStates;
 using EW_Assistant.Views.Reports;
 using EW_Assistant.Settings;
@@ -247,7 +246,7 @@ namespace EW_Assistant
                 SafeNotifyPropertyChanged(nameof(CurrentPageTitle));
             }
         }
-        private string _currentPageTitle = "总览";
+        private string _currentPageTitle = "主页";
         private const string ExceptionDiagnosisPageLabel = "异常诊断";
         private const string AgentControlPageLabel = "智能体控制";
         private const string AutoAuditStateRoot = @"D:\DataAI";
@@ -280,19 +279,16 @@ namespace EW_Assistant
         // 主导航映射：标签 -> 对应视图的工厂方法
         private readonly Dictionary<string, Func<UIElement>> _routes = new Dictionary<string, Func<UIElement>>()
         {
-            ["总览"] = () => new DashboardView() ,
+            ["主页"] = () => new DashboardView() ,
             ["AI助手"] = () => new AIAssistantView(),
             ["AI文档"] = () => new DocumentAiView(),
             ["产能看板"] = () => new ProductionBoardView(),
             ["报警看板"] = () => new AlarmView(),
             ["状态分析"] = () => new MachineStateAnalysisView(),
             [ExceptionDiagnosisPageLabel] = () => new ExceptionDiagnosisView(),
-            ["性能监控"] = () => new PerformanceMonitorView(),
             ["报表中心"] = () => new ReportsCenterView(),
             ["预警中心"] = () => new WarningCenterView(),
-            ["机台控制"] = () => new MachineControl(),
             [AgentControlPageLabel] = () => new AgentControlView(),
-            ["库存管理"] = () => new InventoryView(),
             ["设置"] = () => new ConfigView(),
         };
         // 弱引用缓存页面：可复用最近页面，但不再把打开过的页面永久钉在进程里。
@@ -345,7 +341,7 @@ namespace EW_Assistant
                 var ai = new EW_Assistant.Views.AIAssistantView();  // 这一步会设置 GlobalInstance
                 CacheView("AI助手", ai);
             }
-            NavigateByContent("总览");
+            NavigateByContent("主页");
             Loaded += MainWindow_Loaded;
         }
 
@@ -418,11 +414,11 @@ namespace EW_Assistant
                     if (NavDashboardButton != null)
                         NavDashboardButton.IsChecked = true;
                     else
-                        NavigateByContent("总览");
+                        NavigateByContent("主页");
                 }
                 else if (string.Equals(CurrentPageTitle, AgentControlPageLabel, StringComparison.Ordinal))
                 {
-                    NavigateByContent("总览");
+                    NavigateByContent("主页");
                 }
             }
 
@@ -1511,8 +1507,6 @@ namespace EW_Assistant
             try { Net.DifyWorkflowClient.RequestShutdown(); } catch { }
             try { AIAssistantView.GlobalInstance?.StopAllBackgroundWork(); } catch { }
             try { WarningMonitorService.Instance.Stop(); } catch { }
-            try { PerformanceAutoAnalysisService.Instance.Stop(); } catch { }
-            try { PerformanceMonitorService.Instance.Stop(); } catch { }
             try { AutoWindowsNotificationService.Dispose(); } catch { }
             try { Services.ConfigService.ConfigChanged -= ConfigService_ConfigChanged; } catch { }
             try { Net.WorkHttpServer.Instance.Stop(); } catch { }
@@ -1855,102 +1849,10 @@ namespace EW_Assistant
                 Level = (level ?? "info").ToLowerInvariant()
             });
 
-            // 自动滚动到底
-            if (InfoItems.Count > 0)
-                InfoList.ScrollIntoView(InfoItems.Last());
-
             // 控制上限，避免越积越多
             const int MaxItems = 200;
             while (InfoItems.Count > MaxItems)
                 InfoItems.RemoveAt(0);
-        }
-
-        private void BtnClearInfo_Click(object sender, RoutedEventArgs e)
-        {
-            InfoItems.Clear();
-            StatusText = "已清空";
-        }
-
-        private void BtnCopyInfo_Click(object sender, RoutedEventArgs e)
-        {
-            CopySelectedInfoItems();
-        }
-
-        private void BtnCopyAllInfo_Click(object sender, RoutedEventArgs e)
-        {
-            CopyInfoItems(InfoItems, $"已复制 {InfoItems.Count} 条信息");
-        }
-
-        private void InfoList_PreviewKeyDown(object sender, KeyEventArgs e)
-        {
-            if (e.Key == Key.C && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
-            {
-                CopySelectedInfoItems();
-                e.Handled = true;
-            }
-        }
-
-        private void CopySelectedInfoItems()
-        {
-            var selected = InfoList.SelectedItems.Cast<ProgramInfoItem>().ToList();
-            if (selected.Count == 0 && InfoList.SelectedItem is ProgramInfoItem one)
-            {
-                selected.Add(one);
-            }
-
-            if (selected.Count == 0)
-            {
-                StatusText = "请先选择要复制的信息";
-                return;
-            }
-
-            CopyInfoItems(selected, $"已复制 {selected.Count} 条信息");
-        }
-
-        private void CopyInfoItems(IEnumerable<ProgramInfoItem> items, string successStatus)
-        {
-            var text = BuildInfoClipboardText(items);
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                StatusText = "无可复制内容";
-                return;
-            }
-
-            try
-            {
-                Clipboard.SetText(text);
-                StatusText = successStatus;
-            }
-            catch (Exception ex)
-            {
-                StatusText = "复制失败";
-                Debug.WriteLine("复制信息流失败：" + ex.Message);
-            }
-        }
-
-        private static string BuildInfoClipboardText(IEnumerable<ProgramInfoItem> items)
-        {
-            if (items == null)
-                return string.Empty;
-
-            var rows = items.Where(x => x != null).ToList();
-            if (rows.Count == 0)
-                return string.Empty;
-
-            var sb = new StringBuilder();
-            foreach (var item in rows)
-            {
-                var level = string.IsNullOrWhiteSpace(item.Level) ? "INFO" : item.Level.ToUpperInvariant();
-                sb.Append('[')
-                  .Append(item.Time.ToString("HH:mm:ss"))
-                  .Append("] [")
-                  .Append(level)
-                  .Append("] ")
-                  .Append(item.Text ?? string.Empty)
-                  .AppendLine();
-            }
-
-            return sb.ToString().TrimEnd();
         }
 
         public event PropertyChangedEventHandler PropertyChanged;

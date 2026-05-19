@@ -44,30 +44,35 @@
 ## 不需要编译验证
 
 ## 仓库总览
-- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口当前显示 14 个导航入口：总览 Dashboard、AI 助手、AI 文档、产能看板、报警看板、状态分析、异常诊断、性能监控、报表中心、预警中心、机台控制、智能体控制、库存管理、设置；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
+- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口当前显示 11 个导航入口：主页 Dashboard、AI 助手、AI 文档、产能看板、报警看板、状态分析、异常诊断、报表中心、预警中心、智能体控制、设置；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
 - `McpServer`：.NET 8 `net8.0-windows` 可执行 + 托盘程序，使用 MCP HTTP Transport 暴露工具（产能、报警、融合分析、IO、机台命令）。
 - `Tools/AutoWorkflowStabilityTool`：.NET 8 控制台测试工具，按当前本地 `WorkHttpServer` 入口连续触发 AUTO 流程并等待 `AutoClearAlarm` 本地日志落盘，用于做 20 次稳定性回归。
 - 核心后台流程：
-  - WPF 启动时会初始化库存模块、按配置启动性能监控与性能自动分析。
+  - WPF 启动时会启动预警后台监控。
   - 主窗体启动 `WorkHttpServer`（读取 `WorkHttpServerPrefix`，默认 `http://127.0.0.1:8091/`）、托管同目录 `McpServer\McpServer.exe`、预创建 AI 助手页面、初始化报表并每 30 分钟补齐基础报表；预警后台监控由 `WarningMonitorService` 常驻执行，不依赖预警页是否打开。
-  - 主窗体退出时统一取消本地 HTTP、报表调度、AUTO/聊天/预警/性能在途 AI 任务并停止 MCP 子进程；若退出清理长时间未完成，8 秒后执行进程级兜底退出，避免后台残留 `assistant` 进程。
+  - 主窗体退出时统一取消本地 HTTP、报表调度、AUTO/聊天/预警在途 AI 任务并停止 MCP 子进程；若退出清理长时间未完成，8 秒后执行进程级兜底退出，避免后台残留 `assistant` 进程。
   - `McpServerProcessHost` 拉起 MCP 前会终止机器上其他同名进程，保证使用当前目录版本。
 
 ## 运行与配置
 - WPF 配置文件：`D:\AppConfig.json`（`ConfigService` 读写）。
+- `EW-FactoryMind` 是在原始 assistant 项目基础上复制并继续改造的项目，当前与原始 assistant 共享较多配置文件，尤其是 `D:\AppConfig.json`；修改本项目时必须假设该配置仍会被原始 assistant 读取。
+- 共享配置兼容约束：
+  - 不随意删除、重命名或改变共享配置字段语义。
+  - 移除模块时，相关配置字段优先作为兼容字段保留，避免保存配置后破坏原始 assistant。
+  - `ConfigService.Save` 写回配置时应保留当前版本未显式建模的顶层 JSON 字段。
+  - 确需调整共享配置结构时，应先明确说明对原始 assistant 的影响，并等待用户确认。
+- `AppConfig` 会保留并原样回写当前版本未显式建模的顶层 JSON 字段，避免共用旧版配置文件时因读取再保存丢字段。
 - WPF 字段清单：
   - 数据路径与服务：`ProductionLogPath`、`AlarmLogPath`、`MachineStateLogPath`、`IoMapCsvPath`、`MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`
   - UI 显示：`TitleBarText`、`UiLanguage`
   - 业务标识：`MachineCode`、`User`
   - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`BrainKey`、`ExecutorKey`、`ReportKey`、`MachineStateKey`、`EarlyWarningKey`、`PerformanceKey`
-  - 开关与阈值：`EnablePerformanceMonitor`、`EnableAutoWindowsNotification`、`DiskUsageThresholdPercent`、`EnableAgentControlModule`、`ClearMachineAlarmsShadowMode`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
+  - 开关与选项：`EnablePerformanceMonitor`、`EnableAutoWindowsNotification`、`DiskUsageThresholdPercent`、`EnableAgentControlModule`、`ClearMachineAlarmsShadowMode`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
   - 设置保护：`SettingsEditPasswordHash`（仅保存设置页编辑密码哈希，不保存明文）
 - 智能体运行约束：总开关 `EnableAgentControlModule` 默认 `true`；当其为 `false` 时，左侧“智能体控制”入口被隐藏，`/runtime/*` 本地 UI 运行时接口与 `UiCoarseVisionWorkflowService` 多轮任务流入口统一停用；底层 `WindowsUiTools` 也会返回“智能体控制模块已冻结”。
 - 配置校验约束：
   - `ConfigView` 保存时，上述关键字段不能为空（含 `MachineCode`、`User`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`）。
   - `MachineStateLogPath` 为可选增强数据源；为空或找不到状态记录表时，产能报表按普通产能模板生成，不展示、不传入状态摘要，不阻断、不提示缺表异常。
-  - `EnablePerformanceMonitor=true` 时，`PerformanceKey` 必填。
-  - `DiskUsageThresholdPercent` 允许范围 `1~100`。
   - `MachineCommandBaseUrl` 需为合法 HTTP/HTTPS 地址；`WorkHttpServerPrefix` 需为合法 HTTP/HTTPS 前缀，保存时会自动补齐协议，监听地址自动补尾部 `/`。
 - WPF 默认值（缺字段自动补齐）：
   - 路径默认 `D:\`（含 `ProductionLogPath`、`AlarmLogPath`、`IoMapCsvPath`）；`MachineStateLogPath` 默认为空，按可选增强数据源处理
@@ -80,7 +85,7 @@
   - `User` 缺失或为空时补齐为当前系统机器名（`Environment.MachineName`）
   - `BrainKey`、`ExecutorKey` 缺失时补齐为空字符串
   - `ReportKey`、`MachineStateKey` 缺失时补齐为空字符串
-  - `DiskUsageThresholdPercent` 默认 `90`
+  - `PerformanceKey`、`EnablePerformanceMonitor`、`DiskUsageThresholdPercent` 仅作为旧版 `AppConfig.json` 兼容字段保留；当前 WPF 不显示性能监控模块，也不会启动性能采集/性能 AI 分析
   - `EnableAgentControlModule` 默认 `true`
   - `EnableAutoWindowsNotification` 默认 `true`
   - `ClearMachineAlarmsShadowMode` 默认 `false`
@@ -128,7 +133,7 @@
 ## 日志与本地数据
 - WPF 日志目录：
   - UI 信息流：`D:\Data\AiLog\UI\yyyy-MM-dd.log`
-  - 主窗体右侧“AI运行信息”列表支持复制：可多选后点击“复制选中”、右键菜单复制、或使用 `Ctrl+C`。
+  - “AI运行信息”列表作为主页主体展示，不再作为主窗体右侧常驻栏；列表支持复制，可多选后点击“复制选中”、右键菜单复制、或使用 `Ctrl+C`。
   - 聊天：`D:\Data\AiLog\Chat\yyyy-MM-dd.txt`
   - 自动分析：`D:\Data\AiLog\Auto\yyyy-MM-dd.txt`
   - AUTO 清除报警审计：`D:\Data\AiLog\AutoClearAlarm\yyyy-MM-dd.log`，每条固定输出 3 个模块：`1. 异常触发`、`2. 调用的McpTool`、`3. 最终回答`；其中 McpTool 模块按时间顺序输出面向客户的中文摘要，如对象、动作、结果、失败项
@@ -136,7 +141,6 @@
   - AUTO 稳定性测试：`D:\Data\AiLog\AutoStability\auto-stability-yyyy-MM-dd-HHmmss.log`，记录批量回归的每次受理响应、抓取到的 `AutoClearAlarm` 原始块以及最终稳定性汇总
   - 文档 AI：`D:\Data\AiLog\DocumentAI\yyyy-MM-dd.txt`
   - 预警 AI：`D:\Data\AiLog\WarningAI\yyyy-MM-dd.log`
-  - 性能 AI：`D:\Data\AiLog\PerformanceAI\yyyy-MM-dd.log`
   - 状态分析：`D:\Data\AiLog\MachineStateAnalysis\yyyy-MM-dd.log`
   - 图像命令联调：
     - 汇总日志：`D:\Data\AiLog\UiCoarseVision\yyyy-MM-dd-HH.log`，按小时追加记录每次多轮任务流的目标、runId、结果摘要、每轮判定摘要与对应详细日志路径
@@ -152,11 +156,9 @@
     - 最新快照：`auto_clear_alarm_state.json`
     - 分 trace 状态目录：`auto_clear_alarm_states\{traceId}.json`
   - 异常诊断经验库：`exception_diagnosis_templates.json`，用于维护“现象 / 人工对策”备选列表；仅由详情页手动增删改维护，并按报警内容归类，详情页只展示当前报警对应的备选项，供后续复用
-  - 库存：`inventory_spareparts.json`、`inventory_transactions.json`
   - 报表：`Reports/{ReportType}/...md`
   - 状态分析：`MachineStateAnalysis\MachineState_{start~end}_{sourceHash}.md` 及同名 `.analysis.md`、`.data.json`
   - 预警：`warning_tickets.json`、`WarningAnalysisCache.json`
-  - 性能分析历史：`performance_ai_history.json`
 
 ## 数据输入与解析约定
 - 产能 CSV（WPF/预警/报表）：
@@ -195,8 +197,8 @@
   - `DocumentMindMapParser` 与 `DocumentChecklistParser` 通过 `FileWorkflowClient` 调用文件型 Workflow（`DocumentKey`）。
   - 支持拖拽/选文件、思维导图平移缩放、Checklist 生成、导出。
 - **DashboardView**：
-  - 读取近 7 天与当日 24 小时产能，Skia 绘制趋势/小时堆叠/良率环图。
-  - 报警侧优先走 `AlarmLogCache` + `AlarmLogCompute`，自动刷新默认 10 秒。
+  - 当前作为主页日志页，仅展示“AI运行信息”紧凑日志列表。
+  - 日志按时间 + 内容展示，支持复制选中、复制全部、清空和 `Ctrl+C`；不再承载产能/报警概览卡片或 Skia 图表。
 - **ProductionBoardView**：
   - 大屏产能看板：周趋势、当日 24 小时、TOP 统计、低良率提示。
   - 仅在查看“今天”时执行自动刷新（10 秒）。
@@ -208,17 +210,11 @@
   - 页面主体采用 KPI + Skia 汇报图表优先布局，当前包含状态占比环图、小时状态堆叠趋势/运行率折线、Top 异常横条图与 Top 影响机台停机结构图；图表支持 hover 高亮/浮层提示，单击后复用报表详情弹窗查看关键指标与明细表；小时明细默认折叠，AI 分析正文随内容自适应高度；生成过程中显示由 `IsBusy` 驱动的加载遮罩、旋转环和进度动效。
   - 使用 `Config.URL + /workflows/run` + `MachineStateKey` 调用独立 Dify Workflow，输入字段沿用报表中心的 `REPORT_TASK` 与 `REPORT_DATA_JSON`；`MachineStateKey` 为空时仍保存本地统计与提示，不生成真实 AI 分析。
   - 分析结果保存到 `D:\DataAI\MachineStateAnalysis`，页面不展示历史侧栏；生成当前报告后支持重新 AI 分析、导出 PDF/Markdown/纯文本与打开目录。
-- **PerformanceMonitorView**：
-  - 展示 CPU/进程、内存、磁盘、规则事件与 AI 分析历史。
-  - 支持手动触发测试事件 `CPU_TOTAL_HIGH_TEST` 并立即分析。
 - **ReportsCenterView**：
   - 浏览/生成/重生成 `DailyProd`、`DailyAlarm`、`WeeklyProd`、`WeeklyAlarm` 报表；内部仍以 Markdown 存储，用户导出支持图文包、HTML、PDF 与纯文本 TXT。
 - **WarningCenterView**：
   - 规则引擎 + 工单 + AI 分析。
   - 页面仅负责展示与人工处理；后台 `WarningMonitorService` 每 10 秒检查产能/报警文件写入时间，变更后重算并异步补齐 AI 分析。
-- **MachineControl**：
-  - 调用 `MachineCommandBaseUrl` 指定的统一命令接口，所有操作先确认再执行。
-  - MCP 侧 `ClearMachineAlarms`、`ResetMachine`、`StartMachine`、`PauseMachine`、`VisionCalibrateMachine`、`QuickInspectionMachine` 与 `IoCommand` 写入动作统一受 `ClearMachineAlarmsShadowMode` 控制；影子模式开启时仅记录调用，对 LLM 仍返回正常成功结果，但不向命令网关下发真实设备动作。
 - **UiRuntimeView**：
   - 页面不再暴露手工 `observe / execute / verify` 控件；当前固定作为“多轮任务流入口”，保留 `goal` 输入、`Brain Dry Run` 开关、实时执行信息面板与右侧日志区。
   - 页面点击发送后不再执行本地首帧截图，也不再上传 `picture`；本地仅触发 workflow，并支持单独的延时触发。
@@ -233,14 +229,12 @@
   - 页面当前只保留多轮任务流入口：顶部展示模块/MCP 状态，下方直接承载 `UiRuntimeView`；旧控制台、审批/排队入口、桌面视觉配置、手工观察/控制/验收测试台均已移除。
 - **AgentAutomationService**：
   - 当前已收缩为模块状态门禁，仅提供 `ModuleEnabled` 判断智能体控制模块是否冻结。
-- **InventoryView**：
-  - 本地库存管理（文件仓储），支持备件 CRUD 与入库/出库/调整、流水查看。
 - **ConfigView**：
   - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
   - 设置页提供 `ProductionLogPath`、`AlarmLogPath`、`MachineStateLogPath`、`MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`、各业务 Key（含 `MachineStateKey`）、`MachineCode`、`User`、`TitleBarText`、`UiLanguage`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule`、`EnableAutoWindowsNotification` 等配置入口；本地路由链路使用 `BrainKey` 与 `ExecutorKey` 分别调用主脑与执行器 workflow。
   - `TitleBarText` 用于主窗体顶部标题栏中间文案，保存后会通过 `ConfigChanged` 动态生效。
   - `UiLanguage` 用于界面展示语言，支持中文 `zh-CN` 与英文 `en-US`；设置页提供切换按钮，保存后需重启程序生效。英文模式会在窗口/页面首次创建时对静态 UI 文案做轻量白名单翻译（如标题、按钮、提示、表格列头），内部页面路由、业务字段、日志、Dify 输入输出等仍保留原中文/原始文本，不做强制翻译，避免影响依赖中文文本的逻辑。
-  - `MachineCommandBaseUrl` 供机台控制页与 McpServer 机台命令工具共用；`WorkHttpServerPrefix` 供主窗体本地 `WorkHttpServer` 监听使用，这两项保存后需重启程序生效。
+  - `MachineCommandBaseUrl` 供 McpServer 机台命令工具使用；`WorkHttpServerPrefix` 供主窗体本地 `WorkHttpServer` 监听使用，这两项保存后需重启程序生效。
   - `MachineCode` 作为 AUTO 分析统一机台编码来源，也作为智能体控制独立链路的默认机台标识来源；`User` 作为 Dify 调用统一用户标识来源。
   - `BrainKey` 当前用于 `UiRuntimeView` 的 Brain workflow 通道，`ExecutorKey` 用于本地路由后的 executor workflow 通道。
   - `ClearMachineAlarmsShadowMode` 用于控制 `McpServer` 侧设备动作类 MCP tool（机台命令与 `IoCommand` 写入）是否只记录审计、不实际下发命令；对 LLM 侧仍保持正常成功返回。
@@ -248,23 +242,6 @@
   - 设置页支持编辑密码保护：当 `SettingsEditPasswordHash` 非空时，进入设置页后默认锁定，需输入密码解锁后才能保存配置；设置页只保存密码哈希，不保存明文。
   - `EnableAutoWindowsNotification=false` 时，AUTO 触发后不再弹 Windows 通知，且现有托盘通知图标会被回收。
   - 多轮任务流 Workflow 输入固定为：`inputs.goal` 与 `inputs.command_catalog`；其中 `command_catalog` 固定由源码服务 `UiCommandCatalogService` 生成，并以 JSON 字符串形式传入 Dify，不落地到 `AppConfig.json`。当前页面默认使用通用 compact catalog（mouse/keyboard/window/shell）。
-
-## 性能监控模块
-- 采样频率：
-  - CPU：1 秒
-  - 内存：1 秒
-  - 磁盘：15 秒（限制在 10~30 秒范围内）
-- 规则引擎：
-  - CPU 总占用阈值固定 `80%`，触发 `CPU_TOTAL_HIGH`
-  - 磁盘阈值来自 `DiskUsageThresholdPercent`（默认 90）
-  - 事件通过 `PerformanceMonitorService.PerformanceEventsRaised` 广播
-- 自动 AI 分析：
-  - 监听性能事件，过滤测试事件后触发
-  - 同类型事件 2 小时冷却；触发记录保留 30 分钟
-  - 使用 `Config.URL + /workflows/run` + `PerformanceKey`
-  - 历史写入 `D:\DataAI\performance_ai_history.json`（最多 200 条，保留 7 天）
-- 启停约束：
-  - `EnablePerformanceMonitor=false` 时，`App` 启动后不会启动性能采集/自动分析，并在配置切换时动态停止
 
 ## 报表中心
 - 报表类型：`DailyProd`、`DailyAlarm`、`WeeklyProd`、`WeeklyAlarm`。
@@ -302,15 +279,6 @@
 - AI 分析：
   - `AiWarningAnalysisService` 调用 `URL/workflows/run` + `EarlyWarningKey`
   - 仅成功结果缓存到 `WarningAnalysisCache.json`；失败项不写长期缓存，但同会话内仍会避免对同一预警重复请求
-
-## 库存管理
-- `InventoryModule` 启动时初始化，数据目录固定 `D:\DataAI`。
-- `FileInventoryRepository` 使用 `SemaphoreSlim` 串行化读写。
-- 文件：
-  - 备件主数据：`inventory_spareparts.json`
-  - 流水：`inventory_transactions.json`
-- 流水字段包含：`QtyChange`、`AfterQty`、`Reason`、`Operator`、`RelatedDevice`。
-- `InventoryRepositoryMode=Api` 仍未实现，当前仅可用 File 模式。
 
 ## MCP 工具与数据接口
 - `MCPTools.Tool`（通用命令）：
@@ -359,9 +327,6 @@
   - 先看 `WorkHttpServer` 请求频率与 `DifyWorkflowClient` 单闸门状态（`IsBusy`）。
 - 自动分析接口返回 503：
   - 当前多表示 `AutoURL / AutoKey` 未配置或配置尚未生效；先检查设置页中的 `URL`、`AutoKey`，再确认保存后程序状态是否已刷新。
-- 性能监控无数据/无 AI：
-  - 检查 `EnablePerformanceMonitor`、`PerformanceKey`、`DiskUsageThresholdPercent`。
-  - 查看 `D:\Data\AiLog\PerformanceAI` 与 `D:\DataAI\performance_ai_history.json`。
 - 启动后报表只跑到第一条就停止：
   - 检查 UI 信息流或 `D:\Data\AiLog\Reports\report-yyyy-MM-dd.log` 是否出现 `Workflow 调用失败：HTTP 401`、`Access token is invalid`、`unauthorized`。
   - 命中上述鉴权失败时，自动补齐会判定报表模块未就绪并停止后续日报/周报；修正 `URL` 或 `ReportKey` 后重新保存配置可立即恢复；若未人工处理，系统会在 30 分钟后自动重试。

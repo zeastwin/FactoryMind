@@ -85,8 +85,7 @@ namespace EW_Assistant.Views
                     || string.IsNullOrWhiteSpace(saveModel.ChatKey)
                     || string.IsNullOrWhiteSpace(saveModel.DocumentKey)
                     || string.IsNullOrWhiteSpace(saveModel.ReportKey)
-                    || string.IsNullOrWhiteSpace(saveModel.EarlyWarningKey)
-                    || (saveModel.EnablePerformanceMonitor && string.IsNullOrWhiteSpace(saveModel.PerformanceKey)))
+                    || string.IsNullOrWhiteSpace(saveModel.EarlyWarningKey))
                 {
                     MainWindow.PostProgramInfo(
                                $"内容不能为空。", "warn");
@@ -107,12 +106,6 @@ namespace EW_Assistant.Views
 
                 saveModel.MachineCommandBaseUrl = normalizedMachineCommandBaseUrl;
                 saveModel.WorkHttpServerPrefix = normalizedWorkHttpServerPrefix;
-
-                if (saveModel.DiskUsageThresholdPercent <= 0f || saveModel.DiskUsageThresholdPercent > 100f)
-                {
-                    MainWindow.PostProgramInfo("磁盘报警阈值需在 1-100 之间。", "warn");
-                    return;
-                }
 
                 var previousLanguage = ConfigService.Current?.UiLanguage;
                 saveModel.UiLanguage = UiLanguageService.Normalize(saveModel.UiLanguage);

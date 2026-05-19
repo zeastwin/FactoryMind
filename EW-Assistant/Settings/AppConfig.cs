@@ -1,6 +1,8 @@
 using EW_Assistant.Warnings;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
@@ -8,6 +10,9 @@ namespace EW_Assistant.Settings
 {
     public class AppConfig : INotifyPropertyChanged
     {
+        [JsonExtensionData]
+        public IDictionary<string, JToken> ExtensionData { get; set; } = new Dictionary<string, JToken>();
+
         private string _productionLogPath = string.Empty;
         public string ProductionLogPath
         {
@@ -290,9 +295,24 @@ namespace EW_Assistant.Settings
             UseOkNgSplitTables = source.UseOkNgSplitTables;
             SettingsEditPasswordHash = source.SettingsEditPasswordHash;
             WarningOptions = source.WarningOptions?.Clone() ?? WarningRuleOptions.CreateDefault();
+            ExtensionData = CloneExtensionData(source.ExtensionData);
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
+
+        private static IDictionary<string, JToken> CloneExtensionData(IDictionary<string, JToken> source)
+        {
+            var clone = new Dictionary<string, JToken>();
+            if (source == null)
+                return clone;
+
+            foreach (var item in source)
+            {
+                clone[item.Key] = item.Value?.DeepClone();
+            }
+
+            return clone;
+        }
 
         private void OnPropertyChanged([CallerMemberName] string name = null)
         {

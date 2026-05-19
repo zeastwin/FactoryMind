@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         mc:Ignorable="d"
-        Title="EW-Assistant"
+        Title="EW"
         Height="720"
         Width="1280"
         WindowStyle="None"
@@ -425,44 +425,6 @@
     </Setter>
 </Style>
 
-        <!-- 圆角小按钮（中性灰） -->
-        <Style x:Key="RoundSmallButton" TargetType="Button">
-            <Setter Property="Height" Value="28"/>
-            <Setter Property="MinWidth" Value="64"/>
-            <Setter Property="Padding" Value="12,0"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Background" Value="#F3F4F6"/>
-            <Setter Property="Foreground" Value="#111827"/>
-            <Setter Property="BorderBrush" Value="#E5E7EB"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                CornerRadius="12"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}">
-                            <ContentPresenter HorizontalAlignment="Center"
-                                              VerticalAlignment="Center"
-                                              Margin="{TemplateBinding Padding}"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#E5E7EB"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#D1D5DB"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.6"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <!-- 右上角标题栏按钮（扩大点击范围） -->
         <Style x:Key="CaptionButtonStyle" TargetType="Button">
             <Setter Property="Width" Value="44"/>
@@ -557,7 +519,7 @@
                            Stretch="Uniform"
                            Margin="0,0,6,0"
                            ToolTip="EW"/>
-                    <TextBlock Text="EW-Assistant"
+                    <TextBlock Text="EW"
                                Foreground="White"
                                FontSize="13"
                                VerticalAlignment="Center"/>
@@ -599,15 +561,13 @@
             </Grid>
         </Border>
 
-        <!-- 主体：左侧栏 + 右侧内容(2/3) + 右侧信息卡(1/3) -->
+        <!-- 主体：左侧栏 + 内容区 -->
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="220"/>
                 <!-- 左侧栏 -->
-                <ColumnDefinition Width="3*"/>
-                <!-- 主内容：2/3 -->
                 <ColumnDefinition Width="*"/>
-                <!-- 信息卡：1/3 -->
+                <!-- 主内容 -->
             </Grid.ColumnDefinitions>
 
             <!-- 左侧栏 -->
@@ -643,7 +603,7 @@
                             </StackPanel>
                         </Border>
                         <RadioButton x:Name="NavDashboardButton" GroupName="Nav" Style="{StaticResource SidebarNavStyle}" IsChecked="True"
-                                     Content="总览" CommandParameter="总览" Checked="NavItem_Checked" Tag="&#xE770;"/>
+                                     Content="主页" CommandParameter="主页" Checked="NavItem_Checked" Tag="&#xE770;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Content="AI助手" CommandParameter="AI助手" Checked="NavItem_Checked" Tag="&#xE7FD;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
@@ -657,19 +617,13 @@
                         <RadioButton x:Name="NavExceptionDiagnosisButton" GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Content="异常诊断" CommandParameter="异常诊断" Checked="NavItem_Checked" Tag="&#xE9CE;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
-                                     Content="性能监控" CommandParameter="性能监控" Checked="NavItem_Checked" Tag="&#xE9F9;"/>
-                        <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Content="报表中心" CommandParameter="报表中心" Checked="NavItem_Checked" Tag="&#xE9D9;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Content="预警中心" CommandParameter="预警中心" Checked="NavItem_Checked" Tag="&#xE7BA;"/>
-                        <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
-                                     Content="机台控制" CommandParameter="机台控制" Checked="NavItem_Checked" Tag="&#xE707;"/>
                         <RadioButton x:Name="NavAgentControlButton" GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Visibility="{Binding IsAgentControlEntryEnabled, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}"
                                      IsEnabled="{Binding IsAgentControlEntryEnabled, RelativeSource={RelativeSource AncestorType=Window}}"
                                      Content="智能体控制" CommandParameter="智能体控制" Checked="NavItem_Checked" Tag="&#xE8A5;"/>
-                        <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
-                                     Content="库存管理" CommandParameter="库存管理" Checked="NavItem_Checked" Tag="&#xE142;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Content="设置" CommandParameter="设置" Checked="NavItem_Checked" Tag="&#xE713;"/>
                     </StackPanel>
@@ -678,102 +632,6 @@
 
             <!-- 右侧主内容容器 -->
             <Grid x:Name="RightHost" Grid.Column="1" Background="WhiteSmoke"/>
-
-            <!-- 右侧信息卡片（程序信息） -->
-            <Border Grid.Column="2" Margin="8" Padding="12" CornerRadius="16" Background="White">
-                <Border.Effect>
-                    <DropShadowEffect Color="#1A000000" BlurRadius="18" ShadowDepth="2" Opacity="0.35"/>
-                </Border.Effect>
-
-	                <Grid>
-	                    <Grid.RowDefinitions>
-	                        <RowDefinition Height="Auto"/>
-	                        <RowDefinition Height="*"/>
-	                    </Grid.RowDefinitions>
-
-                    <!-- 标题 + 操作 -->
-                    <DockPanel Grid.Row="0" LastChildFill="False" Margin="2,0,2,8">
-                        <TextBlock Text="AI运行信息" FontSize="16" FontWeight="SemiBold" Foreground="#0B1220"
-                                   VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                            <Button Content="复制选中"
-                                    Click="BtnCopyInfo_Click"
-                                    Margin="8,0,0,0"
-                                    Style="{StaticResource RoundSmallButton}"/>
-                            <Button Content="清空"
-                                    Click="BtnClearInfo_Click"
-                                    Margin="8,0,0,0"
-                                    Style="{StaticResource RoundSmallButton}"/>
-                        </StackPanel>
-                    </DockPanel>
-
-	                    <!-- 消息列表 -->
-	                    <ListBox x:Name="InfoList"
-	                             Grid.Row="1"
-	                             BorderThickness="0"
-	                             Background="Transparent"
-	                             FontSize="14"
-                             ItemsSource="{Binding InfoItems}"
-                             SelectionMode="Extended"
-                             PreviewKeyDown="InfoList_PreviewKeyDown"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             ScrollViewer.VerticalScrollBarVisibility="Hidden"
-                             ScrollViewer.CanContentScroll="False">
-                        <ListBox.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem Header="复制选中" Click="BtnCopyInfo_Click"/>
-                                <MenuItem Header="复制全部" Click="BtnCopyAllInfo_Click"/>
-                            </ContextMenu>
-                        </ListBox.ContextMenu>
-
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem">
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                            </Style>
-                        </ListBox.ItemContainerStyle>
-
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,8">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-
-                                    <TextBlock Grid.Row="0"
-                                               Text="{Binding Time, StringFormat=HH:mm:ss}"
-                                               FontSize="12" Foreground="#94A3B8" Margin="2,0,2,4"/>
-
-                                    <Border Grid.Row="1" x:Name="Bubble"
-                                            Background="#F1F5F9"
-                                            Padding="8"
-                                            CornerRadius="8"
-                                            HorizontalAlignment="Stretch">
-                                        <TextBlock Text="{Binding Text}"
-                                                   TextWrapping="WrapWithOverflow"
-                                                   TextTrimming="None"
-                                                   Foreground="#0B1220"/>
-                                    </Border>
-                                </Grid>
-
-                                <!-- 颜色状态 -->
-                                <DataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding Level}" Value="ok">
-                                        <Setter TargetName="Bubble" Property="Background" Value="#ECFDF5"/>
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Level}" Value="warn">
-                                        <Setter TargetName="Bubble" Property="Background" Value="#FEF3C7"/>
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Level}" Value="error">
-                                        <Setter TargetName="Bubble" Property="Background" Value="#FEE2E2"/>
-                                    </DataTrigger>
-                                </DataTemplate.Triggers>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-
-                </Grid>
-            </Border>
         </Grid>
     </Grid>
 </Window>

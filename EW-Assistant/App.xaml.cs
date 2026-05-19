@@ -2,10 +2,8 @@ using System;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
-using EW_Assistant.Infrastructure.Inventory;
 using EW_Assistant.Services;
 using EW_Assistant.Services.Warnings;
-using EW_Assistant.Settings;
 
 namespace EW_Assistant
 {
@@ -36,26 +34,10 @@ namespace EW_Assistant
 
             try
             {
-                // 初始化库存模块，使用文件仓储，后续可替换为 DbInventoryRepository 而无需改动 VM/View。
-                InventoryModule.EnsureInitialized();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("初始化库存模块失败：" + ex.Message, "启动错误", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-
-            try
-            {
-                AiAnalysisHistoryStore.Instance.Initialize();
                 WarningMonitorService.Instance.Start();
-                UpdatePerformanceMonitorState(ConfigService.Current);
-                ConfigService.ConfigChanged += OnConfigChanged;
                 Exit += (_, __) =>
                 {
-                    ConfigService.ConfigChanged -= OnConfigChanged;
                     try { WarningMonitorService.Instance.Stop(); } catch { }
-                    try { PerformanceAutoAnalysisService.Instance.Stop(); } catch { }
-                    try { PerformanceMonitorService.Instance.Stop(); } catch { }
                 };
             }
             catch
@@ -129,26 +111,6 @@ namespace EW_Assistant
 
             // 如果不希望因为这个导致进程终止：
             e.SetObserved();
-        }
-
-        private void OnConfigChanged(object sender, AppConfig cfg)
-        {
-            UpdatePerformanceMonitorState(cfg);
-        }
-
-        private void UpdatePerformanceMonitorState(AppConfig cfg)
-        {
-            var enabled = cfg?.EnablePerformanceMonitor ?? true;
-            if (enabled)
-            {
-                PerformanceMonitorService.Instance.Start();
-                PerformanceAutoAnalysisService.Instance.Start();
-            }
-            else
-            {
-                PerformanceAutoAnalysisService.Instance.Stop();
-                PerformanceMonitorService.Instance.Stop();
-            }
         }
 
     }
