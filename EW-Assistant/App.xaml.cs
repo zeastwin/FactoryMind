@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Threading;
 using EW_Assistant.Services;
 using EW_Assistant.Services.Warnings;
+using EW_Assistant.Settings;
 
 namespace EW_Assistant
 {
@@ -56,7 +57,7 @@ namespace EW_Assistant
                 return;
 
             window.SetValue(UiLocalizedProperty, true);
-            UiLanguageService.ApplyStaticText(window, ConfigService.Current);
+            UiLanguageService.ApplyStaticText(window, new AppConfig { UiLanguage = UiLanguageService.Chinese });
         }
 
         private void Application_DispatcherUnhandledException(

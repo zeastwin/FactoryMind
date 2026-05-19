@@ -5,7 +5,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:md="clr-namespace:MdXaml;assembly=MdXaml"
              mc:Ignorable="d" d:DesignHeight="600" d:DesignWidth="900"
-             Background="#F6F7FB">
+             Background="White">
 
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
@@ -451,36 +451,17 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <!-- 主容器：上=聊天卡；下=输入卡 -->
+    <!-- 主容器：上=聊天内容；下=输入区 -->
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- 聊天卡 -->
-        <Border Grid.Row="0" Margin="16,16,16,8" Background="White" CornerRadius="16">
-            <Border.Effect>
-                <DropShadowEffect Color="#1A000000" BlurRadius="18" ShadowDepth="2" Opacity="0.35"/>
-            </Border.Effect>
-
+        <!-- 聊天区 -->
+        <Border Grid.Row="0" Margin="0" Background="White" CornerRadius="0">
             <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-
-                <DockPanel Grid.Row="0" LastChildFill="False" Margin="16,14,16,8">
-                    <TextBlock Text="AI 助手" FontSize="18" FontWeight="SemiBold" Foreground="#0B1220"
-                               DockPanel.Dock="Left" VerticalAlignment="Center"/>
-                    <Button Content="清空"
-                            DockPanel.Dock="Right"
-                            Style="{StaticResource HeaderActionButton}"
-                            Click="ClearChatBtn_Click"/>
-                </DockPanel>
-                <Border Grid.Row="0" Height="1" Background="#EEF2F7" VerticalAlignment="Bottom"/>
-
-                <Border Grid.Row="1" Background="Transparent" Padding="16">
+                <Border Background="Transparent" Padding="16">
                     <!-- 关键：像素滚动 + 虚拟化 -->
                     <ListBox x:Name="ChatList"
                              ItemsSource="{Binding Messages, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -506,8 +487,7 @@
                     </ListBox>
                 </Border>
 
-                <Border Grid.RowSpan="2"
-                        HorizontalAlignment="Right" VerticalAlignment="Top"
+                <Border HorizontalAlignment="Right" VerticalAlignment="Top"
                         Margin="16"
                         Padding="14"
                         Background="#E8F3FF" BorderBrush="#CFE7FF" BorderThickness="1"
@@ -532,12 +512,14 @@
             </Grid>
         </Border>
 
-        <!-- 输入卡（新增：顶部快捷按钮栏） -->
-        <Border Grid.Row="1" Margin="16,0,16,16" Background="White" CornerRadius="16" Padding="12,12,16,16">
-            <Border.Effect>
-                <DropShadowEffect Color="#1A000000" BlurRadius="18" ShadowDepth="2" Opacity="0.35"/>
-            </Border.Effect>
-
+        <!-- 输入区 -->
+        <Border Grid.Row="1"
+                Margin="0"
+                Background="White"
+                BorderBrush="#E5E7EB"
+                BorderThickness="0,1,0,0"
+                CornerRadius="0"
+                Padding="12">
             <Grid>
                 <!-- Row0=快捷栏，Row1=图片附件预览，Row2=输入行 -->
                 <Grid.RowDefinitions>
@@ -548,33 +530,24 @@
 
                 <!-- 快捷按钮栏 -->
                 <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,8">
-                    <WrapPanel DockPanel.Dock="Left" ItemHeight="32" ItemWidth="Auto">
-                        <Button x:Name="QuickReportBtn"
-                                Style="{StaticResource SecondaryButton}"
-                                Padding="14,6"
-                                Click="QuickReportBtn_Click"
-                                Content="当日产能报表"/>
-                        <Button x:Name="QuickWeeklyReportBtn"
-                                Style="{StaticResource SecondaryButton}"
-                                Padding="14,6"
-                                Click="QuickWeeklyReportBtn_Click"
-                                Content="产能周报"/>
-                        <Button x:Name="QuickAlarmReportBtn"
-                                Style="{StaticResource SecondaryButton}"
-                                Padding="14,6"
-                                Click="QuickAlarmReportBtn_Click"
-                                Content="当日报警报表"/>
-                        <Button x:Name="QuickWeeklyAlarmBtn"
-                                Style="{StaticResource SecondaryButton}"
-                                Padding="14,6"
-                                Click="QuickWeeklyAlarmBtn_Click"
-                                Content="报警周报"/>
-                        <Button x:Name="BtnLowYield"
-                                Style="{StaticResource SecondaryButton}"
-                                Padding="14,6"
-                                Click="BtnLowYield_Click"
-                                Content="低良率扫描"/>
-                    </WrapPanel>
+                    <Button x:Name="ReportMenuButton"
+                            DockPanel.Dock="Left"
+                            Style="{StaticResource SecondaryButton}"
+                            Padding="14,6"
+                            Click="ReportMenuButton_Click"
+                            Content="报表 ▾">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="当日产能报表" Click="QuickReportBtn_Click"/>
+                                <MenuItem Header="产能周报" Click="QuickWeeklyReportBtn_Click"/>
+                                <Separator/>
+                                <MenuItem Header="当日报警报表" Click="QuickAlarmReportBtn_Click"/>
+                                <MenuItem Header="报警周报" Click="QuickWeeklyAlarmBtn_Click"/>
+                                <Separator/>
+                                <MenuItem Header="低良率扫描" Click="BtnLowYield_Click"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
                 </DockPanel>
 
                 <Border Grid.Row="1"

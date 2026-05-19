@@ -21,10 +21,9 @@ namespace EW_Assistant.Views
         public ConfigView()
         {
             InitializeComponent();
-            _activeUiLanguage = UiLanguageService.Normalize(ConfigService.Current?.UiLanguage);
+            _activeUiLanguage = UiLanguageService.Chinese;
             LoadEditableConfig(ConfigService.Current);
             UiLanguageService.ApplyStaticText(this, BuildActiveUiConfig());
-            RefreshUiLanguageControls();
         }
 
         private void LoadEditableConfig(AppConfig source)
@@ -52,7 +51,6 @@ namespace EW_Assistant.Views
             }
 
             SyncSecurityControls(editable);
-            RefreshUiLanguageControls();
         }
 
         private void BtnSave_Click(object sender, RoutedEventArgs e)
@@ -107,7 +105,6 @@ namespace EW_Assistant.Views
                 saveModel.MachineCommandBaseUrl = normalizedMachineCommandBaseUrl;
                 saveModel.WorkHttpServerPrefix = normalizedWorkHttpServerPrefix;
 
-                var previousLanguage = ConfigService.Current?.UiLanguage;
                 saveModel.UiLanguage = UiLanguageService.Normalize(saveModel.UiLanguage);
 
                 ConfigService.Save(saveModel);
@@ -115,7 +112,7 @@ namespace EW_Assistant.Views
                 LoadEditableConfig(ConfigService.Current);
                 UiLanguageService.ApplyStaticText(this, BuildActiveUiConfig());
                 MainWindow.PostProgramInfo(
-                    BuildSaveSuccessMessage(previousLanguage, saveModel.UiLanguage), "ok");
+                    BuildSaveSuccessMessage(), "ok");
             }
             catch (Exception ex)
             {
@@ -200,25 +197,6 @@ namespace EW_Assistant.Views
             ApplyEditLockState();
         }
 
-        private void BtnToggleUiLanguage_Click(object sender, RoutedEventArgs e)
-        {
-            if (!CanEditConfig())
-            {
-                MainWindow.PostProgramInfo("当前设置页已锁定，请先输入密码解锁后再切换界面语言。", "warn");
-                return;
-            }
-
-            if (Config == null)
-                return;
-
-            Config.UiLanguage = UiLanguageService.IsEnglish(Config)
-                ? UiLanguageService.Chinese
-                : UiLanguageService.English;
-
-            RefreshUiLanguageControls();
-            MainWindow.PostProgramInfo("界面语言已选择，保存配置并重启程序后生效。", "info");
-        }
-
         private void SyncSecurityControls(AppConfig source)
         {
             var hasPasswordProtection = ConfigService.HasSettingsEditPassword(source);
@@ -257,11 +235,6 @@ namespace EW_Assistant.Views
             if (ConfigEditorHost != null)
             {
                 ConfigEditorHost.IsEnabled = canEdit;
-            }
-
-            if (LanguageSettingsPanel != null)
-            {
-                LanguageSettingsPanel.IsEnabled = canEdit;
             }
 
             if (BtnSave != null)
@@ -361,39 +334,14 @@ namespace EW_Assistant.Views
             return false;
         }
 
-        private void RefreshUiLanguageControls()
-        {
-            if (Config == null)
-                return;
-
-            Config.UiLanguage = UiLanguageService.Normalize(Config.UiLanguage);
-            var selectedEnglish = UiLanguageService.IsEnglish(Config);
-            var displayConfig = BuildActiveUiConfig();
-
-            if (BtnToggleUiLanguage != null)
-            {
-                var text = selectedEnglish ? "切换为中文版" : "切换为英文版";
-                BtnToggleUiLanguage.Content = UiLanguageService.Text(text, displayConfig);
-            }
-        }
-
         private AppConfig BuildActiveUiConfig()
         {
             return new AppConfig { UiLanguage = _activeUiLanguage };
         }
 
-        private static string BuildSaveSuccessMessage(string previousLanguage, string savedLanguage)
+        private static string BuildSaveSuccessMessage()
         {
-            var languageChanged = !string.Equals(
-                UiLanguageService.Normalize(previousLanguage),
-                UiLanguageService.Normalize(savedLanguage),
-                StringComparison.Ordinal);
-
-            var languageNote = languageChanged
-                ? "界面语言修改请重启程序后生效；"
-                : string.Empty;
-
-            return $"配置已保存：{ConfigService.FilePath}。{languageNote}IP/端口相关修改请重启程序后生效。";
+            return $"配置已保存：{ConfigService.FilePath}。IP/端口相关修改请重启程序后生效。";
         }
     }
 }

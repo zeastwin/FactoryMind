@@ -292,6 +292,7 @@ namespace EW_Assistant
         private ProgramInfoItem _pendingStatusBarLogItem;
         private DateTime _lastStatusBarLogUpdatedAt = DateTime.MinValue;
         private bool _aiInfoPanelOpen;
+        private bool _aiAssistantPanelOpen;
         private string _currentAutoTraceId = string.Empty;
         private DateTime? _currentAutoStartedAt;
         private DateTime? _currentAutoFinishedAt;
@@ -349,7 +350,7 @@ namespace EW_Assistant
             InitializeAutoDemoCard();
             InitializeStatusLogBar();
             var currentConfig = Services.ConfigService.Current ?? Services.ConfigService.Load();
-            _activeUiLanguage = UiLanguageService.Normalize(currentConfig?.UiLanguage);
+            _activeUiLanguage = UiLanguageService.Chinese;
             SafeNotifyPropertyChanged(nameof(CurrentPageTitleFontSize));
             ApplyHeaderTitleFromConfig(currentConfig);
             ApplyAgentControlEntryState(currentConfig, emitInfoLog: false);
@@ -1959,6 +1960,126 @@ namespace EW_Assistant
             ToggleAiInfoPanel();
         }
 
+        private void AiAssistantButton_Click(object sender, RoutedEventArgs e)
+        {
+            ToggleAiAssistantPanel();
+        }
+
+        private void CloseAiAssistantPanel_Click(object sender, RoutedEventArgs e)
+        {
+            CloseAiAssistantPanel();
+        }
+
+        private void ClearAiAssistantButton_Click(object sender, RoutedEventArgs e)
+        {
+            EnsureAiAssistantPanelContent();
+            AIAssistantView.GlobalInstance?.ClearAll();
+            StatusText = "已清空 AI 助手对话";
+        }
+
+        private void ToggleAiAssistantPanel()
+        {
+            if (_aiAssistantPanelOpen)
+            {
+                CloseAiAssistantPanel();
+                return;
+            }
+
+            OpenAiAssistantPanel();
+        }
+
+        private void OpenAiAssistantPanel()
+        {
+            if (AiAssistantDrawer == null || AiAssistantDrawerTransform == null)
+                return;
+
+            if (_aiInfoPanelOpen)
+                CloseAiInfoPanel();
+
+            EnsureAiAssistantPanelContent();
+            _aiAssistantPanelOpen = true;
+            AiAssistantDrawer.Visibility = Visibility.Visible;
+            AiAssistantDrawer.Opacity = 0;
+            AiAssistantDrawerTransform.X = 560;
+
+            var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(170))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            var slide = new DoubleAnimation(560, 0, TimeSpan.FromMilliseconds(240))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+
+            AiAssistantDrawer.BeginAnimation(UIElement.OpacityProperty, fade);
+            AiAssistantDrawerTransform.BeginAnimation(TranslateTransform.XProperty, slide);
+        }
+
+        private void CloseAiAssistantPanel()
+        {
+            if (AiAssistantDrawer == null || AiAssistantDrawerTransform == null)
+                return;
+
+            _aiAssistantPanelOpen = false;
+            var fade = new DoubleAnimation(AiAssistantDrawer.Opacity, 0, TimeSpan.FromMilliseconds(130))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+            };
+            var slide = new DoubleAnimation(AiAssistantDrawerTransform.X, 560, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+            };
+
+            slide.Completed += (_, __) =>
+            {
+                if (!_aiAssistantPanelOpen)
+                    AiAssistantDrawer.Visibility = Visibility.Collapsed;
+            };
+
+            AiAssistantDrawer.BeginAnimation(UIElement.OpacityProperty, fade);
+            AiAssistantDrawerTransform.BeginAnimation(TranslateTransform.XProperty, slide);
+        }
+
+        private void EnsureAiAssistantPanelContent()
+        {
+            if (AiAssistantHost == null || AiAssistantHost.Children.Count > 0)
+                return;
+
+            if (!TryGetCachedView("AI助手", out var view))
+            {
+                view = CreateView("AI助手");
+                CacheView("AI助手", view);
+            }
+
+            DetachElementFromParent(view);
+            AiAssistantHost.Children.Clear();
+            AiAssistantHost.Children.Add(view);
+        }
+
+        private static void DetachElementFromParent(UIElement element)
+        {
+            if (element == null)
+                return;
+
+            var parent = VisualTreeHelper.GetParent(element) ?? (element as FrameworkElement)?.Parent;
+            if (parent is Panel panel)
+            {
+                panel.Children.Remove(element);
+                return;
+            }
+
+            if (parent is ContentControl contentControl && ReferenceEquals(contentControl.Content, element))
+            {
+                contentControl.Content = null;
+                return;
+            }
+
+            if (parent is Decorator decorator && ReferenceEquals(decorator.Child, element))
+            {
+                decorator.Child = null;
+            }
+        }
+
         private void CloseAiInfoPanel_Click(object sender, RoutedEventArgs e)
         {
             CloseAiInfoPanel();
@@ -1979,6 +2100,9 @@ namespace EW_Assistant
         {
             if (AiInfoDrawer == null || AiInfoDrawerTransform == null)
                 return;
+
+            if (_aiAssistantPanelOpen)
+                CloseAiAssistantPanel();
 
             _aiInfoPanelOpen = true;
             AiInfoDrawer.Visibility = Visibility.Visible;

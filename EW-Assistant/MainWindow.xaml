@@ -190,13 +190,13 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="0"/>
-            <Setter Property="MinWidth" Value="76"/>
+            <Setter Property="MinWidth" Value="112"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Border Background="Transparent">
-                            <Grid Margin="2,0,2,0" x:Name="Root">
+                            <Grid Margin="5,0,5,0" x:Name="Root">
                                 <Grid>
                                     <Border x:Name="Glow" CornerRadius="16" Margin="-6" Opacity="0">
                                         <Border.Background>
@@ -219,8 +219,8 @@
                                         </Border.RenderTransform>
                                     </Border>
 
-                                    <StackPanel Orientation="Horizontal" Margin="8,5,10,5">
-                                        <Grid Width="24" Height="24">
+                                    <StackPanel Orientation="Horizontal" Margin="12,7,14,7">
+                                        <Grid Width="32" Height="32">
                                             <Ellipse x:Name="IconCircle" StrokeThickness="1.5" RenderTransformOrigin="0.5,0.5">
                                                 <Ellipse.Fill>
                                                     <SolidColorBrush x:Name="IconFill" Color="#00FFFFFF"/>
@@ -235,7 +235,7 @@
                                             <TextBlock x:Name="Glyph"
                                                        FontFamily="Segoe MDL2 Assets"
                                                        Text="{TemplateBinding Tag}"
-                                                       FontSize="11"
+                                                       FontSize="13"
                                                        HorizontalAlignment="Center"
                                                        VerticalAlignment="Center">
                                                 <TextBlock.Foreground>
@@ -243,11 +243,11 @@
                                                 </TextBlock.Foreground>
                                             </TextBlock>
                                         </Grid>
-                                        <StackPanel Orientation="Vertical" VerticalAlignment="Center" Margin="6,0,0,0">
+                                        <StackPanel Orientation="Vertical" VerticalAlignment="Center" Margin="10,0,0,0">
                                             <TextBlock x:Name="Label"
                                                        Text="{TemplateBinding Content}"
                                                        VerticalAlignment="Center"
-                                                       FontSize="12">
+                                                       FontSize="14">
                                                 <TextBlock.Foreground>
                                                     <SolidColorBrush x:Name="LabelBrush" Color="#111827"/>
                                                 </TextBlock.Foreground>
@@ -534,6 +534,41 @@
             <Setter Property="VerticalContentAlignment" Value="Top"/>
         </Style>
 
+        <Style x:Key="TopAiAssistantButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="46"/>
+            <Setter Property="MinWidth" Value="124"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Background" Value="#493A8B"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#493A8B"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="12">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#5B46A4"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#5B46A4"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#3E3079"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
     </Window.Resources>
 
     <Grid>
@@ -613,14 +648,16 @@
                 Background="{StaticResource SideBgBrush}"
                 BorderBrush="#E5E7EB"
                 BorderThickness="0,0,0,1"
-                Padding="10,6">
+                Padding="12,8">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Padding="10,5"
+                <Border Width="176"
+                        Padding="12,7"
                         CornerRadius="8"
                         Background="#F5F7FF"
                         BorderBrush="#E5E7EB"
@@ -636,10 +673,12 @@
                                    VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding CurrentPageTitle, RelativeSource={RelativeSource AncestorType=Window}}"
                                    Margin="8,0,0,0"
+                                   Width="96"
                                    FontSize="15"
                                    FontWeight="SemiBold"
                                    Foreground="#111827"
-                                   VerticalAlignment="Center"/>
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                 </Border>
 
@@ -651,8 +690,6 @@
                     <StackPanel Orientation="Horizontal">
                         <RadioButton x:Name="NavDashboardButton" GroupName="Nav" Style="{StaticResource SidebarNavStyle}" IsChecked="True"
                                      Content="主页" CommandParameter="主页" Checked="NavItem_Checked" Tag="&#xE770;"/>
-                        <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
-                                     Content="AI助手" CommandParameter="AI助手" Checked="NavItem_Checked" Tag="&#xE7FD;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
                                      Content="AI文档" CommandParameter="AI文档" Checked="NavItem_Checked" Tag="&#xE8EF;"/>
                         <RadioButton GroupName="Nav" Style="{StaticResource SidebarNavStyle}"
@@ -677,11 +714,94 @@
                                      Content="设置" CommandParameter="设置" Checked="NavItem_Checked" Tag="&#xE713;"/>
                     </StackPanel>
                 </ScrollViewer>
+
+                <Button x:Name="AiAssistantDockButton"
+                        Grid.Column="2"
+                        Margin="12,0,0,0"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource TopAiAssistantButtonStyle}"
+                        Click="AiAssistantButton_Click"
+                        ToolTip="打开 AI 助手">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE7FD;"
+                                   FontFamily="Segoe MDL2 Assets"
+                                   FontSize="15"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Text="AI助手"
+                                   Margin="8,0,0,0"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
             </Grid>
         </Border>
 
         <!-- 主内容容器 -->
         <Grid x:Name="RightHost" Grid.Row="2" Background="WhiteSmoke"/>
+
+        <!-- AI 助手抽屉：点击顶部右侧按钮后从右侧滑出 -->
+        <Border x:Name="AiAssistantDrawer"
+                Grid.Row="2"
+                Panel.ZIndex="24"
+                Width="520"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Stretch"
+                Background="White"
+                BorderBrush="#CBD5E1"
+                BorderThickness="1,0,0,0"
+                Opacity="0"
+                Visibility="Collapsed">
+            <Border.Effect>
+                <DropShadowEffect Color="#2B000000" BlurRadius="22" ShadowDepth="0" Opacity="0.34"/>
+            </Border.Effect>
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="AiAssistantDrawerTransform" X="560"/>
+            </Border.RenderTransform>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0"
+                        Padding="14,10"
+                        BorderBrush="#E5E7EB"
+                        BorderThickness="0,0,0,1"
+                        Background="#FFFFFF">
+                    <DockPanel LastChildFill="True">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="清空"
+                                    Style="{StaticResource AiInfoPanelButtonStyle}"
+                                    Click="ClearAiAssistantButton_Click"/>
+                            <Button Content="收起"
+                                    Margin="8,0,0,0"
+                                    Style="{StaticResource AiInfoPanelButtonStyle}"
+                                    Click="CloseAiAssistantPanel_Click"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal"
+                                    VerticalAlignment="Center">
+                            <TextBlock Text="&#xE7FD;"
+                                       FontFamily="Segoe MDL2 Assets"
+                                       FontSize="16"
+                                       Foreground="#493A8B"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock Text="AI助手"
+                                       Margin="8,0,0,0"
+                                       FontSize="16"
+                                       FontWeight="SemiBold"
+                                       Foreground="#0F172A"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <Grid x:Name="AiAssistantHost"
+                      Grid.Row="1"
+                      Background="#F6F7FB"/>
+            </Grid>
+        </Border>
 
         <!-- AI 运行信息抽屉：点击底部状态栏后向上滑出 -->
         <Border x:Name="AiInfoDrawer"

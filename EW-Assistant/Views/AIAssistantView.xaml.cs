@@ -13,6 +13,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -421,9 +422,14 @@ namespace EW_Assistant.Views
             _ = _dify?.TryStopAsync();
         }
 
-        private void ClearChatBtn_Click(object sender, RoutedEventArgs e)
+        private void ReportMenuButton_Click(object sender, RoutedEventArgs e)
         {
-            ClearAll();
+            if (sender is Button button && button.ContextMenu != null)
+            {
+                button.ContextMenu.PlacementTarget = button;
+                button.ContextMenu.Placement = PlacementMode.Top;
+                button.ContextMenu.IsOpen = true;
+            }
         }
 
         // ====== 发送与停止 ======

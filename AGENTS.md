@@ -44,7 +44,7 @@
 ## 不需要编译验证
 
 ## 仓库总览
-- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口顶部横向模块栏当前显示 12 个导航入口：主页 Dashboard、AI 助手、AI 文档、产能看板、报警看板、状态分析、工艺分析、异常诊断、报表中心、预警中心、智能体控制、设置；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
+- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口顶部横向模块栏当前显示 11 个常规导航入口：主页 Dashboard、AI 文档、产能看板、报警看板、状态分析、工艺分析、异常诊断、报表中心、预警中心、智能体控制、设置；AI 助手作为模块栏最右侧独立按钮展示，点击后从右侧滑出；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
 - `McpServer`：.NET 8 `net8.0-windows` 可执行 + 托盘程序，使用 MCP HTTP Transport 暴露工具（产能、报警、融合分析、IO、机台命令）。
 - `Tools/AutoWorkflowStabilityTool`：.NET 8 控制台测试工具，按当前本地 `WorkHttpServer` 入口连续触发 AUTO 流程并等待 `AutoClearAlarm` 本地日志落盘，用于做 20 次稳定性回归。
 - 核心后台流程：
@@ -80,7 +80,7 @@
   - `MachineCommandBaseUrl` 默认 `http://127.0.0.1:8081`
   - `WorkHttpServerPrefix` 默认 `http://127.0.0.1:8091/`
   - `TitleBarText` 缺失时补齐为 `T66-TCT Program Powered By EW AI`
-  - `UiLanguage` 缺失或无效时补齐为 `zh-CN`；当前仅支持 `zh-CN` 与 `en-US`
+  - `UiLanguage` 缺失或无效时补齐为 `zh-CN`；该字段作为共享配置兼容字段保留，当前 EW-FactoryMind 界面固定使用中文，不再提供英文切换入口
   - `MachineCode` 缺失时补齐为空字符串
   - `User` 缺失或为空时补齐为当前系统机器名（`Environment.MachineName`）
   - `BrainKey`、`ExecutorKey` 缺失时补齐为空字符串
@@ -191,6 +191,8 @@
 
 ## 核心模块速览
 - **AIAssistantView**：
+  - AI 助手不再作为常规页面导航入口展示；主窗口顶部模块栏最右侧保留独立“AI助手”按钮，点击后从右侧滑出承载该视图。
+  - 右侧抽屉外层负责标题、收起与清空操作；`AIAssistantView` 内部不再自带独立卡片标题壳，报表快捷入口收拢为“报表”下拉菜单。
   - 基于 `DifyChatAdapter` 调用 `Config.URL + /chat-messages`（`ChatKey`），SSE 流式输出，支持 token 合并与整段替换。
   - 支持流程节点进度卡片（`workflow_started/node_started/node_finished/message_end`）。
   - `HistoryLimit` 默认 10，达到后清空旧消息；`Stop` 会调用 `/chat-messages/{task}/stop`。
@@ -235,9 +237,9 @@
   - 当前已收缩为模块状态门禁，仅提供 `ModuleEnabled` 判断智能体控制模块是否冻结。
 - **ConfigView**：
   - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
-  - 设置页提供 `ProductionLogPath`、`AlarmLogPath`、`MachineStateLogPath`、`MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`、各业务 Key（含 `MachineStateKey`）、`MachineCode`、`User`、`TitleBarText`、`UiLanguage`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule`、`EnableAutoWindowsNotification` 等配置入口；本地路由链路使用 `BrainKey` 与 `ExecutorKey` 分别调用主脑与执行器 workflow。
+  - 设置页提供 `ProductionLogPath`、`AlarmLogPath`、`MachineStateLogPath`、`MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`、各业务 Key（含 `MachineStateKey`）、`MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule`、`EnableAutoWindowsNotification` 等配置入口；本地路由链路使用 `BrainKey` 与 `ExecutorKey` 分别调用主脑与执行器 workflow。
   - `TitleBarText` 用于主窗体顶部标题栏中间文案，保存后会通过 `ConfigChanged` 动态生效。
-  - `UiLanguage` 用于界面展示语言，支持中文 `zh-CN` 与英文 `en-US`；设置页提供切换按钮，保存后需重启程序生效。英文模式会在窗口/页面首次创建时对静态 UI 文案做轻量白名单翻译（如标题、按钮、提示、表格列头），内部页面路由、业务字段、日志、Dify 输入输出等仍保留原中文/原始文本，不做强制翻译，避免影响依赖中文文本的逻辑。
+  - `UiLanguage` 仅作为共享配置兼容字段保留；当前界面固定使用中文，设置页不再提供英文切换模块。
   - `MachineCommandBaseUrl` 供 McpServer 机台命令工具使用；`WorkHttpServerPrefix` 供主窗体本地 `WorkHttpServer` 监听使用，这两项保存后需重启程序生效。
   - `MachineCode` 作为 AUTO 分析统一机台编码来源，也作为智能体控制独立链路的默认机台标识来源；`User` 作为 Dify 调用统一用户标识来源。
   - `BrainKey` 当前用于 `UiRuntimeView` 的 Brain workflow 通道，`ExecutorKey` 用于本地路由后的 executor workflow 通道。
