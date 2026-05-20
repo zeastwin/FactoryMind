@@ -32,6 +32,8 @@ namespace EW_Assistant.Services
             ["主页"] = "Home",
             ["AI助手"] = "AI Assistant",
             ["AI文档"] = "AI Docs",
+            ["看板"] = "Boards",
+            ["更多"] = "More",
             ["产能看板"] = "Production Board",
             ["报警看板"] = "Alarm Board",
             ["状态分析"] = "State Analysis",

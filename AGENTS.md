@@ -44,7 +44,7 @@
 ## 不需要编译验证
 
 ## 仓库总览
-- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口顶部横向模块栏当前显示 10 个常规导航入口：工艺分析、AI 文档、产能看板、报警看板、状态分析、异常诊断、报表中心、预警中心、智能体控制、设置；常规模块切换通过 `RightHost` 统一执行淡入与轻微滑入动画，顶部模块选中态包含底部光条；AI 助手作为模块栏最右侧独立按钮展示，点击后从右侧滑出；“工艺分析”是当前默认启动页；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
+- `EW-Assistant`：WPF 客户端（.NET Framework 4.8.1），依赖 SkiaSharp/AvalonEdit/LiveChartsCore/MdXaml/ClosedXML 等。主窗口顶部横向模块栏当前显示 7 个常规导航入口：工艺分析、看板、状态分析、异常诊断、智能体控制、设置、更多；“更多”菜单承载 AI 文档、报表中心、预警中心；常规模块切换通过 `RightHost` 统一执行淡入与轻微滑入动画，顶部模块选中态包含底部光条；AI 助手作为模块栏最右侧独立按钮展示，点击后从右侧滑出；“工艺分析”是当前默认启动页；“智能体控制”页面当前聚焦“本地仅触发 Dify 多轮任务流 -> Dify 内部自行截图/决策/执行”的联调验证，不再拆分“控制台/界面感知”子页签。
 - `McpServer`：.NET 8 `net8.0-windows` 可执行 + 托盘程序，使用 MCP HTTP Transport 暴露工具（产能、报警、融合分析、IO、机台命令）。
 - `Tools/AutoWorkflowStabilityTool`：.NET 8 控制台测试工具，按当前本地 `WorkHttpServer` 入口连续触发 AUTO 流程并等待 `AutoClearAlarm` 本地日志落盘，用于做 20 次稳定性回归。
 - 核心后台流程：
@@ -200,11 +200,14 @@
 - **DocumentAiView**：
   - `DocumentMindMapParser` 与 `DocumentChecklistParser` 通过 `FileWorkflowClient` 调用文件型 Workflow（`DocumentKey`）。
   - 支持拖拽/选文件、思维导图平移缩放、Checklist 生成、导出。
+- **BoardHubView**：
+  - 顶部模块栏“看板”入口，内部通过分段切换承载产能看板与报警看板。
+  - 切换时只挂载当前选中的看板视图，未显示的看板会触发卸载并停止自身自动刷新计时器。
 - **ProductionBoardView**：
-  - 大屏产能看板：周趋势、当日 24 小时、TOP 统计、低良率提示。
+  - “看板”模块内的产能页：周趋势、当日 24 小时、TOP 统计、低良率提示。
   - 仅在查看“今天”时执行自动刷新（10 秒）。
 - **AlarmView**：
-  - 报警周趋势、小时分布、类别 TOP、时长占比、明细联动。
+  - “看板”模块内的报警页：报警周趋势、小时分布、类别 TOP、时长占比、明细联动。
   - 支持近 7 天日期切换，默认 10 秒自动刷新（查看非今天时默认不自动刷）。
 - **MachineStateAnalysisView**：
   - 顶部模块栏“状态分析”入口，手动选择 MACHINESTATE CSV 后执行本地清洗、状态聚合、跨小时拆分与 Top 异常/机台统计。
@@ -213,7 +216,8 @@
   - 分析结果保存到 `D:\DataAI\MachineStateAnalysis`，页面不展示历史侧栏；生成当前报告后支持重新 AI 分析、导出 PDF/Markdown/纯文本与打开目录。
 - **ProcessAnalysisView**：
   - 顶部模块栏“工艺分析”入口，也是当前默认启动页，页面按工艺工作台组织。
-  - 当前启用工艺为 `B2B`，页面聚焦日期范围、因子数量、高关注项、数据源状态、规则状态、关键影响因素与风险热度；关键影响因素表保持两列，风险热度通过首列色条和右侧热度面板表达。
+  - 当前启用工艺为 `B2B`，主页聚焦日期范围、AI 分析结论、因子数量、高关注项、数据源状态、规则状态、关键影响因素与风险热度；AI 分析结论区只展示 AI 输出文本，关键影响因素表保持两列，风险热度通过首列色条和右侧热度面板表达。
+  - 压力曲线与跳变点由主页顶部“压力曲线”按钮打开独立窗口展示，不嵌入主页。
   - 页面提供“工艺库”窗口用于切换工艺，当前仅开放 B2B；该模块不写入 `AppConfig.json`。
 - **ReportsCenterView**：
   - 浏览/生成/重生成 `DailyProd`、`DailyAlarm`、`WeeklyProd`、`WeeklyAlarm` 报表；内部仍以 Markdown 存储，用户导出支持图文包、HTML、PDF 与纯文本 TXT。

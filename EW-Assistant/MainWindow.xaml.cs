@@ -412,8 +412,7 @@ namespace EW_Assistant
         {
             ["AI助手"] = () => new AIAssistantView(),
             ["AI文档"] = () => new DocumentAiView(),
-            ["产能看板"] = () => new ProductionBoardView(),
-            ["报警看板"] = () => new AlarmView(),
+            ["看板"] = () => new BoardHubView(),
             ["状态分析"] = () => new MachineStateAnalysisView(),
             [ProcessAnalysisPageLabel] = () => new ProcessAnalysisView(),
             [ExceptionDiagnosisPageLabel] = () => new ExceptionDiagnosisView(),
@@ -1749,6 +1748,36 @@ namespace EW_Assistant
                 if (!string.IsNullOrEmpty(key))
                     NavigateByContent(key);
             }
+        }
+
+        private void MoreNavButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+
+            if (sender is RadioButton button && button.ContextMenu != null)
+            {
+                button.ContextMenu.PlacementTarget = button;
+                button.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+                button.ContextMenu.IsOpen = true;
+            }
+        }
+
+        private void MoreModuleMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (!(sender is MenuItem item))
+                return;
+
+            var label = item.Tag?.ToString()?.Trim();
+            if (string.IsNullOrWhiteSpace(label))
+                label = item.Header?.ToString()?.Trim();
+
+            if (string.IsNullOrWhiteSpace(label))
+                return;
+
+            if (NavMoreButton != null)
+                NavMoreButton.IsChecked = true;
+
+            NavigateByContent(label);
         }
 
         private void NavigateByContent(string label)

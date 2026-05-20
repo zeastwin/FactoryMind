@@ -265,6 +265,9 @@
     <Compile Include="Views\AlarmView.xaml.cs">
       <DependentUpon>AlarmView.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Views\BoardHubView.xaml.cs">
+      <DependentUpon>BoardHubView.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Views\ExceptionDiagnosisView.xaml.cs">
       <DependentUpon>ExceptionDiagnosisView.xaml</DependentUpon>
     </Compile>
@@ -276,6 +279,9 @@
     </Compile>
     <Compile Include="Views\Processes\ProcessAnalysisView.xaml.cs">
       <DependentUpon>ProcessAnalysisView.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\Processes\ProcessPressureCurveWindow.xaml.cs">
+      <DependentUpon>ProcessPressureCurveWindow.xaml</DependentUpon>
     </Compile>
     <Compile Include="Views\Processes\ProcessSwitchWindow.xaml.cs">
       <DependentUpon>ProcessSwitchWindow.xaml</DependentUpon>
@@ -325,6 +331,10 @@
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
+    <Page Include="Views\BoardHubView.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
     <Page Include="Views\ExceptionDiagnosisView.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
@@ -338,6 +348,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\Processes\ProcessAnalysisView.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\Processes\ProcessPressureCurveWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
