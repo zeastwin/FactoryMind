@@ -1,3 +1,4 @@
+using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
@@ -17,6 +18,25 @@ namespace EW_Assistant.Views.Processes
 
         public ObservableCollection<ProcessRiskHighlight> RiskHighlights { get; } =
             new ObservableCollection<ProcessRiskHighlight>();
+
+        public ObservableCollection<ProcessFocusItem> FocusItems { get; } =
+            new ObservableCollection<ProcessFocusItem>();
+
+        public ObservableCollection<string> LineOptions { get; } =
+            new ObservableCollection<string>();
+
+        public ObservableCollection<string> MachineOptions { get; } =
+            new ObservableCollection<string>();
+
+        public ObservableCollection<string> ProductOptions { get; } =
+            new ObservableCollection<string>();
+
+        public ObservableCollection<string> BatchOptions { get; } =
+            new ObservableCollection<string>();
+
+        public string ProcessConfigSourceText { get; } = "配置源 独立工艺配置";
+
+        public string ProcessConfigPathText { get; } = @"D:\DataAI\ProcessConfigs";
 
         public string CurrentProcessName
         {
@@ -45,6 +65,79 @@ namespace EW_Assistant.Views.Processes
             }
         }
         private string _currentProcessStatus = string.Empty;
+
+        public DateTime? SelectedAnalysisDate
+        {
+            get => _selectedAnalysisDate;
+            set
+            {
+                if (_selectedAnalysisDate == value)
+                    return;
+
+                _selectedAnalysisDate = value;
+                OnPropertyChanged(nameof(SelectedAnalysisDate));
+                UpdateScopeSummary();
+            }
+        }
+        private DateTime? _selectedAnalysisDate = DateTime.Today;
+
+        public string SelectedLine
+        {
+            get => _selectedLine;
+            set
+            {
+                if (SetString(ref _selectedLine, value, nameof(SelectedLine)))
+                    UpdateScopeSummary();
+            }
+        }
+        private string _selectedLine = string.Empty;
+
+        public string SelectedMachine
+        {
+            get => _selectedMachine;
+            set
+            {
+                if (SetString(ref _selectedMachine, value, nameof(SelectedMachine)))
+                    UpdateScopeSummary();
+            }
+        }
+        private string _selectedMachine = string.Empty;
+
+        public string SelectedProduct
+        {
+            get => _selectedProduct;
+            set
+            {
+                if (SetString(ref _selectedProduct, value, nameof(SelectedProduct)))
+                    UpdateScopeSummary();
+            }
+        }
+        private string _selectedProduct = string.Empty;
+
+        public string SelectedBatch
+        {
+            get => _selectedBatch;
+            set
+            {
+                if (SetString(ref _selectedBatch, value, nameof(SelectedBatch)))
+                    UpdateScopeSummary();
+            }
+        }
+        private string _selectedBatch = string.Empty;
+
+        public string ScopeSummaryText
+        {
+            get => _scopeSummaryText;
+            private set
+            {
+                if (_scopeSummaryText == value)
+                    return;
+
+                _scopeSummaryText = value ?? string.Empty;
+                OnPropertyChanged(nameof(ScopeSummaryText));
+            }
+        }
+        private string _scopeSummaryText = string.Empty;
 
         public int HighAttentionCount
         {
@@ -94,6 +187,7 @@ namespace EW_Assistant.Views.Processes
             DataContext = this;
 
             LoadProcessOptions();
+            LoadFilterOptions();
             ApplyProcess(ProcessOptions.FirstOrDefault(x => x.Code == "B2B"));
         }
 
@@ -131,6 +225,33 @@ namespace EW_Assistant.Views.Processes
             });
         }
 
+        private void LoadFilterOptions()
+        {
+            LineOptions.Clear();
+            LineOptions.Add("全部产线");
+            LineOptions.Add("Line 1");
+            LineOptions.Add("Line 2");
+
+            MachineOptions.Clear();
+            MachineOptions.Add("全部机台");
+            MachineOptions.Add("当前机台");
+
+            ProductOptions.Clear();
+            ProductOptions.Add("全部产品");
+            ProductOptions.Add("B2B");
+
+            BatchOptions.Clear();
+            BatchOptions.Add("全部批次");
+            BatchOptions.Add("未指定批次");
+
+            SelectedAnalysisDate = DateTime.Today;
+            SelectedLine = LineOptions.FirstOrDefault();
+            SelectedMachine = MachineOptions.FirstOrDefault();
+            SelectedProduct = ProductOptions.FirstOrDefault();
+            SelectedBatch = BatchOptions.FirstOrDefault();
+            UpdateScopeSummary();
+        }
+
         private void ApplyProcess(ProcessDefinition process)
         {
             if (process == null)
@@ -141,6 +262,7 @@ namespace EW_Assistant.Views.Processes
 
             KeyFactors.Clear();
             RiskHighlights.Clear();
+            FocusItems.Clear();
             HighAttentionCount = 0;
 
             if (process.Code == "B2B")
@@ -151,6 +273,7 @@ namespace EW_Assistant.Views.Processes
 
             DataSourceStatusText = "未接入";
             RuleStatusText = "未启用";
+            RefreshFocusItems();
         }
 
         private void LoadB2BFramework()
@@ -169,6 +292,7 @@ namespace EW_Assistant.Views.Processes
             HighAttentionCount = KeyFactors.Count(x => string.Equals(x.HeatText, "高关注", System.StringComparison.Ordinal));
             DataSourceStatusText = "待接入";
             RuleStatusText = "待确认";
+            RefreshFocusItems();
 
             RiskHighlights.Add(new ProcessRiskHighlight
             {
@@ -193,6 +317,33 @@ namespace EW_Assistant.Views.Processes
             });
         }
 
+        private void RefreshFocusItems()
+        {
+            FocusItems.Clear();
+            FocusItems.Add(new ProcessFocusItem
+            {
+                Title = "优先复核",
+                ValueText = HighAttentionCount > 0 ? "水平度 / 刚性 / 压力曲线" : "暂无高关注项",
+                AccentBrush = HighAttentionCount > 0 ? CreateBrush("#DC2626") : CreateBrush("#10B981")
+            });
+            FocusItems.Add(new ProcessFocusItem
+            {
+                Title = "待接入",
+                ValueText = string.Equals(DataSourceStatusText, "待接入", StringComparison.Ordinal)
+                    ? "压力曲线 / CT 原始数据"
+                    : DataSourceStatusText,
+                AccentBrush = CreateBrush("#F59E0B")
+            });
+            FocusItems.Add(new ProcessFocusItem
+            {
+                Title = "待固化",
+                ValueText = string.Equals(RuleStatusText, "待确认", StringComparison.Ordinal)
+                    ? "判定窗口 / 规则版本"
+                    : RuleStatusText,
+                AccentBrush = CreateBrush("#2563EB")
+            });
+        }
+
         private void AddFactor(string factor, string standard, string heatText, string heatColor)
         {
             KeyFactors.Add(new ProcessFactorItem
@@ -207,6 +358,32 @@ namespace EW_Assistant.Views.Processes
         private static Brush CreateBrush(string color)
         {
             return new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+        }
+
+        private void UpdateScopeSummary()
+        {
+            var dateText = SelectedAnalysisDate.HasValue
+                ? SelectedAnalysisDate.Value.ToString("yyyy-MM-dd")
+                : "未选日期";
+            ScopeSummaryText = string.Join(" / ", new[]
+            {
+                dateText,
+                SelectedLine,
+                SelectedMachine,
+                SelectedProduct,
+                SelectedBatch
+            }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        }
+
+        private bool SetString(ref string field, string value, string propertyName)
+        {
+            var next = value ?? string.Empty;
+            if (string.Equals(field, next, StringComparison.Ordinal))
+                return false;
+
+            field = next;
+            OnPropertyChanged(propertyName);
+            return true;
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
@@ -239,6 +416,13 @@ namespace EW_Assistant.Views.Processes
         public string Title { get; set; } = string.Empty;
         public string CountText { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
+        public Brush AccentBrush { get; set; } = Brushes.Transparent;
+    }
+
+    public sealed class ProcessFocusItem
+    {
+        public string Title { get; set; } = string.Empty;
+        public string ValueText { get; set; } = string.Empty;
         public Brush AccentBrush { get; set; } = Brushes.Transparent;
     }
 }

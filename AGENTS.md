@@ -153,6 +153,7 @@
   - 工具调用总日志：`D:\Data\AiLog\McpTools\yyyy-MM-dd.txt`
   - IO 细粒度日志：`D:\Data\AiLog\McpTools\io-command-yyyy-MM-dd.log`（D 盘不可写时回落到运行目录 `AiLog/McpTools`）
 - 本地业务数据目录：`D:\DataAI`
+  - 工艺适配配置：`ProcessConfigs\`，用于后续按工艺维护字段映射、关键因子库、规则版本与数据源定义；该目录独立于共享 `D:\AppConfig.json`，工艺模块不得把适配配置写入共享 AppConfig。
   - AUTO 清除报警状态：
     - 最新快照：`auto_clear_alarm_state.json`
     - 分 trace 状态目录：`auto_clear_alarm_states\{traceId}.json`
@@ -212,7 +213,7 @@
   - 分析结果保存到 `D:\DataAI\MachineStateAnalysis`，页面不展示历史侧栏；生成当前报告后支持重新 AI 分析、导出 PDF/Markdown/纯文本与打开目录。
 - **ProcessAnalysisView**：
   - 顶部模块栏“工艺分析”入口，也是当前默认启动页，页面按工艺工作台组织。
-  - 当前启用工艺为 `B2B`，页面聚焦因子数量、高关注项、数据源状态、规则状态、关键影响因素与风险热度；关键影响因素表保持两列，风险热度通过首列色条和右侧热度面板表达。
+  - 当前启用工艺为 `B2B`，页面聚焦平台级筛选条件、当前关注、因子数量、高关注项、数据源状态、规则状态、关键影响因素与风险热度；关键影响因素表保持两列，风险热度通过首列色条和右侧热度面板表达。
   - 页面提供“工艺库”窗口用于切换工艺，当前仅开放 B2B；该模块不写入 `AppConfig.json`。
 - **ReportsCenterView**：
   - 浏览/生成/重生成 `DailyProd`、`DailyAlarm`、`WeeklyProd`、`WeeklyAlarm` 报表；内部仍以 Markdown 存储，用户导出支持图文包、HTML、PDF 与纯文本 TXT。
