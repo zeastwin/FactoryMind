@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace EW_Assistant.Views.Processes
 {
@@ -21,18 +22,6 @@ namespace EW_Assistant.Views.Processes
 
         public ObservableCollection<ProcessFocusItem> FocusItems { get; } =
             new ObservableCollection<ProcessFocusItem>();
-
-        public ObservableCollection<string> LineOptions { get; } =
-            new ObservableCollection<string>();
-
-        public ObservableCollection<string> MachineOptions { get; } =
-            new ObservableCollection<string>();
-
-        public ObservableCollection<string> ProductOptions { get; } =
-            new ObservableCollection<string>();
-
-        public ObservableCollection<string> BatchOptions { get; } =
-            new ObservableCollection<string>();
 
         public string ProcessConfigSourceText { get; } = "配置源 独立工艺配置";
 
@@ -66,78 +55,65 @@ namespace EW_Assistant.Views.Processes
         }
         private string _currentProcessStatus = string.Empty;
 
-        public DateTime? SelectedAnalysisDate
+        public DateTime? StartDate
         {
-            get => _selectedAnalysisDate;
+            get => _startDate;
             set
             {
-                if (_selectedAnalysisDate == value)
+                if (_startDate == value)
                     return;
 
-                _selectedAnalysisDate = value;
-                OnPropertyChanged(nameof(SelectedAnalysisDate));
-                UpdateScopeSummary();
+                _startDate = value;
+                OnPropertyChanged(nameof(StartDate));
+                NormalizeDateRange(startChanged: true);
             }
         }
-        private DateTime? _selectedAnalysisDate = DateTime.Today;
+        private DateTime? _startDate = DateTime.Today.AddDays(-6);
 
-        public string SelectedLine
+        public DateTime? EndDate
         {
-            get => _selectedLine;
+            get => _endDate;
             set
             {
-                if (SetString(ref _selectedLine, value, nameof(SelectedLine)))
-                    UpdateScopeSummary();
+                if (_endDate == value)
+                    return;
+
+                _endDate = value;
+                OnPropertyChanged(nameof(EndDate));
+                NormalizeDateRange(startChanged: false);
             }
         }
-        private string _selectedLine = string.Empty;
+        private DateTime? _endDate = DateTime.Today;
 
-        public string SelectedMachine
+        public string DateRangeText
         {
-            get => _selectedMachine;
-            set
-            {
-                if (SetString(ref _selectedMachine, value, nameof(SelectedMachine)))
-                    UpdateScopeSummary();
-            }
-        }
-        private string _selectedMachine = string.Empty;
-
-        public string SelectedProduct
-        {
-            get => _selectedProduct;
-            set
-            {
-                if (SetString(ref _selectedProduct, value, nameof(SelectedProduct)))
-                    UpdateScopeSummary();
-            }
-        }
-        private string _selectedProduct = string.Empty;
-
-        public string SelectedBatch
-        {
-            get => _selectedBatch;
-            set
-            {
-                if (SetString(ref _selectedBatch, value, nameof(SelectedBatch)))
-                    UpdateScopeSummary();
-            }
-        }
-        private string _selectedBatch = string.Empty;
-
-        public string ScopeSummaryText
-        {
-            get => _scopeSummaryText;
+            get => _dateRangeText;
             private set
             {
-                if (_scopeSummaryText == value)
+                if (_dateRangeText == value)
                     return;
 
-                _scopeSummaryText = value ?? string.Empty;
-                OnPropertyChanged(nameof(ScopeSummaryText));
+                _dateRangeText = value ?? string.Empty;
+                OnPropertyChanged(nameof(DateRangeText));
             }
         }
-        private string _scopeSummaryText = string.Empty;
+        private string _dateRangeText = string.Empty;
+
+        public string DateRangeSpanText
+        {
+            get => _dateRangeSpanText;
+            private set
+            {
+                if (_dateRangeSpanText == value)
+                    return;
+
+                _dateRangeSpanText = value ?? string.Empty;
+                OnPropertyChanged(nameof(DateRangeSpanText));
+            }
+        }
+        private string _dateRangeSpanText = string.Empty;
+
+        private bool _normalizingDateRange;
 
         public int HighAttentionCount
         {
@@ -187,7 +163,7 @@ namespace EW_Assistant.Views.Processes
             DataContext = this;
 
             LoadProcessOptions();
-            LoadFilterOptions();
+            InitializeDateRange();
             ApplyProcess(ProcessOptions.FirstOrDefault(x => x.Code == "B2B"));
         }
 
@@ -225,31 +201,9 @@ namespace EW_Assistant.Views.Processes
             });
         }
 
-        private void LoadFilterOptions()
+        private void InitializeDateRange()
         {
-            LineOptions.Clear();
-            LineOptions.Add("全部产线");
-            LineOptions.Add("Line 1");
-            LineOptions.Add("Line 2");
-
-            MachineOptions.Clear();
-            MachineOptions.Add("全部机台");
-            MachineOptions.Add("当前机台");
-
-            ProductOptions.Clear();
-            ProductOptions.Add("全部产品");
-            ProductOptions.Add("B2B");
-
-            BatchOptions.Clear();
-            BatchOptions.Add("全部批次");
-            BatchOptions.Add("未指定批次");
-
-            SelectedAnalysisDate = DateTime.Today;
-            SelectedLine = LineOptions.FirstOrDefault();
-            SelectedMachine = MachineOptions.FirstOrDefault();
-            SelectedProduct = ProductOptions.FirstOrDefault();
-            SelectedBatch = BatchOptions.FirstOrDefault();
-            UpdateScopeSummary();
+            SetDateRange(DateTime.Today.AddDays(-6), DateTime.Today);
         }
 
         private void ApplyProcess(ProcessDefinition process)
@@ -360,30 +314,159 @@ namespace EW_Assistant.Views.Processes
             return new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
         }
 
-        private void UpdateScopeSummary()
+        private void NormalizeDateRange(bool startChanged)
         {
-            var dateText = SelectedAnalysisDate.HasValue
-                ? SelectedAnalysisDate.Value.ToString("yyyy-MM-dd")
-                : "未选日期";
-            ScopeSummaryText = string.Join(" / ", new[]
+            if (_normalizingDateRange)
+                return;
+
+            _normalizingDateRange = true;
+            try
             {
-                dateText,
-                SelectedLine,
-                SelectedMachine,
-                SelectedProduct,
-                SelectedBatch
-            }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                if (StartDate.HasValue && EndDate.HasValue && StartDate.Value.Date > EndDate.Value.Date)
+                {
+                    if (startChanged)
+                    {
+                        _endDate = StartDate.Value.Date;
+                        OnPropertyChanged(nameof(EndDate));
+                    }
+                    else
+                    {
+                        _startDate = EndDate.Value.Date;
+                        OnPropertyChanged(nameof(StartDate));
+                    }
+                }
+
+                UpdateDateRangeText();
+            }
+            finally
+            {
+                _normalizingDateRange = false;
+            }
         }
 
-        private bool SetString(ref string field, string value, string propertyName)
+        private void SetDateRange(DateTime start, DateTime end)
         {
-            var next = value ?? string.Empty;
-            if (string.Equals(field, next, StringComparison.Ordinal))
-                return false;
+            _normalizingDateRange = true;
+            try
+            {
+                _startDate = start.Date;
+                _endDate = end.Date;
+                OnPropertyChanged(nameof(StartDate));
+                OnPropertyChanged(nameof(EndDate));
+                UpdateDateRangeText();
+            }
+            finally
+            {
+                _normalizingDateRange = false;
+            }
+        }
 
-            field = next;
-            OnPropertyChanged(propertyName);
-            return true;
+        private void UpdateDateRangeText()
+        {
+            if (!StartDate.HasValue || !EndDate.HasValue)
+            {
+                DateRangeText = "请选择日期范围";
+                DateRangeSpanText = "未完成";
+                return;
+            }
+
+            var start = StartDate.Value.Date;
+            var end = EndDate.Value.Date;
+            DateRangeText = start == end
+                ? start.ToString("yyyy-MM-dd")
+                : $"{start:yyyy-MM-dd} 至 {end:yyyy-MM-dd}";
+            DateRangeSpanText = "共 " + Math.Max(1, (end - start).Days + 1) + " 天";
+        }
+
+        private void DateRangeToggleButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (DateRangePopup == null)
+                return;
+
+            if (DateRangePopup.IsOpen)
+            {
+                CloseDateRangePopupWithAnimation();
+                return;
+            }
+
+            DateRangePopup.IsOpen = true;
+        }
+
+        private void DateRangePopup_Opened(object sender, EventArgs e)
+        {
+            if (DateRangePopupPanel == null || DateRangePopupTransform == null)
+                return;
+
+            DateRangePopupPanel.BeginAnimation(UIElement.OpacityProperty, null);
+            DateRangePopupTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            DateRangePopupPanel.Opacity = 0;
+            DateRangePopupTransform.Y = -8;
+
+            var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            var slide = new DoubleAnimation(-8, 0, TimeSpan.FromMilliseconds(220))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+
+            DateRangePopupPanel.BeginAnimation(UIElement.OpacityProperty, fade);
+            DateRangePopupTransform.BeginAnimation(TranslateTransform.YProperty, slide);
+        }
+
+        private void CloseDateRangePopup_Click(object sender, RoutedEventArgs e)
+        {
+            CloseDateRangePopupWithAnimation();
+        }
+
+        private void CloseDateRangePopupWithAnimation()
+        {
+            if (DateRangePopup == null || !DateRangePopup.IsOpen)
+                return;
+
+            if (DateRangePopupPanel == null || DateRangePopupTransform == null)
+            {
+                DateRangePopup.IsOpen = false;
+                return;
+            }
+
+            var fade = new DoubleAnimation(DateRangePopupPanel.Opacity, 0, TimeSpan.FromMilliseconds(120))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+            };
+            var slide = new DoubleAnimation(DateRangePopupTransform.Y, -8, TimeSpan.FromMilliseconds(140))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+            };
+
+            slide.Completed += (_, __) =>
+            {
+                if (DateRangePopup != null)
+                    DateRangePopup.IsOpen = false;
+            };
+
+            DateRangePopupPanel.BeginAnimation(UIElement.OpacityProperty, fade);
+            DateRangePopupTransform.BeginAnimation(TranslateTransform.YProperty, slide);
+        }
+
+        private void DateRangeToday_Click(object sender, RoutedEventArgs e)
+        {
+            SetDateRange(DateTime.Today, DateTime.Today);
+            CloseDateRangePopupWithAnimation();
+        }
+
+        private void DateRangeLast7Days_Click(object sender, RoutedEventArgs e)
+        {
+            SetDateRange(DateTime.Today.AddDays(-6), DateTime.Today);
+            CloseDateRangePopupWithAnimation();
+        }
+
+        private void DateRangeThisMonth_Click(object sender, RoutedEventArgs e)
+        {
+            var today = DateTime.Today;
+            SetDateRange(new DateTime(today.Year, today.Month, 1), today);
+            CloseDateRangePopupWithAnimation();
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
