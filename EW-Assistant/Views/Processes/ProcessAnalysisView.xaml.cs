@@ -20,10 +20,6 @@ namespace EW_Assistant.Views.Processes
         public ObservableCollection<ProcessRiskHighlight> RiskHighlights { get; } =
             new ObservableCollection<ProcessRiskHighlight>();
 
-        public string ProcessConfigSourceText { get; } = "配置源 独立工艺配置";
-
-        public string ProcessConfigPathText { get; } = @"D:\DataAI\ProcessConfigs";
-
         public string CurrentProcessName
         {
             get => _currentProcessName;

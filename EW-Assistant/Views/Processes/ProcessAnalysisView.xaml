@@ -68,7 +68,7 @@
         <Style x:Key="DateRangeQuickButtonStyle" TargetType="Button">
             <Setter Property="Height" Value="30"/>
             <Setter Property="MinWidth" Value="72"/>
-            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Margin" Value="0"/>
             <Setter Property="Padding" Value="10,0"/>
             <Setter Property="Background" Value="White"/>
             <Setter Property="BorderBrush" Value="#CBD5E1"/>
@@ -120,11 +120,6 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="12"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="{Binding CurrentProcessName}"
@@ -145,86 +140,77 @@
                     </Border>
                 </StackPanel>
 
-                <Button Grid.Column="1"
-                        Grid.Row="0"
-                        Content="切换工艺"
-                        VerticalAlignment="Center"
-                        Style="{StaticResource ActionButtonStyle}"
-                        Click="SwitchProcessButton_Click"/>
+                <StackPanel Grid.Column="1"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center">
+                    <Border x:Name="DateRangeAnchor"
+                            Width="392"
+                            Margin="0,0,10,0"
+                            Padding="10,8"
+                            Background="White"
+                            BorderBrush="#BFDBFE"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="30"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
 
-                <Border Grid.Row="2"
-                        Grid.ColumnSpan="2"
-                        Padding="10"
-                        Background="#F8FAFC"
-                        BorderBrush="#E5E7EB"
-                        BorderThickness="1"
-                        CornerRadius="6">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <Border x:Name="DateRangeAnchor"
-                                Padding="10,8"
-                                Background="White"
-                                BorderBrush="#CBD5E1"
-                                BorderThickness="1"
-                                CornerRadius="8">
-                            <DockPanel LastChildFill="False">
-                                <Border Width="34"
-                                        Height="34"
-                                        Margin="0,0,10,0"
-                                        DockPanel.Dock="Left"
+                                <Border Width="30"
+                                        Height="30"
                                         Background="#DBEAFE"
                                         CornerRadius="8">
                                     <TextBlock Text="日"
                                                HorizontalAlignment="Center"
                                                VerticalAlignment="Center"
+                                               FontSize="13"
                                                FontWeight="SemiBold"
                                                Foreground="#1D4ED8"/>
                                 </Border>
-                                <StackPanel DockPanel.Dock="Left"
+
+                                <StackPanel Grid.Column="2"
                                             VerticalAlignment="Center">
-                                    <TextBlock Text="分析日期范围"
-                                               FontSize="12"
-                                               Foreground="#64748B"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="分析日期范围"
+                                                   VerticalAlignment="Center"
+                                                   FontSize="12"
+                                                   Foreground="#64748B"/>
+                                        <Border Margin="8,0,0,0"
+                                                Padding="8,2"
+                                                Background="#EFF6FF"
+                                                BorderBrush="#DBEAFE"
+                                                BorderThickness="1"
+                                                CornerRadius="9">
+                                            <TextBlock Text="{Binding DateRangeSpanText}"
+                                                       FontSize="12"
+                                                       Foreground="#1D4ED8"/>
+                                        </Border>
+                                    </StackPanel>
                                     <TextBlock Text="{Binding DateRangeText}"
                                                Margin="0,3,0,0"
-                                               FontSize="15"
+                                               FontSize="14"
                                                FontWeight="SemiBold"
                                                Foreground="#0F172A"/>
                                 </StackPanel>
-                                <Border Margin="16,3,12,0"
-                                        Padding="8,3"
-                                        DockPanel.Dock="Left"
-                                        Background="#F8FAFC"
-                                        BorderBrush="#E2E8F0"
-                                        BorderThickness="1"
-                                        CornerRadius="10">
-                                    <TextBlock Text="{Binding DateRangeSpanText}"
-                                               FontSize="12"
-                                               Foreground="#475569"/>
-                                </Border>
+
                                 <Button x:Name="DateRangeButton"
                                         Content="选择范围"
-                                        DockPanel.Dock="Left"
+                                        Grid.Column="4"
+                                        VerticalAlignment="Center"
                                         Style="{StaticResource DateRangeQuickButtonStyle}"
                                         Click="DateRangeToggleButton_Click"/>
-                            </DockPanel>
+                            </Grid>
                         </Border>
 
-                        <StackPanel Grid.Column="1"
-                                    Margin="18,0,0,0"
-                                    VerticalAlignment="Center">
-                            <TextBlock Text="{Binding ProcessConfigSourceText}"
-                                       Foreground="#64748B"
-                                       FontSize="12"
-                                       TextAlignment="Right"
-                                       ToolTip="{Binding ProcessConfigPathText}"/>
-                        </StackPanel>
-                    </Grid>
-                </Border>
+                    <Button Content="切换工艺"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource ActionButtonStyle}"
+                            Click="SwitchProcessButton_Click"/>
+                </StackPanel>
 
                 <primitives:Popup x:Name="DateRangePopup"
                                   PlacementTarget="{Binding ElementName=DateRangeAnchor}"
@@ -235,7 +221,7 @@
                                   StaysOpen="True"
                                   Opened="DateRangePopup_Opened">
                     <Border x:Name="DateRangePopupPanel"
-                            Width="380"
+                            Width="392"
                             Padding="14"
                             Background="White"
                             BorderBrush="#CBD5E1"
@@ -306,9 +292,11 @@
 
                             <WrapPanel Grid.Row="4">
                                 <Button Content="今天"
+                                        Margin="0,0,8,0"
                                         Style="{StaticResource DateRangeQuickButtonStyle}"
                                         Click="DateRangeToday_Click"/>
                                 <Button Content="近 7 天"
+                                        Margin="0,0,8,0"
                                         Style="{StaticResource DateRangeQuickButtonStyle}"
                                         Click="DateRangeLast7Days_Click"/>
                                 <Button Content="本月"
