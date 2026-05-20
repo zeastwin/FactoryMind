@@ -15,9 +15,6 @@ namespace EW_Assistant.Views.Processes
         public ObservableCollection<ProcessFactorItem> KeyFactors { get; } =
             new ObservableCollection<ProcessFactorItem>();
 
-        public ObservableCollection<ProcessAnalysisStage> AnalysisStages { get; } =
-            new ObservableCollection<ProcessAnalysisStage>();
-
         public ObservableCollection<ProcessRiskHighlight> RiskHighlights { get; } =
             new ObservableCollection<ProcessRiskHighlight>();
 
@@ -143,7 +140,6 @@ namespace EW_Assistant.Views.Processes
             CurrentProcessStatus = process.Status;
 
             KeyFactors.Clear();
-            AnalysisStages.Clear();
             RiskHighlights.Clear();
             HighAttentionCount = 0;
 
@@ -153,11 +149,6 @@ namespace EW_Assistant.Views.Processes
                 return;
             }
 
-            AnalysisStages.Add(new ProcessAnalysisStage
-            {
-                StepIndex = "1",
-                Title = "未启用"
-            });
             DataSourceStatusText = "未接入";
             RuleStatusText = "未启用";
         }
@@ -174,27 +165,6 @@ namespace EW_Assistant.Views.Processes
             AddFactor("压力与模组位置相互监控", "待确认", "高关注", "#DC2626");
             AddFactor("BTB 来料尺寸", "长宽尺寸", "待确认", "#F59E0B");
             AddFactor("CT", "单工艺 CT", "待确认", "#F59E0B");
-
-            AnalysisStages.Add(new ProcessAnalysisStage
-            {
-                StepIndex = "1",
-                Title = "数据接入"
-            });
-            AnalysisStages.Add(new ProcessAnalysisStage
-            {
-                StepIndex = "2",
-                Title = "规则判定"
-            });
-            AnalysisStages.Add(new ProcessAnalysisStage
-            {
-                StepIndex = "3",
-                Title = "诊断输出"
-            });
-            AnalysisStages.Add(new ProcessAnalysisStage
-            {
-                StepIndex = "4",
-                Title = "改善闭环"
-            });
 
             HighAttentionCount = KeyFactors.Count(x => string.Equals(x.HeatText, "高关注", System.StringComparison.Ordinal));
             DataSourceStatusText = "待接入";
@@ -262,12 +232,6 @@ namespace EW_Assistant.Views.Processes
         public string ControlStandard { get; set; } = string.Empty;
         public string HeatText { get; set; } = string.Empty;
         public Brush HeatBrush { get; set; } = Brushes.Transparent;
-    }
-
-    public sealed class ProcessAnalysisStage
-    {
-        public string StepIndex { get; set; } = string.Empty;
-        public string Title { get; set; } = string.Empty;
     }
 
     public sealed class ProcessRiskHighlight

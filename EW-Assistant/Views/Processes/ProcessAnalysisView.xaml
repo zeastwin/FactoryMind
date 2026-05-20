@@ -117,8 +117,6 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="12"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="12"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
@@ -174,56 +172,6 @@
                 </primitives:UniformGrid>
 
                 <Border Grid.Row="2" Style="{StaticResource PanelBorderStyle}">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-
-                        <TextBlock Text="B2B 工艺链路"
-                                   Style="{StaticResource SectionTitleStyle}"/>
-
-                        <ItemsControl Grid.Row="1"
-                                      Margin="0,12,0,0"
-                                      ItemsSource="{Binding AnalysisStages}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <primitives:UniformGrid Columns="4"/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Margin="0,0,10,0"
-                                            Padding="12"
-                                            Background="#F8FAFC"
-                                            BorderBrush="#E5E7EB"
-                                            BorderThickness="1"
-                                            CornerRadius="6">
-                                        <StackPanel>
-                                            <Border Width="26"
-                                                    Height="26"
-                                                    HorizontalAlignment="Left"
-                                                    Background="#DBEAFE"
-                                                    CornerRadius="13">
-                                                <TextBlock Text="{Binding StepIndex}"
-                                                           HorizontalAlignment="Center"
-                                                           VerticalAlignment="Center"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="#1D4ED8"/>
-                                            </Border>
-                                            <TextBlock Text="{Binding Title}"
-                                                       Margin="0,10,0,0"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="#111827"/>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </Grid>
-                </Border>
-
-                <Border Grid.Row="4" Style="{StaticResource PanelBorderStyle}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
