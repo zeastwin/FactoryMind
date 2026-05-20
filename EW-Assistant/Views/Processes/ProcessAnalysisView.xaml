@@ -332,8 +332,6 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="12"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="12"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
@@ -389,56 +387,6 @@
                 </primitives:UniformGrid>
 
                 <Border Grid.Row="2" Style="{StaticResource PanelBorderStyle}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="18"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-
-                        <TextBlock Text="当前关注"
-                                   VerticalAlignment="Center"
-                                   Style="{StaticResource SectionTitleStyle}"/>
-
-                        <ItemsControl Grid.Column="2"
-                                      ItemsSource="{Binding FocusItems}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <primitives:UniformGrid Columns="3"/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Margin="0,0,14,0">
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="3"/>
-                                            <RowDefinition Height="8"/>
-                                            <RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="4"/>
-                                            <RowDefinition Height="Auto"/>
-                                        </Grid.RowDefinitions>
-                                        <Border Grid.Row="0"
-                                                Background="{Binding AccentBrush}"
-                                                CornerRadius="2"/>
-                                        <TextBlock Grid.Row="2"
-                                                   Text="{Binding Title}"
-                                                   FontSize="12"
-                                                   Foreground="#64748B"/>
-                                        <TextBlock Grid.Row="4"
-                                                   Text="{Binding ValueText}"
-                                                   FontSize="15"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="#0F172A"
-                                                   TextWrapping="Wrap"
-                                                   LineHeight="20"/>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </Grid>
-                </Border>
-
-                <Border Grid.Row="4" Style="{StaticResource PanelBorderStyle}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>

@@ -20,9 +20,6 @@ namespace EW_Assistant.Views.Processes
         public ObservableCollection<ProcessRiskHighlight> RiskHighlights { get; } =
             new ObservableCollection<ProcessRiskHighlight>();
 
-        public ObservableCollection<ProcessFocusItem> FocusItems { get; } =
-            new ObservableCollection<ProcessFocusItem>();
-
         public string ProcessConfigSourceText { get; } = "配置源 独立工艺配置";
 
         public string ProcessConfigPathText { get; } = @"D:\DataAI\ProcessConfigs";
@@ -216,7 +213,6 @@ namespace EW_Assistant.Views.Processes
 
             KeyFactors.Clear();
             RiskHighlights.Clear();
-            FocusItems.Clear();
             HighAttentionCount = 0;
 
             if (process.Code == "B2B")
@@ -227,7 +223,6 @@ namespace EW_Assistant.Views.Processes
 
             DataSourceStatusText = "未接入";
             RuleStatusText = "未启用";
-            RefreshFocusItems();
         }
 
         private void LoadB2BFramework()
@@ -246,7 +241,6 @@ namespace EW_Assistant.Views.Processes
             HighAttentionCount = KeyFactors.Count(x => string.Equals(x.HeatText, "高关注", System.StringComparison.Ordinal));
             DataSourceStatusText = "待接入";
             RuleStatusText = "待确认";
-            RefreshFocusItems();
 
             RiskHighlights.Add(new ProcessRiskHighlight
             {
@@ -268,33 +262,6 @@ namespace EW_Assistant.Views.Processes
                 CountText = "4 项",
                 Description = "压力、对位、校准、速度",
                 AccentBrush = CreateBrush("#10B981")
-            });
-        }
-
-        private void RefreshFocusItems()
-        {
-            FocusItems.Clear();
-            FocusItems.Add(new ProcessFocusItem
-            {
-                Title = "优先复核",
-                ValueText = HighAttentionCount > 0 ? "水平度 / 刚性 / 压力曲线" : "暂无高关注项",
-                AccentBrush = HighAttentionCount > 0 ? CreateBrush("#DC2626") : CreateBrush("#10B981")
-            });
-            FocusItems.Add(new ProcessFocusItem
-            {
-                Title = "待接入",
-                ValueText = string.Equals(DataSourceStatusText, "待接入", StringComparison.Ordinal)
-                    ? "压力曲线 / CT 原始数据"
-                    : DataSourceStatusText,
-                AccentBrush = CreateBrush("#F59E0B")
-            });
-            FocusItems.Add(new ProcessFocusItem
-            {
-                Title = "待固化",
-                ValueText = string.Equals(RuleStatusText, "待确认", StringComparison.Ordinal)
-                    ? "判定窗口 / 规则版本"
-                    : RuleStatusText,
-                AccentBrush = CreateBrush("#2563EB")
             });
         }
 
@@ -502,10 +469,4 @@ namespace EW_Assistant.Views.Processes
         public Brush AccentBrush { get; set; } = Brushes.Transparent;
     }
 
-    public sealed class ProcessFocusItem
-    {
-        public string Title { get; set; } = string.Empty;
-        public string ValueText { get; set; } = string.Empty;
-        public Brush AccentBrush { get; set; } = Brushes.Transparent;
-    }
 }
