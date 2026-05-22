@@ -153,7 +153,8 @@
   - 工具调用总日志：`D:\Data\AiLog\McpTools\yyyy-MM-dd.txt`
   - IO 细粒度日志：`D:\Data\AiLog\McpTools\io-command-yyyy-MM-dd.log`（D 盘不可写时回落到运行目录 `AiLog/McpTools`）
 - 本地业务数据目录：`D:\DataAI`
-  - 工艺适配配置：`ProcessConfigs\`，用于后续按工艺维护字段映射、关键因子库、规则版本与数据源定义；该目录独立于共享 `D:\AppConfig.json`，工艺模块不得把适配配置写入共享 AppConfig。
+  - 工艺适配配置：`ProcessConfigs\`，用于按工艺维护字段映射、关键因子库、规则版本与数据源定义；该目录独立于共享 `D:\AppConfig.json`，工艺模块不得把适配配置写入共享 AppConfig。
+  - 工艺数据源配置：`ProcessConfigs\process-data-sources.json`，按工艺独立保存 `DataRootPath`、`DateDirectoryPattern`、`OutputDataRelativePath`、`PressureCurveDataRelativePath`、`PressureCurveImageRelativePath`，并兼容直接配置 `OutputDataPath`、`PressureCurveDataPath`、`PressureCurveImagePath`；当前 B2B 按日期目录模板与固定相对路径读取出站数据、压力曲线原始 CSV 与曲线图片关联，不做递归扫描。
   - AUTO 清除报警状态：
     - 最新快照：`auto_clear_alarm_state.json`
     - 分 trace 状态目录：`auto_clear_alarm_states\{traceId}.json`
@@ -217,6 +218,8 @@
 - **ProcessAnalysisView**：
   - 顶部模块栏“工艺分析”入口，也是当前默认启动页，页面按工艺工作台组织。
   - 当前启用工艺为 `B2B`，主页聚焦日期范围、AI 分析结论、因子数量、高关注项、数据源状态、规则状态、关键影响因素与风险热度；AI 分析结论区只展示 AI 输出文本，关键影响因素表保持两列，风险热度通过首列色条和右侧热度面板表达。
+  - 页面提供“工艺配置”窗口，按工艺维护现场数据根目录、日期目录格式与固定相对路径；当前 B2B 先接入出站数据、压力曲线数据与压力曲线图片三类地址，配置保存到 `D:\DataAI\ProcessConfigs\process-data-sources.json`，不写入共享 `AppConfig.json`，查询时不递归扫描子目录。
+  - 右侧将“工艺配置”和“SN 工艺数据”拆成独立卡片：工艺配置卡片只展示配置摘要与配置入口；SN 工艺数据卡片只提供“查看SN数据”入口。点击后打开独立 `ProcessSnDataWindow`，按当前日期范围加载出站数据中的 SN 列表，选择单个 SN 后展示详细工艺数据；当前会从出站数据提取组装压力、组装对位补偿与高度字段，从 PressureData 原始 CSV 计算压力曲线点数、最大/最小压力、15-20 N 窗口跳变点，并关联 PressurePIC 图片；关联文件区提供“图片”按钮，可打开 `ProcessImagePreviewWindow` 查看对应曲线图。
   - 压力曲线与跳变点由主页顶部“压力曲线”按钮打开独立窗口展示，不嵌入主页。
   - 页面提供“工艺库”窗口用于切换工艺，当前仅开放 B2B；该模块不写入 `AppConfig.json`。
 - **ReportsCenterView**：

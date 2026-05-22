@@ -246,6 +246,11 @@
                             VerticalAlignment="Center"
                             Style="{StaticResource OutlineActionButtonStyle}"
                             Click="OpenPressureCurveButton_Click"/>
+                    <Button Content="工艺配置"
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource OutlineActionButtonStyle}"
+                            Click="OpenProcessDataConfigButton_Click"/>
                     <Button Content="切换工艺"
                             VerticalAlignment="Center"
                             Style="{StaticResource ActionButtonStyle}"
@@ -494,10 +499,78 @@
 
             <Grid Grid.Column="2">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="12"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="12"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
                 <Border Grid.Row="0" Style="{StaticResource PanelBorderStyle}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <DockPanel>
+                            <Button Content="配置"
+                                    DockPanel.Dock="Right"
+                                    Style="{StaticResource OutlineActionButtonStyle}"
+                                    MinWidth="64"
+                                    Height="30"
+                                    Padding="10,0"
+                                    Click="OpenProcessDataConfigButton_Click"/>
+                            <TextBlock Text="工艺配置"
+                                       Style="{StaticResource SectionTitleStyle}"/>
+                        </DockPanel>
+
+                        <TextBlock Grid.Row="1"
+                                   Text="{Binding ProcessDataConfigSummaryText}"
+                                   Margin="0,8,0,0"
+                                   Foreground="#64748B"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"/>
+
+                        <TextBlock Grid.Row="2"
+                                   Text="按工艺维护现场数据根目录、日期目录格式与固定相对路径。配置保存后，SN 数据查看会按当前工艺独立读取。"
+                                   Margin="0,10,0,0"
+                                   Foreground="#64748B"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"/>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="2" Style="{StaticResource PanelBorderStyle}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Text="SN 工艺数据"
+                                   Style="{StaticResource SectionTitleStyle}"/>
+
+                        <TextBlock Grid.Row="1"
+                                   Text="按当前日期范围加载所有 SN，并在弹出面板中选择单个 SN 查看压力、对位补偿、曲线跳变点与关联文件。"
+                                   Margin="0,8,0,0"
+                                   Foreground="#64748B"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"/>
+
+                        <Button Grid.Row="2"
+                                Content="查看SN数据"
+                                Margin="0,12,0,0"
+                                HorizontalAlignment="Left"
+                                MinWidth="112"
+                                Style="{StaticResource ActionButtonStyle}"
+                                Click="OpenSnDataWindowButton_Click"/>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="4" Style="{StaticResource PanelBorderStyle}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>

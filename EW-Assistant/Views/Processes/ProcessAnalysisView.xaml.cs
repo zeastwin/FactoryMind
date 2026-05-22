@@ -1,4 +1,6 @@
+using EW_Assistant.Services.Processes;
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
@@ -172,6 +174,10 @@ namespace EW_Assistant.Views.Processes
         public double PressureJumpLabelLeft { get; private set; }
 
         private ProcessPressureCurveWindow _pressureCurveWindow;
+        private ProcessSnDataWindow _snDataWindow;
+        private readonly ProcessDataSourceConfigService _processConfigService = new ProcessDataSourceConfigService();
+        private ProcessDataSourceConfig _currentDataConfig;
+        private string _currentProcessCode = string.Empty;
 
         public int HighAttentionCount
         {
@@ -214,6 +220,20 @@ namespace EW_Assistant.Views.Processes
             }
         }
         private string _ruleStatusText = string.Empty;
+
+        public string ProcessDataConfigSummaryText
+        {
+            get => _processDataConfigSummaryText;
+            private set
+            {
+                if (_processDataConfigSummaryText == value)
+                    return;
+
+                _processDataConfigSummaryText = value ?? string.Empty;
+                OnPropertyChanged(nameof(ProcessDataConfigSummaryText));
+            }
+        }
+        private string _processDataConfigSummaryText = string.Empty;
 
         public ProcessAnalysisView()
         {
@@ -271,6 +291,7 @@ namespace EW_Assistant.Views.Processes
 
             CurrentProcessName = process.Name;
             CurrentProcessStatus = process.Status;
+            _currentProcessCode = process.Code ?? string.Empty;
 
             KeyFactors.Clear();
             RiskHighlights.Clear();
@@ -280,11 +301,13 @@ namespace EW_Assistant.Views.Processes
             if (process.Code == "B2B")
             {
                 LoadB2BFramework();
+                LoadCurrentProcessDataConfig();
                 return;
             }
 
             DataSourceStatusText = "未接入";
             RuleStatusText = "未启用";
+            ProcessDataConfigSummaryText = "当前工艺未启用数据配置。";
             LoadEmptyAnalysisFramework();
         }
 
@@ -365,6 +388,175 @@ namespace EW_Assistant.Views.Processes
             PressureCurvePoints.Add(new Point(664, 60));
             SetPressureJumpPoint(388, 63);
             OnPropertyChanged(nameof(PressureCurvePoints));
+        }
+
+        private void LoadCurrentProcessDataConfig()
+        {
+            _currentDataConfig = _processConfigService.GetOrCreate(_currentProcessCode, CurrentProcessName);
+            RefreshProcessDataSourceStatus();
+        }
+
+        private void RefreshProcessDataSourceStatus()
+        {
+            if (_currentDataConfig == null)
+            {
+                DataSourceStatusText = "待配置";
+                RuleStatusText = "待配置";
+                ProcessDataConfigSummaryText = "未读取到当前工艺配置。";
+                return;
+            }
+
+            ProcessDataConfigSummaryText = _currentDataConfig.Summary;
+            DataSourceStatusText = _currentDataConfig.HasAnyPath ? "已配置" : "待配置";
+            RuleStatusText = _currentDataConfig.HasQueryPath ? "3项待验证" : "待配置";
+        }
+
+        private void OpenProcessDataConfigButton_Click(object sender, RoutedEventArgs e)
+        {
+            var window = new ProcessDataConfigWindow(ProcessOptions, CurrentProcessName)
+            {
+                Owner = Window.GetWindow(this)
+            };
+
+            if (window.ShowDialog() == true)
+            {
+                LoadCurrentProcessDataConfig();
+                MainWindow.PostProgramInfo("工艺数据源配置已保存。", "ok");
+            }
+        }
+
+        private void OpenSnDataWindowButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_snDataWindow != null)
+            {
+                _snDataWindow.Activate();
+                return;
+            }
+
+            if (_currentDataConfig == null)
+                LoadCurrentProcessDataConfig();
+
+            _snDataWindow = new ProcessSnDataWindow(
+                _currentDataConfig,
+                GetQueryDates(),
+                CurrentProcessName,
+                DateRangeText)
+            {
+                Owner = Window.GetWindow(this)
+            };
+            _snDataWindow.Closed += (_, __) => _snDataWindow = null;
+            _snDataWindow.Show();
+        }
+
+        private IReadOnlyList<DateTime> GetQueryDates()
+        {
+            if (!StartDate.HasValue || !EndDate.HasValue)
+                return new[] { DateTime.Today };
+
+            var start = StartDate.Value.Date;
+            var end = EndDate.Value.Date;
+            if (start > end)
+            {
+                var temp = start;
+                start = end;
+                end = temp;
+            }
+
+            var dates = new List<DateTime>();
+            for (var day = end; day >= start; day = day.AddDays(-1))
+                dates.Add(day);
+
+            return dates;
+        }
+
+        private void ApplyPressureCurveFeature(PressureCurveFeature feature)
+        {
+            if (feature == null || feature.Points == null || feature.Points.Count == 0)
+                return;
+
+            PressureCurveWindowText = "监控窗口 15-20 N";
+            PressureJumpPointText = feature.HasJump
+                ? $"跳变 {feature.JumpPressure:0.###} N，Δ={feature.JumpDelta:0.###}"
+                : "跳变点未识别";
+            PressureJumpPointLabel = "条码曲线";
+
+            PressureCurvePoints.Clear();
+            var points = NormalizePressureCurvePoints(feature.Points, 64, 664, 60, 188, 120);
+            foreach (var point in points)
+                PressureCurvePoints.Add(point);
+
+            if (feature.HasJump)
+            {
+                var jumpPoint = FindNearestNormalizedPoint(feature, points);
+                SetPressureJumpPoint(jumpPoint.X, jumpPoint.Y);
+            }
+            else if (PressureCurvePoints.Count > 0)
+            {
+                SetPressureJumpPoint(PressureCurvePoints[0].X, PressureCurvePoints[0].Y);
+            }
+
+            OnPropertyChanged(nameof(PressureCurvePoints));
+        }
+
+        private static List<Point> NormalizePressureCurvePoints(
+            IReadOnlyList<PressureCurvePoint> source,
+            double left,
+            double right,
+            double top,
+            double bottom,
+            int maxPoints)
+        {
+            var result = new List<Point>();
+            if (source == null || source.Count == 0)
+                return result;
+
+            var minX = source.Min(x => x.Axis);
+            var maxX = source.Max(x => x.Axis);
+            var minY = source.Min(x => x.Pressure);
+            var maxY = source.Max(x => x.Pressure);
+            var xRange = Math.Max(0.0001, maxX - minX);
+            var yRange = Math.Max(0.0001, maxY - minY);
+            var step = Math.Max(1, source.Count / Math.Max(1, maxPoints));
+
+            for (var i = 0; i < source.Count; i += step)
+            {
+                var item = source[i];
+                var x = left + (item.Axis - minX) / xRange * (right - left);
+                var y = bottom - (item.Pressure - minY) / yRange * (bottom - top);
+                result.Add(new Point(x, y));
+            }
+
+            if (result.Count == 0 || !Equals(source[source.Count - 1], source[Math.Min(source.Count - 1, (result.Count - 1) * step)]))
+            {
+                var item = source[source.Count - 1];
+                var x = left + (item.Axis - minX) / xRange * (right - left);
+                var y = bottom - (item.Pressure - minY) / yRange * (bottom - top);
+                result.Add(new Point(x, y));
+            }
+
+            return result;
+        }
+
+        private static Point FindNearestNormalizedPoint(PressureCurveFeature feature, IReadOnlyList<Point> normalized)
+        {
+            if (feature == null || feature.Points == null || feature.Points.Count == 0 || normalized == null || normalized.Count == 0)
+                return new Point(388, 63);
+
+            var index = 0;
+            var bestDistance = double.MaxValue;
+            for (var i = 0; i < feature.Points.Count; i++)
+            {
+                var distance = Math.Abs(feature.Points[i].Axis - feature.JumpAxis)
+                    + Math.Abs(feature.Points[i].Pressure - feature.JumpPressure);
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    index = i;
+                }
+            }
+
+            var normalizedIndex = Math.Min(normalized.Count - 1, (int)Math.Round(index * (normalized.Count - 1) / Math.Max(1.0, feature.Points.Count - 1.0)));
+            return normalized[normalizedIndex];
         }
 
         private void SetPressureJumpPoint(double x, double y)
