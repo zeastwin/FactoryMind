@@ -14,7 +14,7 @@ namespace EW_Assistant.Services.Processes
 {
     public sealed class ProcessBarcodeDataService
     {
-        private const double MinimumJumpDrop = 0.02;
+        private const double MinimumJumpDrop = 0.005;
         private const double MajorJumpDrop = 0.14;
         private const double MinimumJumpPressure = 8.0;
         private const string VisualRecordKeyPrefix = "visual:";
