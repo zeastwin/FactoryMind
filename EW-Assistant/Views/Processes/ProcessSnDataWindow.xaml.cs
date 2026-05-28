@@ -3,10 +3,12 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
 
 namespace EW_Assistant.Views.Processes
 {
@@ -22,9 +24,6 @@ namespace EW_Assistant.Views.Processes
 
         public ObservableCollection<ProcessDataValue> DataValues { get; } =
             new ObservableCollection<ProcessDataValue>();
-
-        public ObservableCollection<ProcessDataArtifact> DataArtifacts { get; } =
-            new ObservableCollection<ProcessDataArtifact>();
 
         public string ProcessName { get; }
 
@@ -100,6 +99,68 @@ namespace EW_Assistant.Views.Processes
         }
         private string _detailSummaryText = string.Empty;
 
+        public BitmapImage PressureCurveImageSource
+        {
+            get => _pressureCurveImageSource;
+            private set
+            {
+                if (_pressureCurveImageSource == value)
+                    return;
+
+                _pressureCurveImageSource = value;
+                OnPropertyChanged(nameof(PressureCurveImageSource));
+                OnPropertyChanged(nameof(HasPressureCurveImage));
+            }
+        }
+        private BitmapImage _pressureCurveImageSource;
+
+        public bool HasPressureCurveImage => PressureCurveImageSource != null;
+
+        public string PressureCurveImageFileName
+        {
+            get => _pressureCurveImageFileName;
+            private set
+            {
+                if (_pressureCurveImageFileName == value)
+                    return;
+
+                _pressureCurveImageFileName = value ?? string.Empty;
+                OnPropertyChanged(nameof(PressureCurveImageFileName));
+            }
+        }
+        private string _pressureCurveImageFileName = string.Empty;
+
+        public string PressureCurveImageStatusText
+        {
+            get => _pressureCurveImageStatusText;
+            private set
+            {
+                if (_pressureCurveImageStatusText == value)
+                    return;
+
+                _pressureCurveImageStatusText = value ?? string.Empty;
+                OnPropertyChanged(nameof(PressureCurveImageStatusText));
+            }
+        }
+        private string _pressureCurveImageStatusText = "选择 SN 后显示压力曲线图片。";
+
+        public string PressureJumpAnnotationText
+        {
+            get => _pressureJumpAnnotationText;
+            private set
+            {
+                if (_pressureJumpAnnotationText == value)
+                    return;
+
+                _pressureJumpAnnotationText = value ?? string.Empty;
+                OnPropertyChanged(nameof(PressureJumpAnnotationText));
+                OnPropertyChanged(nameof(HasPressureJumpAnnotation));
+            }
+        }
+        private string _pressureJumpAnnotationText = string.Empty;
+
+        public bool HasPressureJumpAnnotation => !string.IsNullOrWhiteSpace(PressureJumpAnnotationText);
+
         public ProcessBarcodeListItem SelectedBarcodeItem
         {
             get => _selectedBarcodeItem;
@@ -149,32 +210,6 @@ namespace EW_Assistant.Views.Processes
             Close();
         }
 
-        private void OpenArtifactImageButton_Click(object sender, RoutedEventArgs e)
-        {
-            var artifact = (sender as FrameworkElement)?.DataContext as ProcessDataArtifact;
-            if (artifact == null || !artifact.IsImage)
-                return;
-
-            if (string.IsNullOrWhiteSpace(artifact.Path) || !File.Exists(artifact.Path))
-            {
-                MessageBox.Show(this, "图片文件不存在。", "曲线图片", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            try
-            {
-                var window = new ProcessImagePreviewWindow(artifact.Path)
-                {
-                    Owner = this
-                };
-                window.Show();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(this, "打开图片失败：\n" + ex.Message, "曲线图片", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
-
         private void FilterTextBox_KeyUp(object sender, KeyEventArgs e)
         {
             ApplyFilter();
@@ -185,7 +220,7 @@ namespace EW_Assistant.Views.Processes
             _allBarcodeItems.Clear();
             BarcodeItems.Clear();
             DataValues.Clear();
-            DataArtifacts.Clear();
+            ClearPressureCurvePreview();
             SelectedBarcodeItem = null;
             DetailTitle = "请选择 SN";
             DetailStatusText = "正在加载 SN 列表...";
@@ -221,7 +256,7 @@ namespace EW_Assistant.Views.Processes
         private void LoadSelectedBarcode()
         {
             DataValues.Clear();
-            DataArtifacts.Clear();
+            ClearPressureCurvePreview();
 
             if (SelectedBarcodeItem == null)
                 return;
@@ -230,15 +265,96 @@ namespace EW_Assistant.Views.Processes
             DetailStatusText = "正在读取详细数据...";
             DetailSummaryText = string.Empty;
 
-            var result = _dataService.QueryByBarcode(_config, SelectedBarcodeItem.Barcode, _queryDates);
+            var queryKey = string.IsNullOrWhiteSpace(SelectedBarcodeItem.QueryKey)
+                ? SelectedBarcodeItem.Barcode
+                : SelectedBarcodeItem.QueryKey;
+            var result = _dataService.QueryByBarcode(_config, queryKey, _queryDates);
             foreach (var item in result.Values)
                 DataValues.Add(item);
 
-            foreach (var item in result.Artifacts)
-                DataArtifacts.Add(item);
+            ApplyPressureCurvePreview(result);
 
             DetailStatusText = result.StatusText;
             DetailSummaryText = result.Summary;
+        }
+
+        private void ApplyPressureCurvePreview(ProcessBarcodeQueryResult result)
+        {
+            PressureJumpAnnotationText = FormatJumpAnnotation(result?.PressureCurve);
+
+            var image = result?.Artifacts?
+                .FirstOrDefault(x => x != null
+                    && x.IsImage
+                    && !string.IsNullOrWhiteSpace(result.PressureCurveImageFile)
+                    && string.Equals(x.Path, result.PressureCurveImageFile, StringComparison.OrdinalIgnoreCase));
+            if (image == null)
+            {
+                image = result?.Artifacts?
+                    .FirstOrDefault(x => x != null
+                        && x.IsImage
+                        && (x.Kind ?? string.Empty).IndexOf("曲线", StringComparison.OrdinalIgnoreCase) >= 0);
+            }
+            if (image == null)
+                image = result?.Artifacts?.FirstOrDefault(x => x != null && x.IsImage);
+
+            if (image == null || string.IsNullOrWhiteSpace(image.Path) || !File.Exists(image.Path))
+            {
+                PressureCurveImageStatusText = "未找到该 SN 的压力曲线图片。";
+                return;
+            }
+
+            var bitmap = LoadImage(image.Path);
+            if (bitmap == null)
+            {
+                PressureCurveImageStatusText = "压力曲线图片读取失败。";
+                return;
+            }
+
+            PressureCurveImageSource = bitmap;
+            PressureCurveImageFileName = Path.GetFileName(image.Path);
+            PressureCurveImageStatusText = string.Empty;
+        }
+
+        private void ClearPressureCurvePreview()
+        {
+            PressureCurveImageSource = null;
+            PressureCurveImageFileName = string.Empty;
+            PressureCurveImageStatusText = "选择 SN 后显示压力曲线图片。";
+            PressureJumpAnnotationText = string.Empty;
+        }
+
+        private static string FormatJumpAnnotation(PressureCurveFeature feature)
+        {
+            if (feature == null)
+                return string.Empty;
+
+            if (!feature.HasJump)
+                return string.Empty;
+
+            return $"{FormatNumber(feature.JumpPressure)} N @ {FormatNumber(feature.JumpAxis)}，Δ={FormatNumber(feature.JumpDelta)}";
+        }
+
+        private static string FormatNumber(double value)
+        {
+            return value.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+
+        private static BitmapImage LoadImage(string path)
+        {
+            try
+            {
+                var image = new BitmapImage();
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.UriSource = new Uri(path, UriKind.Absolute);
+                image.EndInit();
+                image.Freeze();
+                return image;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         public event PropertyChangedEventHandler PropertyChanged;

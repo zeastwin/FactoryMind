@@ -22,8 +22,6 @@ namespace EW_Assistant.Views.Processes
         public ObservableCollection<ProcessRiskHighlight> RiskHighlights { get; } =
             new ObservableCollection<ProcessRiskHighlight>();
 
-        public PointCollection PressureCurvePoints { get; } = new PointCollection();
-
         public string CurrentProcessName
         {
             get => _currentProcessName;
@@ -65,7 +63,7 @@ namespace EW_Assistant.Views.Processes
                 NormalizeDateRange(startChanged: true);
             }
         }
-        private DateTime? _startDate = DateTime.Today.AddDays(-6);
+        private DateTime? _startDate = GetDefaultStartDate();
 
         public DateTime? EndDate
         {
@@ -126,54 +124,6 @@ namespace EW_Assistant.Views.Processes
         }
         private string _aiConclusionSummary = string.Empty;
 
-        public string PressureCurveWindowText
-        {
-            get => _pressureCurveWindowText;
-            private set
-            {
-                if (_pressureCurveWindowText == value)
-                    return;
-
-                _pressureCurveWindowText = value ?? string.Empty;
-                OnPropertyChanged(nameof(PressureCurveWindowText));
-            }
-        }
-        private string _pressureCurveWindowText = string.Empty;
-
-        public string PressureJumpPointText
-        {
-            get => _pressureJumpPointText;
-            private set
-            {
-                if (_pressureJumpPointText == value)
-                    return;
-
-                _pressureJumpPointText = value ?? string.Empty;
-                OnPropertyChanged(nameof(PressureJumpPointText));
-            }
-        }
-        private string _pressureJumpPointText = string.Empty;
-
-        public string PressureJumpPointLabel
-        {
-            get => _pressureJumpPointLabel;
-            private set
-            {
-                if (_pressureJumpPointLabel == value)
-                    return;
-
-                _pressureJumpPointLabel = value ?? string.Empty;
-                OnPropertyChanged(nameof(PressureJumpPointLabel));
-            }
-        }
-        private string _pressureJumpPointLabel = string.Empty;
-
-        public double PressureJumpPointX { get; private set; }
-        public double PressureJumpPointMarkerLeft { get; private set; }
-        public double PressureJumpPointMarkerTop { get; private set; }
-        public double PressureJumpLabelLeft { get; private set; }
-
-        private ProcessPressureCurveWindow _pressureCurveWindow;
         private ProcessSnDataWindow _snDataWindow;
         private readonly ProcessDataSourceConfigService _processConfigService = new ProcessDataSourceConfigService();
         private ProcessDataSourceConfig _currentDataConfig;
@@ -281,7 +231,12 @@ namespace EW_Assistant.Views.Processes
 
         private void InitializeDateRange()
         {
-            SetDateRange(DateTime.Today.AddDays(-6), DateTime.Today);
+            SetDateRange(GetDefaultStartDate(), DateTime.Today);
+        }
+
+        private static DateTime GetDefaultStartDate()
+        {
+            return DateTime.Today.AddMonths(-3);
         }
 
         private void ApplyProcess(ProcessDefinition process)
@@ -295,7 +250,6 @@ namespace EW_Assistant.Views.Processes
 
             KeyFactors.Clear();
             RiskHighlights.Clear();
-            PressureCurvePoints.Clear();
             HighAttentionCount = 0;
 
             if (process.Code == "B2B")
@@ -319,7 +273,7 @@ namespace EW_Assistant.Views.Processes
             AddFactor("组装水平度", "均匀度待确认", "高关注", "#DC2626");
             AddFactor("组装速度", "1-2 mm/s", "稳定", "#10B981");
             AddFactor("吸嘴刚性与底座支持刚性", "待确认", "高关注", "#DC2626");
-            AddFactor("压力曲线与跳变点", "15-20 N 跳变点，幅度待确认", "高关注", "#DC2626");
+            AddFactor("压力曲线与跳变点", "峰值前局部回落点，幅度待确认", "高关注", "#DC2626");
             AddFactor("压力与模组位置相互监控", "待确认", "高关注", "#DC2626");
             AddFactor("BTB 来料尺寸", "长宽尺寸", "待确认", "#F59E0B");
             AddFactor("CT", "单工艺 CT", "待确认", "#F59E0B");
@@ -351,43 +305,16 @@ namespace EW_Assistant.Views.Processes
             });
 
             LoadB2BAiConclusion();
-            LoadB2BPressureCurve();
         }
 
         private void LoadEmptyAnalysisFramework()
         {
             AiConclusionSummary = "待接入 AI Workflow 输出结论。";
-            PressureCurveWindowText = "无曲线";
-            PressureJumpPointText = "无跳变点";
-            PressureJumpPointLabel = "未接入";
-            SetPressureJumpPoint(0, 0);
         }
 
         private void LoadB2BAiConclusion()
         {
-            AiConclusionSummary = "当前样例数据指向压力曲线在 15-20 N 区间存在跳变关注点，建议优先复核压力窗口、组装水平度与吸嘴/底座刚性。";
-        }
-
-        private void LoadB2BPressureCurve()
-        {
-            PressureCurveWindowText = "监控窗口 15-20 N";
-            PressureJumpPointText = "跳变点待确认";
-            PressureJumpPointLabel = "跳变点";
-
-            PressureCurvePoints.Add(new Point(64, 188));
-            PressureCurvePoints.Add(new Point(120, 180));
-            PressureCurvePoints.Add(new Point(176, 166));
-            PressureCurvePoints.Add(new Point(232, 146));
-            PressureCurvePoints.Add(new Point(288, 124));
-            PressureCurvePoints.Add(new Point(344, 101));
-            PressureCurvePoints.Add(new Point(388, 63));
-            PressureCurvePoints.Add(new Point(428, 88));
-            PressureCurvePoints.Add(new Point(488, 78));
-            PressureCurvePoints.Add(new Point(552, 70));
-            PressureCurvePoints.Add(new Point(608, 64));
-            PressureCurvePoints.Add(new Point(664, 60));
-            SetPressureJumpPoint(388, 63);
-            OnPropertyChanged(nameof(PressureCurvePoints));
+            AiConclusionSummary = "当前样例数据指向压力曲线存在跳变关注点，建议优先复核压力曲线突变、组装水平度与吸嘴/底座刚性。";
         }
 
         private void LoadCurrentProcessDataConfig()
@@ -467,125 +394,6 @@ namespace EW_Assistant.Views.Processes
                 dates.Add(day);
 
             return dates;
-        }
-
-        private void ApplyPressureCurveFeature(PressureCurveFeature feature)
-        {
-            if (feature == null || feature.Points == null || feature.Points.Count == 0)
-                return;
-
-            PressureCurveWindowText = "监控窗口 15-20 N";
-            PressureJumpPointText = feature.HasJump
-                ? $"跳变 {feature.JumpPressure:0.###} N，Δ={feature.JumpDelta:0.###}"
-                : "跳变点未识别";
-            PressureJumpPointLabel = "条码曲线";
-
-            PressureCurvePoints.Clear();
-            var points = NormalizePressureCurvePoints(feature.Points, 64, 664, 60, 188, 120);
-            foreach (var point in points)
-                PressureCurvePoints.Add(point);
-
-            if (feature.HasJump)
-            {
-                var jumpPoint = FindNearestNormalizedPoint(feature, points);
-                SetPressureJumpPoint(jumpPoint.X, jumpPoint.Y);
-            }
-            else if (PressureCurvePoints.Count > 0)
-            {
-                SetPressureJumpPoint(PressureCurvePoints[0].X, PressureCurvePoints[0].Y);
-            }
-
-            OnPropertyChanged(nameof(PressureCurvePoints));
-        }
-
-        private static List<Point> NormalizePressureCurvePoints(
-            IReadOnlyList<PressureCurvePoint> source,
-            double left,
-            double right,
-            double top,
-            double bottom,
-            int maxPoints)
-        {
-            var result = new List<Point>();
-            if (source == null || source.Count == 0)
-                return result;
-
-            var minX = source.Min(x => x.Axis);
-            var maxX = source.Max(x => x.Axis);
-            var minY = source.Min(x => x.Pressure);
-            var maxY = source.Max(x => x.Pressure);
-            var xRange = Math.Max(0.0001, maxX - minX);
-            var yRange = Math.Max(0.0001, maxY - minY);
-            var step = Math.Max(1, source.Count / Math.Max(1, maxPoints));
-
-            for (var i = 0; i < source.Count; i += step)
-            {
-                var item = source[i];
-                var x = left + (item.Axis - minX) / xRange * (right - left);
-                var y = bottom - (item.Pressure - minY) / yRange * (bottom - top);
-                result.Add(new Point(x, y));
-            }
-
-            if (result.Count == 0 || !Equals(source[source.Count - 1], source[Math.Min(source.Count - 1, (result.Count - 1) * step)]))
-            {
-                var item = source[source.Count - 1];
-                var x = left + (item.Axis - minX) / xRange * (right - left);
-                var y = bottom - (item.Pressure - minY) / yRange * (bottom - top);
-                result.Add(new Point(x, y));
-            }
-
-            return result;
-        }
-
-        private static Point FindNearestNormalizedPoint(PressureCurveFeature feature, IReadOnlyList<Point> normalized)
-        {
-            if (feature == null || feature.Points == null || feature.Points.Count == 0 || normalized == null || normalized.Count == 0)
-                return new Point(388, 63);
-
-            var index = 0;
-            var bestDistance = double.MaxValue;
-            for (var i = 0; i < feature.Points.Count; i++)
-            {
-                var distance = Math.Abs(feature.Points[i].Axis - feature.JumpAxis)
-                    + Math.Abs(feature.Points[i].Pressure - feature.JumpPressure);
-                if (distance < bestDistance)
-                {
-                    bestDistance = distance;
-                    index = i;
-                }
-            }
-
-            var normalizedIndex = Math.Min(normalized.Count - 1, (int)Math.Round(index * (normalized.Count - 1) / Math.Max(1.0, feature.Points.Count - 1.0)));
-            return normalized[normalizedIndex];
-        }
-
-        private void SetPressureJumpPoint(double x, double y)
-        {
-            PressureJumpPointX = x;
-            PressureJumpPointMarkerLeft = x - 6;
-            PressureJumpPointMarkerTop = y - 6;
-            PressureJumpLabelLeft = x + 12;
-            OnPropertyChanged(nameof(PressureJumpPointX));
-            OnPropertyChanged(nameof(PressureJumpPointMarkerLeft));
-            OnPropertyChanged(nameof(PressureJumpPointMarkerTop));
-            OnPropertyChanged(nameof(PressureJumpLabelLeft));
-        }
-
-        private void OpenPressureCurveButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (_pressureCurveWindow != null)
-            {
-                _pressureCurveWindow.Activate();
-                return;
-            }
-
-            _pressureCurveWindow = new ProcessPressureCurveWindow
-            {
-                Owner = Window.GetWindow(this),
-                DataContext = this
-            };
-            _pressureCurveWindow.Closed += (_, __) => _pressureCurveWindow = null;
-            _pressureCurveWindow.Show();
         }
 
         private void AddFactor(string factor, string standard, string heatText, string heatColor)

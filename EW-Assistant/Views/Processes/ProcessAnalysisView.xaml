@@ -241,11 +241,6 @@
                             </Grid>
                         </Border>
 
-                    <Button Content="压力曲线"
-                            Margin="0,0,8,0"
-                            VerticalAlignment="Center"
-                            Style="{StaticResource OutlineActionButtonStyle}"
-                            Click="OpenPressureCurveButton_Click"/>
                     <Button Content="工艺配置"
                             Margin="0,0,8,0"
                             VerticalAlignment="Center"
@@ -554,7 +549,7 @@
                                    Style="{StaticResource SectionTitleStyle}"/>
 
                         <TextBlock Grid.Row="1"
-                                   Text="按当前日期范围加载所有 SN，并在弹出面板中选择单个 SN 查看压力、对位补偿、曲线跳变点与关联文件。"
+                                   Text="按当前日期范围加载所有 SN，并在弹出面板中选择单个 SN 查看压力、对位补偿、曲线跳变点与曲线图片。"
                                    Margin="0,8,0,0"
                                    Foreground="#64748B"
                                    FontSize="12"

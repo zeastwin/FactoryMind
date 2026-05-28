@@ -12,6 +12,8 @@
         FontSize="14"
         Loaded="Window_Loaded">
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+
         <Style x:Key="PanelBorderStyle" TargetType="Border">
             <Setter Property="Background" Value="White"/>
             <Setter Property="BorderBrush" Value="#E5E7EB"/>
@@ -85,7 +87,7 @@
 
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="310"/>
+                <ColumnDefinition Width="260"/>
                 <ColumnDefinition Width="14"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
@@ -161,8 +163,6 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="10"/>
                         <RowDefinition Height="*"/>
-                        <RowDefinition Height="12"/>
-                        <RowDefinition Height="150"/>
                     </Grid.RowDefinitions>
 
                     <Grid>
@@ -187,73 +187,112 @@
                                    VerticalAlignment="Center"/>
                     </Grid>
 
-                    <DataGrid Grid.Row="2"
-                              ItemsSource="{Binding DataValues}"
-                              AutoGenerateColumns="False"
-                              CanUserAddRows="False"
-                              CanUserDeleteRows="False"
-                              IsReadOnly="True"
-                              HeadersVisibility="Column"
-                              GridLinesVisibility="Horizontal"
-                              BorderBrush="#E5E7EB"
-                              RowHeaderWidth="0"
-                              Background="White"
-                              AlternatingRowBackground="#F8FAFC">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="类别" Binding="{Binding Category}" Width="140"/>
-                            <DataGridTextColumn Header="字段" Binding="{Binding Name}" Width="2*"/>
-                            <DataGridTextColumn Header="值" Binding="{Binding Value}" Width="2*"/>
-                            <DataGridTextColumn Header="来源" Binding="{Binding Source}" Width="130"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="42*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="58*"/>
+                        </Grid.ColumnDefinitions>
 
-                    <Border Grid.Row="4"
-                            Background="#F8FAFC"
-                            BorderBrush="#E5E7EB"
-                            BorderThickness="1"
-                            CornerRadius="6"
-                            Padding="10">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
-                            </Grid.RowDefinitions>
-                            <TextBlock Text="关联文件"
-                                       FontWeight="SemiBold"
-                                       Foreground="#0F172A"/>
-                            <DataGrid Grid.Row="1"
-                                      Margin="0,8,0,0"
-                                      ItemsSource="{Binding DataArtifacts}"
-                                      AutoGenerateColumns="False"
-                                      CanUserAddRows="False"
-                                      CanUserDeleteRows="False"
-                                      IsReadOnly="True"
-                                      HeadersVisibility="Column"
-                                      GridLinesVisibility="Horizontal"
-                                      BorderThickness="0"
-                                      Background="#F8FAFC"
-                                      RowHeaderWidth="0">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="类型" Binding="{Binding Kind}" Width="110"/>
-                                    <DataGridTextColumn Header="文件" Binding="{Binding Name}" Width="220"/>
-                                    <DataGridTextColumn Header="路径" Binding="{Binding Path}" Width="*"/>
-                                    <DataGridTemplateColumn Header="图片" Width="72">
-                                        <DataGridTemplateColumn.CellTemplate>
-                                            <DataTemplate>
-                                                <Button Content="图片"
-                                                        Height="26"
-                                                        MinWidth="52"
-                                                        Padding="8,0"
-                                                        Style="{StaticResource OutlineButtonStyle}"
-                                                        IsEnabled="{Binding IsImage}"
-                                                        Click="OpenArtifactImageButton_Click"/>
-                                            </DataTemplate>
-                                        </DataGridTemplateColumn.CellTemplate>
-                                    </DataGridTemplateColumn>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                        </Grid>
-                    </Border>
+                        <DataGrid Grid.Column="0"
+                                  ItemsSource="{Binding DataValues}"
+                                  AutoGenerateColumns="False"
+                                  CanUserAddRows="False"
+                                  CanUserDeleteRows="False"
+                                  IsReadOnly="True"
+                                  HeadersVisibility="Column"
+                                  GridLinesVisibility="Horizontal"
+                                  BorderBrush="#E5E7EB"
+                                  RowHeaderWidth="0"
+                                  Background="White"
+                                  AlternatingRowBackground="#F8FAFC">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="类别" Binding="{Binding Category}" Width="90"/>
+                                <DataGridTextColumn Header="字段" Binding="{Binding Name}" Width="1.2*"/>
+                                <DataGridTextColumn Header="值" Binding="{Binding Value}" Width="1.4*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <Border Grid.Column="2"
+                                Background="#F8FAFC"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="8"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+
+                                <DockPanel LastChildFill="True">
+                                    <TextBlock Text="{Binding PressureCurveImageFileName}"
+                                               DockPanel.Dock="Right"
+                                               Margin="12,0,0,0"
+                                               FontSize="12"
+                                               Foreground="#64748B"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="压力曲线图片"
+                                               FontWeight="SemiBold"
+                                               Foreground="#0F172A"/>
+                                </DockPanel>
+
+                                <Border Grid.Row="2"
+                                        Background="#020617"
+                                        BorderBrush="#CBD5E1"
+                                        BorderThickness="1"
+                                        CornerRadius="5"
+                                        ClipToBounds="True">
+                                    <Grid>
+                                        <Image Source="{Binding PressureCurveImageSource}"
+                                               Stretch="Uniform"
+                                               Visibility="{Binding HasPressureCurveImage, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
+                                        <TextBlock Text="{Binding PressureCurveImageStatusText}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="#CBD5E1"
+                                                   FontSize="13"
+                                                   TextWrapping="Wrap"
+                                                   TextAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasPressureCurveImage}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+
+                                        <Border Margin="10"
+                                                Padding="8,5"
+                                                HorizontalAlignment="Left"
+                                                VerticalAlignment="Top"
+                                                Background="#DD0F172A"
+                                                BorderBrush="#38BDF8"
+                                                BorderThickness="1"
+                                                CornerRadius="4"
+                                                Visibility="{Binding HasPressureJumpAnnotation, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="跳变点"
+                                                           Foreground="#BAE6FD"
+                                                           FontWeight="SemiBold"/>
+                                                <TextBlock Text="{Binding PressureJumpAnnotationText}"
+                                                           Margin="8,0,0,0"
+                                                           Foreground="White"
+                                                           FontWeight="SemiBold"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </Grid>
                 </Grid>
             </Border>
         </Grid>

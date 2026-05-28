@@ -62,7 +62,7 @@
                                FontSize="20"
                                FontWeight="SemiBold"
                                Foreground="#0F172A"/>
-                    <TextBlock Text="按工艺独立维护现场数据地址，用于按产品条码读取组装压力、对位补偿和压力曲线。"
+                    <TextBlock Text="按工艺独立维护现场数据地址，用于按产品条码读取组装压力、对位补偿、压力曲线和视觉检测数据。"
                                Margin="0,6,0,0"
                                Foreground="#64748B"
                                TextWrapping="Wrap"/>
@@ -161,7 +161,7 @@
                             <TextBlock Text="兼容路径"
                                        FontWeight="SemiBold"
                                        Foreground="#0F172A"/>
-                            <TextBlock Text="如果某个数据源不按日期管理，可以在这里直接配置到具体文件或目录；不会递归扫描子目录。"
+                            <TextBlock Text="如果某个数据源不按日期管理，可以在这里直接配置到具体文件或目录；视觉数据目录会读取当前目录和一级工站子目录。"
                                        Margin="0,5,0,0"
                                        FontSize="12"
                                        Foreground="#64748B"
@@ -173,7 +173,7 @@
                                     <ColumnDefinition Width="96"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Text="出站数据地址" Style="{StaticResource FieldLabelStyle}"/>
+                                    <TextBlock Text="出站/视觉数据地址" Style="{StaticResource FieldLabelStyle}"/>
                                     <TextBox Height="32"
                                              VerticalContentAlignment="Center"
                                              Text="{Binding SelectedConfig.OutputDataPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>

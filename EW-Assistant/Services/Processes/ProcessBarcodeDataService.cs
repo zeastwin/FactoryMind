@@ -1,21 +1,51 @@
+using ClosedXML.Excel;
 using EW_Assistant.Warnings;
 using Microsoft.VisualBasic.FileIO;
 using System;
 using System.Collections.Generic;
+using System.Data;
+using System.Data.OleDb;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace EW_Assistant.Services.Processes
 {
     public sealed class ProcessBarcodeDataService
     {
-        private const double JumpWindowMin = 15.0;
-        private const double JumpWindowMax = 20.0;
+        private const double MinimumJumpDrop = 0.02;
+        private const double MajorJumpDrop = 0.14;
+        private const double MinimumJumpPressure = 8.0;
+        private const string VisualRecordKeyPrefix = "visual:";
+        private static readonly string[] VisualWorkbookExtensions = { ".xlsx", ".xls" };
+        private static readonly string[] ImageFilePatterns = { "*.jpg", "*.jpeg", "*.png", "*.bmp", "*.gif", "*.webp" };
+        private static readonly string[] HeaderlessVisualHeaders =
+        {
+            "检测时间",
+            "检测项目",
+            "位置",
+            "测量值1",
+            "测量值2",
+            "测量值3",
+            "测量值4",
+            "测量值5",
+            "测量值6",
+            "测量值7",
+            "判定结果"
+        };
 
         public ProcessBarcodeQueryResult QueryByBarcode(ProcessDataSourceConfig config, string barcode)
         {
             return QueryByBarcode(config, barcode, Enumerable.Empty<DateTime>());
+        }
+
+        public IReadOnlyList<VisualProcessRecord> LoadVisualRecords(ProcessDataSourceConfig config, IEnumerable<DateTime> queryDates)
+        {
+            if (config == null || !config.HasQueryPath)
+                return Array.Empty<VisualProcessRecord>();
+
+            return EnumerateVisualRecords(config, NormalizeQueryDates(queryDates)).ToList();
         }
 
         public IReadOnlyList<ProcessBarcodeListItem> ListBarcodes(ProcessDataSourceConfig config, IEnumerable<DateTime> queryDates)
@@ -31,13 +61,14 @@ namespace EW_Assistant.Services.Processes
                 foreach (var record in ReadCsvRecords(file))
                 {
                     var barcode = GetBarcodeValue(record);
-                    if (string.IsNullOrWhiteSpace(barcode) || !seen.Add(barcode))
+                    if (string.IsNullOrWhiteSpace(barcode) || !seen.Add("csv:" + barcode))
                         continue;
 
                     var time = GetFirstValue(record, "Time", "时间", "出站时间", "DateTime", "日期");
                     items.Add(new ProcessBarcodeListItem
                     {
                         Barcode = barcode,
+                        QueryKey = barcode,
                         DisplayTime = time,
                         DateText = ExtractDateText(file, time),
                         SourceName = Path.GetFileName(file),
@@ -76,9 +107,12 @@ namespace EW_Assistant.Services.Processes
             }
 
             var dates = NormalizeQueryDates(queryDates);
-            LoadOutputData(config, result, dates);
-            LoadPressureCurveData(config, result, dates);
-            LoadPressureCurveImages(config, result, dates);
+            if (!LoadVisualRecord(config, result, dates))
+            {
+                LoadOutputData(config, result, dates);
+                LoadPressureCurveData(config, result, dates);
+                LoadPressureCurveImages(config, result, dates);
+            }
 
             var groups = result.Values.Select(x => x.Category).Distinct().Count();
             var sources = result.Artifacts.Count;
@@ -141,15 +175,18 @@ namespace EW_Assistant.Services.Processes
             if (config == null)
                 return;
 
-            var file = EnumeratePressureCurveDataRoots(config, queryDates)
-                .Select(root => FindBarcodeFile(root, result.Barcode, "*.csv"))
-                .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
-            if (string.IsNullOrWhiteSpace(file))
+            var candidates = EnumeratePressureCurveDataRoots(config, queryDates)
+                .SelectMany(root => FindBarcodeFiles(root, result.Barcode, "*.csv"))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(CreatePressureCurveCandidate)
+                .Where(x => x != null)
+                .ToList();
+            var candidate = SelectPressureCurveCandidate(candidates);
+            if (candidate == null)
                 return;
 
-            var feature = TryReadPressureCurve(file);
-            if (feature == null)
-                return;
+            var file = candidate.FilePath;
+            var feature = candidate.Feature;
 
             result.PressureCurveDataFile = file;
             result.PressureCurve = feature;
@@ -164,10 +201,18 @@ namespace EW_Assistant.Services.Processes
             AddValue(result, "压力曲线与跳变点", "曲线点数", feature.PointCount.ToString(CultureInfo.InvariantCulture), "PressureData");
             AddValue(result, "压力曲线与跳变点", "最大压力", FormatNumber(feature.MaxPressure), "PressureData");
             AddValue(result, "压力曲线与跳变点", "最小压力", FormatNumber(feature.MinPressure), "PressureData");
-            AddValue(result, "压力曲线与跳变点", "监控窗口", "15-20 N", "PressureData");
-            AddValue(result, "压力曲线与跳变点", "跳变点", feature.HasJump
-                ? $"{FormatNumber(feature.JumpPressure)} N @ {FormatNumber(feature.JumpAxis)}，Δ={FormatNumber(feature.JumpDelta)}"
-                : "未识别", "PressureData");
+            if (feature.HasJump)
+            {
+                AddValue(result, "压力曲线与跳变点", "跳变前峰值",
+                    $"{FormatNumber(feature.JumpPeakPressure)} N @ {FormatNumber(feature.JumpPeakAxis)}",
+                    "PressureData");
+                AddValue(result, "压力曲线与跳变点", "跳变谷底",
+                    $"{FormatNumber(feature.JumpPressure)} N @ {FormatNumber(feature.JumpAxis)}",
+                    "PressureData");
+                AddValue(result, "压力曲线与跳变点", "跳变点",
+                    $"{FormatNumber(feature.JumpPressure)} N @ {FormatNumber(feature.JumpAxis)}，Δ={FormatNumber(feature.JumpDelta)}",
+                    "PressureData");
+            }
             AddValue(result, "组装压力", "曲线最大压力", FormatNumber(feature.MaxPressure), "PressureData");
         }
 
@@ -176,12 +221,24 @@ namespace EW_Assistant.Services.Processes
             if (config == null)
                 return;
 
+            var files = EnumeratePressureCurveImageRoots(config, queryDates)
+                .SelectMany(root => FindBarcodeFiles(root, result.Barcode, ImageFilePatterns))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var selectedImage = SelectPressureCurveImage(files, result.PressureCurveDataFile);
+            var orderedFiles = selectedImage == null
+                ? files
+                : new[] { selectedImage }
+                    .Concat(files.Where(x => !string.Equals(x, selectedImage, StringComparison.OrdinalIgnoreCase)))
+                    .ToList();
+
             var imageCount = 0;
-            foreach (var file in EnumeratePressureCurveImageRoots(config, queryDates)
-                .SelectMany(root => FindBarcodeFiles(root, result.Barcode, "*.jpg"))
-                .Take(3))
+            foreach (var file in orderedFiles.Take(3))
             {
                 imageCount++;
+                if (imageCount == 1)
+                    result.PressureCurveImageFile = file;
+
                 result.Artifacts.Add(new ProcessDataArtifact
                 {
                     Kind = "曲线图片",
@@ -192,6 +249,298 @@ namespace EW_Assistant.Services.Processes
 
             if (imageCount > 0)
                 AddValue(result, "数据文件", "曲线图片", imageCount + " 张", "PressurePIC");
+        }
+
+        private static PressureCurveCandidate CreatePressureCurveCandidate(string file)
+        {
+            if (string.IsNullOrWhiteSpace(file))
+                return null;
+
+            var feature = TryReadPressureCurve(file);
+            if (feature == null)
+                return null;
+
+            return new PressureCurveCandidate
+            {
+                FilePath = file,
+                TimeKey = ExtractPressureCurveTimeKey(file),
+                Feature = feature
+            };
+        }
+
+        private static PressureCurveCandidate SelectPressureCurveCandidate(IReadOnlyList<PressureCurveCandidate> candidates)
+        {
+            if (candidates == null || candidates.Count == 0)
+                return null;
+
+            return candidates
+                .OrderByDescending(x => x.Feature.HasJump)
+                .ThenByDescending(x => IsMajorJump(x.Feature))
+                .ThenByDescending(x => IsMajorJump(x.Feature) ? Math.Abs(x.Feature.JumpDelta) : 0)
+                .ThenByDescending(x => x.Feature.MaxPressure)
+                .ThenBy(x => x.TimeKey, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(x => Path.GetFileName(x.FilePath), StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+        }
+
+        private static bool IsMajorJump(PressureCurveFeature feature)
+        {
+            return feature != null
+                && feature.HasJump
+                && Math.Abs(feature.JumpDelta) >= MajorJumpDrop;
+        }
+
+        private static string SelectPressureCurveImage(IReadOnlyList<string> files, string pressureDataFile)
+        {
+            if (files == null || files.Count == 0)
+                return null;
+
+            var dataTimeKey = ExtractPressureCurveTimeKey(pressureDataFile);
+            if (string.IsNullOrWhiteSpace(dataTimeKey))
+                return files.OrderBy(x => Path.GetFileName(x), StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+
+            return files
+                .OrderBy(x => string.Equals(ExtractPressureCurveTimeKey(x), dataTimeKey, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(x => Path.GetFileName(x), StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+        }
+
+        private static string ExtractPressureCurveTimeKey(string path)
+        {
+            var name = Path.GetFileNameWithoutExtension(path) ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(name))
+                return string.Empty;
+
+            var fullTimestamp = Regex.Match(name, @"(?<!\d)(\d{14})(?!\d)");
+            if (fullTimestamp.Success)
+                return fullTimestamp.Groups[1].Value.Substring(8, 6);
+
+            var shortTimestamp = Regex.Match(name, @"(?<!\d)(\d{2})-(\d{2})-(\d{2})(?!\d)");
+            if (shortTimestamp.Success)
+                return shortTimestamp.Groups[1].Value + shortTimestamp.Groups[2].Value + shortTimestamp.Groups[3].Value;
+
+            return string.Empty;
+        }
+
+        private static bool LoadVisualRecord(ProcessDataSourceConfig config, ProcessBarcodeQueryResult result, IReadOnlyList<DateTime> queryDates)
+        {
+            if (config == null || result == null || !IsVisualRecordKey(result.Barcode))
+                return false;
+
+            var record = EnumerateVisualRecords(config, queryDates)
+                .FirstOrDefault(x => string.Equals(x.QueryKey, result.Barcode, StringComparison.OrdinalIgnoreCase));
+            if (record == null)
+                return false;
+
+            result.Barcode = record.DisplayName;
+            result.OutputDataFile = record.SourcePath;
+            result.Artifacts.Add(new ProcessDataArtifact
+            {
+                Kind = "视觉数据",
+                Name = Path.GetFileName(record.SourcePath),
+                Path = record.SourcePath
+            });
+
+            foreach (var value in record.Values)
+                AddValue(result, value.Category, value.Name, value.Value, value.Source);
+
+            var imageCount = 0;
+            foreach (var image in EnumerateRelatedVisualImages(record).Take(8))
+            {
+                if (result.Artifacts.Any(x => string.Equals(x.Path, image, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+
+                imageCount++;
+                result.Artifacts.Add(new ProcessDataArtifact
+                {
+                    Kind = "视觉图片",
+                    Name = Path.GetFileName(image),
+                    Path = image
+                });
+            }
+
+            if (imageCount > 0)
+                AddValue(result, "数据文件", "视觉图片", imageCount + " 张", "视觉数据");
+
+            return true;
+        }
+
+        private static IEnumerable<VisualProcessRecord> ReadVisualWorkbookRecords(string file)
+        {
+            var extension = Path.GetExtension(file) ?? string.Empty;
+            if (string.Equals(extension, ".xlsx", StringComparison.OrdinalIgnoreCase))
+                return ReadOpenXmlVisualRecords(file);
+
+            if (string.Equals(extension, ".xls", StringComparison.OrdinalIgnoreCase))
+                return ReadLegacyXlsVisualRecords(file);
+
+            return Enumerable.Empty<VisualProcessRecord>();
+        }
+
+        private static IEnumerable<VisualProcessRecord> ReadOpenXmlVisualRecords(string file)
+        {
+            var records = new List<VisualProcessRecord>();
+            try
+            {
+                using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var workbook = new XLWorkbook(stream))
+                {
+                    foreach (var sheet in workbook.Worksheets)
+                    {
+                        var used = sheet.RangeUsed();
+                        if (used == null)
+                            continue;
+
+                        var firstRow = used.RangeAddress.FirstAddress.RowNumber;
+                        var lastRow = used.RangeAddress.LastAddress.RowNumber;
+                        var firstColumn = used.RangeAddress.FirstAddress.ColumnNumber;
+                        var lastColumn = used.RangeAddress.LastAddress.ColumnNumber;
+                        if (lastRow < firstRow || lastColumn < firstColumn)
+                            continue;
+
+                        var firstRowValues = ReadWorksheetRow(sheet, firstRow, firstColumn, lastColumn);
+                        if (LooksLikeHeaderlessVisualRow(firstRowValues))
+                        {
+                            for (var row = firstRow; row <= lastRow; row++)
+                            {
+                                var values = ReadWorksheetRow(sheet, row, firstColumn, lastColumn);
+                                var record = CreateHeaderlessVisualRecord(file, sheet.Name, row, values);
+                                if (record != null)
+                                    records.Add(record);
+                            }
+                        }
+                        else if (LooksLikeRigiditySheet(firstRowValues))
+                        {
+                            var rows = new List<IReadOnlyList<string>>();
+                            for (var row = firstRow + 1; row <= lastRow; row++)
+                                rows.Add(ReadWorksheetRow(sheet, row, firstColumn, lastColumn));
+
+                            var record = CreateRigiditySummaryRecord(file, sheet.Name, firstRowValues, rows);
+                            if (record != null)
+                                records.Add(record);
+                        }
+                        else
+                        {
+                            var headers = BuildHeaders(firstRowValues);
+                            for (var row = firstRow + 1; row <= lastRow; row++)
+                            {
+                                var values = ReadWorksheetRow(sheet, row, firstColumn, lastColumn);
+                                var record = CreateHeaderedVisualRecord(file, sheet.Name, row, headers, values);
+                                if (record != null)
+                                    records.Add(record);
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return records;
+        }
+
+        private static IEnumerable<VisualProcessRecord> ReadLegacyXlsVisualRecords(string file)
+        {
+            var records = new List<VisualProcessRecord>();
+            var lastError = string.Empty;
+            foreach (var connectionString in BuildLegacyExcelConnectionStrings(file))
+            {
+                try
+                {
+                    using (var connection = new OleDbConnection(connectionString))
+                    {
+                        connection.Open();
+                        var sheets = connection.GetOleDbSchemaTable(OleDbSchemaGuid.Tables, null);
+                        if (sheets == null)
+                            continue;
+
+                        foreach (DataRow sheetRow in sheets.Rows)
+                        {
+                            var sheetName = Convert.ToString(sheetRow["TABLE_NAME"], CultureInfo.InvariantCulture);
+                            if (string.IsNullOrWhiteSpace(sheetName) || sheetName.IndexOf("$", StringComparison.Ordinal) < 0)
+                                continue;
+
+                            var displaySheetName = sheetName.Trim('\'').TrimEnd('$');
+                            var safeSheetName = sheetName.Replace("]", "]]");
+                            using (var adapter = new OleDbDataAdapter("SELECT * FROM [" + safeSheetName + "]", connection))
+                            {
+                                var table = new DataTable();
+                                adapter.Fill(table);
+                                AddLegacyTableRecords(file, displaySheetName, table, records);
+                            }
+                        }
+                    }
+
+                    if (records.Count > 0)
+                        return records;
+
+                    lastError = "未读取到有效工作表数据";
+                }
+                catch (Exception ex)
+                {
+                    lastError = ex.Message;
+                    records.Clear();
+                }
+            }
+
+            return CreateLegacyXlsFallbackRecords(file, lastError);
+        }
+
+        private static IEnumerable<VisualProcessRecord> CreateLegacyXlsFallbackRecords(string file, string error)
+        {
+            var station = InferStationName(file, string.Empty);
+            var displayName = string.IsNullOrWhiteSpace(station)
+                ? Path.GetFileNameWithoutExtension(file)
+                : station + " " + Path.GetFileNameWithoutExtension(file);
+            var record = CreateVisualRecord(file, "LegacyXls", -1, displayName, null, station);
+            AddRecordValue(record, "数据文件", "视觉数据文件", Path.GetFileName(file), "视觉数据");
+            AddRecordValue(record, "视觉复检", "读取状态", "旧版 .xls 未能直接解析，需本机安装 Excel OleDb 驱动，或将文件另存为 .xlsx。", "视觉数据");
+            AddRecordValue(record, "视觉复检", "错误信息", error, "视觉数据");
+            return new[] { record };
+        }
+
+        private static void AddLegacyTableRecords(string file, string sheetName, DataTable table, List<VisualProcessRecord> records)
+        {
+            if (table == null || records == null || table.Rows.Count == 0)
+                return;
+
+            var rowValues = table.Rows
+                .Cast<DataRow>()
+                .Select(row => table.Columns.Cast<DataColumn>()
+                    .Select(column => Convert.ToString(row[column], CultureInfo.InvariantCulture) ?? string.Empty)
+                    .ToList())
+                .ToList();
+            if (rowValues.Count == 0)
+                return;
+
+            var firstRow = rowValues[0];
+            if (LooksLikeHeaderlessVisualRow(firstRow))
+            {
+                for (var i = 0; i < rowValues.Count; i++)
+                {
+                    var record = CreateHeaderlessVisualRecord(file, sheetName, i + 1, rowValues[i]);
+                    if (record != null)
+                        records.Add(record);
+                }
+            }
+            else
+            {
+                var headers = BuildHeaders(firstRow);
+                for (var i = 1; i < rowValues.Count; i++)
+                {
+                    var record = CreateHeaderedVisualRecord(file, sheetName, i + 1, headers, rowValues[i]);
+                    if (record != null)
+                        records.Add(record);
+                }
+            }
+        }
+
+        private static IEnumerable<string> BuildLegacyExcelConnectionStrings(string file)
+        {
+            var escaped = (file ?? string.Empty).Replace("'", "''");
+            yield return "Provider=Microsoft.ACE.OLEDB.12.0;Data Source='" + escaped + "';Extended Properties='Excel 8.0;HDR=NO;IMEX=1;'";
+            yield return "Provider=Microsoft.Jet.OLEDB.4.0;Data Source='" + escaped + "';Extended Properties='Excel 8.0;HDR=NO;IMEX=1;'";
         }
 
         private static IReadOnlyList<DateTime> NormalizeQueryDates(IEnumerable<DateTime> queryDates)
@@ -236,6 +585,119 @@ namespace EW_Assistant.Services.Processes
                 .Concat(ToSinglePath(config.PressureCurveImagePath))
                 .Where(PathExists)
                 .Distinct(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static IEnumerable<VisualProcessRecord> EnumerateVisualRecords(ProcessDataSourceConfig config, IReadOnlyList<DateTime> queryDates)
+        {
+            var yielded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var file in EnumerateVisualWorkbookFiles(config, queryDates))
+            {
+                foreach (var record in ReadVisualWorkbookRecords(file))
+                {
+                    if (record == null || string.IsNullOrWhiteSpace(record.QueryKey) || !yielded.Add(record.QueryKey))
+                        continue;
+
+                    yield return record;
+                }
+            }
+        }
+
+        private static IEnumerable<string> EnumerateVisualWorkbookFiles(ProcessDataSourceConfig config, IReadOnlyList<DateTime> queryDates)
+        {
+            if (config == null)
+                yield break;
+
+            var roots = new List<string>();
+            roots.AddRange(ToSinglePath(config.OutputDataPath));
+            roots.AddRange(EnumerateDateScopedPaths(config, queryDates, config.OutputDataRelativePath));
+
+            if (LooksLikeVisualDataDirectory(config.DataRootPath))
+                roots.Add(config.DataRootPath);
+
+            var yielded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var root in roots.Where(PathExists))
+            {
+                foreach (var file in EnumerateVisualWorkbookFiles(root))
+                {
+                    if (yielded.Add(file))
+                        yield return file;
+                }
+            }
+        }
+
+        private static IEnumerable<string> EnumerateVisualWorkbookFiles(string root)
+        {
+            if (string.IsNullOrWhiteSpace(root))
+                yield break;
+
+            if (File.Exists(root))
+            {
+                if (IsVisualWorkbookFile(root))
+                    yield return root;
+                yield break;
+            }
+
+            if (!Directory.Exists(root))
+                yield break;
+
+            foreach (var file in EnumerateVisualWorkbookFilesInDirectory(root))
+                yield return file;
+
+            IEnumerable<string> directories;
+            try
+            {
+                directories = Directory.EnumerateDirectories(root, "*", System.IO.SearchOption.TopDirectoryOnly);
+            }
+            catch
+            {
+                yield break;
+            }
+
+            foreach (var directory in directories)
+            {
+                foreach (var file in EnumerateVisualWorkbookFilesInDirectory(directory))
+                    yield return file;
+            }
+        }
+
+        private static IEnumerable<string> EnumerateVisualWorkbookFilesInDirectory(string directory)
+        {
+            if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+                yield break;
+
+            IEnumerable<string> files;
+            try
+            {
+                files = Directory.EnumerateFiles(directory, "*.*", System.IO.SearchOption.TopDirectoryOnly);
+            }
+            catch
+            {
+                yield break;
+            }
+
+            foreach (var file in files)
+            {
+                if (IsVisualWorkbookFile(file))
+                    yield return file;
+            }
+        }
+
+        private static bool LooksLikeVisualDataDirectory(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
+                return false;
+
+            return EnumerateVisualWorkbookFiles(path).Any();
+        }
+
+        private static bool IsVisualWorkbookFile(string path)
+        {
+            var fileName = Path.GetFileName(path) ?? string.Empty;
+            if (fileName.StartsWith("~$", StringComparison.Ordinal))
+                return false;
+
+            var extension = Path.GetExtension(path) ?? string.Empty;
+            return VisualWorkbookExtensions.Any(x => string.Equals(x, extension, StringComparison.OrdinalIgnoreCase));
         }
 
         private static IEnumerable<string> EnumerateDateScopedPaths(ProcessDataSourceConfig config, IReadOnlyList<DateTime> queryDates, string relativePath)
@@ -399,9 +861,13 @@ namespace EW_Assistant.Services.Processes
             }
         }
 
-        private static string FindBarcodeFile(string root, string barcode, string pattern)
+        private static IEnumerable<string> FindBarcodeFiles(string root, string barcode, IEnumerable<string> patterns)
         {
-            return FindBarcodeFiles(root, barcode, pattern).FirstOrDefault();
+            foreach (var pattern in patterns ?? Enumerable.Empty<string>())
+            {
+                foreach (var file in FindBarcodeFiles(root, barcode, pattern))
+                    yield return file;
+            }
         }
 
         private static IEnumerable<string> FindBarcodeFiles(string root, string barcode, string pattern)
@@ -434,6 +900,52 @@ namespace EW_Assistant.Services.Processes
                 if (fileName.IndexOf(barcode, StringComparison.OrdinalIgnoreCase) >= 0 && yielded.Add(file))
                     yield return file;
             }
+        }
+
+        private static IEnumerable<string> EnumerateRelatedVisualImages(VisualProcessRecord record)
+        {
+            if (record == null || string.IsNullOrWhiteSpace(record.SourcePath))
+                yield break;
+
+            var directories = new List<string>();
+            var sourceDirectory = Path.GetDirectoryName(record.SourcePath);
+            AddDirectory(directories, sourceDirectory);
+
+            var parent = string.IsNullOrWhiteSpace(sourceDirectory)
+                ? null
+                : Directory.GetParent(sourceDirectory)?.FullName;
+            var station = record.StationName ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(parent))
+            {
+                AddDirectory(directories, parent);
+                if (!string.IsNullOrWhiteSpace(station))
+                    AddDirectory(directories, Path.Combine(parent, station));
+            }
+
+            if (!string.IsNullOrWhiteSpace(sourceDirectory) && !string.IsNullOrWhiteSpace(station))
+                AddDirectory(directories, Path.Combine(sourceDirectory, station));
+
+            var yielded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var directory in directories.Where(Directory.Exists))
+            {
+                foreach (var pattern in ImageFilePatterns)
+                {
+                    foreach (var image in EnumerateFilesSafe(directory, pattern))
+                    {
+                        if (yielded.Add(image))
+                            yield return image;
+                    }
+                }
+            }
+        }
+
+        private static void AddDirectory(ICollection<string> directories, string directory)
+        {
+            if (directories == null || string.IsNullOrWhiteSpace(directory))
+                return;
+
+            if (!directories.Any(x => string.Equals(x, directory, StringComparison.OrdinalIgnoreCase)))
+                directories.Add(directory);
         }
 
         private static IEnumerable<string> EnumerateFilesSafe(string root, string pattern)
@@ -515,6 +1027,269 @@ namespace EW_Assistant.Services.Processes
             }
 
             return row;
+        }
+
+        private static IReadOnlyList<string> ReadWorksheetRow(IXLWorksheet sheet, int row, int firstColumn, int lastColumn)
+        {
+            var values = new List<string>();
+            for (var column = firstColumn; column <= lastColumn; column++)
+                values.Add(CleanHeader(sheet.Cell(row, column).GetString()));
+
+            return values;
+        }
+
+        private static bool LooksLikeHeaderlessVisualRow(IReadOnlyList<string> values)
+        {
+            if (values == null || values.Count < 4)
+                return false;
+
+            return TryParseVisualDateTime(values.ElementAtOrDefault(0), out _);
+        }
+
+        private static bool LooksLikeRigiditySheet(IReadOnlyList<string> firstRowValues)
+        {
+            if (firstRowValues == null)
+                return false;
+
+            return firstRowValues.Any(x => string.Equals(CleanHeader(x), "Z轴精度", StringComparison.OrdinalIgnoreCase))
+                && firstRowValues.Any(x => string.Equals(CleanHeader(x), "压力值", StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static IReadOnlyList<string> BuildHeaders(IReadOnlyList<string> rawHeaders)
+        {
+            var headers = new List<string>();
+            for (var i = 0; i < (rawHeaders?.Count ?? 0); i++)
+            {
+                var header = CleanHeader(rawHeaders[i]);
+                headers.Add(string.IsNullOrWhiteSpace(header) ? "字段" + (i + 1).ToString(CultureInfo.InvariantCulture) : header);
+            }
+
+            return headers;
+        }
+
+        private static VisualProcessRecord CreateHeaderlessVisualRecord(string file, string sheetName, int rowNumber, IReadOnlyList<string> values)
+        {
+            if (values == null || values.All(string.IsNullOrWhiteSpace) || !TryParseVisualDateTime(values.ElementAtOrDefault(0), out var parsedTime))
+                return null;
+
+            var station = InferStationName(file, sheetName);
+            var resultText = values.ElementAtOrDefault(Math.Min(values.Count - 1, HeaderlessVisualHeaders.Length - 1)) ?? string.Empty;
+            var displayName = BuildVisualDisplayName(station, parsedTime, resultText);
+            var record = CreateVisualRecord(file, sheetName, rowNumber, displayName, parsedTime, station);
+
+            AddRecordValue(record, "数据文件", "视觉数据文件", Path.GetFileName(file), "视觉数据");
+            AddRecordValue(record, "数据文件", "工作表", sheetName, "视觉数据");
+            AddRecordValue(record, "视觉复检", "工位", station, "视觉数据");
+            for (var i = 0; i < values.Count; i++)
+            {
+                var name = i < HeaderlessVisualHeaders.Length
+                    ? HeaderlessVisualHeaders[i]
+                    : "测量值" + (i + 1).ToString(CultureInfo.InvariantCulture);
+                AddRecordValue(record, "视觉复检", name, values[i], "视觉数据");
+            }
+
+            return record;
+        }
+
+        private static VisualProcessRecord CreateRigiditySummaryRecord(string file, string sheetName, IReadOnlyList<string> headers, IReadOnlyList<IReadOnlyList<string>> rows)
+        {
+            if (headers == null || rows == null)
+                return null;
+
+            var usableRows = rows
+                .Where(row => row != null && row.Any(value => !string.IsNullOrWhiteSpace(value)))
+                .ToList();
+            if (usableRows.Count == 0)
+                return null;
+
+            var station = InferStationName(file, sheetName);
+            var displayName = string.IsNullOrWhiteSpace(station)
+                ? Path.GetFileNameWithoutExtension(file)
+                : station + " " + Path.GetFileNameWithoutExtension(file);
+            var record = CreateVisualRecord(file, sheetName, 0, displayName, null, station);
+
+            AddRecordValue(record, "数据文件", "视觉数据文件", Path.GetFileName(file), "视觉数据");
+            AddRecordValue(record, "数据文件", "工作表", sheetName, "视觉数据");
+            AddRecordValue(record, "吸头刚性与精度", "工位", station, "视觉数据");
+            AddRecordValue(record, "吸头刚性与精度", "样本数", usableRows.Count.ToString(CultureInfo.InvariantCulture), "视觉数据");
+
+            for (var i = 0; i < headers.Count; i++)
+            {
+                var header = CleanHeader(headers[i]);
+                if (string.IsNullOrWhiteSpace(header) || string.Equals(header, "数据", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var numbers = usableRows
+                    .Select(row => row.ElementAtOrDefault(i))
+                    .Where(text => TryParseDouble(text, out _))
+                    .Select(text =>
+                    {
+                        TryParseDouble(text, out var value);
+                        return value;
+                    })
+                    .ToList();
+                if (numbers.Count == 0)
+                    continue;
+
+                AddRecordValue(record, "吸头刚性与精度", header + "平均值", FormatNumber(numbers.Average()), "视觉数据");
+                AddRecordValue(record, "吸头刚性与精度", header + "最小值", FormatNumber(numbers.Min()), "视觉数据");
+                AddRecordValue(record, "吸头刚性与精度", header + "最大值", FormatNumber(numbers.Max()), "视觉数据");
+            }
+
+            var firstIndex = usableRows.FirstOrDefault()?.ElementAtOrDefault(0);
+            var lastIndex = usableRows.LastOrDefault()?.ElementAtOrDefault(0);
+            if (!string.IsNullOrWhiteSpace(firstIndex) || !string.IsNullOrWhiteSpace(lastIndex))
+                AddRecordValue(record, "吸头刚性与精度", "数据序号", (firstIndex ?? string.Empty) + "-" + (lastIndex ?? string.Empty), "视觉数据");
+
+            return record;
+        }
+
+        private static VisualProcessRecord CreateHeaderedVisualRecord(string file, string sheetName, int rowNumber, IReadOnlyList<string> headers, IReadOnlyList<string> values)
+        {
+            if (headers == null || values == null || values.All(string.IsNullOrWhiteSpace))
+                return null;
+
+            var row = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < Math.Min(headers.Count, values.Count); i++)
+            {
+                var name = CleanHeader(headers[i]);
+                if (!string.IsNullOrWhiteSpace(name))
+                    row[name] = CleanHeader(values[i]);
+            }
+
+            if (row.Values.All(string.IsNullOrWhiteSpace))
+                return null;
+
+            var timeText = GetFirstValue(row, "Time", "时间", "检测时间", "DateTime", "日期");
+            TryParseVisualDateTime(timeText, out var parsedTime);
+            var station = InferStationName(file, sheetName);
+            var namePart = GetFirstValue(row, "SN", "HSN", "产品条码", "检测项目", "项目", "数据");
+            if (string.IsNullOrWhiteSpace(namePart))
+                namePart = Path.GetFileNameWithoutExtension(file) + " R" + rowNumber.ToString(CultureInfo.InvariantCulture);
+
+            var resultText = GetFirstValue(row, "OKNG", "判定结果", "结果");
+            var displayName = BuildVisualDisplayName(station, parsedTime == DateTime.MinValue ? (DateTime?)null : parsedTime, resultText);
+            if (string.IsNullOrWhiteSpace(timeText))
+                displayName = string.IsNullOrWhiteSpace(station) ? namePart : station + " " + namePart;
+
+            var record = CreateVisualRecord(file, sheetName, rowNumber, displayName, parsedTime == DateTime.MinValue ? (DateTime?)null : parsedTime, station);
+            AddRecordValue(record, "数据文件", "视觉数据文件", Path.GetFileName(file), "视觉数据");
+            AddRecordValue(record, "数据文件", "工作表", sheetName, "视觉数据");
+            AddRecordValue(record, "视觉复检", "工位", station, "视觉数据");
+
+            foreach (var pair in row)
+                AddRecordValue(record, "视觉复检", pair.Key, pair.Value, "视觉数据");
+
+            return record;
+        }
+
+        private static VisualProcessRecord CreateVisualRecord(string file, string sheetName, int rowNumber, string displayName, DateTime? time, string station)
+        {
+            return new VisualProcessRecord
+            {
+                QueryKey = BuildVisualRecordKey(file, sheetName, rowNumber),
+                DisplayName = displayName,
+                DisplayTime = time.HasValue ? time.Value.ToString("HH:mm:ss", CultureInfo.InvariantCulture) : string.Empty,
+                DateText = time.HasValue ? time.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : ExtractVisualDateText(file),
+                SourcePath = file,
+                SheetName = sheetName ?? string.Empty,
+                StationName = station ?? string.Empty
+            };
+        }
+
+        private static string ExtractVisualDateText(string file)
+        {
+            var dateText = ExtractDateText(file, string.Empty);
+            if (!string.IsNullOrWhiteSpace(dateText))
+                return dateText;
+
+            try
+            {
+                if (File.Exists(file))
+                    return File.GetLastWriteTime(file).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            }
+            catch
+            {
+            }
+
+            return string.Empty;
+        }
+
+        private static void AddRecordValue(VisualProcessRecord record, string category, string name, string value, string source)
+        {
+            if (record == null || string.IsNullOrWhiteSpace(value))
+                return;
+
+            record.Values.Add(new ProcessDataValue
+            {
+                Category = category,
+                Name = name,
+                Value = value,
+                Source = source
+            });
+        }
+
+        private static string BuildVisualDisplayName(string station, DateTime? time, string resultText)
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(station))
+                parts.Add(station);
+            if (time.HasValue)
+                parts.Add(time.Value.ToString("HH:mm:ss", CultureInfo.InvariantCulture));
+            if (!string.IsNullOrWhiteSpace(resultText))
+                parts.Add(resultText);
+
+            return parts.Count == 0 ? "视觉检测记录" : string.Join(" ", parts);
+        }
+
+        private static string BuildVisualRecordKey(string file, string sheetName, int rowNumber)
+        {
+            return VisualRecordKeyPrefix
+                + (file ?? string.Empty)
+                + "|"
+                + (sheetName ?? string.Empty)
+                + "|"
+                + rowNumber.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static bool IsVisualRecordKey(string value)
+        {
+            return !string.IsNullOrWhiteSpace(value)
+                && value.StartsWith(VisualRecordKeyPrefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string InferStationName(string file, string sheetName)
+        {
+            var text = ((Path.GetFileNameWithoutExtension(file) ?? string.Empty) + " " + (Path.GetDirectoryName(file) ?? string.Empty) + " " + (sheetName ?? string.Empty)).ToUpperInvariant();
+            if (text.IndexOf("LG", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "LG";
+            if (text.IndexOf("SM", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "SM";
+
+            return sheetName ?? string.Empty;
+        }
+
+        private static bool TryParseVisualDateTime(string text, out DateTime value)
+        {
+            var normalized = (text ?? string.Empty).Trim();
+            var formats = new[]
+            {
+                "yyyy/MM/dd HH:mm:ss:fff",
+                "yyyy/M/d H:mm:ss:fff",
+                "yyyy-MM-dd HH:mm:ss.fff",
+                "yyyy-M-d H:mm:ss.fff",
+                "yyyy/MM/dd HH:mm:ss",
+                "yyyy/M/d H:mm:ss",
+                "yyyy-MM-dd HH:mm:ss",
+                "yyyy-M-d H:mm:ss"
+            };
+
+            return DateTime.TryParseExact(normalized,
+                    formats,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out value)
+                || DateTime.TryParse(normalized, CultureInfo.CurrentCulture, DateTimeStyles.None, out value);
         }
 
         private static bool IsBarcodeRecord(Dictionary<string, string> row, string barcode)
@@ -627,60 +1402,94 @@ namespace EW_Assistant.Services.Processes
             if (feature == null || feature.Points == null || feature.Points.Count < 2)
                 return;
 
-            double bestDelta = 0;
-            PressureCurvePoint bestPoint = null;
-            for (var i = 1; i < feature.Points.Count; i++)
+            var maxIndex = FindMaxPressureIndex(feature.Points);
+            if (TryDetectPrePeakDrop(feature.Points, maxIndex, out var peakPoint, out var valleyPoint, out var dropDelta))
             {
-                var prev = feature.Points[i - 1];
-                var current = feature.Points[i];
-                var inWindow = IsPressureInJumpWindow(prev.Pressure)
-                    || IsPressureInJumpWindow(current.Pressure)
-                    || CrossesJumpWindow(prev.Pressure, current.Pressure);
-                if (!inWindow)
+                feature.HasJump = true;
+                feature.JumpPeakAxis = peakPoint.Axis;
+                feature.JumpPeakPressure = peakPoint.Pressure;
+                feature.JumpAxis = valleyPoint.Axis;
+                feature.JumpPressure = valleyPoint.Pressure;
+                feature.JumpDelta = dropDelta;
+            }
+        }
+
+        private static int FindMaxPressureIndex(IReadOnlyList<PressureCurvePoint> points)
+        {
+            var index = 0;
+            var maxPressure = double.MinValue;
+            for (var i = 0; i < points.Count; i++)
+            {
+                if (points[i].Pressure > maxPressure)
+                {
+                    maxPressure = points[i].Pressure;
+                    index = i;
+                }
+            }
+
+            return index;
+        }
+
+        private static bool TryDetectPrePeakDrop(
+            IReadOnlyList<PressureCurvePoint> points,
+            int maxIndex,
+            out PressureCurvePoint peakPoint,
+            out PressureCurvePoint valleyPoint,
+            out double jumpDelta)
+        {
+            peakPoint = null;
+            valleyPoint = null;
+            jumpDelta = 0;
+            if (points == null || points.Count < 3 || maxIndex <= 1)
+                return false;
+
+            var bestDrop = 0.0;
+            for (var i = 1; i < maxIndex; i++)
+            {
+                if (points[i].Pressure >= points[i - 1].Pressure)
                     continue;
 
-                var delta = current.Pressure - prev.Pressure;
-                if (Math.Abs(delta) > Math.Abs(bestDelta))
+                var peakIndex = i - 1;
+                var valleyIndex = i;
+                while (valleyIndex + 1 < maxIndex
+                    && points[valleyIndex + 1].Pressure <= points[valleyIndex].Pressure)
                 {
-                    bestDelta = delta;
-                    bestPoint = current;
+                    valleyIndex++;
                 }
+
+                var hasRecovery = valleyIndex + 1 < maxIndex
+                    && points[valleyIndex + 1].Pressure > points[valleyIndex].Pressure;
+                if (!hasRecovery)
+                {
+                    i = valleyIndex;
+                    continue;
+                }
+
+                var drop = points[peakIndex].Pressure - points[valleyIndex].Pressure;
+                if (points[valleyIndex].Pressure < MinimumJumpPressure)
+                {
+                    i = valleyIndex;
+                    continue;
+                }
+
+                if (drop < MinimumJumpDrop)
+                {
+                    i = valleyIndex;
+                    continue;
+                }
+
+                if (drop > bestDrop)
+                {
+                    bestDrop = drop;
+                    peakPoint = points[peakIndex];
+                    valleyPoint = points[valleyIndex];
+                    jumpDelta = points[valleyIndex].Pressure - points[peakIndex].Pressure;
+                }
+
+                i = valleyIndex;
             }
 
-            if (bestPoint == null)
-            {
-                for (var i = 1; i < feature.Points.Count; i++)
-                {
-                    var prev = feature.Points[i - 1];
-                    var current = feature.Points[i];
-                    var delta = current.Pressure - prev.Pressure;
-                    if (Math.Abs(delta) > Math.Abs(bestDelta))
-                    {
-                        bestDelta = delta;
-                        bestPoint = current;
-                    }
-                }
-            }
-
-            if (bestPoint == null)
-                return;
-
-            feature.HasJump = true;
-            feature.JumpAxis = bestPoint.Axis;
-            feature.JumpPressure = bestPoint.Pressure;
-            feature.JumpDelta = bestDelta;
-        }
-
-        private static bool IsPressureInJumpWindow(double pressure)
-        {
-            return pressure >= JumpWindowMin && pressure <= JumpWindowMax;
-        }
-
-        private static bool CrossesJumpWindow(double left, double right)
-        {
-            var min = Math.Min(left, right);
-            var max = Math.Max(left, right);
-            return min <= JumpWindowMax && max >= JumpWindowMin;
+            return peakPoint != null && valleyPoint != null;
         }
 
         private static bool TryParseDouble(string text, out double value)
@@ -712,6 +1521,13 @@ namespace EW_Assistant.Services.Processes
         {
             return value.ToString("0.###", CultureInfo.InvariantCulture);
         }
+
+        private sealed class PressureCurveCandidate
+        {
+            public string FilePath { get; set; } = string.Empty;
+            public string TimeKey { get; set; } = string.Empty;
+            public PressureCurveFeature Feature { get; set; }
+        }
     }
 
     public sealed class ProcessBarcodeQueryResult
@@ -722,6 +1538,7 @@ namespace EW_Assistant.Services.Processes
         public string StatusText { get; set; } = string.Empty;
         public string OutputDataFile { get; set; } = string.Empty;
         public string PressureCurveDataFile { get; set; } = string.Empty;
+        public string PressureCurveImageFile { get; set; } = string.Empty;
         public PressureCurveFeature PressureCurve { get; set; }
         public List<ProcessDataValue> Values { get; } = new List<ProcessDataValue>();
         public List<ProcessDataArtifact> Artifacts { get; } = new List<ProcessDataArtifact>();
@@ -730,6 +1547,7 @@ namespace EW_Assistant.Services.Processes
     public sealed class ProcessBarcodeListItem
     {
         public string Barcode { get; set; } = string.Empty;
+        public string QueryKey { get; set; } = string.Empty;
         public string DisplayTime { get; set; } = string.Empty;
         public string DateText { get; set; } = string.Empty;
         public string SourceName { get; set; } = string.Empty;
@@ -775,6 +1593,8 @@ namespace EW_Assistant.Services.Processes
         public double MinPressure { get; set; }
         public double MaxPressure { get; set; }
         public bool HasJump { get; set; }
+        public double JumpPeakAxis { get; set; }
+        public double JumpPeakPressure { get; set; }
         public double JumpAxis { get; set; }
         public double JumpPressure { get; set; }
         public double JumpDelta { get; set; }
@@ -785,5 +1605,17 @@ namespace EW_Assistant.Services.Processes
     {
         public double Axis { get; set; }
         public double Pressure { get; set; }
+    }
+
+    public sealed class VisualProcessRecord
+    {
+        public string QueryKey { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public string DisplayTime { get; set; } = string.Empty;
+        public string DateText { get; set; } = string.Empty;
+        public string SourcePath { get; set; } = string.Empty;
+        public string SheetName { get; set; } = string.Empty;
+        public string StationName { get; set; } = string.Empty;
+        public List<ProcessDataValue> Values { get; } = new List<ProcessDataValue>();
     }
 }

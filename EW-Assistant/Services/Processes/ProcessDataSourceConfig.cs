@@ -105,7 +105,7 @@ namespace EW_Assistant.Services.Processes
             {
                 var hasDateRoot = !string.IsNullOrWhiteSpace(DataRootPath);
                 var mode = hasDateRoot ? "固定日期路径已配置" : "固定日期路径未配置";
-                var output = !string.IsNullOrWhiteSpace(OutputDataPath) || (hasDateRoot && !string.IsNullOrWhiteSpace(OutputDataRelativePath)) ? "出站已配置" : "出站未配置";
+                var output = !string.IsNullOrWhiteSpace(OutputDataPath) || (hasDateRoot && !string.IsNullOrWhiteSpace(OutputDataRelativePath)) ? "出站/视觉已配置" : "出站/视觉未配置";
                 var curve = !string.IsNullOrWhiteSpace(PressureCurveDataPath) || (hasDateRoot && !string.IsNullOrWhiteSpace(PressureCurveDataRelativePath)) ? "曲线已配置" : "曲线未配置";
                 var image = !string.IsNullOrWhiteSpace(PressureCurveImagePath) || (hasDateRoot && !string.IsNullOrWhiteSpace(PressureCurveImageRelativePath)) ? "图片已配置" : "图片未配置";
                 return mode + " / " + output + " / " + curve + " / " + image;
