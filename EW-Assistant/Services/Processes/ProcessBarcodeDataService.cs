@@ -17,6 +17,14 @@ namespace EW_Assistant.Services.Processes
         private const double MinimumJumpDrop = 0.005;
         private const double MajorJumpDrop = 0.14;
         private const double MinimumJumpPressure = 8.0;
+        private const int PlateauSegmentWindowSize = 6;
+        private const int PlateauRecoverySegmentCount = 8;
+        private const double AbnormalPlateauMinAxisSpan = 0.04;
+        private const double AbnormalPlateauSlopeRatio = 0.12;
+        private const double AbnormalPlateauRecoverySlopeRatio = 0.45;
+        private const string NormalJumpKind = "正常跳变";
+        private const string AbnormalJumpKind = "异常跳变";
+        private const string NgJumpKind = "NG";
         private const string VisualRecordKeyPrefix = "visual:";
         private static readonly string[] VisualWorkbookExtensions = { ".xlsx", ".xls" };
         private static readonly string[] ImageFilePatterns = { "*.jpg", "*.jpeg", "*.png", "*.bmp", "*.gif", "*.webp" };
@@ -201,17 +209,37 @@ namespace EW_Assistant.Services.Processes
             AddValue(result, "压力曲线与跳变点", "曲线点数", feature.PointCount.ToString(CultureInfo.InvariantCulture), "PressureData");
             AddValue(result, "压力曲线与跳变点", "最大压力", FormatNumber(feature.MaxPressure), "PressureData");
             AddValue(result, "压力曲线与跳变点", "最小压力", FormatNumber(feature.MinPressure), "PressureData");
-            if (feature.HasJump)
+            if (!string.IsNullOrWhiteSpace(feature.JumpKind))
             {
-                AddValue(result, "压力曲线与跳变点", "跳变前峰值",
-                    $"{FormatNumber(feature.JumpPeakPressure)} N @ {FormatNumber(feature.JumpPeakAxis)}",
-                    "PressureData");
-                AddValue(result, "压力曲线与跳变点", "跳变谷底",
-                    $"{FormatNumber(feature.JumpPressure)} N @ {FormatNumber(feature.JumpAxis)}",
-                    "PressureData");
-                AddValue(result, "压力曲线与跳变点", "跳变点",
-                    $"{FormatNumber(feature.JumpPressure)} N @ {FormatNumber(feature.JumpAxis)}，Δ={FormatNumber(feature.JumpDelta)}",
-                    "PressureData");
+                AddValue(result, "压力曲线与跳变点", "跳变类型", feature.JumpKind, "PressureData");
+                if (feature.IsNgJump)
+                {
+                    AddValue(result, "压力曲线与跳变点", "跳变点", "NG 未识别跳变", "PressureData");
+                }
+                else if (feature.IsAbnormalJump)
+                {
+                    AddValue(result, "压力曲线与跳变点", "平台起点",
+                        $"{FormatNumber(feature.JumpPeakPressure)} N @ {FormatNumber(feature.JumpPeakAxis)}",
+                        "PressureData");
+                    AddValue(result, "压力曲线与跳变点", "平台终点",
+                        $"{FormatNumber(feature.JumpPressure)} N @ {FormatNumber(feature.JumpAxis)}",
+                        "PressureData");
+                    AddValue(result, "压力曲线与跳变点", "异常跳变",
+                        $"{FormatNumber(feature.JumpPressure)} N @ {FormatNumber(feature.JumpAxis)}，平台Δ={FormatNumber(feature.JumpDelta)}",
+                        "PressureData");
+                }
+                else
+                {
+                    AddValue(result, "压力曲线与跳变点", "跳变前峰值",
+                        $"{FormatNumber(feature.JumpPeakPressure)} N @ {FormatNumber(feature.JumpPeakAxis)}",
+                        "PressureData");
+                    AddValue(result, "压力曲线与跳变点", "跳变谷底",
+                        $"{FormatNumber(feature.JumpPressure)} N @ {FormatNumber(feature.JumpAxis)}",
+                        "PressureData");
+                    AddValue(result, "压力曲线与跳变点", "跳变点",
+                        $"{FormatNumber(feature.JumpPressure)} N @ {FormatNumber(feature.JumpAxis)}，Δ={FormatNumber(feature.JumpDelta)}",
+                        "PressureData");
+                }
             }
             AddValue(result, "组装压力", "曲线最大压力", FormatNumber(feature.MaxPressure), "PressureData");
         }
@@ -1399,19 +1427,59 @@ namespace EW_Assistant.Services.Processes
 
         private static void DetectJump(PressureCurveFeature feature)
         {
-            if (feature == null || feature.Points == null || feature.Points.Count < 2)
+            if (feature == null)
                 return;
+
+            if (feature.Points == null || feature.Points.Count < 2)
+            {
+                ApplyJumpStatus(feature, NgJumpKind);
+                return;
+            }
 
             var maxIndex = FindMaxPressureIndex(feature.Points);
             if (TryDetectPrePeakDrop(feature.Points, maxIndex, out var peakPoint, out var valleyPoint, out var dropDelta))
             {
-                feature.HasJump = true;
-                feature.JumpPeakAxis = peakPoint.Axis;
-                feature.JumpPeakPressure = peakPoint.Pressure;
-                feature.JumpAxis = valleyPoint.Axis;
-                feature.JumpPressure = valleyPoint.Pressure;
-                feature.JumpDelta = dropDelta;
+                ApplyJump(feature, NormalJumpKind, peakPoint, valleyPoint, dropDelta);
+                return;
             }
+
+            if (TryDetectAbnormalPlateau(feature.Points, maxIndex, out peakPoint, out valleyPoint, out dropDelta))
+            {
+                ApplyJump(feature, AbnormalJumpKind, peakPoint, valleyPoint, dropDelta);
+                return;
+            }
+
+            ApplyJumpStatus(feature, NgJumpKind);
+        }
+
+        private static void ApplyJump(
+            PressureCurveFeature feature,
+            string jumpKind,
+            PressureCurvePoint peakPoint,
+            PressureCurvePoint valleyPoint,
+            double jumpDelta)
+        {
+            feature.HasJump = true;
+            feature.JumpKind = jumpKind;
+            feature.JumpPeakAxis = peakPoint.Axis;
+            feature.JumpPeakPressure = peakPoint.Pressure;
+            feature.JumpAxis = valleyPoint.Axis;
+            feature.JumpPressure = valleyPoint.Pressure;
+            feature.JumpDelta = jumpDelta;
+        }
+
+        private static void ApplyJumpStatus(PressureCurveFeature feature, string jumpKind)
+        {
+            if (feature == null)
+                return;
+
+            feature.HasJump = false;
+            feature.JumpKind = jumpKind ?? string.Empty;
+            feature.JumpPeakAxis = 0;
+            feature.JumpPeakPressure = 0;
+            feature.JumpAxis = 0;
+            feature.JumpPressure = 0;
+            feature.JumpDelta = 0;
         }
 
         private static int FindMaxPressureIndex(IReadOnlyList<PressureCurvePoint> points)
@@ -1492,6 +1560,129 @@ namespace EW_Assistant.Services.Processes
             return peakPoint != null && valleyPoint != null;
         }
 
+        private static bool TryDetectAbnormalPlateau(
+            IReadOnlyList<PressureCurvePoint> points,
+            int maxIndex,
+            out PressureCurvePoint plateauStart,
+            out PressureCurvePoint plateauEnd,
+            out double jumpDelta)
+        {
+            plateauStart = null;
+            plateauEnd = null;
+            jumpDelta = 0;
+            if (points == null || points.Count < PlateauSegmentWindowSize + 2 || maxIndex <= PlateauSegmentWindowSize)
+                return false;
+
+            var segments = BuildSlopeSegments(points, maxIndex);
+            if (segments.Count < PlateauSegmentWindowSize + PlateauRecoverySegmentCount)
+                return false;
+
+            var baselineSlope = Median(segments
+                .Where(x => x.End.Pressure >= MinimumJumpPressure && x.Slope > 0)
+                .Select(x => x.Slope)
+                .ToList());
+            if (baselineSlope <= 0)
+                return false;
+
+            PlateauCandidate best = null;
+            for (var i = 0; i + PlateauSegmentWindowSize <= segments.Count; i++)
+            {
+                var first = segments[i];
+                var last = segments[i + PlateauSegmentWindowSize - 1];
+                var start = first.Start;
+                var end = last.End;
+                if (start.Pressure < MinimumJumpPressure)
+                    continue;
+
+                var axisSpan = end.Axis - start.Axis;
+                if (axisSpan < AbnormalPlateauMinAxisSpan)
+                    continue;
+
+                var pressureDelta = end.Pressure - start.Pressure;
+                if (pressureDelta < 0)
+                    continue;
+
+                var plateauSlope = pressureDelta / axisSpan;
+                if (plateauSlope > baselineSlope * AbnormalPlateauSlopeRatio)
+                    continue;
+
+                var recoverySlope = AverageRecoverySlope(segments, i + PlateauSegmentWindowSize, PlateauRecoverySegmentCount);
+                if (recoverySlope < baselineSlope * AbnormalPlateauRecoverySlopeRatio)
+                    continue;
+
+                var candidate = new PlateauCandidate
+                {
+                    Start = start,
+                    End = end,
+                    SlopeRatio = plateauSlope / baselineSlope,
+                    AxisSpan = axisSpan,
+                    RecoverySlope = recoverySlope
+                };
+                if (best == null
+                    || candidate.SlopeRatio < best.SlopeRatio
+                    || (Math.Abs(candidate.SlopeRatio - best.SlopeRatio) < 0.0001 && candidate.AxisSpan > best.AxisSpan))
+                {
+                    best = candidate;
+                }
+            }
+
+            if (best == null)
+                return false;
+
+            plateauStart = best.Start;
+            plateauEnd = best.End;
+            jumpDelta = plateauEnd.Pressure - plateauStart.Pressure;
+            return true;
+        }
+
+        private static List<PressureSlopeSegment> BuildSlopeSegments(IReadOnlyList<PressureCurvePoint> points, int maxIndex)
+        {
+            var result = new List<PressureSlopeSegment>();
+            for (var i = 1; i <= maxIndex && i < points.Count; i++)
+            {
+                var start = points[i - 1];
+                var end = points[i];
+                var axisDelta = end.Axis - start.Axis;
+                if (axisDelta <= 0)
+                    continue;
+
+                var pressureDelta = end.Pressure - start.Pressure;
+                result.Add(new PressureSlopeSegment
+                {
+                    Start = start,
+                    End = end,
+                    Slope = pressureDelta / axisDelta
+                });
+            }
+
+            return result;
+        }
+
+        private static double AverageRecoverySlope(IReadOnlyList<PressureSlopeSegment> segments, int startIndex, int maxCount)
+        {
+            var values = new List<double>();
+            for (var i = startIndex; i < segments.Count && values.Count < maxCount; i++)
+            {
+                if (segments[i].Slope > 0)
+                    values.Add(segments[i].Slope);
+            }
+
+            return values.Count == 0 ? 0 : values.Average();
+        }
+
+        private static double Median(List<double> values)
+        {
+            if (values == null || values.Count == 0)
+                return 0;
+
+            values.Sort();
+            var middle = values.Count / 2;
+            if (values.Count % 2 == 1)
+                return values[middle];
+
+            return (values[middle - 1] + values[middle]) / 2.0;
+        }
+
         private static bool TryParseDouble(string text, out double value)
         {
             return double.TryParse((text ?? string.Empty).Trim().TrimStart('\uFEFF'),
@@ -1527,6 +1718,22 @@ namespace EW_Assistant.Services.Processes
             public string FilePath { get; set; } = string.Empty;
             public string TimeKey { get; set; } = string.Empty;
             public PressureCurveFeature Feature { get; set; }
+        }
+
+        private sealed class PressureSlopeSegment
+        {
+            public PressureCurvePoint Start { get; set; }
+            public PressureCurvePoint End { get; set; }
+            public double Slope { get; set; }
+        }
+
+        private sealed class PlateauCandidate
+        {
+            public PressureCurvePoint Start { get; set; }
+            public PressureCurvePoint End { get; set; }
+            public double SlopeRatio { get; set; }
+            public double AxisSpan { get; set; }
+            public double RecoverySlope { get; set; }
         }
     }
 
@@ -1593,6 +1800,9 @@ namespace EW_Assistant.Services.Processes
         public double MinPressure { get; set; }
         public double MaxPressure { get; set; }
         public bool HasJump { get; set; }
+        public string JumpKind { get; set; } = string.Empty;
+        public bool IsAbnormalJump => string.Equals(JumpKind, "异常跳变", StringComparison.Ordinal);
+        public bool IsNgJump => string.Equals(JumpKind, "NG", StringComparison.Ordinal);
         public double JumpPeakAxis { get; set; }
         public double JumpPeakPressure { get; set; }
         public double JumpAxis { get; set; }

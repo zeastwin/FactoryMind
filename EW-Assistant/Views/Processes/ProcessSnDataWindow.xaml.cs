@@ -328,8 +328,14 @@ namespace EW_Assistant.Views.Processes
             if (feature == null)
                 return string.Empty;
 
+            if (feature.IsNgJump)
+                return "NG 未识别跳变";
+
             if (!feature.HasJump)
                 return string.Empty;
+
+            if (feature.IsAbnormalJump)
+                return $"异常跳变 {FormatNumber(feature.JumpPressure)} N @ {FormatNumber(feature.JumpAxis)}，平台Δ={FormatNumber(feature.JumpDelta)}";
 
             return $"{FormatNumber(feature.JumpPressure)} N @ {FormatNumber(feature.JumpAxis)}，Δ={FormatNumber(feature.JumpDelta)}";
         }
