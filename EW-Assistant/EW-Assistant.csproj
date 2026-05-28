@@ -286,9 +286,6 @@
     <Compile Include="Views\Processes\ProcessDataConfigWindow.xaml.cs">
       <DependentUpon>ProcessDataConfigWindow.xaml</DependentUpon>
     </Compile>
-    <Compile Include="Views\Processes\ProcessImagePreviewWindow.xaml.cs">
-      <DependentUpon>ProcessImagePreviewWindow.xaml</DependentUpon>
-    </Compile>
     <Compile Include="Views\Processes\ProcessSnDataWindow.xaml.cs">
       <DependentUpon>ProcessSnDataWindow.xaml</DependentUpon>
     </Compile>
@@ -361,10 +358,6 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\Processes\ProcessDataConfigWindow.xaml">
-      <SubType>Designer</SubType>
-      <Generator>MSBuild:Compile</Generator>
-    </Page>
-    <Page Include="Views\Processes\ProcessImagePreviewWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

@@ -154,7 +154,7 @@
   - IO 细粒度日志：`D:\Data\AiLog\McpTools\io-command-yyyy-MM-dd.log`（D 盘不可写时回落到运行目录 `AiLog/McpTools`）
 - 本地业务数据目录：`D:\DataAI`
   - 工艺适配配置：`ProcessConfigs\`，用于按工艺维护字段映射、关键因子库、规则版本与数据源定义；该目录独立于共享 `D:\AppConfig.json`，工艺模块不得把适配配置写入共享 AppConfig。
-  - 工艺数据源配置：`ProcessConfigs\process-data-sources.json`，按工艺独立保存 `DataRootPath`、`DateDirectoryPattern`、`OutputDataRelativePath`、`PressureCurveDataRelativePath`、`PressureCurveImageRelativePath`，并兼容直接配置 `OutputDataPath`、`PressureCurveDataPath`、`PressureCurveImagePath`；当前 B2B 按日期目录模板与固定相对路径读取出站数据、压力曲线原始 CSV 与曲线图片关联；当 `OutputDataPath` 或看起来像视觉数据目录的 `DataRootPath` 指向视觉数据根目录时，会读取当前目录和一级工站子目录中的 `.xlsx/.xls` 视觉表与图片。
+  - 工艺数据源配置：`ProcessConfigs\process-data-sources.json`，按工艺独立保存 `DataRootPath`、`DateDirectoryPattern`、`OutputDataRelativePath`、`PressureCurveDataRelativePath`、`PressureCurveImageRelativePath`，并兼容直接配置 `OutputDataPath`、`PressureCurveDataPath`、`PressureCurveImagePath`；当前 B2B 按日期目录模板与固定相对路径读取出站数据、压力曲线原始 CSV，压力曲线图片路径作为兼容配置保留但 SN 详情不再依赖图片展示；当 `OutputDataPath` 或看起来像视觉数据目录的 `DataRootPath` 指向视觉数据根目录时，会读取当前目录和一级工站子目录中的 `.xlsx/.xls` 视觉表与图片。
   - AUTO 清除报警状态：
     - 最新快照：`auto_clear_alarm_state.json`
     - 分 trace 状态目录：`auto_clear_alarm_states\{traceId}.json`
@@ -218,8 +218,8 @@
 - **ProcessAnalysisView**：
   - 顶部模块栏“工艺分析”入口，也是当前默认启动页，页面按工艺工作台组织。
   - 当前启用工艺为 `B2B`，主页聚焦日期范围、AI 分析结论、因子数量、高关注项、数据源状态、规则状态、关键影响因素与风险热度；AI 分析结论区只展示 AI 输出文本，关键影响因素表保持两列，风险热度通过首列色条和右侧热度面板表达。
-  - 页面提供“工艺配置”窗口，按工艺维护现场数据根目录、日期目录格式与固定相对路径；当前 B2B 接入出站数据、视觉数据、压力曲线数据与压力曲线图片地址，配置保存到 `D:\DataAI\ProcessConfigs\process-data-sources.json`，不写入共享 `AppConfig.json`；视觉数据目录只扫描当前目录和一级工站子目录。
-  - 右侧将“工艺配置”和“SN 工艺数据”拆成独立卡片：工艺配置卡片只展示配置摘要与配置入口；SN 工艺数据卡片只提供“查看SN数据”入口。点击后打开独立 `ProcessSnDataWindow`，按当前日期范围加载出站数据中的 SN 列表，选择单个 SN 后展示详细工艺数据；当前会从出站数据提取组装压力、组装对位补偿与高度字段，从 PressureData 原始 CSV 计算压力曲线点数、最大/最小压力，并按有效压力段内的峰值前局部回落谷点识别正常跳变，跳变幅度 `Δ=跳变谷底压力-跳变前峰值压力`；若未识别到正常跳变但曲线在应跳变位置出现缓慢平台并随后继续上升，则输出 `异常跳变` 类型及平台起点、平台终点、平台压差数据；若正常跳变与平台型异常跳变都未识别到，则输出 `NG` 与“未识别跳变”，不补充兜底坐标和幅度；同一 SN 存在多条压力曲线时优先选择大幅跳变曲线，小幅跳变之间再按最大压力与文件顺序稳定选择，并按文件时间戳优先匹配同一张 PressurePIC 图片；起步低压段抖动不生成跳变点数据，有效压力段内可识别量化级别的小回落；详情页不再展示关联文件列表。
+  - 页面提供“工艺配置”窗口，按工艺维护现场数据根目录、日期目录格式与固定相对路径；当前 B2B 接入出站数据、视觉数据、压力曲线数据与兼容保留的压力曲线图片地址，配置保存到 `D:\DataAI\ProcessConfigs\process-data-sources.json`，不写入共享 `AppConfig.json`；视觉数据目录只扫描当前目录和一级工站子目录。
+  - 右侧将“工艺配置”和“SN 工艺数据”拆成独立卡片：工艺配置卡片只展示配置摘要与配置入口；SN 工艺数据卡片只提供“查看SN数据”入口。点击后打开独立 `ProcessSnDataWindow`，按当前日期范围加载出站数据中的 SN 列表，选择单个 SN 后展示详细工艺数据；当前会从出站数据提取组装压力、组装对位补偿与高度字段，从 PressureData 原始 CSV 计算压力曲线点数、最大/最小压力，并按有效压力段内的峰值前局部回落谷点识别正常跳变，跳变幅度 `Δ=跳变谷底压力-跳变前峰值压力`；若未识别到正常跳变但曲线在应跳变位置出现缓慢平台并随后继续上升，则输出 `异常跳变` 类型及平台起点、平台终点、平台压差数据；若正常跳变与平台型异常跳变都未识别到，则输出 `NG` 与“未识别跳变”，不补充兜底坐标和幅度；同一 SN 存在多条压力曲线时优先选择大幅跳变曲线，小幅跳变之间再按最大压力与文件顺序稳定选择；详情页不再使用 PressurePIC 图片，直接按 PressureData 点位绘制压力曲线，并标注最大点、跳变峰谷点、异常平台点或 NG 状态；起步低压段抖动不生成跳变点数据，有效压力段内可识别量化级别的小回落；详情页不再展示关联文件列表。
   - B2B 视觉数据解析能力保留在 `ProcessBarcodeDataService.LoadVisualRecords`，会读取 `.xlsx`，`.xls` 通过本机 OleDb 驱动 best-effort 读取，并关联同目录/一级工站目录图片；当前视觉记录不接入 `ProcessSnDataWindow` 展示，后续处理入口另行安排。
   - 页面提供“工艺库”窗口用于切换工艺，当前仅开放 B2B；该模块不写入 `AppConfig.json`。
 - **ReportsCenterView**：

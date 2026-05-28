@@ -119,7 +119,6 @@ namespace EW_Assistant.Services.Processes
             {
                 LoadOutputData(config, result, dates);
                 LoadPressureCurveData(config, result, dates);
-                LoadPressureCurveImages(config, result, dates);
             }
 
             var groups = result.Values.Select(x => x.Category).Distinct().Count();
@@ -244,41 +243,6 @@ namespace EW_Assistant.Services.Processes
             AddValue(result, "组装压力", "曲线最大压力", FormatNumber(feature.MaxPressure), "PressureData");
         }
 
-        private static void LoadPressureCurveImages(ProcessDataSourceConfig config, ProcessBarcodeQueryResult result, IReadOnlyList<DateTime> queryDates)
-        {
-            if (config == null)
-                return;
-
-            var files = EnumeratePressureCurveImageRoots(config, queryDates)
-                .SelectMany(root => FindBarcodeFiles(root, result.Barcode, ImageFilePatterns))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            var selectedImage = SelectPressureCurveImage(files, result.PressureCurveDataFile);
-            var orderedFiles = selectedImage == null
-                ? files
-                : new[] { selectedImage }
-                    .Concat(files.Where(x => !string.Equals(x, selectedImage, StringComparison.OrdinalIgnoreCase)))
-                    .ToList();
-
-            var imageCount = 0;
-            foreach (var file in orderedFiles.Take(3))
-            {
-                imageCount++;
-                if (imageCount == 1)
-                    result.PressureCurveImageFile = file;
-
-                result.Artifacts.Add(new ProcessDataArtifact
-                {
-                    Kind = "曲线图片",
-                    Name = Path.GetFileName(file),
-                    Path = file
-                });
-            }
-
-            if (imageCount > 0)
-                AddValue(result, "数据文件", "曲线图片", imageCount + " 张", "PressurePIC");
-        }
-
         private static PressureCurveCandidate CreatePressureCurveCandidate(string file)
         {
             if (string.IsNullOrWhiteSpace(file))
@@ -316,21 +280,6 @@ namespace EW_Assistant.Services.Processes
             return feature != null
                 && feature.HasJump
                 && Math.Abs(feature.JumpDelta) >= MajorJumpDrop;
-        }
-
-        private static string SelectPressureCurveImage(IReadOnlyList<string> files, string pressureDataFile)
-        {
-            if (files == null || files.Count == 0)
-                return null;
-
-            var dataTimeKey = ExtractPressureCurveTimeKey(pressureDataFile);
-            if (string.IsNullOrWhiteSpace(dataTimeKey))
-                return files.OrderBy(x => Path.GetFileName(x), StringComparer.OrdinalIgnoreCase).FirstOrDefault();
-
-            return files
-                .OrderBy(x => string.Equals(ExtractPressureCurveTimeKey(x), dataTimeKey, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-                .ThenBy(x => Path.GetFileName(x), StringComparer.OrdinalIgnoreCase)
-                .FirstOrDefault();
         }
 
         private static string ExtractPressureCurveTimeKey(string path)
@@ -603,14 +552,6 @@ namespace EW_Assistant.Services.Processes
         {
             return EnumerateDateScopedPaths(config, queryDates, config.PressureCurveDataRelativePath)
                 .Concat(ToSinglePath(config.PressureCurveDataPath))
-                .Where(PathExists)
-                .Distinct(StringComparer.OrdinalIgnoreCase);
-        }
-
-        private static IEnumerable<string> EnumeratePressureCurveImageRoots(ProcessDataSourceConfig config, IReadOnlyList<DateTime> queryDates)
-        {
-            return EnumerateDateScopedPaths(config, queryDates, config.PressureCurveImageRelativePath)
-                .Concat(ToSinglePath(config.PressureCurveImagePath))
                 .Where(PathExists)
                 .Distinct(StringComparer.OrdinalIgnoreCase);
         }
@@ -1745,7 +1686,6 @@ namespace EW_Assistant.Services.Processes
         public string StatusText { get; set; } = string.Empty;
         public string OutputDataFile { get; set; } = string.Empty;
         public string PressureCurveDataFile { get; set; } = string.Empty;
-        public string PressureCurveImageFile { get; set; } = string.Empty;
         public PressureCurveFeature PressureCurve { get; set; }
         public List<ProcessDataValue> Values { get; } = new List<ProcessDataValue>();
         public List<ProcessDataArtifact> Artifacts { get; } = new List<ProcessDataArtifact>();

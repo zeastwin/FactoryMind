@@ -138,7 +138,7 @@
                                      Text="{Binding SelectedConfig.PressureCurveDataRelativePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                         </StackPanel>
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="压力曲线图片相对路径" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBlock Text="曲线图片相对路径（兼容）" Style="{StaticResource FieldLabelStyle}"/>
                             <TextBox Height="32"
                                      VerticalContentAlignment="Center"
                                      Text="{Binding SelectedConfig.PressureCurveImageRelativePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
@@ -211,7 +211,7 @@
                                     <ColumnDefinition Width="96"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Text="压力曲线图片地址" Style="{StaticResource FieldLabelStyle}"/>
+                                    <TextBlock Text="曲线图片地址（兼容）" Style="{StaticResource FieldLabelStyle}"/>
                                     <TextBox Height="32"
                                              VerticalContentAlignment="Center"
                                              Text="{Binding SelectedConfig.PressureCurveImagePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>

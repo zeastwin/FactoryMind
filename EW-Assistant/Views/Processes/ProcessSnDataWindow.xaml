@@ -227,33 +227,34 @@
                                 </Grid.RowDefinitions>
 
                                 <DockPanel LastChildFill="True">
-                                    <TextBlock Text="{Binding PressureCurveImageFileName}"
+                                    <TextBlock Text="{Binding PressureCurveFileName}"
                                                DockPanel.Dock="Right"
                                                Margin="12,0,0,0"
                                                FontSize="12"
                                                Foreground="#64748B"
                                                VerticalAlignment="Center"
                                                TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Text="压力曲线图片"
+                                    <TextBlock Text="压力曲线"
                                                FontWeight="SemiBold"
                                                Foreground="#0F172A"/>
                                 </DockPanel>
 
                                 <Border Grid.Row="2"
-                                        Background="#020617"
+                                        Background="White"
                                         BorderBrush="#CBD5E1"
                                         BorderThickness="1"
                                         CornerRadius="5"
                                         ClipToBounds="True">
                                     <Grid>
-                                        <Image Source="{Binding PressureCurveImageSource}"
-                                               Stretch="Uniform"
-                                               Visibility="{Binding HasPressureCurveImage, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                        <Canvas x:Name="PressureCurveCanvas"
+                                                Background="White"
+                                                SizeChanged="PressureCurveCanvas_SizeChanged"
+                                                Visibility="{Binding HasPressureCurve, Converter={StaticResource BoolToVisibilityConverter}}"/>
 
-                                        <TextBlock Text="{Binding PressureCurveImageStatusText}"
+                                        <TextBlock Text="{Binding PressureCurveStatusText}"
                                                    HorizontalAlignment="Center"
                                                    VerticalAlignment="Center"
-                                                   Foreground="#CBD5E1"
+                                                   Foreground="#64748B"
                                                    FontSize="13"
                                                    TextWrapping="Wrap"
                                                    TextAlignment="Center">
@@ -261,7 +262,7 @@
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="Visibility" Value="Visible"/>
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding HasPressureCurveImage}" Value="True">
+                                                        <DataTrigger Binding="{Binding HasPressureCurve}" Value="True">
                                                             <Setter Property="Visibility" Value="Collapsed"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>

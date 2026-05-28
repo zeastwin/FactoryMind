@@ -549,7 +549,7 @@
                                    Style="{StaticResource SectionTitleStyle}"/>
 
                         <TextBlock Grid.Row="1"
-                                   Text="按当前日期范围加载所有 SN，并在弹出面板中选择单个 SN 查看压力、对位补偿、曲线跳变点与曲线图片。"
+                                   Text="按当前日期范围加载所有 SN，并在弹出面板中选择单个 SN 查看压力、对位补偿、点位曲线、最大压力点与跳变标注。"
                                    Margin="0,8,0,0"
                                    Foreground="#64748B"
                                    FontSize="12"

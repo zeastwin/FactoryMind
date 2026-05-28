@@ -4,11 +4,12 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media.Imaging;
+using System.Windows.Media;
+using System.Windows.Shapes;
 
 namespace EW_Assistant.Views.Processes
 {
@@ -18,6 +19,7 @@ namespace EW_Assistant.Views.Processes
         private readonly IReadOnlyList<DateTime> _queryDates;
         private readonly ProcessBarcodeDataService _dataService = new ProcessBarcodeDataService();
         private readonly List<ProcessBarcodeListItem> _allBarcodeItems = new List<ProcessBarcodeListItem>();
+        private PressureCurveFeature _currentPressureCurve;
 
         public ObservableCollection<ProcessBarcodeListItem> BarcodeItems { get; } =
             new ObservableCollection<ProcessBarcodeListItem>();
@@ -99,50 +101,35 @@ namespace EW_Assistant.Views.Processes
         }
         private string _detailSummaryText = string.Empty;
 
-        public BitmapImage PressureCurveImageSource
+        public bool HasPressureCurve => _currentPressureCurve?.Points != null && _currentPressureCurve.Points.Count > 1;
+
+        public string PressureCurveFileName
         {
-            get => _pressureCurveImageSource;
+            get => _pressureCurveFileName;
             private set
             {
-                if (_pressureCurveImageSource == value)
+                if (_pressureCurveFileName == value)
                     return;
 
-                _pressureCurveImageSource = value;
-                OnPropertyChanged(nameof(PressureCurveImageSource));
-                OnPropertyChanged(nameof(HasPressureCurveImage));
+                _pressureCurveFileName = value ?? string.Empty;
+                OnPropertyChanged(nameof(PressureCurveFileName));
             }
         }
-        private BitmapImage _pressureCurveImageSource;
+        private string _pressureCurveFileName = string.Empty;
 
-        public bool HasPressureCurveImage => PressureCurveImageSource != null;
-
-        public string PressureCurveImageFileName
+        public string PressureCurveStatusText
         {
-            get => _pressureCurveImageFileName;
+            get => _pressureCurveStatusText;
             private set
             {
-                if (_pressureCurveImageFileName == value)
+                if (_pressureCurveStatusText == value)
                     return;
 
-                _pressureCurveImageFileName = value ?? string.Empty;
-                OnPropertyChanged(nameof(PressureCurveImageFileName));
+                _pressureCurveStatusText = value ?? string.Empty;
+                OnPropertyChanged(nameof(PressureCurveStatusText));
             }
         }
-        private string _pressureCurveImageFileName = string.Empty;
-
-        public string PressureCurveImageStatusText
-        {
-            get => _pressureCurveImageStatusText;
-            private set
-            {
-                if (_pressureCurveImageStatusText == value)
-                    return;
-
-                _pressureCurveImageStatusText = value ?? string.Empty;
-                OnPropertyChanged(nameof(PressureCurveImageStatusText));
-            }
-        }
-        private string _pressureCurveImageStatusText = "选择 SN 后显示压力曲线图片。";
+        private string _pressureCurveStatusText = "选择 SN 后绘制压力曲线。";
 
         public string PressureJumpAnnotationText
         {
@@ -280,47 +267,25 @@ namespace EW_Assistant.Views.Processes
 
         private void ApplyPressureCurvePreview(ProcessBarcodeQueryResult result)
         {
-            PressureJumpAnnotationText = FormatJumpAnnotation(result?.PressureCurve);
+            _currentPressureCurve = result?.PressureCurve;
+            OnPropertyChanged(nameof(HasPressureCurve));
 
-            var image = result?.Artifacts?
-                .FirstOrDefault(x => x != null
-                    && x.IsImage
-                    && !string.IsNullOrWhiteSpace(result.PressureCurveImageFile)
-                    && string.Equals(x.Path, result.PressureCurveImageFile, StringComparison.OrdinalIgnoreCase));
-            if (image == null)
-            {
-                image = result?.Artifacts?
-                    .FirstOrDefault(x => x != null
-                        && x.IsImage
-                        && (x.Kind ?? string.Empty).IndexOf("曲线", StringComparison.OrdinalIgnoreCase) >= 0);
-            }
-            if (image == null)
-                image = result?.Artifacts?.FirstOrDefault(x => x != null && x.IsImage);
-
-            if (image == null || string.IsNullOrWhiteSpace(image.Path) || !File.Exists(image.Path))
-            {
-                PressureCurveImageStatusText = "未找到该 SN 的压力曲线图片。";
-                return;
-            }
-
-            var bitmap = LoadImage(image.Path);
-            if (bitmap == null)
-            {
-                PressureCurveImageStatusText = "压力曲线图片读取失败。";
-                return;
-            }
-
-            PressureCurveImageSource = bitmap;
-            PressureCurveImageFileName = Path.GetFileName(image.Path);
-            PressureCurveImageStatusText = string.Empty;
+            PressureJumpAnnotationText = FormatJumpAnnotation(_currentPressureCurve);
+            PressureCurveFileName = string.IsNullOrWhiteSpace(_currentPressureCurve?.FilePath)
+                ? string.Empty
+                : System.IO.Path.GetFileName(_currentPressureCurve.FilePath);
+            PressureCurveStatusText = HasPressureCurve ? string.Empty : "未找到该 SN 的压力曲线点位。";
+            RenderPressureCurveChart();
         }
 
         private void ClearPressureCurvePreview()
         {
-            PressureCurveImageSource = null;
-            PressureCurveImageFileName = string.Empty;
-            PressureCurveImageStatusText = "选择 SN 后显示压力曲线图片。";
+            _currentPressureCurve = null;
+            OnPropertyChanged(nameof(HasPressureCurve));
+            PressureCurveFileName = string.Empty;
+            PressureCurveStatusText = "选择 SN 后绘制压力曲线。";
             PressureJumpAnnotationText = string.Empty;
+            PressureCurveCanvas?.Children.Clear();
         }
 
         private static string FormatJumpAnnotation(PressureCurveFeature feature)
@@ -345,22 +310,403 @@ namespace EW_Assistant.Views.Processes
             return value.ToString("0.###", CultureInfo.InvariantCulture);
         }
 
-        private static BitmapImage LoadImage(string path)
+        private void PressureCurveCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            try
+            RenderPressureCurveChart();
+        }
+
+        private void RenderPressureCurveChart()
+        {
+            var canvas = PressureCurveCanvas;
+            if (canvas == null)
+                return;
+
+            canvas.Children.Clear();
+            var feature = _currentPressureCurve;
+            var points = feature?.Points?
+                .Where(x => IsFinite(x.Axis) && IsFinite(x.Pressure))
+                .ToList();
+            if (points == null || points.Count < 2)
+                return;
+
+            var width = canvas.ActualWidth;
+            var height = canvas.ActualHeight;
+            if (width < 180 || height < 160)
+                return;
+
+            var maxPressurePoint = points.OrderByDescending(x => x.Pressure).First();
+            var axisMin = Math.Min(0, points.Min(x => x.Axis));
+            var axisMaxValue = points.Max(x => x.Axis);
+            var axisStep = SelectAxisStep(axisMaxValue - axisMin);
+            var axisMax = Math.Max(4.0, NiceCeiling(axisMaxValue, axisStep));
+            axisMin = NiceFloor(axisMin, axisStep);
+            if (axisMax <= axisMin)
+                axisMax = axisMin + axisStep;
+
+            var pressureStep = feature.MaxPressure > 60 ? 10.0 : 3.0;
+            var pressureMin = Math.Min(0, NiceFloor(points.Min(x => x.Pressure), pressureStep));
+            var pressureMax = NiceCeiling(Math.Max(feature.MaxPressure, maxPressurePoint.Pressure) + pressureStep, pressureStep);
+            if (pressureMax <= pressureMin)
+                pressureMax = pressureMin + pressureStep;
+
+            var plot = new Rect(58, 28, Math.Max(20, width - 86), Math.Max(20, height - 72));
+            DrawGrid(canvas, plot, axisMin, axisMax, axisStep, pressureMin, pressureMax, pressureStep);
+            DrawCurve(canvas, points, plot, axisMin, axisMax, pressureMin, pressureMax);
+            DrawMaxAnnotation(canvas, maxPressurePoint, plot, axisMin, axisMax, pressureMin, pressureMax);
+            DrawJumpAnnotation(canvas, feature, plot, axisMin, axisMax, pressureMin, pressureMax);
+        }
+
+        private static void DrawGrid(
+            Canvas canvas,
+            Rect plot,
+            double axisMin,
+            double axisMax,
+            double axisStep,
+            double pressureMin,
+            double pressureMax,
+            double pressureStep)
+        {
+            var gridBrush = BrushFromRgb(203, 213, 225);
+            var axisBrush = BrushFromRgb(71, 85, 105);
+            var textBrush = BrushFromRgb(71, 85, 105);
+
+            for (var pressure = pressureMin; pressure <= pressureMax + pressureStep * 0.5; pressure += pressureStep)
             {
-                var image = new BitmapImage();
-                image.BeginInit();
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.UriSource = new Uri(path, UriKind.Absolute);
-                image.EndInit();
-                image.Freeze();
-                return image;
+                var y = MapY(pressure, plot, pressureMin, pressureMax);
+                AddLine(canvas, plot.Left, y, plot.Right, y, gridBrush, 0.8, new DoubleCollection { 1, 3 });
+                AddAxisText(canvas, FormatAxisNumber(pressure), plot.Left - 50, y - 8, 42, TextAlignment.Right, textBrush);
             }
-            catch
+
+            for (var axis = axisMin; axis <= axisMax + axisStep * 0.5; axis += axisStep)
             {
-                return null;
+                var x = MapX(axis, plot, axisMin, axisMax);
+                AddLine(canvas, x, plot.Top, x, plot.Bottom, gridBrush, 0.8, new DoubleCollection { 1, 3 });
+                AddCenteredText(canvas, FormatAxisNumber(axis), x, plot.Bottom + 8, textBrush);
             }
+
+            AddLine(canvas, plot.Left, plot.Bottom, plot.Right, plot.Bottom, axisBrush, 1.2, null);
+            AddLine(canvas, plot.Left, plot.Top, plot.Left, plot.Bottom, axisBrush, 1.2, null);
+
+            AddCenteredText(canvas, "位移/mm", plot.Right - 26, plot.Bottom + 28, textBrush);
+            var pressureTitle = CreateTextBlock("压力/N", textBrush, 12, FontWeights.SemiBold);
+            pressureTitle.RenderTransform = new RotateTransform(-90);
+            canvas.Children.Add(pressureTitle);
+            Canvas.SetLeft(pressureTitle, 14);
+            Canvas.SetTop(pressureTitle, plot.Top + plot.Height / 2 + 24);
+        }
+
+        private static void DrawCurve(
+            Canvas canvas,
+            IReadOnlyList<PressureCurvePoint> points,
+            Rect plot,
+            double axisMin,
+            double axisMax,
+            double pressureMin,
+            double pressureMax)
+        {
+            var line = new Polyline
+            {
+                Stroke = BrushFromRgb(37, 99, 235),
+                StrokeThickness = 2,
+                StrokeLineJoin = PenLineJoin.Round,
+                Points = new PointCollection(points.Select(x => MapPoint(x.Axis, x.Pressure, plot, axisMin, axisMax, pressureMin, pressureMax)))
+            };
+            canvas.Children.Add(line);
+        }
+
+        private static void DrawMaxAnnotation(
+            Canvas canvas,
+            PressureCurvePoint point,
+            Rect plot,
+            double axisMin,
+            double axisMax,
+            double pressureMin,
+            double pressureMax)
+        {
+            var marker = MapPoint(point.Axis, point.Pressure, plot, axisMin, axisMax, pressureMin, pressureMax);
+            var color = BrushFromRgb(220, 38, 38);
+            AddGuideLines(canvas, marker, plot, color);
+            AddMarker(canvas, marker, 8, color, Brushes.White);
+            AddTag(
+                canvas,
+                $"最大 {FormatNumber(point.Pressure)} N @ {FormatNumber(point.Axis)}",
+                marker.X + 10,
+                marker.Y - 34,
+                plot,
+                BrushFromRgb(254, 242, 242),
+                BrushFromRgb(127, 29, 29),
+                BrushFromRgb(248, 113, 113));
+        }
+
+        private static void DrawJumpAnnotation(
+            Canvas canvas,
+            PressureCurveFeature feature,
+            Rect plot,
+            double axisMin,
+            double axisMax,
+            double pressureMin,
+            double pressureMax)
+        {
+            if (feature == null || !feature.HasJump)
+                return;
+
+            var peak = MapPoint(feature.JumpPeakAxis, feature.JumpPeakPressure, plot, axisMin, axisMax, pressureMin, pressureMax);
+            var valley = MapPoint(feature.JumpAxis, feature.JumpPressure, plot, axisMin, axisMax, pressureMin, pressureMax);
+            var peakBrush = feature.IsAbnormalJump ? BrushFromRgb(234, 88, 12) : BrushFromRgb(245, 158, 11);
+            var valleyBrush = feature.IsAbnormalJump ? BrushFromRgb(194, 65, 12) : BrushFromRgb(220, 38, 38);
+
+            AddLine(canvas, peak.X, peak.Y, valley.X, valley.Y, valleyBrush, 2.2, new DoubleCollection { 4, 2 });
+            AddGuideLines(canvas, peak, plot, peakBrush);
+            AddGuideLines(canvas, valley, plot, valleyBrush);
+            AddMarker(canvas, peak, 7, peakBrush, Brushes.White);
+            AddMarker(canvas, valley, 7, valleyBrush, Brushes.White);
+
+            if (feature.IsAbnormalJump)
+            {
+                AddTag(
+                    canvas,
+                    $"平台起点 {FormatNumber(feature.JumpPeakPressure)} N @ {FormatNumber(feature.JumpPeakAxis)}",
+                    peak.X - 112,
+                    peak.Y - 36,
+                    plot,
+                    BrushFromRgb(255, 247, 237),
+                    BrushFromRgb(124, 45, 18),
+                    BrushFromRgb(251, 146, 60));
+                AddTag(
+                    canvas,
+                    $"平台终点 {FormatNumber(feature.JumpPressure)} N @ {FormatNumber(feature.JumpAxis)}",
+                    valley.X + 10,
+                    valley.Y + 8,
+                    plot,
+                    BrushFromRgb(255, 247, 237),
+                    BrushFromRgb(124, 45, 18),
+                    BrushFromRgb(251, 146, 60));
+                AddTag(
+                    canvas,
+                    $"异常跳变 平台Δ={FormatNumber(feature.JumpDelta)}",
+                    (peak.X + valley.X) / 2 + 10,
+                    (peak.Y + valley.Y) / 2 - 16,
+                    plot,
+                    BrushFromRgb(154, 52, 18),
+                    Brushes.White,
+                    BrushFromRgb(234, 88, 12));
+                return;
+            }
+
+            AddTag(
+                canvas,
+                $"峰值 {FormatNumber(feature.JumpPeakPressure)} N @ {FormatNumber(feature.JumpPeakAxis)}",
+                peak.X - 106,
+                peak.Y - 36,
+                plot,
+                BrushFromRgb(255, 251, 235),
+                BrushFromRgb(120, 53, 15),
+                BrushFromRgb(251, 191, 36));
+            AddTag(
+                canvas,
+                $"谷值 {FormatNumber(feature.JumpPressure)} N @ {FormatNumber(feature.JumpAxis)}",
+                valley.X + 10,
+                valley.Y + 8,
+                plot,
+                BrushFromRgb(254, 242, 242),
+                BrushFromRgb(127, 29, 29),
+                BrushFromRgb(248, 113, 113));
+            AddTag(
+                canvas,
+                $"Δ={FormatNumber(feature.JumpDelta)}",
+                (peak.X + valley.X) / 2 + 10,
+                (peak.Y + valley.Y) / 2 - 16,
+                plot,
+                BrushFromRgb(127, 29, 29),
+                Brushes.White,
+                BrushFromRgb(220, 38, 38));
+        }
+
+        private static void AddGuideLines(Canvas canvas, Point point, Rect plot, Brush brush)
+        {
+            AddLine(canvas, point.X, point.Y, point.X, plot.Bottom, brush, 0.8, new DoubleCollection { 3, 3 });
+            AddLine(canvas, plot.Left, point.Y, point.X, point.Y, brush, 0.8, new DoubleCollection { 3, 3 });
+        }
+
+        private static void AddMarker(Canvas canvas, Point point, double size, Brush fill, Brush stroke)
+        {
+            var ellipse = new Ellipse
+            {
+                Width = size,
+                Height = size,
+                Fill = fill,
+                Stroke = stroke,
+                StrokeThickness = 1.2
+            };
+            canvas.Children.Add(ellipse);
+            Canvas.SetLeft(ellipse, point.X - size / 2);
+            Canvas.SetTop(ellipse, point.Y - size / 2);
+        }
+
+        private static void AddTag(
+            Canvas canvas,
+            string text,
+            double x,
+            double y,
+            Rect bounds,
+            Brush background,
+            Brush foreground,
+            Brush borderBrush)
+        {
+            var tag = new Border
+            {
+                Background = background,
+                BorderBrush = borderBrush,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                MaxWidth = Math.Max(120, bounds.Width - 8),
+                Padding = new Thickness(6, 3, 6, 3),
+                Child = CreateTextBlock(text, foreground, 11, FontWeights.SemiBold)
+            };
+            tag.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var left = Clamp(x, bounds.Left + 4, bounds.Right - tag.DesiredSize.Width - 4);
+            var top = Clamp(y, bounds.Top + 4, bounds.Bottom - tag.DesiredSize.Height - 4);
+            canvas.Children.Add(tag);
+            Canvas.SetLeft(tag, left);
+            Canvas.SetTop(tag, top);
+        }
+
+        private static void AddLine(
+            Canvas canvas,
+            double x1,
+            double y1,
+            double x2,
+            double y2,
+            Brush stroke,
+            double thickness,
+            DoubleCollection dash)
+        {
+            var line = new Line
+            {
+                X1 = x1,
+                Y1 = y1,
+                X2 = x2,
+                Y2 = y2,
+                Stroke = stroke,
+                StrokeThickness = thickness,
+                StrokeDashArray = dash
+            };
+            canvas.Children.Add(line);
+        }
+
+        private static void AddAxisText(
+            Canvas canvas,
+            string text,
+            double left,
+            double top,
+            double width,
+            TextAlignment alignment,
+            Brush foreground)
+        {
+            var block = CreateTextBlock(text, foreground, 11, FontWeights.Normal);
+            block.Width = width;
+            block.TextAlignment = alignment;
+            canvas.Children.Add(block);
+            Canvas.SetLeft(block, left);
+            Canvas.SetTop(block, top);
+        }
+
+        private static void AddCenteredText(Canvas canvas, string text, double centerX, double top, Brush foreground)
+        {
+            var block = CreateTextBlock(text, foreground, 11, FontWeights.Normal);
+            block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            canvas.Children.Add(block);
+            Canvas.SetLeft(block, centerX - block.DesiredSize.Width / 2);
+            Canvas.SetTop(block, top);
+        }
+
+        private static TextBlock CreateTextBlock(string text, Brush foreground, double fontSize, FontWeight fontWeight)
+        {
+            return new TextBlock
+            {
+                Text = text,
+                Foreground = foreground,
+                FontSize = fontSize,
+                FontWeight = fontWeight,
+                FontFamily = new FontFamily("Microsoft YaHei UI, Microsoft YaHei"),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+        }
+
+        private static Point MapPoint(
+            double axis,
+            double pressure,
+            Rect plot,
+            double axisMin,
+            double axisMax,
+            double pressureMin,
+            double pressureMax)
+        {
+            return new Point(
+                MapX(axis, plot, axisMin, axisMax),
+                MapY(pressure, plot, pressureMin, pressureMax));
+        }
+
+        private static double MapX(double axis, Rect plot, double axisMin, double axisMax)
+        {
+            return plot.Left + (axis - axisMin) / (axisMax - axisMin) * plot.Width;
+        }
+
+        private static double MapY(double pressure, Rect plot, double pressureMin, double pressureMax)
+        {
+            return plot.Bottom - (pressure - pressureMin) / (pressureMax - pressureMin) * plot.Height;
+        }
+
+        private static double SelectAxisStep(double range)
+        {
+            if (range <= 4.8)
+                return 0.4;
+
+            if (range <= 8)
+                return 0.8;
+
+            if (range <= 12)
+                return 1.0;
+
+            return 2.0;
+        }
+
+        private static double NiceCeiling(double value, double step)
+        {
+            return Math.Ceiling(value / step) * step;
+        }
+
+        private static double NiceFloor(double value, double step)
+        {
+            return Math.Floor(value / step) * step;
+        }
+
+        private static string FormatAxisNumber(double value)
+        {
+            return Math.Abs(value - Math.Round(value)) < 0.0001
+                ? Math.Round(value).ToString("0", CultureInfo.InvariantCulture)
+                : value.ToString("0.#", CultureInfo.InvariantCulture);
+        }
+
+        private static bool IsFinite(double value)
+        {
+            return !double.IsNaN(value) && !double.IsInfinity(value);
+        }
+
+        private static double Clamp(double value, double min, double max)
+        {
+            if (max < min)
+                return min;
+
+            if (value < min)
+                return min;
+
+            return value > max ? max : value;
+        }
+
+        private static SolidColorBrush BrushFromRgb(byte r, byte g, byte b)
+        {
+            return new SolidColorBrush(Color.FromRgb(r, g, b));
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
