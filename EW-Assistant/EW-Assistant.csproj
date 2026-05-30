@@ -212,6 +212,7 @@
     <Compile Include="Services\UiCommandCatalogService.cs" />
     <Compile Include="Services\UiCoarseVisionWorkflowService.cs" />
     <Compile Include="Services\UiWorkflowTraceFormatter.cs" />
+    <Compile Include="Services\Processes\FixedProcessParameterDataService.cs" />
     <Compile Include="Services\Processes\ProcessBarcodeDataService.cs" />
     <Compile Include="Services\Processes\ProcessDataSourceConfig.cs" />
     <Compile Include="Services\Processes\ProcessDataSourceConfigService.cs" />
@@ -279,6 +280,9 @@
     </Compile>
     <Compile Include="Views\MachineStates\MachineStateAnalysisView.xaml.cs">
       <DependentUpon>MachineStateAnalysisView.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\Processes\FixedProcessParameterWindow.xaml.cs">
+      <DependentUpon>FixedProcessParameterWindow.xaml</DependentUpon>
     </Compile>
     <Compile Include="Views\Processes\ProcessAnalysisView.xaml.cs">
       <DependentUpon>ProcessAnalysisView.xaml</DependentUpon>
@@ -350,6 +354,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\MachineStates\MachineStateAnalysisView.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\Processes\FixedProcessParameterWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

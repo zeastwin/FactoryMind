@@ -45,7 +45,7 @@ namespace EW_Assistant.Services.Processes
 
         public ProcessBarcodeQueryResult QueryByBarcode(ProcessDataSourceConfig config, string barcode)
         {
-            return QueryByBarcode(config, barcode, Enumerable.Empty<DateTime>());
+            return QueryByBarcode(config, barcode, Enumerable.Empty<DateTime>(), string.Empty);
         }
 
         public IReadOnlyList<VisualProcessRecord> LoadVisualRecords(ProcessDataSourceConfig config, IEnumerable<DateTime> queryDates)
@@ -53,7 +53,10 @@ namespace EW_Assistant.Services.Processes
             if (config == null || !config.HasQueryPath)
                 return Array.Empty<VisualProcessRecord>();
 
-            return EnumerateVisualRecords(config, NormalizeQueryDates(queryDates)).ToList();
+            var dates = NormalizeQueryDates(queryDates);
+            return EnumerateSnDataScopes(config)
+                .SelectMany(scope => EnumerateVisualRecords(config, dates, scope))
+                .ToList();
         }
 
         public IReadOnlyList<ProcessBarcodeListItem> ListBarcodes(ProcessDataSourceConfig config, IEnumerable<DateTime> queryDates)
@@ -64,24 +67,29 @@ namespace EW_Assistant.Services.Processes
 
             var dates = NormalizeQueryDates(queryDates);
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var file in EnumerateOutputDataFiles(config, dates))
+            foreach (var scope in EnumerateSnDataScopes(config))
             {
-                foreach (var record in ReadCsvRecords(file))
+                foreach (var file in EnumerateOutputDataFiles(config, dates, scope))
                 {
-                    var barcode = GetBarcodeValue(record);
-                    if (string.IsNullOrWhiteSpace(barcode) || !seen.Add("csv:" + barcode))
-                        continue;
-
-                    var time = GetFirstValue(record, "Time", "时间", "出站时间", "DateTime", "日期");
-                    items.Add(new ProcessBarcodeListItem
+                    foreach (var record in ReadCsvRecords(file))
                     {
-                        Barcode = barcode,
-                        QueryKey = barcode,
-                        DisplayTime = time,
-                        DateText = ExtractDateText(file, time),
-                        SourceName = Path.GetFileName(file),
-                        SourcePath = file
-                    });
+                        var barcode = GetBarcodeValue(record);
+                        if (string.IsNullOrWhiteSpace(barcode) || !seen.Add(scope.Code + ":csv:" + barcode))
+                            continue;
+
+                        var time = GetFirstValue(record, "Time", "时间", "出站时间", "DateTime", "日期");
+                        items.Add(new ProcessBarcodeListItem
+                        {
+                            Barcode = barcode,
+                            QueryKey = barcode,
+                            VariantCode = scope.Code,
+                            VariantName = scope.Name,
+                            DisplayTime = time,
+                            DateText = ExtractDateText(file, time),
+                            SourceName = scope.Name + " / " + Path.GetFileName(file),
+                            SourcePath = file
+                        });
+                    }
                 }
             }
 
@@ -94,10 +102,16 @@ namespace EW_Assistant.Services.Processes
 
         public ProcessBarcodeQueryResult QueryByBarcode(ProcessDataSourceConfig config, string barcode, IEnumerable<DateTime> queryDates)
         {
+            return QueryByBarcode(config, barcode, queryDates, string.Empty);
+        }
+
+        public ProcessBarcodeQueryResult QueryByBarcode(ProcessDataSourceConfig config, string barcode, IEnumerable<DateTime> queryDates, string variantCode)
+        {
             var result = new ProcessBarcodeQueryResult
             {
                 ProcessCode = config?.ProcessCode ?? string.Empty,
-                Barcode = (barcode ?? string.Empty).Trim()
+                Barcode = (barcode ?? string.Empty).Trim(),
+                VariantCode = NormalizeVariantCode(variantCode)
             };
 
             if (config == null || !config.HasQueryPath)
@@ -115,10 +129,28 @@ namespace EW_Assistant.Services.Processes
             }
 
             var dates = NormalizeQueryDates(queryDates);
-            if (!LoadVisualRecord(config, result, dates))
+            var scopes = ResolveQueryScopes(config, result.VariantCode).ToList();
+            if (scopes.Count == 0)
             {
-                LoadOutputData(config, result, dates);
-                LoadPressureCurveData(config, result, dates);
+                result.StatusText = string.IsNullOrWhiteSpace(result.VariantCode)
+                    ? "请先配置 LG 或 SM 的 SN 数据根目录。"
+                    : "请先配置 " + result.VariantCode + " 的 SN 数据根目录。";
+                result.Summary = "未配置数据源";
+                return result;
+            }
+
+            if (!scopes.Any(scope => LoadVisualRecord(config, result, dates, scope)))
+            {
+                foreach (var scope in scopes)
+                {
+                    var matchedOutput = LoadOutputData(config, result, dates, scope);
+                    var matchedPressure = LoadPressureCurveData(config, result, dates, scope);
+                    if (matchedOutput || matchedPressure)
+                    {
+                        ApplyScope(result, scope);
+                        break;
+                    }
+                }
             }
 
             var groups = result.Values.Select(x => x.Category).Distinct().Count();
@@ -132,16 +164,17 @@ namespace EW_Assistant.Services.Processes
             return result;
         }
 
-        private static void LoadOutputData(ProcessDataSourceConfig config, ProcessBarcodeQueryResult result, IReadOnlyList<DateTime> queryDates)
+        private static bool LoadOutputData(ProcessDataSourceConfig config, ProcessBarcodeQueryResult result, IReadOnlyList<DateTime> queryDates, ProcessDataSourceScope scope)
         {
-            if (config == null)
-                return;
+            if (config == null || scope == null)
+                return false;
 
-            foreach (var file in EnumerateOutputDataFiles(config, queryDates))
+            foreach (var file in EnumerateOutputDataFiles(config, queryDates, scope))
             {
                 if (!TryFindCsvRecord(file, result.Barcode, out var record))
                     continue;
 
+                ApplyScope(result, scope);
                 result.OutputDataFile = file;
                 result.Artifacts.Add(new ProcessDataArtifact
                 {
@@ -173,16 +206,18 @@ namespace EW_Assistant.Services.Processes
                 }, "出站数据");
 
                 AddKnownFields(result, record, "产品节拍", new[] { "Time", "HSN", "SN", "产品CT" }, "出站数据");
-                return;
+                return true;
             }
+
+            return false;
         }
 
-        private static void LoadPressureCurveData(ProcessDataSourceConfig config, ProcessBarcodeQueryResult result, IReadOnlyList<DateTime> queryDates)
+        private static bool LoadPressureCurveData(ProcessDataSourceConfig config, ProcessBarcodeQueryResult result, IReadOnlyList<DateTime> queryDates, ProcessDataSourceScope scope)
         {
-            if (config == null)
-                return;
+            if (config == null || scope == null)
+                return false;
 
-            var candidates = EnumeratePressureCurveDataRoots(config, queryDates)
+            var candidates = EnumeratePressureCurveDataRoots(config, queryDates, scope)
                 .SelectMany(root => FindBarcodeFiles(root, result.Barcode, "*.csv"))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Select(CreatePressureCurveCandidate)
@@ -190,11 +225,12 @@ namespace EW_Assistant.Services.Processes
                 .ToList();
             var candidate = SelectPressureCurveCandidate(candidates);
             if (candidate == null)
-                return;
+                return false;
 
             var file = candidate.FilePath;
             var feature = candidate.Feature;
 
+            ApplyScope(result, scope);
             result.PressureCurveDataFile = file;
             result.PressureCurve = feature;
             result.Artifacts.Add(new ProcessDataArtifact
@@ -241,6 +277,7 @@ namespace EW_Assistant.Services.Processes
                 }
             }
             AddValue(result, "组装压力", "曲线最大压力", FormatNumber(feature.MaxPressure), "PressureData");
+            return true;
         }
 
         private static PressureCurveCandidate CreatePressureCurveCandidate(string file)
@@ -299,16 +336,17 @@ namespace EW_Assistant.Services.Processes
             return string.Empty;
         }
 
-        private static bool LoadVisualRecord(ProcessDataSourceConfig config, ProcessBarcodeQueryResult result, IReadOnlyList<DateTime> queryDates)
+        private static bool LoadVisualRecord(ProcessDataSourceConfig config, ProcessBarcodeQueryResult result, IReadOnlyList<DateTime> queryDates, ProcessDataSourceScope scope)
         {
-            if (config == null || result == null || !IsVisualRecordKey(result.Barcode))
+            if (config == null || result == null || scope == null || !IsVisualRecordKey(result.Barcode))
                 return false;
 
-            var record = EnumerateVisualRecords(config, queryDates)
+            var record = EnumerateVisualRecords(config, queryDates, scope)
                 .FirstOrDefault(x => string.Equals(x.QueryKey, result.Barcode, StringComparison.OrdinalIgnoreCase));
             if (record == null)
                 return false;
 
+            ApplyScope(result, scope);
             result.Barcode = record.DisplayName;
             result.OutputDataFile = record.SourcePath;
             result.Artifacts.Add(new ProcessDataArtifact
@@ -529,10 +567,73 @@ namespace EW_Assistant.Services.Processes
                 .ToList();
         }
 
-        private static IEnumerable<string> EnumerateOutputDataFiles(ProcessDataSourceConfig config, IReadOnlyList<DateTime> queryDates)
+        private static IEnumerable<ProcessDataSourceScope> ResolveQueryScopes(ProcessDataSourceConfig config, string variantCode)
+        {
+            var scopes = EnumerateSnDataScopes(config).ToList();
+            var code = NormalizeVariantCode(variantCode);
+            if (string.IsNullOrWhiteSpace(code))
+                return scopes;
+
+            return scopes.Where(x => string.Equals(x.Code, code, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static IEnumerable<ProcessDataSourceScope> EnumerateSnDataScopes(ProcessDataSourceConfig config)
+        {
+            if (config == null)
+                yield break;
+
+            if (!string.IsNullOrWhiteSpace(config.LgDataRootPath))
+            {
+                yield return new ProcessDataSourceScope
+                {
+                    Code = "LG",
+                    Name = "LG",
+                    RootPath = config.LgDataRootPath.Trim()
+                };
+            }
+
+            if (!string.IsNullOrWhiteSpace(config.SmDataRootPath))
+            {
+                yield return new ProcessDataSourceScope
+                {
+                    Code = "SM",
+                    Name = "SM",
+                    RootPath = config.SmDataRootPath.Trim()
+                };
+            }
+        }
+
+        private static string NormalizeVariantCode(string value)
+        {
+            var text = (value ?? string.Empty).Trim().ToUpperInvariant();
+            if (text.IndexOf("LG", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "LG";
+
+            if (text.IndexOf("SM", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "SM";
+
+            return text;
+        }
+
+        private static void ApplyScope(ProcessBarcodeQueryResult result, ProcessDataSourceScope scope)
+        {
+            if (result == null || scope == null)
+                return;
+
+            result.VariantCode = scope.Code;
+            result.VariantName = scope.Name;
+            if (!string.IsNullOrWhiteSpace(scope.Name)
+                && !result.Values.Any(x => string.Equals(x.Category, "数据文件", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(x.Name, "SN类型", StringComparison.OrdinalIgnoreCase)))
+            {
+                AddValue(result, "数据文件", "SN类型", scope.Name, "配置");
+            }
+        }
+
+        private static IEnumerable<string> EnumerateOutputDataFiles(ProcessDataSourceConfig config, IReadOnlyList<DateTime> queryDates, ProcessDataSourceScope scope)
         {
             var yielded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var path in EnumerateDateScopedPaths(config, queryDates, config.OutputDataRelativePath))
+            foreach (var path in EnumerateDateScopedPaths(config, queryDates, scope, config.OutputDataRelativePath))
             {
                 foreach (var file in EnumerateCsvFiles(path, "出站数据信息"))
                 {
@@ -540,26 +641,19 @@ namespace EW_Assistant.Services.Processes
                         yield return file;
                 }
             }
-
-            foreach (var file in EnumerateCsvFiles(config.OutputDataPath, "出站数据信息"))
-            {
-                if (yielded.Add(file))
-                    yield return file;
-            }
         }
 
-        private static IEnumerable<string> EnumeratePressureCurveDataRoots(ProcessDataSourceConfig config, IReadOnlyList<DateTime> queryDates)
+        private static IEnumerable<string> EnumeratePressureCurveDataRoots(ProcessDataSourceConfig config, IReadOnlyList<DateTime> queryDates, ProcessDataSourceScope scope)
         {
-            return EnumerateDateScopedPaths(config, queryDates, config.PressureCurveDataRelativePath)
-                .Concat(ToSinglePath(config.PressureCurveDataPath))
+            return EnumerateDateScopedPaths(config, queryDates, scope, config.PressureCurveDataRelativePath)
                 .Where(PathExists)
                 .Distinct(StringComparer.OrdinalIgnoreCase);
         }
 
-        private static IEnumerable<VisualProcessRecord> EnumerateVisualRecords(ProcessDataSourceConfig config, IReadOnlyList<DateTime> queryDates)
+        private static IEnumerable<VisualProcessRecord> EnumerateVisualRecords(ProcessDataSourceConfig config, IReadOnlyList<DateTime> queryDates, ProcessDataSourceScope scope)
         {
             var yielded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var file in EnumerateVisualWorkbookFiles(config, queryDates))
+            foreach (var file in EnumerateVisualWorkbookFiles(config, queryDates, scope))
             {
                 foreach (var record in ReadVisualWorkbookRecords(file))
                 {
@@ -571,17 +665,16 @@ namespace EW_Assistant.Services.Processes
             }
         }
 
-        private static IEnumerable<string> EnumerateVisualWorkbookFiles(ProcessDataSourceConfig config, IReadOnlyList<DateTime> queryDates)
+        private static IEnumerable<string> EnumerateVisualWorkbookFiles(ProcessDataSourceConfig config, IReadOnlyList<DateTime> queryDates, ProcessDataSourceScope scope)
         {
-            if (config == null)
+            if (config == null || scope == null)
                 yield break;
 
             var roots = new List<string>();
-            roots.AddRange(ToSinglePath(config.OutputDataPath));
-            roots.AddRange(EnumerateDateScopedPaths(config, queryDates, config.OutputDataRelativePath));
+            roots.AddRange(EnumerateDateScopedPaths(config, queryDates, scope, config.OutputDataRelativePath));
 
-            if (LooksLikeVisualDataDirectory(config.DataRootPath))
-                roots.Add(config.DataRootPath);
+            if (LooksLikeVisualDataDirectory(scope.RootPath))
+                roots.Add(scope.RootPath);
 
             var yielded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var root in roots.Where(PathExists))
@@ -669,10 +762,11 @@ namespace EW_Assistant.Services.Processes
             return VisualWorkbookExtensions.Any(x => string.Equals(x, extension, StringComparison.OrdinalIgnoreCase));
         }
 
-        private static IEnumerable<string> EnumerateDateScopedPaths(ProcessDataSourceConfig config, IReadOnlyList<DateTime> queryDates, string relativePath)
+        private static IEnumerable<string> EnumerateDateScopedPaths(ProcessDataSourceConfig config, IReadOnlyList<DateTime> queryDates, ProcessDataSourceScope scope, string relativePath)
         {
             if (config == null
-                || string.IsNullOrWhiteSpace(config.DataRootPath)
+                || scope == null
+                || string.IsNullOrWhiteSpace(scope.RootPath)
                 || string.IsNullOrWhiteSpace(relativePath)
                 || queryDates == null
                 || queryDates.Count == 0)
@@ -683,7 +777,7 @@ namespace EW_Assistant.Services.Processes
             foreach (var date in queryDates)
             {
                 var dateDirectory = FormatDateDirectory(config.DateDirectoryPattern, date);
-                yield return CombinePath(config.DataRootPath, dateDirectory, relativePath);
+                yield return CombinePath(scope.RootPath, dateDirectory, relativePath);
             }
         }
 
@@ -710,12 +804,6 @@ namespace EW_Assistant.Services.Processes
             }
 
             return date.ToString(text, CultureInfo.InvariantCulture);
-        }
-
-        private static IEnumerable<string> ToSinglePath(string path)
-        {
-            if (!string.IsNullOrWhiteSpace(path))
-                yield return path;
         }
 
         private static bool PathExists(string path)
@@ -1654,6 +1742,13 @@ namespace EW_Assistant.Services.Processes
             return value.ToString("0.###", CultureInfo.InvariantCulture);
         }
 
+        private sealed class ProcessDataSourceScope
+        {
+            public string Code { get; set; } = string.Empty;
+            public string Name { get; set; } = string.Empty;
+            public string RootPath { get; set; } = string.Empty;
+        }
+
         private sealed class PressureCurveCandidate
         {
             public string FilePath { get; set; } = string.Empty;
@@ -1682,6 +1777,8 @@ namespace EW_Assistant.Services.Processes
     {
         public string ProcessCode { get; set; } = string.Empty;
         public string Barcode { get; set; } = string.Empty;
+        public string VariantCode { get; set; } = string.Empty;
+        public string VariantName { get; set; } = string.Empty;
         public string Summary { get; set; } = string.Empty;
         public string StatusText { get; set; } = string.Empty;
         public string OutputDataFile { get; set; } = string.Empty;
@@ -1695,6 +1792,8 @@ namespace EW_Assistant.Services.Processes
     {
         public string Barcode { get; set; } = string.Empty;
         public string QueryKey { get; set; } = string.Empty;
+        public string VariantCode { get; set; } = string.Empty;
+        public string VariantName { get; set; } = string.Empty;
         public string DisplayTime { get; set; } = string.Empty;
         public string DateText { get; set; } = string.Empty;
         public string SourceName { get; set; } = string.Empty;

@@ -125,6 +125,7 @@ namespace EW_Assistant.Views.Processes
         private string _aiConclusionSummary = string.Empty;
 
         private ProcessSnDataWindow _snDataWindow;
+        private FixedProcessParameterWindow _fixedParameterWindow;
         private readonly ProcessDataSourceConfigService _processConfigService = new ProcessDataSourceConfigService();
         private ProcessDataSourceConfig _currentDataConfig;
         private string _currentProcessCode = string.Empty;
@@ -170,20 +171,6 @@ namespace EW_Assistant.Views.Processes
             }
         }
         private string _ruleStatusText = string.Empty;
-
-        public string ProcessDataConfigSummaryText
-        {
-            get => _processDataConfigSummaryText;
-            private set
-            {
-                if (_processDataConfigSummaryText == value)
-                    return;
-
-                _processDataConfigSummaryText = value ?? string.Empty;
-                OnPropertyChanged(nameof(ProcessDataConfigSummaryText));
-            }
-        }
-        private string _processDataConfigSummaryText = string.Empty;
 
         public ProcessAnalysisView()
         {
@@ -261,7 +248,6 @@ namespace EW_Assistant.Views.Processes
 
             DataSourceStatusText = "未接入";
             RuleStatusText = "未启用";
-            ProcessDataConfigSummaryText = "当前工艺未启用数据配置。";
             LoadEmptyAnalysisFramework();
         }
 
@@ -329,11 +315,9 @@ namespace EW_Assistant.Views.Processes
             {
                 DataSourceStatusText = "待配置";
                 RuleStatusText = "待配置";
-                ProcessDataConfigSummaryText = "未读取到当前工艺配置。";
                 return;
             }
 
-            ProcessDataConfigSummaryText = _currentDataConfig.Summary;
             DataSourceStatusText = _currentDataConfig.HasAnyPath ? "已配置" : "待配置";
             RuleStatusText = _currentDataConfig.HasQueryPath ? "3项待验证" : "待配置";
         }
@@ -356,6 +340,7 @@ namespace EW_Assistant.Views.Processes
         {
             if (_snDataWindow != null)
             {
+                _snDataWindow.WindowState = WindowState.Maximized;
                 _snDataWindow.Activate();
                 return;
             }
@@ -365,14 +350,34 @@ namespace EW_Assistant.Views.Processes
 
             _snDataWindow = new ProcessSnDataWindow(
                 _currentDataConfig,
-                GetQueryDates(),
-                CurrentProcessName,
-                DateRangeText)
+                GetQueryDates())
             {
-                Owner = Window.GetWindow(this)
+                Owner = Window.GetWindow(this),
+                WindowState = WindowState.Maximized
             };
             _snDataWindow.Closed += (_, __) => _snDataWindow = null;
             _snDataWindow.Show();
+        }
+
+        private void OpenFixedProcessParameterWindowButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_fixedParameterWindow != null)
+            {
+                _fixedParameterWindow.WindowState = WindowState.Maximized;
+                _fixedParameterWindow.Activate();
+                return;
+            }
+
+            if (_currentDataConfig == null)
+                LoadCurrentProcessDataConfig();
+
+            _fixedParameterWindow = new FixedProcessParameterWindow(_currentDataConfig)
+            {
+                Owner = Window.GetWindow(this),
+                WindowState = WindowState.Maximized
+            };
+            _fixedParameterWindow.Closed += (_, __) => _fixedParameterWindow = null;
+            _fixedParameterWindow.Show();
         }
 
         private IReadOnlyList<DateTime> GetQueryDates()

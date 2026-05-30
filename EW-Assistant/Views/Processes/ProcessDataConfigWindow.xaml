@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="工艺配置"
         Width="760"
-        Height="680"
+        Height="700"
         WindowStartupLocation="CenterOwner"
         FontFamily="Microsoft YaHei UI, Microsoft YaHei"
         FontSize="14"
@@ -62,7 +62,7 @@
                                FontSize="20"
                                FontWeight="SemiBold"
                                Foreground="#0F172A"/>
-                    <TextBlock Text="按工艺独立维护现场数据地址，用于按产品条码读取组装压力、对位补偿、压力曲线和视觉检测数据。"
+                    <TextBlock Text="按工艺分别维护 LG / SM 现场数据地址，用于按产品条码读取组装压力、对位补偿、压力曲线和视觉检测数据。"
                                Margin="0,6,0,0"
                                Foreground="#64748B"
                                TextWrapping="Wrap"/>
@@ -81,29 +81,61 @@
         <Border Grid.Row="2" Style="{StaticResource PanelBorderStyle}">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
-                    <Grid>
+                    <TextBlock Text="SN 数据根目录"
+                               FontWeight="SemiBold"
+                               Foreground="#0F172A"/>
+
+                    <Grid Margin="0,8,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="96"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="日期结构根目录" Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBox Height="32"
-                                     VerticalContentAlignment="Center"
-                                     Text="{Binding SelectedConfig.DataRootPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                            <TextBlock Text="例如配置到某条线体目录：...\LXJS_LA7_FCM-B2B-L_A_S2，程序会按日期目录和下方相对路径精确定位。"
-                                       Margin="0,5,0,0"
-                                       FontSize="12"
-                                       Foreground="#94A3B8"
-                                       TextWrapping="Wrap"/>
-                        </StackPanel>
-                        <Button Grid.Column="1"
-                                Content="选择目录"
-                                Margin="10,23,0,0"
-                                VerticalAlignment="Top"
-                                Style="{StaticResource OutlineButtonStyle}"
-                                Click="BrowseDataRoot_Click"/>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="96"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="LG 日期结构根目录" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBox Height="32"
+                                         VerticalContentAlignment="Center"
+                                         Text="{Binding SelectedConfig.LgDataRootPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Content="选择"
+                                    Margin="8,23,0,0"
+                                    VerticalAlignment="Top"
+                                    Style="{StaticResource OutlineButtonStyle}"
+                                    Click="BrowseLgDataRoot_Click"/>
+                        </Grid>
+
+                        <Grid Grid.Column="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="96"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="SM 日期结构根目录" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBox Height="32"
+                                         VerticalContentAlignment="Center"
+                                         Text="{Binding SelectedConfig.SmDataRootPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Content="选择"
+                                    Margin="8,23,0,0"
+                                    VerticalAlignment="Top"
+                                    Style="{StaticResource OutlineButtonStyle}"
+                                    Click="BrowseSmDataRoot_Click"/>
+                        </Grid>
                     </Grid>
+
+                    <TextBlock Text="分别配置到 LG / SM 对应线体目录，程序会按日期目录和下方相对路径精确定位。"
+                               Margin="0,5,0,0"
+                               FontSize="12"
+                               Foreground="#94A3B8"
+                               TextWrapping="Wrap"/>
 
                     <Grid Margin="0,12,0,0">
                         <Grid.ColumnDefinitions>
@@ -125,128 +157,121 @@
                         </StackPanel>
                     </Grid>
 
-                    <Grid Margin="0,12,0,0">
+                    <StackPanel Margin="0,12,0,0">
+                        <TextBlock Text="压力曲线数据相对路径" Style="{StaticResource FieldLabelStyle}"/>
+                        <TextBox Height="32"
+                                 VerticalContentAlignment="Center"
+                                 Text="{Binding SelectedConfig.PressureCurveDataRelativePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                    </StackPanel>
+
+                    <TextBlock Text="LG 固定数据"
+                               Margin="0,16,0,0"
+                               FontWeight="SemiBold"
+                               Foreground="#0F172A"/>
+
+                    <Grid Margin="0,8,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="10"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="压力曲线数据相对路径" Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBox Height="32"
-                                     VerticalContentAlignment="Center"
-                                     Text="{Binding SelectedConfig.PressureCurveDataRelativePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="曲线图片相对路径（兼容）" Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBox Height="32"
-                                     VerticalContentAlignment="Center"
-                                     Text="{Binding SelectedConfig.PressureCurveImageRelativePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                        </StackPanel>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="96"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="吸头刚性精度文件" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBox Height="32"
+                                         VerticalContentAlignment="Center"
+                                         Text="{Binding SelectedConfig.FixedParameterLgFilePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Content="选择"
+                                    Margin="8,23,0,0"
+                                    VerticalAlignment="Top"
+                                    Style="{StaticResource OutlineButtonStyle}"
+                                    Click="BrowseFixedParameterLg_Click"/>
+                        </Grid>
+
+                        <Grid Grid.Column="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="96"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="校验块复检文件" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBox Height="32"
+                                         VerticalContentAlignment="Center"
+                                         Text="{Binding SelectedConfig.FixedParameterLgRecheckFilePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Content="选择"
+                                    Margin="8,23,0,0"
+                                    VerticalAlignment="Top"
+                                    Style="{StaticResource OutlineButtonStyle}"
+                                    Click="BrowseFixedParameterLgRecheck_Click"/>
+                        </Grid>
                     </Grid>
 
-                    <TextBlock Text="固定路径示例：根目录\2026-05-11\Log\出站数据信息.csv；如根目录选在线体上级，也可把日期模板写成 线体目录\{date}。"
+                    <TextBlock Text="SM 固定数据"
+                               Margin="0,16,0,0"
+                               FontWeight="SemiBold"
+                               Foreground="#0F172A"/>
+
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="96"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="吸头刚性精度文件" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBox Height="32"
+                                         VerticalContentAlignment="Center"
+                                         Text="{Binding SelectedConfig.FixedParameterSmFilePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Content="选择"
+                                    Margin="8,23,0,0"
+                                    VerticalAlignment="Top"
+                                    Style="{StaticResource OutlineButtonStyle}"
+                                    Click="BrowseFixedParameterSm_Click"/>
+                        </Grid>
+
+                        <Grid Grid.Column="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="96"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="小铁片复检文件" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBox Height="32"
+                                         VerticalContentAlignment="Center"
+                                         Text="{Binding SelectedConfig.FixedParameterSmRecheckFilePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Content="选择"
+                                    Margin="8,23,0,0"
+                                    VerticalAlignment="Top"
+                                    Style="{StaticResource OutlineButtonStyle}"
+                                    Click="BrowseFixedParameterSmRecheck_Click"/>
+                        </Grid>
+                    </Grid>
+
+                    <TextBlock Text="固定路径示例：LG根目录\2026-05-11\Log\出站数据信息.csv；如根目录选在线体上级，也可把日期模板写成 线体目录\{date}。"
                                Margin="0,8,0,0"
                                FontSize="12"
                                Foreground="#64748B"
                                TextWrapping="Wrap"/>
 
-                    <Border Margin="0,16,0,0"
-                            Padding="10"
-                            Background="#F8FAFC"
-                            BorderBrush="#E2E8F0"
-                            BorderThickness="1"
-                            CornerRadius="6">
-                        <StackPanel>
-                            <TextBlock Text="兼容路径"
-                                       FontWeight="SemiBold"
-                                       Foreground="#0F172A"/>
-                            <TextBlock Text="如果某个数据源不按日期管理，可以在这里直接配置到具体文件或目录；视觉数据目录会读取当前目录和一级工站子目录。"
-                                       Margin="0,5,0,0"
-                                       FontSize="12"
-                                       Foreground="#64748B"
-                                       TextWrapping="Wrap"/>
-
-                            <Grid Margin="0,10,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="96"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="出站/视觉数据地址" Style="{StaticResource FieldLabelStyle}"/>
-                                    <TextBox Height="32"
-                                             VerticalContentAlignment="Center"
-                                             Text="{Binding SelectedConfig.OutputDataPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                                </StackPanel>
-                                <Button Grid.Column="1"
-                                        Content="选择目录"
-                                        Margin="10,23,0,0"
-                                        VerticalAlignment="Top"
-                                        Style="{StaticResource OutlineButtonStyle}"
-                                        Click="BrowseOutputData_Click"/>
-                            </Grid>
-
-                            <Grid Margin="0,10,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="96"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="压力曲线数据地址" Style="{StaticResource FieldLabelStyle}"/>
-                                    <TextBox Height="32"
-                                             VerticalContentAlignment="Center"
-                                             Text="{Binding SelectedConfig.PressureCurveDataPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                                </StackPanel>
-                                <Button Grid.Column="1"
-                                        Content="选择目录"
-                                        Margin="10,23,0,0"
-                                        VerticalAlignment="Top"
-                                        Style="{StaticResource OutlineButtonStyle}"
-                                        Click="BrowsePressureData_Click"/>
-                            </Grid>
-
-                            <Grid Margin="0,10,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="96"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="曲线图片地址（兼容）" Style="{StaticResource FieldLabelStyle}"/>
-                                    <TextBox Height="32"
-                                             VerticalContentAlignment="Center"
-                                             Text="{Binding SelectedConfig.PressureCurveImagePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                                </StackPanel>
-                                <Button Grid.Column="1"
-                                        Content="选择目录"
-                                        Margin="10,23,0,0"
-                                        VerticalAlignment="Top"
-                                        Style="{StaticResource OutlineButtonStyle}"
-                                        Click="BrowsePressureImage_Click"/>
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Margin="0,14,0,0"
-                            Padding="10"
-                            Background="#F8FAFC"
-                            BorderBrush="#E2E8F0"
-                            BorderThickness="1"
-                            CornerRadius="6">
-                        <StackPanel>
-                            <TextBlock Text="当前配置状态"
-                                       FontWeight="SemiBold"
-                                       Foreground="#0F172A"/>
-                            <TextBlock Text="{Binding SelectedConfig.Summary}"
-                                       Margin="0,6,0,0"
-                                       Foreground="#475569"
-                                       TextWrapping="Wrap"/>
-                            <TextBlock Text="{Binding ConfigFilePath}"
-                                       Margin="0,6,0,0"
-                                       FontSize="12"
-                                       Foreground="#64748B"
-                                       TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </Border>

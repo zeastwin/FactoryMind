@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using Microsoft.Win32;
 
 namespace EW_Assistant.Views.Processes
 {
@@ -16,8 +17,6 @@ namespace EW_Assistant.Views.Processes
 
         public ObservableCollection<ProcessDataSourceConfig> ConfigItems { get; } =
             new ObservableCollection<ProcessDataSourceConfig>();
-
-        public string ConfigFilePath => _configService.ConfigFilePath;
 
         public ProcessDataSourceConfig SelectedConfig
         {
@@ -55,27 +54,49 @@ namespace EW_Assistant.Views.Processes
                 ?? ConfigItems.FirstOrDefault();
         }
 
-        private void BrowseOutputData_Click(object sender, RoutedEventArgs e)
+        private void BrowseLgDataRoot_Click(object sender, RoutedEventArgs e)
         {
-            SetSelectedPath(path => SelectedConfig.OutputDataPath = path);
+            SetSelectedPath(
+                SelectedConfig?.LgDataRootPath,
+                path => SelectedConfig.LgDataRootPath = path);
         }
 
-        private void BrowseDataRoot_Click(object sender, RoutedEventArgs e)
+        private void BrowseSmDataRoot_Click(object sender, RoutedEventArgs e)
         {
-            SetSelectedPath(path => SelectedConfig.DataRootPath = path);
+            SetSelectedPath(
+                SelectedConfig?.SmDataRootPath,
+                path => SelectedConfig.SmDataRootPath = path);
         }
 
-        private void BrowsePressureData_Click(object sender, RoutedEventArgs e)
+        private void BrowseFixedParameterLg_Click(object sender, RoutedEventArgs e)
         {
-            SetSelectedPath(path => SelectedConfig.PressureCurveDataPath = path);
+            SetSelectedFilePath(
+                SelectedConfig?.FixedParameterLgFilePath,
+                path => SelectedConfig.FixedParameterLgFilePath = path);
         }
 
-        private void BrowsePressureImage_Click(object sender, RoutedEventArgs e)
+        private void BrowseFixedParameterSm_Click(object sender, RoutedEventArgs e)
         {
-            SetSelectedPath(path => SelectedConfig.PressureCurveImagePath = path);
+            SetSelectedFilePath(
+                SelectedConfig?.FixedParameterSmFilePath,
+                path => SelectedConfig.FixedParameterSmFilePath = path);
         }
 
-        private void SetSelectedPath(Action<string> setter)
+        private void BrowseFixedParameterLgRecheck_Click(object sender, RoutedEventArgs e)
+        {
+            SetSelectedFilePath(
+                SelectedConfig?.FixedParameterLgRecheckFilePath,
+                path => SelectedConfig.FixedParameterLgRecheckFilePath = path);
+        }
+
+        private void BrowseFixedParameterSmRecheck_Click(object sender, RoutedEventArgs e)
+        {
+            SetSelectedFilePath(
+                SelectedConfig?.FixedParameterSmRecheckFilePath,
+                path => SelectedConfig.FixedParameterSmRecheckFilePath = path);
+        }
+
+        private void SetSelectedPath(string currentPath, Action<string> setter)
         {
             if (SelectedConfig == null || setter == null)
                 return;
@@ -85,7 +106,7 @@ namespace EW_Assistant.Views.Processes
                 dialog.Description = "选择数据目录";
                 dialog.ShowNewFolderButton = true;
 
-                var current = GetPreferredDialogPath();
+                var current = GetPreferredDialogPath(currentPath);
                 if (!string.IsNullOrWhiteSpace(current) && Directory.Exists(current))
                     dialog.SelectedPath = current;
 
@@ -96,17 +117,16 @@ namespace EW_Assistant.Views.Processes
             }
         }
 
-        private string GetPreferredDialogPath()
+        private string GetPreferredDialogPath(string currentPath)
         {
             if (SelectedConfig == null)
                 return string.Empty;
 
             foreach (var path in new[]
             {
-                SelectedConfig.DataRootPath,
-                SelectedConfig.OutputDataPath,
-                SelectedConfig.PressureCurveDataPath,
-                SelectedConfig.PressureCurveImagePath
+                currentPath,
+                SelectedConfig.LgDataRootPath,
+                SelectedConfig.SmDataRootPath
             })
             {
                 if (string.IsNullOrWhiteSpace(path))
@@ -121,6 +141,33 @@ namespace EW_Assistant.Views.Processes
             }
 
             return string.Empty;
+        }
+
+        private void SetSelectedFilePath(string currentPath, Action<string> setter)
+        {
+            if (SelectedConfig == null || setter == null)
+                return;
+
+            var dialog = new OpenFileDialog
+            {
+                Title = "选择刚性精度文件",
+                Filter = "Excel 文件 (*.xlsx;*.xls)|*.xlsx;*.xls|所有文件 (*.*)|*.*",
+                CheckFileExists = true
+            };
+
+            if (!string.IsNullOrWhiteSpace(currentPath))
+            {
+                var directory = Path.GetDirectoryName(currentPath);
+                if (!string.IsNullOrWhiteSpace(directory) && Directory.Exists(directory))
+                    dialog.InitialDirectory = directory;
+
+                var fileName = Path.GetFileName(currentPath);
+                if (!string.IsNullOrWhiteSpace(fileName))
+                    dialog.FileName = fileName;
+            }
+
+            if (dialog.ShowDialog(this) == true)
+                setter(dialog.FileName);
         }
 
         private void OpenConfigDirectory_Click(object sender, RoutedEventArgs e)

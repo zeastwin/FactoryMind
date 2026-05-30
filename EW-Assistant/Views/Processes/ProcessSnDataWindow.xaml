@@ -6,6 +6,7 @@
         Height="720"
         MinWidth="960"
         MinHeight="620"
+        WindowState="Maximized"
         WindowStartupLocation="CenterOwner"
         Background="#F5F7FB"
         FontFamily="Microsoft YaHei UI, Microsoft YaHei"
@@ -21,71 +22,10 @@
             <Setter Property="CornerRadius" Value="8"/>
             <Setter Property="Padding" Value="14"/>
         </Style>
-
-        <Style x:Key="ActionButtonStyle" TargetType="Button">
-            <Setter Property="Height" Value="34"/>
-            <Setter Property="MinWidth" Value="88"/>
-            <Setter Property="Padding" Value="14,0"/>
-            <Setter Property="Background" Value="#2563EB"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#2563EB"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Cursor" Value="Hand"/>
-        </Style>
-
-        <Style x:Key="OutlineButtonStyle" TargetType="Button" BasedOn="{StaticResource ActionButtonStyle}">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="Foreground" Value="#1E293B"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
-        </Style>
     </Window.Resources>
 
     <Grid Margin="16">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="14"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-
-        <Border Grid.Row="0" Style="{StaticResource PanelBorderStyle}">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <StackPanel>
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="{Binding ProcessName}"
-                                   FontSize="22"
-                                   FontWeight="SemiBold"
-                                   Foreground="#0F172A"/>
-                        <TextBlock Text="SN 工艺数据"
-                                   Margin="12,5,0,0"
-                                   FontSize="15"
-                                   Foreground="#64748B"/>
-                    </StackPanel>
-                    <TextBlock Text="{Binding DateRangeText}"
-                               Margin="0,8,0,0"
-                               FontSize="13"
-                               Foreground="#64748B"/>
-                </StackPanel>
-
-                <StackPanel Grid.Column="1"
-                            Orientation="Horizontal"
-                            VerticalAlignment="Center">
-                    <Button Content="刷新列表"
-                            Style="{StaticResource ActionButtonStyle}"
-                            Click="RefreshButton_Click"/>
-                    <Button Content="关闭"
-                            Margin="8,0,0,0"
-                            Style="{StaticResource OutlineButtonStyle}"
-                            Click="CloseButton_Click"/>
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <Grid Grid.Row="2">
+        <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="260"/>
                 <ColumnDefinition Width="14"/>
@@ -141,7 +81,12 @@
                                         <StackPanel Grid.Row="1"
                                                     Orientation="Horizontal"
                                                     Margin="0,4,0,0">
+                                            <TextBlock Text="{Binding VariantName}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#2563EB"/>
                                             <TextBlock Text="{Binding DateText}"
+                                                       Margin="8,0,0,0"
                                                        FontSize="11"
                                                        Foreground="#64748B"/>
                                             <TextBlock Text="{Binding DisplayTime}"
@@ -249,6 +194,11 @@
                                         <Canvas x:Name="PressureCurveCanvas"
                                                 Background="White"
                                                 SizeChanged="PressureCurveCanvas_SizeChanged"
+                                                MouseWheel="PressureCurveCanvas_MouseWheel"
+                                                MouseMove="PressureCurveCanvas_MouseMove"
+                                                MouseLeave="PressureCurveCanvas_MouseLeave"
+                                                MouseLeftButtonDown="PressureCurveCanvas_MouseLeftButtonDown"
+                                                Cursor="Cross"
                                                 Visibility="{Binding HasPressureCurve, Converter={StaticResource BoolToVisibilityConverter}}"/>
 
                                         <TextBlock Text="{Binding PressureCurveStatusText}"

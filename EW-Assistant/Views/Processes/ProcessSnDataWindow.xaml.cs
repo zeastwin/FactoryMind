@@ -20,16 +20,16 @@ namespace EW_Assistant.Views.Processes
         private readonly ProcessBarcodeDataService _dataService = new ProcessBarcodeDataService();
         private readonly List<ProcessBarcodeListItem> _allBarcodeItems = new List<ProcessBarcodeListItem>();
         private PressureCurveFeature _currentPressureCurve;
+        private PressureCurveViewRange _pressureCurveAutoRange;
+        private PressureCurveViewRange _pressureCurveViewRange;
+        private PressureCurvePoint _hoveredPressurePoint;
+        private Rect _pressureCurvePlot = Rect.Empty;
 
         public ObservableCollection<ProcessBarcodeListItem> BarcodeItems { get; } =
             new ObservableCollection<ProcessBarcodeListItem>();
 
         public ObservableCollection<ProcessDataValue> DataValues { get; } =
             new ObservableCollection<ProcessDataValue>();
-
-        public string ProcessName { get; }
-
-        public string DateRangeText { get; }
 
         public string SnFilterText
         {
@@ -165,9 +165,7 @@ namespace EW_Assistant.Views.Processes
 
         public ProcessSnDataWindow(
             ProcessDataSourceConfig config,
-            IEnumerable<DateTime> queryDates,
-            string processName,
-            string dateRangeText)
+            IEnumerable<DateTime> queryDates)
         {
             _config = config?.Clone();
             _queryDates = (queryDates ?? Enumerable.Empty<DateTime>())
@@ -175,8 +173,6 @@ namespace EW_Assistant.Views.Processes
                 .Distinct()
                 .OrderByDescending(x => x)
                 .ToList();
-            ProcessName = string.IsNullOrWhiteSpace(processName) ? "B2B" : processName;
-            DateRangeText = string.IsNullOrWhiteSpace(dateRangeText) ? "当前日期范围" : dateRangeText;
 
             InitializeComponent();
             DataContext = this;
@@ -185,16 +181,6 @@ namespace EW_Assistant.Views.Processes
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             LoadBarcodeList();
-        }
-
-        private void RefreshButton_Click(object sender, RoutedEventArgs e)
-        {
-            LoadBarcodeList();
-        }
-
-        private void CloseButton_Click(object sender, RoutedEventArgs e)
-        {
-            Close();
         }
 
         private void FilterTextBox_KeyUp(object sender, KeyEventArgs e)
@@ -237,7 +223,9 @@ namespace EW_Assistant.Views.Processes
             if (string.IsNullOrWhiteSpace(keyword))
                 return true;
 
-            return (item?.Barcode ?? string.Empty).IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
+            return (item?.Barcode ?? string.Empty).IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0
+                || (item?.VariantName ?? string.Empty).IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0
+                || (item?.VariantCode ?? string.Empty).IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private void LoadSelectedBarcode()
@@ -248,14 +236,16 @@ namespace EW_Assistant.Views.Processes
             if (SelectedBarcodeItem == null)
                 return;
 
-            DetailTitle = "SN " + SelectedBarcodeItem.Barcode;
+            DetailTitle = string.IsNullOrWhiteSpace(SelectedBarcodeItem.VariantName)
+                ? "SN " + SelectedBarcodeItem.Barcode
+                : SelectedBarcodeItem.VariantName + " / SN " + SelectedBarcodeItem.Barcode;
             DetailStatusText = "正在读取详细数据...";
             DetailSummaryText = string.Empty;
 
             var queryKey = string.IsNullOrWhiteSpace(SelectedBarcodeItem.QueryKey)
                 ? SelectedBarcodeItem.Barcode
                 : SelectedBarcodeItem.QueryKey;
-            var result = _dataService.QueryByBarcode(_config, queryKey, _queryDates);
+            var result = _dataService.QueryByBarcode(_config, queryKey, _queryDates, SelectedBarcodeItem.VariantCode);
             foreach (var item in result.Values)
                 DataValues.Add(item);
 
@@ -268,6 +258,7 @@ namespace EW_Assistant.Views.Processes
         private void ApplyPressureCurvePreview(ProcessBarcodeQueryResult result)
         {
             _currentPressureCurve = result?.PressureCurve;
+            ResetPressureCurveInteractionState();
             OnPropertyChanged(nameof(HasPressureCurve));
 
             PressureJumpAnnotationText = FormatJumpAnnotation(_currentPressureCurve);
@@ -281,11 +272,20 @@ namespace EW_Assistant.Views.Processes
         private void ClearPressureCurvePreview()
         {
             _currentPressureCurve = null;
+            ResetPressureCurveInteractionState();
             OnPropertyChanged(nameof(HasPressureCurve));
             PressureCurveFileName = string.Empty;
             PressureCurveStatusText = "选择 SN 后绘制压力曲线。";
             PressureJumpAnnotationText = string.Empty;
             PressureCurveCanvas?.Children.Clear();
+        }
+
+        private void ResetPressureCurveInteractionState()
+        {
+            _pressureCurveAutoRange = null;
+            _pressureCurveViewRange = null;
+            _hoveredPressurePoint = null;
+            _pressureCurvePlot = Rect.Empty;
         }
 
         private static string FormatJumpAnnotation(PressureCurveFeature feature)
@@ -315,6 +315,57 @@ namespace EW_Assistant.Views.Processes
             RenderPressureCurveChart();
         }
 
+        private void PressureCurveCanvas_MouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (_pressureCurveViewRange == null || _pressureCurveAutoRange == null || _pressureCurvePlot.IsEmpty)
+                return;
+
+            var canvas = sender as Canvas;
+            if (canvas == null)
+                return;
+
+            var mouse = e.GetPosition(canvas);
+            if (!_pressureCurvePlot.Contains(mouse))
+                return;
+
+            var axisFocus = UnmapX(mouse.X, _pressureCurvePlot, _pressureCurveViewRange.AxisMin, _pressureCurveViewRange.AxisMax);
+            var pressureFocus = UnmapY(mouse.Y, _pressureCurvePlot, _pressureCurveViewRange.PressureMin, _pressureCurveViewRange.PressureMax);
+            var scale = e.Delta > 0 ? 0.8 : 1.25;
+            _pressureCurveViewRange = ZoomPressureCurveRange(_pressureCurveViewRange, _pressureCurveAutoRange, axisFocus, pressureFocus, scale);
+            UpdatePressureCurveHover(mouse, false);
+            RenderPressureCurveChart();
+            e.Handled = true;
+        }
+
+        private void PressureCurveCanvas_MouseMove(object sender, MouseEventArgs e)
+        {
+            var canvas = sender as Canvas;
+            if (canvas == null)
+                return;
+
+            UpdatePressureCurveHover(e.GetPosition(canvas));
+        }
+
+        private void PressureCurveCanvas_MouseLeave(object sender, MouseEventArgs e)
+        {
+            if (_hoveredPressurePoint == null)
+                return;
+
+            _hoveredPressurePoint = null;
+            RenderPressureCurveChart();
+        }
+
+        private void PressureCurveCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ClickCount < 2 || _pressureCurveAutoRange == null)
+                return;
+
+            _pressureCurveViewRange = _pressureCurveAutoRange.Clone();
+            _hoveredPressurePoint = null;
+            RenderPressureCurveChart();
+            e.Handled = true;
+        }
+
         private void RenderPressureCurveChart()
         {
             var canvas = PressureCurveCanvas;
@@ -322,6 +373,7 @@ namespace EW_Assistant.Views.Processes
                 return;
 
             canvas.Children.Clear();
+            _pressureCurvePlot = Rect.Empty;
             var feature = _currentPressureCurve;
             var points = feature?.Points?
                 .Where(x => IsFinite(x.Axis) && IsFinite(x.Pressure))
@@ -335,6 +387,98 @@ namespace EW_Assistant.Views.Processes
                 return;
 
             var maxPressurePoint = points.OrderByDescending(x => x.Pressure).First();
+            _pressureCurveAutoRange = CreatePressureCurveAutoRange(feature, points, maxPressurePoint);
+            _pressureCurveViewRange = NormalizePressureCurveViewRange(_pressureCurveViewRange, _pressureCurveAutoRange);
+            var view = _pressureCurveViewRange;
+            if (view == null)
+                return;
+
+            var axisStep = SelectAxisStep(view.AxisMax - view.AxisMin);
+            var pressureStep = SelectPressureStep(view.PressureMax - view.PressureMin, feature.MaxPressure);
+
+            var plot = new Rect(58, 28, Math.Max(20, width - 86), Math.Max(20, height - 72));
+            _pressureCurvePlot = plot;
+            DrawGrid(canvas, plot, view.AxisMin, view.AxisMax, axisStep, view.PressureMin, view.PressureMax, pressureStep);
+            DrawCurve(canvas, points, plot, view.AxisMin, view.AxisMax, view.PressureMin, view.PressureMax);
+            if (IsPointVisible(maxPressurePoint, view))
+                DrawMaxAnnotation(canvas, maxPressurePoint, plot, view.AxisMin, view.AxisMax, view.PressureMin, view.PressureMax);
+
+            DrawJumpAnnotation(canvas, feature, plot, view.AxisMin, view.AxisMax, view.PressureMin, view.PressureMax);
+            DrawPressureCurveHover(canvas, _hoveredPressurePoint, plot, view);
+        }
+
+        private void UpdatePressureCurveHover(Point mouse, bool renderWhenChanged = true)
+        {
+            var feature = _currentPressureCurve;
+            if (feature?.Points == null
+                || _pressureCurveViewRange == null
+                || _pressureCurvePlot.IsEmpty
+                || !_pressureCurvePlot.Contains(mouse))
+            {
+                SetHoveredPressurePoint(null, renderWhenChanged);
+                return;
+            }
+
+            var bestPoint = FindNearestPressureCurvePoint(feature.Points, mouse, _pressureCurvePlot, _pressureCurveViewRange);
+            SetHoveredPressurePoint(bestPoint, renderWhenChanged);
+        }
+
+        private void SetHoveredPressurePoint(PressureCurvePoint point, bool renderWhenChanged)
+        {
+            if (IsSamePressurePoint(_hoveredPressurePoint, point))
+                return;
+
+            _hoveredPressurePoint = point;
+            if (renderWhenChanged)
+                RenderPressureCurveChart();
+        }
+
+        private static PressureCurvePoint FindNearestPressureCurvePoint(
+            IReadOnlyList<PressureCurvePoint> points,
+            Point mouse,
+            Rect plot,
+            PressureCurveViewRange view)
+        {
+            const double MaxHoverDistance = 18.0;
+            var bestDistanceSquared = MaxHoverDistance * MaxHoverDistance;
+            PressureCurvePoint bestPoint = null;
+
+            foreach (var point in points ?? Array.Empty<PressureCurvePoint>())
+            {
+                if (!IsFinite(point.Axis) || !IsFinite(point.Pressure) || !IsPointVisible(point, view))
+                    continue;
+
+                var mapped = MapPoint(point.Axis, point.Pressure, plot, view.AxisMin, view.AxisMax, view.PressureMin, view.PressureMax);
+                var dx = mapped.X - mouse.X;
+                var dy = mapped.Y - mouse.Y;
+                var distanceSquared = dx * dx + dy * dy;
+                if (distanceSquared > bestDistanceSquared)
+                    continue;
+
+                bestDistanceSquared = distanceSquared;
+                bestPoint = point;
+            }
+
+            return bestPoint;
+        }
+
+        private static bool IsSamePressurePoint(PressureCurvePoint left, PressureCurvePoint right)
+        {
+            if (ReferenceEquals(left, right))
+                return true;
+
+            if (left == null || right == null)
+                return false;
+
+            return Math.Abs(left.Axis - right.Axis) < 0.000001
+                && Math.Abs(left.Pressure - right.Pressure) < 0.000001;
+        }
+
+        private static PressureCurveViewRange CreatePressureCurveAutoRange(
+            PressureCurveFeature feature,
+            IReadOnlyList<PressureCurvePoint> points,
+            PressureCurvePoint maxPressurePoint)
+        {
             var axisMin = Math.Min(0, points.Min(x => x.Axis));
             var axisMaxValue = points.Max(x => x.Axis);
             var axisStep = SelectAxisStep(axisMaxValue - axisMin);
@@ -343,17 +487,145 @@ namespace EW_Assistant.Views.Processes
             if (axisMax <= axisMin)
                 axisMax = axisMin + axisStep;
 
-            var pressureStep = feature.MaxPressure > 60 ? 10.0 : 3.0;
+            var pressureStep = SelectPressureStep(feature.MaxPressure - points.Min(x => x.Pressure), feature.MaxPressure);
             var pressureMin = Math.Min(0, NiceFloor(points.Min(x => x.Pressure), pressureStep));
             var pressureMax = NiceCeiling(Math.Max(feature.MaxPressure, maxPressurePoint.Pressure) + pressureStep, pressureStep);
             if (pressureMax <= pressureMin)
                 pressureMax = pressureMin + pressureStep;
 
-            var plot = new Rect(58, 28, Math.Max(20, width - 86), Math.Max(20, height - 72));
-            DrawGrid(canvas, plot, axisMin, axisMax, axisStep, pressureMin, pressureMax, pressureStep);
-            DrawCurve(canvas, points, plot, axisMin, axisMax, pressureMin, pressureMax);
-            DrawMaxAnnotation(canvas, maxPressurePoint, plot, axisMin, axisMax, pressureMin, pressureMax);
-            DrawJumpAnnotation(canvas, feature, plot, axisMin, axisMax, pressureMin, pressureMax);
+            return new PressureCurveViewRange
+            {
+                AxisMin = axisMin,
+                AxisMax = axisMax,
+                PressureMin = pressureMin,
+                PressureMax = pressureMax
+            };
+        }
+
+        private static PressureCurveViewRange NormalizePressureCurveViewRange(
+            PressureCurveViewRange view,
+            PressureCurveViewRange autoRange)
+        {
+            if (autoRange == null || !autoRange.IsValid)
+                return null;
+
+            if (view == null || !view.IsValid)
+                return autoRange.Clone();
+
+            var axis = ClampRangeToBounds(
+                view.AxisMin,
+                view.AxisMax,
+                autoRange.AxisMin,
+                autoRange.AxisMax,
+                GetMinimumAxisRange(autoRange));
+            var pressure = ClampRangeToBounds(
+                view.PressureMin,
+                view.PressureMax,
+                autoRange.PressureMin,
+                autoRange.PressureMax,
+                GetMinimumPressureRange(autoRange));
+            return new PressureCurveViewRange
+            {
+                AxisMin = axis.Item1,
+                AxisMax = axis.Item2,
+                PressureMin = pressure.Item1,
+                PressureMax = pressure.Item2
+            };
+        }
+
+        private static PressureCurveViewRange ZoomPressureCurveRange(
+            PressureCurveViewRange view,
+            PressureCurveViewRange autoRange,
+            double axisFocus,
+            double pressureFocus,
+            double scale)
+        {
+            if (view == null || autoRange == null)
+                return view;
+
+            var axis = ZoomRange(
+                view.AxisMin,
+                view.AxisMax,
+                autoRange.AxisMin,
+                autoRange.AxisMax,
+                axisFocus,
+                scale,
+                GetMinimumAxisRange(autoRange));
+            var pressure = ZoomRange(
+                view.PressureMin,
+                view.PressureMax,
+                autoRange.PressureMin,
+                autoRange.PressureMax,
+                pressureFocus,
+                scale,
+                GetMinimumPressureRange(autoRange));
+            return new PressureCurveViewRange
+            {
+                AxisMin = axis.Item1,
+                AxisMax = axis.Item2,
+                PressureMin = pressure.Item1,
+                PressureMax = pressure.Item2
+            };
+        }
+
+        private static Tuple<double, double> ZoomRange(
+            double currentMin,
+            double currentMax,
+            double autoMin,
+            double autoMax,
+            double focus,
+            double scale,
+            double minRange)
+        {
+            var autoRange = Math.Max(autoMax - autoMin, minRange);
+            var currentRange = Math.Max(currentMax - currentMin, minRange);
+            var nextRange = Clamp(currentRange * scale, minRange, autoRange);
+            var ratio = currentRange <= 0 ? 0.5 : (focus - currentMin) / currentRange;
+            ratio = Clamp(ratio, 0, 1);
+
+            var nextMin = focus - nextRange * ratio;
+            var nextMax = nextMin + nextRange;
+            return ClampRangeToBounds(nextMin, nextMax, autoMin, autoMax, minRange);
+        }
+
+        private static Tuple<double, double> ClampRangeToBounds(
+            double rangeMin,
+            double rangeMax,
+            double boundMin,
+            double boundMax,
+            double minRange)
+        {
+            var boundRange = Math.Max(boundMax - boundMin, minRange);
+            var range = Clamp(rangeMax - rangeMin, minRange, boundRange);
+            var nextMin = rangeMin;
+            var nextMax = nextMin + range;
+
+            if (nextMin < boundMin)
+            {
+                nextMin = boundMin;
+                nextMax = nextMin + range;
+            }
+
+            if (nextMax > boundMax)
+            {
+                nextMax = boundMax;
+                nextMin = nextMax - range;
+            }
+
+            if (nextMin < boundMin)
+                nextMin = boundMin;
+
+            return Tuple.Create(nextMin, nextMin + range);
+        }
+
+        private static double GetMinimumAxisRange(PressureCurveViewRange autoRange)
+        {
+            return Math.Max((autoRange.AxisMax - autoRange.AxisMin) / 120.0, 0.02);
+        }
+
+        private static double GetMinimumPressureRange(PressureCurveViewRange autoRange)
+        {
+            return Math.Max((autoRange.PressureMax - autoRange.PressureMin) / 120.0, 0.05);
         }
 
         private static void DrawGrid(
@@ -450,6 +722,12 @@ namespace EW_Assistant.Views.Processes
             if (feature == null || !feature.HasJump)
                 return;
 
+            if (!IsValueVisible(feature.JumpPeakAxis, feature.JumpPeakPressure, axisMin, axisMax, pressureMin, pressureMax)
+                || !IsValueVisible(feature.JumpAxis, feature.JumpPressure, axisMin, axisMax, pressureMin, pressureMax))
+            {
+                return;
+            }
+
             var peak = MapPoint(feature.JumpPeakAxis, feature.JumpPeakPressure, plot, axisMin, axisMax, pressureMin, pressureMax);
             var valley = MapPoint(feature.JumpAxis, feature.JumpPressure, plot, axisMin, axisMax, pressureMin, pressureMax);
             var peakBrush = feature.IsAbnormalJump ? BrushFromRgb(234, 88, 12) : BrushFromRgb(245, 158, 11);
@@ -520,6 +798,30 @@ namespace EW_Assistant.Views.Processes
                 BrushFromRgb(127, 29, 29),
                 Brushes.White,
                 BrushFromRgb(220, 38, 38));
+        }
+
+        private static void DrawPressureCurveHover(
+            Canvas canvas,
+            PressureCurvePoint point,
+            Rect plot,
+            PressureCurveViewRange view)
+        {
+            if (point == null || view == null || !IsPointVisible(point, view))
+                return;
+
+            var marker = MapPoint(point.Axis, point.Pressure, plot, view.AxisMin, view.AxisMax, view.PressureMin, view.PressureMax);
+            var color = BrushFromRgb(14, 165, 233);
+            AddGuideLines(canvas, marker, plot, color);
+            AddMarker(canvas, marker, 9, color, Brushes.White);
+            AddTag(
+                canvas,
+                $"位移 {FormatNumber(point.Axis)} mm\n压力 {FormatNumber(point.Pressure)} N",
+                marker.X + 12,
+                marker.Y - 48,
+                plot,
+                BrushFromRgb(240, 249, 255),
+                BrushFromRgb(12, 74, 110),
+                color);
         }
 
         private static void AddGuideLines(Canvas canvas, Point point, Rect plot, Brush brush)
@@ -647,6 +949,27 @@ namespace EW_Assistant.Views.Processes
                 MapY(pressure, plot, pressureMin, pressureMax));
         }
 
+        private static bool IsPointVisible(PressureCurvePoint point, PressureCurveViewRange view)
+        {
+            return point != null
+                && view != null
+                && IsValueVisible(point.Axis, point.Pressure, view.AxisMin, view.AxisMax, view.PressureMin, view.PressureMax);
+        }
+
+        private static bool IsValueVisible(
+            double axis,
+            double pressure,
+            double axisMin,
+            double axisMax,
+            double pressureMin,
+            double pressureMax)
+        {
+            return axis >= axisMin
+                && axis <= axisMax
+                && pressure >= pressureMin
+                && pressure <= pressureMax;
+        }
+
         private static double MapX(double axis, Rect plot, double axisMin, double axisMax)
         {
             return plot.Left + (axis - axisMin) / (axisMax - axisMin) * plot.Width;
@@ -657,8 +980,30 @@ namespace EW_Assistant.Views.Processes
             return plot.Bottom - (pressure - pressureMin) / (pressureMax - pressureMin) * plot.Height;
         }
 
+        private static double UnmapX(double x, Rect plot, double axisMin, double axisMax)
+        {
+            return axisMin + (x - plot.Left) / plot.Width * (axisMax - axisMin);
+        }
+
+        private static double UnmapY(double y, Rect plot, double pressureMin, double pressureMax)
+        {
+            return pressureMin + (plot.Bottom - y) / plot.Height * (pressureMax - pressureMin);
+        }
+
         private static double SelectAxisStep(double range)
         {
+            if (range <= 0.2)
+                return 0.02;
+
+            if (range <= 0.6)
+                return 0.05;
+
+            if (range <= 1.2)
+                return 0.1;
+
+            if (range <= 2.4)
+                return 0.2;
+
             if (range <= 4.8)
                 return 0.4;
 
@@ -669,6 +1014,26 @@ namespace EW_Assistant.Views.Processes
                 return 1.0;
 
             return 2.0;
+        }
+
+        private static double SelectPressureStep(double range, double maxPressure)
+        {
+            if (range <= 0.6)
+                return 0.05;
+
+            if (range <= 1.5)
+                return 0.1;
+
+            if (range <= 3)
+                return 0.3;
+
+            if (range <= 8)
+                return 1.0;
+
+            if (range <= 24)
+                return 3.0;
+
+            return maxPressure > 60 ? 10.0 : 5.0;
         }
 
         private static double NiceCeiling(double value, double step)
@@ -707,6 +1072,36 @@ namespace EW_Assistant.Views.Processes
         private static SolidColorBrush BrushFromRgb(byte r, byte g, byte b)
         {
             return new SolidColorBrush(Color.FromRgb(r, g, b));
+        }
+
+        private sealed class PressureCurveViewRange
+        {
+            public double AxisMin { get; set; }
+
+            public double AxisMax { get; set; }
+
+            public double PressureMin { get; set; }
+
+            public double PressureMax { get; set; }
+
+            public bool IsValid =>
+                IsFinite(AxisMin)
+                && IsFinite(AxisMax)
+                && IsFinite(PressureMin)
+                && IsFinite(PressureMax)
+                && AxisMax > AxisMin
+                && PressureMax > PressureMin;
+
+            public PressureCurveViewRange Clone()
+            {
+                return new PressureCurveViewRange
+                {
+                    AxisMin = AxisMin,
+                    AxisMax = AxisMax,
+                    PressureMin = PressureMin,
+                    PressureMax = PressureMax
+                };
+            }
         }
 
         public event PropertyChangedEventHandler PropertyChanged;

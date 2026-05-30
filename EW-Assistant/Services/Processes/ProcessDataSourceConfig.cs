@@ -27,6 +27,20 @@ namespace EW_Assistant.Services.Processes
         }
         private string _dataRootPath = string.Empty;
 
+        public string LgDataRootPath
+        {
+            get => _lgDataRootPath;
+            set => SetValue(ref _lgDataRootPath, value);
+        }
+        private string _lgDataRootPath = string.Empty;
+
+        public string SmDataRootPath
+        {
+            get => _smDataRootPath;
+            set => SetValue(ref _smDataRootPath, value);
+        }
+        private string _smDataRootPath = string.Empty;
+
         public string DateDirectoryPattern
         {
             get => _dateDirectoryPattern;
@@ -48,33 +62,33 @@ namespace EW_Assistant.Services.Processes
         }
         private string _pressureCurveDataRelativePath = "PressureData";
 
-        public string PressureCurveImageRelativePath
+        public string FixedParameterLgFilePath
         {
-            get => _pressureCurveImageRelativePath;
-            set => SetValue(ref _pressureCurveImageRelativePath, value);
+            get => _fixedParameterLgFilePath;
+            set => SetValue(ref _fixedParameterLgFilePath, value);
         }
-        private string _pressureCurveImageRelativePath = "PressurePIC";
+        private string _fixedParameterLgFilePath = @"C:\EW-FactoryMind\Doc\视觉数据-523\吸头刚性精度-LG.xlsx";
 
-        public string OutputDataPath
+        public string FixedParameterSmFilePath
         {
-            get => _outputDataPath;
-            set => SetValue(ref _outputDataPath, value);
+            get => _fixedParameterSmFilePath;
+            set => SetValue(ref _fixedParameterSmFilePath, value);
         }
-        private string _outputDataPath = string.Empty;
+        private string _fixedParameterSmFilePath = @"C:\EW-FactoryMind\Doc\视觉数据-523\吸头刚性精度-SM.xlsx";
 
-        public string PressureCurveDataPath
+        public string FixedParameterLgRecheckFilePath
         {
-            get => _pressureCurveDataPath;
-            set => SetValue(ref _pressureCurveDataPath, value);
+            get => _fixedParameterLgRecheckFilePath;
+            set => SetValue(ref _fixedParameterLgRecheckFilePath, value);
         }
-        private string _pressureCurveDataPath = string.Empty;
+        private string _fixedParameterLgRecheckFilePath = @"C:\EW-FactoryMind\Doc\视觉数据-523\LG\校验块复检-LG-523.xls";
 
-        public string PressureCurveImagePath
+        public string FixedParameterSmRecheckFilePath
         {
-            get => _pressureCurveImagePath;
-            set => SetValue(ref _pressureCurveImagePath, value);
+            get => _fixedParameterSmRecheckFilePath;
+            set => SetValue(ref _fixedParameterSmRecheckFilePath, value);
         }
-        private string _pressureCurveImagePath = string.Empty;
+        private string _fixedParameterSmRecheckFilePath = @"C:\EW-FactoryMind\Doc\视觉数据-523\SM\SM小铁片数据.xlsx";
 
         public DateTime UpdatedAt
         {
@@ -84,18 +98,14 @@ namespace EW_Assistant.Services.Processes
         private DateTime _updatedAt = DateTime.MinValue;
 
         public bool HasAnyPath =>
-            !string.IsNullOrWhiteSpace(DataRootPath)
-            || !string.IsNullOrWhiteSpace(OutputDataPath)
-            || !string.IsNullOrWhiteSpace(PressureCurveDataPath)
-            || !string.IsNullOrWhiteSpace(PressureCurveImagePath);
+            !string.IsNullOrWhiteSpace(LgDataRootPath)
+            || !string.IsNullOrWhiteSpace(SmDataRootPath);
 
         public bool HasQueryPath =>
-            HasDateScopedQueryPath
-            || !string.IsNullOrWhiteSpace(OutputDataPath)
-            || !string.IsNullOrWhiteSpace(PressureCurveDataPath);
+            HasDateScopedQueryPath;
 
         public bool HasDateScopedQueryPath =>
-            !string.IsNullOrWhiteSpace(DataRootPath)
+            HasAnyPath
             && (!string.IsNullOrWhiteSpace(OutputDataRelativePath)
                 || !string.IsNullOrWhiteSpace(PressureCurveDataRelativePath));
 
@@ -103,12 +113,19 @@ namespace EW_Assistant.Services.Processes
         {
             get
             {
-                var hasDateRoot = !string.IsNullOrWhiteSpace(DataRootPath);
-                var mode = hasDateRoot ? "固定日期路径已配置" : "固定日期路径未配置";
-                var output = !string.IsNullOrWhiteSpace(OutputDataPath) || (hasDateRoot && !string.IsNullOrWhiteSpace(OutputDataRelativePath)) ? "出站/视觉已配置" : "出站/视觉未配置";
-                var curve = !string.IsNullOrWhiteSpace(PressureCurveDataPath) || (hasDateRoot && !string.IsNullOrWhiteSpace(PressureCurveDataRelativePath)) ? "曲线已配置" : "曲线未配置";
-                var image = !string.IsNullOrWhiteSpace(PressureCurveImagePath) || (hasDateRoot && !string.IsNullOrWhiteSpace(PressureCurveImageRelativePath)) ? "图片路径兼容保留" : "图片未配置";
-                return mode + " / " + output + " / " + curve + " / " + image;
+                var hasLgRoot = !string.IsNullOrWhiteSpace(LgDataRootPath);
+                var hasSmRoot = !string.IsNullOrWhiteSpace(SmDataRootPath);
+                var mode = "SN LG" + (hasLgRoot ? "已配置" : "未配置")
+                    + " / SN SM" + (hasSmRoot ? "已配置" : "未配置");
+                var output = HasAnyPath && !string.IsNullOrWhiteSpace(OutputDataRelativePath) ? "出站/视觉已配置" : "出站/视觉未配置";
+                var curve = HasAnyPath && !string.IsNullOrWhiteSpace(PressureCurveDataRelativePath) ? "曲线已配置" : "曲线未配置";
+                var fixedParameter = !string.IsNullOrWhiteSpace(FixedParameterLgFilePath)
+                    || !string.IsNullOrWhiteSpace(FixedParameterSmFilePath)
+                    || !string.IsNullOrWhiteSpace(FixedParameterLgRecheckFilePath)
+                    || !string.IsNullOrWhiteSpace(FixedParameterSmRecheckFilePath)
+                    ? "刚性已配置"
+                    : "刚性未配置";
+                return mode + " / " + output + " / " + curve + " / " + fixedParameter;
             }
         }
 
@@ -119,13 +136,15 @@ namespace EW_Assistant.Services.Processes
                 ProcessCode = ProcessCode,
                 ProcessName = ProcessName,
                 DataRootPath = DataRootPath,
+                LgDataRootPath = LgDataRootPath,
+                SmDataRootPath = SmDataRootPath,
                 DateDirectoryPattern = DateDirectoryPattern,
                 OutputDataRelativePath = OutputDataRelativePath,
                 PressureCurveDataRelativePath = PressureCurveDataRelativePath,
-                PressureCurveImageRelativePath = PressureCurveImageRelativePath,
-                OutputDataPath = OutputDataPath,
-                PressureCurveDataPath = PressureCurveDataPath,
-                PressureCurveImagePath = PressureCurveImagePath,
+                FixedParameterLgFilePath = FixedParameterLgFilePath,
+                FixedParameterSmFilePath = FixedParameterSmFilePath,
+                FixedParameterLgRecheckFilePath = FixedParameterLgRecheckFilePath,
+                FixedParameterSmRecheckFilePath = FixedParameterSmRecheckFilePath,
                 UpdatedAt = UpdatedAt
             };
         }

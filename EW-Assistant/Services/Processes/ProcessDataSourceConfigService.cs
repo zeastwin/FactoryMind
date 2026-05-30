@@ -63,13 +63,15 @@ namespace EW_Assistant.Services.Processes
                 copy.ProcessCode = copy.ProcessCode.Trim();
                 copy.ProcessName = string.IsNullOrWhiteSpace(copy.ProcessName) ? copy.ProcessCode : copy.ProcessName.Trim();
                 copy.DataRootPath = (copy.DataRootPath ?? string.Empty).Trim();
+                copy.LgDataRootPath = (copy.LgDataRootPath ?? string.Empty).Trim();
+                copy.SmDataRootPath = (copy.SmDataRootPath ?? string.Empty).Trim();
                 copy.DateDirectoryPattern = NormalizeDateDirectoryPattern(copy.DateDirectoryPattern);
                 copy.OutputDataRelativePath = NormalizeOutputDataRelativePath(copy.OutputDataRelativePath);
                 copy.PressureCurveDataRelativePath = NormalizePressureCurveDataRelativePath(copy.PressureCurveDataRelativePath);
-                copy.PressureCurveImageRelativePath = NormalizePressureCurveImageRelativePath(copy.PressureCurveImageRelativePath);
-                copy.OutputDataPath = (copy.OutputDataPath ?? string.Empty).Trim();
-                copy.PressureCurveDataPath = (copy.PressureCurveDataPath ?? string.Empty).Trim();
-                copy.PressureCurveImagePath = (copy.PressureCurveImagePath ?? string.Empty).Trim();
+                copy.FixedParameterLgFilePath = NormalizeFixedParameterLgFilePath(copy.FixedParameterLgFilePath);
+                copy.FixedParameterSmFilePath = NormalizeFixedParameterSmFilePath(copy.FixedParameterSmFilePath);
+                copy.FixedParameterLgRecheckFilePath = NormalizeFixedParameterLgRecheckFilePath(copy.FixedParameterLgRecheckFilePath);
+                copy.FixedParameterSmRecheckFilePath = NormalizeFixedParameterSmRecheckFilePath(copy.FixedParameterSmRecheckFilePath);
                 copy.UpdatedAt = DateTime.Now;
                 settings.Processes.Add(copy);
             }
@@ -130,13 +132,15 @@ namespace EW_Assistant.Services.Processes
                 item.ProcessCode = code;
                 item.ProcessName = string.IsNullOrWhiteSpace(item.ProcessName) ? code : item.ProcessName.Trim();
                 item.DataRootPath = (item.DataRootPath ?? string.Empty).Trim();
+                item.LgDataRootPath = (item.LgDataRootPath ?? string.Empty).Trim();
+                item.SmDataRootPath = (item.SmDataRootPath ?? string.Empty).Trim();
                 item.DateDirectoryPattern = NormalizeDateDirectoryPattern(item.DateDirectoryPattern);
                 item.OutputDataRelativePath = NormalizeOutputDataRelativePath(item.OutputDataRelativePath);
                 item.PressureCurveDataRelativePath = NormalizePressureCurveDataRelativePath(item.PressureCurveDataRelativePath);
-                item.PressureCurveImageRelativePath = NormalizePressureCurveImageRelativePath(item.PressureCurveImageRelativePath);
-                item.OutputDataPath = (item.OutputDataPath ?? string.Empty).Trim();
-                item.PressureCurveDataPath = (item.PressureCurveDataPath ?? string.Empty).Trim();
-                item.PressureCurveImagePath = (item.PressureCurveImagePath ?? string.Empty).Trim();
+                item.FixedParameterLgFilePath = NormalizeFixedParameterLgFilePath(item.FixedParameterLgFilePath);
+                item.FixedParameterSmFilePath = NormalizeFixedParameterSmFilePath(item.FixedParameterSmFilePath);
+                item.FixedParameterLgRecheckFilePath = NormalizeFixedParameterLgRecheckFilePath(item.FixedParameterLgRecheckFilePath);
+                item.FixedParameterSmRecheckFilePath = NormalizeFixedParameterSmRecheckFilePath(item.FixedParameterSmRecheckFilePath);
                 merged[code] = item;
             }
 
@@ -159,9 +163,32 @@ namespace EW_Assistant.Services.Processes
             return string.IsNullOrWhiteSpace(value) ? "PressureData" : value.Trim();
         }
 
-        private static string NormalizePressureCurveImageRelativePath(string value)
+        private static string NormalizeFixedParameterLgFilePath(string value)
         {
-            return string.IsNullOrWhiteSpace(value) ? "PressurePIC" : value.Trim();
+            return string.IsNullOrWhiteSpace(value)
+                ? @"C:\EW-FactoryMind\Doc\视觉数据-523\吸头刚性精度-LG.xlsx"
+                : value.Trim();
+        }
+
+        private static string NormalizeFixedParameterSmFilePath(string value)
+        {
+            return string.IsNullOrWhiteSpace(value)
+                ? @"C:\EW-FactoryMind\Doc\视觉数据-523\吸头刚性精度-SM.xlsx"
+                : value.Trim();
+        }
+
+        private static string NormalizeFixedParameterLgRecheckFilePath(string value)
+        {
+            return string.IsNullOrWhiteSpace(value)
+                ? @"C:\EW-FactoryMind\Doc\视觉数据-523\LG\校验块复检-LG-523.xls"
+                : value.Trim();
+        }
+
+        private static string NormalizeFixedParameterSmRecheckFilePath(string value)
+        {
+            return string.IsNullOrWhiteSpace(value)
+                ? @"C:\EW-FactoryMind\Doc\视觉数据-523\SM\SM小铁片数据.xlsx"
+                : value.Trim();
         }
     }
 

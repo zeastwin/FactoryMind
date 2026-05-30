@@ -509,42 +509,6 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <DockPanel>
-                            <Button Content="配置"
-                                    DockPanel.Dock="Right"
-                                    Style="{StaticResource OutlineActionButtonStyle}"
-                                    MinWidth="64"
-                                    Height="30"
-                                    Padding="10,0"
-                                    Click="OpenProcessDataConfigButton_Click"/>
-                            <TextBlock Text="工艺配置"
-                                       Style="{StaticResource SectionTitleStyle}"/>
-                        </DockPanel>
-
-                        <TextBlock Grid.Row="1"
-                                   Text="{Binding ProcessDataConfigSummaryText}"
-                                   Margin="0,8,0,0"
-                                   Foreground="#64748B"
-                                   FontSize="12"
-                                   TextWrapping="Wrap"/>
-
-                        <TextBlock Grid.Row="2"
-                                   Text="按工艺维护现场数据根目录、日期目录格式与固定相对路径。配置保存后，SN 数据查看会按当前工艺独立读取。"
-                                   Margin="0,10,0,0"
-                                   Foreground="#64748B"
-                                   FontSize="12"
-                                   TextWrapping="Wrap"/>
-                    </Grid>
-                </Border>
-
-                <Border Grid.Row="2" Style="{StaticResource PanelBorderStyle}">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-
                         <TextBlock Text="SN 工艺数据"
                                    Style="{StaticResource SectionTitleStyle}"/>
 
@@ -562,6 +526,34 @@
                                 MinWidth="112"
                                 Style="{StaticResource ActionButtonStyle}"
                                 Click="OpenSnDataWindowButton_Click"/>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="2" Style="{StaticResource PanelBorderStyle}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Text="固定工艺参数"
+                                   Style="{StaticResource SectionTitleStyle}"/>
+
+                        <TextBlock Grid.Row="1"
+                                   Text="查看设备固定性能参数，当前按 LG / SM 分开接入吸头刚性精度与复检数据，不随 SN 切换变化。"
+                                   Margin="0,8,0,0"
+                                   Foreground="#64748B"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"/>
+
+                        <Button Grid.Row="2"
+                                Content="查看固定参数"
+                                Margin="0,12,0,0"
+                                HorizontalAlignment="Left"
+                                MinWidth="112"
+                                Style="{StaticResource OutlineActionButtonStyle}"
+                                Click="OpenFixedProcessParameterWindowButton_Click"/>
                     </Grid>
                 </Border>
 
