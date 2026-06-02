@@ -69,8 +69,8 @@ namespace EW_Assistant.Services.Processes
                 report.Items.Add(item);
 
             report.StatusText = report.Items.Count == 0
-                ? "当前数据不足以形成参数推荐，请确认日期范围内已有 " + FormatVariantName(targetVariantCode) + " 的出站数据、压力曲线或固定参数。"
-                : "已生成 " + report.Items.Count.ToString(CultureInfo.InvariantCulture) + " 条推荐参数；样本：" + string.Join("，", variantSampleSummaries);
+                ? "当前数据不足以形成过程指标统计，请确认日期范围内已有 " + FormatVariantName(targetVariantCode) + " 的出站数据、压力曲线或固定参考数据。"
+                : "已生成 " + report.Items.Count.ToString(CultureInfo.InvariantCulture) + " 条过程指标统计；样本：" + string.Join("，", variantSampleSummaries);
             report.PromptText = BuildPrompt(report);
             return report;
         }
@@ -413,16 +413,16 @@ namespace EW_Assistant.Services.Processes
         {
             var targetVariant = FormatVariantName(report.TargetVariantCode);
             var sb = new StringBuilder();
-            sb.AppendLine("你是 B2B 工艺参数工程师。请基于以下本地统计摘要，输出 " + targetVariant + " 的推荐参数。");
-            sb.AppendLine("要求：给出推荐范围、调整方向、置信度、依据字段、风险提醒和需要现场验证的项目。不要引入未选择类型的数据。");
+            sb.AppendLine("你是面向 B2B 设备组装工艺的 AI 工程分析助手。请基于以下本地统计摘要，分析 " + targetVariant + " 的过程指标表现。");
+            sb.AppendLine("要求：关注样本分布、观测区间、中位数、异常提示和工程建议；结论依据来自输入，不引入未选择类型的数据。");
             sb.AppendLine();
             sb.AppendLine("当前类型：" + targetVariant);
             sb.AppendLine("日期范围：" + (report.DateRangeText ?? string.Empty));
             sb.AppendLine("本地状态：" + (report.StatusText ?? string.Empty));
-            sb.AppendLine("已选择固定工艺参数：");
+            sb.AppendLine("已选择固定参考数据：");
             if (report.FixedItems.Count == 0)
             {
-                sb.AppendLine("- 未选择固定工艺参数项。");
+                sb.AppendLine("- 未选择固定参考数据项。");
             }
             else
             {
