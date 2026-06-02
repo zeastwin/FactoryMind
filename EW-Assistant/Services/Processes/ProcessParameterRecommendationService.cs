@@ -10,7 +10,6 @@ namespace EW_Assistant.Services.Processes
 {
     public sealed class ProcessParameterRecommendationService
     {
-        private const int MaxSnPerVariant = 800;
         private const int MinimumRecommendedSampleCount = 5;
 
         private readonly ProcessBarcodeDataService _barcodeDataService = new ProcessBarcodeDataService();
@@ -50,7 +49,7 @@ namespace EW_Assistant.Services.Processes
                     config,
                     dates,
                     targetVariantCode,
-                    MaxSnPerVariant);
+                    null);
                 variantSampleSummaries.AddRange(batch.VariantSampleSummaries);
                 foreach (var sample in batch.Samples)
                 {
@@ -191,7 +190,7 @@ namespace EW_Assistant.Services.Processes
             var p90 = Percentile(basis, 0.90);
             var median = Percentile(basis, 0.50);
             var reason = "基于" + (basis == stat.OkValues ? "OK样本" : "全部样本")
-                + "P10-P90稳定区间";
+                + "P10-P90观测区间";
 
             var score = (double)basis.Count;
             if (stat.NgValues.Count >= MinimumRecommendedSampleCount && stat.OkValues.Count >= MinimumRecommendedSampleCount)
@@ -437,14 +436,14 @@ namespace EW_Assistant.Services.Processes
                 }
             }
 
-            sb.AppendLine("候选参数：");
+            sb.AppendLine("过程指标统计：");
 
             foreach (var item in report.Items.Take(30))
             {
                 sb.AppendLine("- 类型=" + item.VariantName
-                    + "；参数=" + item.ParameterName
+                    + "；指标=" + item.ParameterName
                     + "；类别=" + item.Category
-                    + "；推荐范围=" + item.SuggestedRange
+                    + "；观测区间=" + item.SuggestedRange
                     + "；中位数=" + item.MedianText
                     + "；样本数=" + item.SampleCount.ToString(CultureInfo.InvariantCulture)
                     + "；置信度=" + item.ConfidenceText

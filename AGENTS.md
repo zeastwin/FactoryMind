@@ -23,6 +23,7 @@
 - 当用户在当前会话显式提供可访问 Dify 平台当前草稿的鉴权信息或请求样例（如带 Cookie/CSRF 的 `curl`、`/console/api/apps/{appId}/workflows/draft` 的响应、当前 draft JSON），应优先读取该平台 draft，并将其视为当前 workflow 的事实来源。
 - 默认只读取 Dify 平台 draft 与平台日志，不直接修改平台；除非用户在当前会话中非常明确地要求“直接改平台”，否则不要主动尝试调用平台的保存、发布、覆盖 draft、PATCH/POST 更新等写接口。
 - 当用户要求优化、精简、重构或调整 workflow 时，优先输出可人工落地的修改方案、节点代码、提示词文本或 diff 思路，不直接把改动写回 Dify 平台。
+- 设计或调整 Dify LLM Prompt 时，优先用正向语言描述期望任务、输出结构与分析重点；未开放、暂不需要或无关的输出项通常不写入 Prompt，避免用反复否定式约束把模型注意力引向无关内容。
 - 当需要查看平台侧 workflow 运行日志时，不要从 `/console/api/apps/{appId}/workflows/draft` 推断日志；应直接复用同一套平台鉴权读取以下接口：
   - `/console/api/apps/{appId}/workflow-runs?page=1&limit=N`：最近运行列表，返回 `id/status/elapsed_time/total_steps/created_at/finished_at/exceptions_count` 等摘要。
   - `/console/api/apps/{appId}/workflow-runs/{runId}`：单次运行概览，可用于确认版本、图结构与整体结果。
@@ -66,7 +67,7 @@
   - 数据路径与服务：`ProductionLogPath`、`AlarmLogPath`、`MachineStateLogPath`、`IoMapCsvPath`、`MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`
   - UI 显示：`TitleBarText`、`UiLanguage`
   - 业务标识：`MachineCode`、`User`
-  - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`BrainKey`、`ExecutorKey`、`ReportKey`、`MachineStateKey`、`EarlyWarningKey`、`PerformanceKey`
+  - 业务 Key：`AutoKey`、`ChatKey`、`DocumentKey`、`BrainKey`、`ExecutorKey`、`ReportKey`、`MachineStateKey`、`ProcessAnalysisKey`、`EarlyWarningKey`、`PerformanceKey`
   - 开关与选项：`EnablePerformanceMonitor`、`EnableAutoWindowsNotification`、`DiskUsageThresholdPercent`、`EnableAgentControlModule`、`ClearMachineAlarmsShadowMode`、`flatFileLayout`、`UseOkNgSplitTables`、`warningOptions`
   - 设置保护：`SettingsEditPasswordHash`（仅保存设置页编辑密码哈希，不保存明文）
 - 智能体运行约束：总开关 `EnableAgentControlModule` 默认 `true`；当其为 `false` 时，顶部模块栏“智能体控制”入口被隐藏，`/runtime/*` 本地 UI 运行时接口与 `UiCoarseVisionWorkflowService` 多轮任务流入口统一停用；底层 `WindowsUiTools` 也会返回“智能体控制模块已冻结”。
@@ -84,7 +85,7 @@
   - `MachineCode` 缺失时补齐为空字符串
   - `User` 缺失或为空时补齐为当前系统机器名（`Environment.MachineName`）
   - `BrainKey`、`ExecutorKey` 缺失时补齐为空字符串
-  - `ReportKey`、`MachineStateKey` 缺失时补齐为空字符串
+  - `ReportKey`、`MachineStateKey`、`ProcessAnalysisKey` 缺失时补齐为空字符串
   - `PerformanceKey`、`EnablePerformanceMonitor`、`DiskUsageThresholdPercent` 仅作为旧版 `AppConfig.json` 兼容字段保留；当前 WPF 不显示性能监控模块，也不会启动性能采集/性能 AI 分析
   - `EnableAgentControlModule` 默认 `true`
   - `EnableAutoWindowsNotification` 默认 `true`
@@ -155,6 +156,7 @@
 - 本地业务数据目录：`D:\DataAI`
   - 工艺适配配置：`ProcessConfigs\`，用于按工艺维护字段映射、关键因子库、规则版本与数据源定义；该目录独立于共享 `D:\AppConfig.json`，工艺模块不得把适配配置写入共享 AppConfig。
   - 工艺数据源配置：`ProcessConfigs\process-data-sources.json`，按工艺独立保存 `DataRootPath`（历史兼容字段，不参与 SN 读取）、`LgDataRootPath`、`SmDataRootPath`、`DateDirectoryPattern`、`OutputDataRelativePath`、`PressureCurveDataRelativePath`、`FixedParameterLgFilePath`、`FixedParameterSmFilePath`、`FixedParameterLgRecheckFilePath`、`FixedParameterSmRecheckFilePath`、`FixedParameterLgImprintImagePath`、`FixedParameterSmImprintImagePath`、`FixedParameterPromptExcludedKeys`；当前 B2B 按 LG / SM 两套日期结构根目录、日期目录模板与固定相对路径读取出站数据、压力曲线原始 CSV，不再提供直接路径配置；当看起来像视觉数据目录的 LG / SM 根目录指向视觉数据根目录时，会读取当前目录和一级工站子目录中的 `.xlsx/.xls` 视觉表与图片。
+  - 工艺关键影响因素管控标准：`ProcessConfigs\process-factor-standards.json`，按工艺保存用户在“关键影响因素”弹窗中手动修改的 `Factor -> ControlStandard` 覆盖值；默认因子清单、热度等级与颜色仍由代码内置工艺库提供，保存文件只覆盖管控标准文本。
   - AUTO 清除报警状态：
     - 最新快照：`auto_clear_alarm_state.json`
     - 分 trace 状态目录：`auto_clear_alarm_states\{traceId}.json`
@@ -217,10 +219,11 @@
   - 分析结果保存到 `D:\DataAI\MachineStateAnalysis`，页面不展示历史侧栏；生成当前报告后支持重新 AI 分析、导出 PDF/Markdown/纯文本与打开目录。
 - **ProcessAnalysisView**：
   - 顶部模块栏“工艺分析”入口，也是当前默认启动页，页面按工艺工作台组织。
-  - 当前启用工艺为 `B2B`，主页聚焦日期范围、AI 分析结论、因子数量、高关注项、数据源状态、规则状态、关键影响因素与风险热度；AI 分析结论区只展示 AI 输出文本，关键影响因素表保持两列，风险热度通过首列色条和右侧热度面板表达。
+  - 当前启用工艺为 `B2B`，主页聚焦日期范围、AI 分析结论与右侧数据入口；LG / SM 数据范围选择放在日期范围旁，以单击切换按钮选择，不使用下拉菜单；AI 分析结论区调用 `Config.URL + /workflows/run` + `ProcessAnalysisKey` 生成 Markdown 回答，支持复制回答并导出当前回答为 TXT 或 PDF，当前固定分析需求通过 `PROCESS_TASK` 传入，聚焦数据分析、核心结论和建议；后续用户自定义分析需求也拼入 `PROCESS_TASK`，不单独维护额外目标输入字段；关键影响因素不在主页常驻列表展示，改为右侧按钮弹出两列表格查看，其中影响因子只读，管控标准可手动编辑并保存到本地 `process-factor-standards.json`，但该工艺库内容暂不进入 Dify 分析输入。
+  - 工艺 AI 分析输入中的出站字段、压力曲线特征、高度/补偿/结果等多数属于生产过程指标记录，不应默认表述为可调工艺参数；传给 Dify 的 `PROCESS_DATA_JSON` 使用 `process_metric_statistics`、`observed_range_p10_p90`、`fixed_reference_data` 等中性字段表达统计结果，当前不包含关键影响因素、管控标准或其他未确认的静态工艺库内容，避免 LLM 把观测指标误判为参数推荐或改机指令。
   - 页面提供“工艺配置”窗口，按工艺维护 LG / SM 两套 SN 数据根目录、日期目录格式与固定相对路径；当前 B2B 接入出站数据、视觉数据与压力曲线数据，配置保存到 `D:\DataAI\ProcessConfigs\process-data-sources.json`，不写入共享 `AppConfig.json`；SN 读取不使用旧版 `DataRootPath` 兜底，未配置对应 LG / SM 根目录时对应类型不读取；视觉数据目录只扫描当前目录和一级工站子目录。
   - 页面提供“固定工艺参数”全屏弹窗，用于查看不会随 SN 变化的设备性能数据；当前按 LG / SM 分开管理固定数据，读取 `FixedParameterLgFilePath`、`FixedParameterSmFilePath`、`FixedParameterLgRecheckFilePath`、`FixedParameterSmRecheckFilePath`、`FixedParameterLgImprintImagePath` 与 `FixedParameterSmImprintImagePath`，默认路径为 `C:\EW-FactoryMind\Doc\视觉数据-523\吸头刚性精度-LG.xlsx`、`C:\EW-FactoryMind\Doc\视觉数据-523\吸头刚性精度-SM.xlsx`、`C:\EW-FactoryMind\Doc\视觉数据-523\LG\校验块复检-LG-523.xls`、`C:\EW-FactoryMind\Doc\视觉数据-523\SM\SM小铁片数据.xlsx`、`C:\EW-FactoryMind\Doc\视觉数据-523\LG` 与 `C:\EW-FactoryMind\Doc\视觉数据-523\SM`；刚性精度文件默认只读取 Sheet1，查看项不展示 Sheet1 后缀，复检文件读取全部工位工作表并兼容有表头/无表头数据，统一映射为 `Time/工站/SN/上距离/下距离/左距离/右距离/角度/左右/上下/OKNG`；压印均匀度图片路径可配置为目录或单个图片文件，目录模式扫描当前目录下 `.jpg/.jpeg/.png/.bmp/.gif/.webp`，弹窗以查看项展示图片预览和文件元数据；查看项左侧勾选框控制该项是否进入参数推荐的 LLM 输入摘要，取消勾选会保存到 `FixedParameterPromptExcludedKeys`；弹窗基于表内数值列绘制可滚轮缩放、双击重置、鼠标悬停显示数值的曲线图，曲线图不标记跳变点。
-  - 右侧保留“SN 工艺数据”“固定工艺参数”和“参数推荐”卡片；“工艺配置”入口保留在页面上方工具栏。点击查看 SN 数据后打开独立 `ProcessSnDataWindow`，按当前日期范围分别从 LG / SM 出站数据加载 SN 列表，列表与详情标题展示 SN 类型，选择单个 SN 后只按该类型的数据根目录读取详细工艺数据；当前会从出站数据提取组装压力、组装对位补偿与高度字段，从 PressureData 原始 CSV 计算压力曲线点数、最大/最小压力，并按有效压力段内的峰值前局部回落谷点识别正常跳变，跳变幅度 `Δ=跳变谷底压力-跳变前峰值压力`；若未识别到正常跳变但曲线在应跳变位置出现缓慢平台并随后继续上升，则输出 `异常跳变` 类型及平台起点、平台终点、平台压差数据；若正常跳变与平台型异常跳变都未识别到，则输出 `NG` 与“未识别跳变”，不补充兜底坐标和幅度；同一 SN 存在多条压力曲线时优先选择大幅跳变曲线，小幅跳变之间再按最大压力与文件顺序稳定选择；详情页不再使用 PressurePIC 图片，直接按 PressureData 点位绘制压力曲线，并标注最大点、跳变峰谷点、异常平台点或 NG 状态；起步低压段抖动不生成跳变点数据，有效压力段内可识别量化级别的小回落；详情页不再展示关联文件列表。参数推荐弹窗通过 `ProcessParameterRecommendationService` 复用 SN 查询和固定参数读取结果，支持在 LG / SM 中选择一种类型单独生成，只读取所选类型的 SN 与固定参数；生成时使用批量样本路径一次读取出站表、按所选样本建立 PressureData 候选文件索引，并按压力曲线文件大小与修改时间缓存曲线特征，避免逐个 SN 重复扫盘；输出候选参数的中位数、P10-P90 推荐范围、样本数、置信度与依据，并生成可复制给 LLM 的输入摘要；当前不直接调用 Dify。
+  - 右侧保留“SN 工艺数据”“固定工艺参数”和“参数推荐”卡片；“工艺配置”入口保留在页面上方工具栏。点击查看 SN 数据后打开独立 `ProcessSnDataWindow`，按当前日期范围分别从 LG / SM 出站数据加载 SN 列表，列表与详情标题展示 SN 类型，选择单个 SN 后只按该类型的数据根目录读取详细工艺数据；当前会从出站数据提取组装压力、组装对位补偿与高度字段，从 PressureData 原始 CSV 计算压力曲线点数、最大/最小压力，并按有效压力段内的峰值前局部回落谷点识别正常跳变，跳变幅度 `Δ=跳变谷底压力-跳变前峰值压力`；若未识别到正常跳变但曲线在应跳变位置出现缓慢平台并随后继续上升，则输出 `异常跳变` 类型及平台起点、平台终点、平台压差数据；若正常跳变与平台型异常跳变都未识别到，则输出 `NG` 与“未识别跳变”，不补充兜底坐标和幅度；同一 SN 存在多条压力曲线时优先选择大幅跳变曲线，小幅跳变之间再按最大压力与文件顺序稳定选择；详情页不再使用 PressurePIC 图片，直接按 PressureData 点位绘制压力曲线，并标注最大点、跳变峰谷点、异常平台点或 NG 状态；起步低压段抖动不生成跳变点数据，有效压力段内可识别量化级别的小回落；详情页不再展示关联文件列表。参数推荐弹窗通过 `ProcessParameterRecommendationService` 复用 SN 查询和固定参数读取结果，支持在 LG / SM 中选择一种类型单独生成，只读取所选类型的 SN 与固定参数；生成时使用当前日期范围内全部去重 SN，不再按 800 条截断，并通过批量样本路径一次读取出站表、按所选样本建立 PressureData 候选文件索引，按压力曲线文件大小与修改时间缓存曲线特征，避免逐个 SN 重复扫盘；输出候选参数的中位数、P10-P90 推荐范围、样本数、置信度与依据，并生成可复制给 LLM 的输入摘要；当前不直接调用 Dify。
   - B2B 视觉数据解析能力保留在 `ProcessBarcodeDataService.LoadVisualRecords`，会读取 `.xlsx`，`.xls` 通过本机 OleDb 驱动 best-effort 读取，并关联同目录/一级工站目录图片；当前视觉记录不接入 `ProcessSnDataWindow` 展示，后续处理入口另行安排。
   - 页面提供“工艺库”窗口用于切换工艺，当前仅开放 B2B；该模块不写入 `AppConfig.json`。
 - **ReportsCenterView**：
@@ -244,7 +247,7 @@
   - 当前已收缩为模块状态门禁，仅提供 `ModuleEnabled` 判断智能体控制模块是否冻结。
 - **ConfigView**：
   - `AppConfig.json` 可视化编辑、重载、保存、校验并广播 `ConfigChanged`。
-  - 设置页提供 `ProductionLogPath`、`AlarmLogPath`、`MachineStateLogPath`、`MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`、各业务 Key（含 `MachineStateKey`）、`MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule`、`EnableAutoWindowsNotification` 等配置入口；本地路由链路使用 `BrainKey` 与 `ExecutorKey` 分别调用主脑与执行器 workflow。
+  - 设置页提供 `ProductionLogPath`、`AlarmLogPath`、`MachineStateLogPath`、`MCPServerIP`、`MachineCommandBaseUrl`、`WorkHttpServerPrefix`、`URL`、各业务 Key（含 `MachineStateKey`、`ProcessAnalysisKey`）、`MachineCode`、`User`、`TitleBarText`、`ClearMachineAlarmsShadowMode`、`EnableAgentControlModule`、`EnableAutoWindowsNotification` 等配置入口；本地路由链路使用 `BrainKey` 与 `ExecutorKey` 分别调用主脑与执行器 workflow。
   - `TitleBarText` 用于主窗体顶部标题栏中间文案，保存后会通过 `ConfigChanged` 动态生效。
   - `UiLanguage` 仅作为共享配置兼容字段保留；当前界面固定使用中文，设置页不再提供英文切换模块。
   - `MachineCommandBaseUrl` 供 McpServer 机台命令工具使用；`WorkHttpServerPrefix` 供主窗体本地 `WorkHttpServer` 监听使用，这两项保存后需重启程序生效。

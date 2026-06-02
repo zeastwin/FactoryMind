@@ -146,6 +146,13 @@ namespace EW_Assistant.Settings
             set { if (_machineStateKey != value) { _machineStateKey = value; OnPropertyChanged(); } }
         }
 
+        private string _processAnalysisKey = string.Empty;
+        public string ProcessAnalysisKey
+        {
+            get => _processAnalysisKey;
+            set { if (_processAnalysisKey != value) { _processAnalysisKey = value; OnPropertyChanged(); } }
+        }
+
         private string _earlyWarningKey = string.Empty;
         public string EarlyWarningKey
         {
@@ -284,6 +291,7 @@ namespace EW_Assistant.Settings
             ExecutorKey = source.ExecutorKey;
             ReportKey = source.ReportKey;
             MachineStateKey = source.MachineStateKey;
+            ProcessAnalysisKey = source.ProcessAnalysisKey;
             EarlyWarningKey = source.EarlyWarningKey;
             PerformanceKey = source.PerformanceKey;
             EnablePerformanceMonitor = source.EnablePerformanceMonitor;

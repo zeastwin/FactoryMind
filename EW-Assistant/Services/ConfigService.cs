@@ -163,6 +163,8 @@ namespace EW_Assistant.Services
                 cfg.ReportKey = string.Empty;
             if (cfg.MachineStateKey == null)
                 cfg.MachineStateKey = string.Empty;
+            if (cfg.ProcessAnalysisKey == null)
+                cfg.ProcessAnalysisKey = string.Empty;
             if (cfg.BrainKey == null)
                 cfg.BrainKey = string.Empty;
             if (cfg.ExecutorKey == null)

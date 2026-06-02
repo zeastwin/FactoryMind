@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:md="clr-namespace:MdXaml;assembly=MdXaml"
              xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
              mc:Ignorable="d"
              FontFamily="Microsoft YaHei UI, Microsoft YaHei"
@@ -135,6 +136,49 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style x:Key="VariantRadioButtonStyle" TargetType="RadioButton">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="MinWidth" Value="54"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="#334155"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#EFF6FF"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#93C5FD"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2563EB"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#2563EB"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Background" Value="#F1F5F9"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#E2E8F0"/>
+                                <Setter Property="Foreground" Value="#94A3B8"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <Grid Background="#F5F7FB">
@@ -179,7 +223,7 @@
                             Orientation="Horizontal"
                             VerticalAlignment="Center">
                     <Border x:Name="DateRangeAnchor"
-                            Width="392"
+                            Width="366"
                             Margin="0,0,10,0"
                             Padding="10,8"
                             Background="White"
@@ -240,6 +284,28 @@
                                         Click="DateRangeToggleButton_Click"/>
                             </Grid>
                         </Border>
+
+                    <Border Margin="0,0,10,0"
+                            Padding="4"
+                            Background="#F8FAFC"
+                            BorderBrush="#CBD5E1"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Content="LG"
+                                         Margin="0,0,4,0"
+                                         GroupName="ProcessAnalysisVariant"
+                                         Style="{StaticResource VariantRadioButtonStyle}"
+                                         IsEnabled="{Binding IsLgAnalysisVariantAvailable}"
+                                         IsChecked="{Binding IsLgAnalysisVariantSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                            <RadioButton Content="SM"
+                                         GroupName="ProcessAnalysisVariant"
+                                         Style="{StaticResource VariantRadioButtonStyle}"
+                                         IsEnabled="{Binding IsSmAnalysisVariantAvailable}"
+                                         IsChecked="{Binding IsSmAnalysisVariantSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                        </StackPanel>
+                    </Border>
 
                     <Button Content="工艺配置"
                             Margin="0,0,8,0"
@@ -357,137 +423,57 @@
             </Grid.ColumnDefinitions>
 
             <Grid Grid.Column="0">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="12"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="12"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-
-                <primitives:UniformGrid Grid.Row="0" Columns="4">
-                    <Border Margin="0,0,8,0" Style="{StaticResource PanelBorderStyle}">
-                        <StackPanel>
-                            <TextBlock Text="因子数量"
-                                       Foreground="#64748B"
-                                       FontSize="12"/>
-                            <TextBlock Text="{Binding KeyFactors.Count}"
-                                       Margin="0,8,0,0"
-                                       FontSize="24"
-                                       FontWeight="SemiBold"
-                                       Foreground="#0F172A"/>
-                        </StackPanel>
-                    </Border>
-                    <Border Margin="4,0" Style="{StaticResource PanelBorderStyle}">
-                        <StackPanel>
-                            <TextBlock Text="高关注"
-                                       Foreground="#64748B"
-                                       FontSize="12"/>
-                            <TextBlock Text="{Binding HighAttentionCount}"
-                                       Margin="0,8,0,0"
-                                       FontSize="24"
-                                       FontWeight="SemiBold"
-                                       Foreground="#B91C1C"/>
-                        </StackPanel>
-                    </Border>
-                    <Border Margin="4,0" Style="{StaticResource PanelBorderStyle}">
-                        <StackPanel>
-                            <TextBlock Text="数据源"
-                                       Foreground="#64748B"
-                                       FontSize="12"/>
-                            <TextBlock Text="{Binding DataSourceStatusText}"
-                                       Margin="0,8,0,0"
-                                       FontSize="24"
-                                       FontWeight="SemiBold"
-                                       Foreground="#92400E"/>
-                        </StackPanel>
-                    </Border>
-                    <Border Margin="8,0,0,0" Style="{StaticResource PanelBorderStyle}">
-                        <StackPanel>
-                            <TextBlock Text="规则状态"
-                                       Foreground="#64748B"
-                                       FontSize="12"/>
-                            <TextBlock Text="{Binding RuleStatusText}"
-                                       Margin="0,8,0,0"
-                                       FontSize="24"
-                                       FontWeight="SemiBold"
-                                       Foreground="#92400E"/>
-                        </StackPanel>
-                    </Border>
-                </primitives:UniformGrid>
-
-                <Border Grid.Row="2" Style="{StaticResource PanelBorderStyle}">
+                <Border Style="{StaticResource PanelBorderStyle}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-
-                        <TextBlock Text="AI分析结论"
-                                   Style="{StaticResource SectionTitleStyle}"/>
-
-                        <TextBlock Grid.Row="1"
-                                   Text="{Binding AiConclusionSummary}"
-                                   Margin="0,10,0,0"
-                                   Foreground="#334155"
-                                   FontSize="14"
-                                   TextWrapping="Wrap"
-                                   LineHeight="22"/>
-                    </Grid>
-                </Border>
-
-                <Border Grid.Row="4" Style="{StaticResource PanelBorderStyle}">
-                    <Grid>
-                        <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Text="关键影响因素"
-                                   Style="{StaticResource SectionTitleStyle}"/>
+                        <DockPanel Grid.Row="0">
+                            <StackPanel DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                <Button Content="复制回答"
+                                        Margin="0,0,8,0"
+                                        Style="{StaticResource OutlineActionButtonStyle}"
+                                        Click="CopyAiConclusionButton_Click"/>
+                                <Button Content="导出TXT"
+                                        Margin="0,0,8,0"
+                                        Style="{StaticResource OutlineActionButtonStyle}"
+                                        IsEnabled="{Binding CanExportAiConclusion}"
+                                        Click="ExportAiConclusionTextButton_Click"/>
+                                <Button Content="导出PDF"
+                                        Margin="0,0,8,0"
+                                        Style="{StaticResource OutlineActionButtonStyle}"
+                                        IsEnabled="{Binding CanExportAiConclusion}"
+                                        Click="ExportAiConclusionPdfButton_Click"/>
+                                <Button Content="{Binding GenerateProcessAnalysisButtonText}"
+                                        Style="{StaticResource ActionButtonStyle}"
+                                        IsEnabled="{Binding CanGenerateProcessAnalysis}"
+                                        Click="GenerateProcessAnalysisButton_Click"/>
+                            </StackPanel>
+                            <TextBlock Text="AI分析结论"
+                                       Style="{StaticResource SectionTitleStyle}"
+                                       VerticalAlignment="Center"/>
+                        </DockPanel>
 
-                        <DataGrid Grid.Row="1"
-                                  Margin="0,12,0,0"
-                                  ItemsSource="{Binding KeyFactors}"
-                                  AutoGenerateColumns="False"
-                                  CanUserAddRows="False"
-                                  CanUserDeleteRows="False"
-                                  CanUserResizeRows="False"
-                                  IsReadOnly="True"
-                                  HeadersVisibility="Column"
-                                  GridLinesVisibility="Horizontal"
-                                  BorderBrush="#E5E7EB"
-                                  RowHeaderWidth="0"
-                                  Background="White"
-                                  AlternatingRowBackground="#F8FAFC">
-                            <DataGrid.Columns>
-                                <DataGridTemplateColumn Header="影响因子"
-                                                        Width="1.05*">
-                                    <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <Grid Margin="0,2">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="4"/>
-                                                    <ColumnDefinition Width="8"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                </Grid.ColumnDefinitions>
-                                                <Border Grid.Column="0"
-                                                        Background="{Binding HeatBrush}"
-                                                        CornerRadius="2"
-                                                        ToolTip="{Binding HeatText}"/>
-                                                <TextBlock Grid.Column="2"
-                                                           Text="{Binding Factor}"
-                                                           VerticalAlignment="Center"
-                                                           Foreground="#111827"/>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellTemplate>
-                                </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="管控标准 / 参数"
-                                                    Width="1.7*"
-                                                    Binding="{Binding ControlStandard}"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
+                        <TextBlock Grid.Row="1"
+                                   Text="{Binding ProcessAnalysisStatusText}"
+                                   Margin="0,12,0,0"
+                                   Foreground="#64748B"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"/>
+
+                        <md:MarkdownScrollViewer Grid.Row="2"
+                                                 Markdown="{Binding AiConclusionSummary}"
+                                                 Margin="0,10,0,0"
+                                                 MinHeight="360"
+                                                 Padding="0"
+                                                 Background="White"
+                                                 BorderThickness="0"
+                                                 VerticalScrollBarVisibility="Auto"
+                                                 FontSize="14"/>
                     </Grid>
                 </Border>
             </Grid>
@@ -500,10 +486,106 @@
                     <RowDefinition Height="12"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="12"/>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <Border Grid.Row="0" Style="{StaticResource PanelBorderStyle}">
+                <Button x:Name="KeyFactorsPopupAnchor"
+                        Grid.Row="0"
+                        Content="关键影响因素"
+                        HorizontalAlignment="Stretch"
+                        Style="{StaticResource OutlineActionButtonStyle}"
+                        Click="OpenKeyFactorsPopupButton_Click"/>
+
+                <primitives:Popup x:Name="KeyFactorsPopup"
+                                  PlacementTarget="{Binding ElementName=KeyFactorsPopupAnchor}"
+                                  Placement="Left"
+                                  HorizontalOffset="-8"
+                                  AllowsTransparency="True"
+                                  PopupAnimation="Fade"
+                                  StaysOpen="False">
+                    <Border Width="620"
+                            MaxHeight="460"
+                            Padding="14"
+                            Background="White"
+                            BorderBrush="#CBD5E1"
+                            BorderThickness="1"
+                            CornerRadius="10">
+                        <Border.Effect>
+                            <DropShadowEffect Color="#33000000" BlurRadius="18" ShadowDepth="0" Opacity="0.28"/>
+                        </Border.Effect>
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right"
+                                            Orientation="Horizontal">
+                                    <Button Content="保存标准"
+                                            Margin="0,0,8,0"
+                                            Style="{StaticResource DateRangeQuickButtonStyle}"
+                                            Click="SaveKeyFactorStandardsButton_Click"/>
+                                    <Button Content="收起"
+                                            Style="{StaticResource DateRangeQuickButtonStyle}"
+                                            Click="CloseKeyFactorsPopup_Click"/>
+                                </StackPanel>
+                                <TextBlock Text="关键影响因素"
+                                           Style="{StaticResource SectionTitleStyle}"
+                                           VerticalAlignment="Center"/>
+                            </DockPanel>
+
+                            <DataGrid x:Name="KeyFactorsDataGrid"
+                                      Grid.Row="1"
+                                      Margin="0,12,0,0"
+                                      MaxHeight="390"
+                                      ItemsSource="{Binding KeyFactors}"
+                                      AutoGenerateColumns="False"
+                                      CanUserAddRows="False"
+                                      CanUserDeleteRows="False"
+                                      CanUserResizeRows="False"
+                                      IsReadOnly="False"
+                                      HeadersVisibility="Column"
+                                      GridLinesVisibility="Horizontal"
+                                      BorderBrush="#E5E7EB"
+                                      RowHeaderWidth="0"
+                                      Background="White"
+                                      AlternatingRowBackground="#F8FAFC">
+                                <DataGrid.Columns>
+                                    <DataGridTemplateColumn Header="影响因子"
+                                                            IsReadOnly="True"
+                                                            Width="1.05*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="4"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Grid.Column="0"
+                                                            Background="{Binding HeatBrush}"
+                                                            CornerRadius="2"
+                                                            ToolTip="{Binding HeatText}"/>
+                                                    <TextBlock Grid.Column="2"
+                                                               Text="{Binding Factor}"
+                                                               VerticalAlignment="Center"
+                                                               Foreground="#111827"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="管控标准 / 参数"
+                                                        Width="1.7*"
+                                                        Binding="{Binding ControlStandard, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Border>
+                </primitives:Popup>
+
+                <Border Grid.Row="2" Style="{StaticResource PanelBorderStyle}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -531,7 +613,7 @@
                     </Grid>
                 </Border>
 
-                <Border Grid.Row="2" Style="{StaticResource PanelBorderStyle}">
+                <Border Grid.Row="4" Style="{StaticResource PanelBorderStyle}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -559,7 +641,7 @@
                     </Grid>
                 </Border>
 
-                <Border Grid.Row="4" Style="{StaticResource PanelBorderStyle}">
+                <Border Grid.Row="6" Style="{StaticResource PanelBorderStyle}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -587,63 +669,6 @@
                     </Grid>
                 </Border>
 
-                <Border Grid.Row="6" Style="{StaticResource PanelBorderStyle}">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-
-                        <TextBlock Text="风险热度"
-                                   Style="{StaticResource SectionTitleStyle}"/>
-
-                        <ItemsControl Grid.Row="1"
-                                      Margin="0,12,0,0"
-                                      ItemsSource="{Binding RiskHighlights}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Margin="0,0,0,10"
-                                            Padding="12"
-                                            Background="#F8FAFC"
-                                            BorderBrush="#E5E7EB"
-                                            BorderThickness="1"
-                                            CornerRadius="6">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="10"/>
-                                                <ColumnDefinition Width="10"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Ellipse Grid.Column="0"
-                                                     Width="8"
-                                                     Height="8"
-                                                     Margin="0,5,0,0"
-                                                     VerticalAlignment="Top"
-                                                     Fill="{Binding AccentBrush}"/>
-                                            <StackPanel Grid.Column="2">
-                                                <DockPanel>
-                                                    <TextBlock Text="{Binding Title}"
-                                                               FontWeight="SemiBold"
-                                                               Foreground="#111827"
-                                                               DockPanel.Dock="Left"/>
-                                                    <TextBlock Text="{Binding CountText}"
-                                                               Foreground="#64748B"
-                                                               FontSize="12"
-                                                               DockPanel.Dock="Right"/>
-                                                </DockPanel>
-                                                <TextBlock Text="{Binding Description}"
-                                                           Margin="0,6,0,0"
-                                                           Foreground="#64748B"
-                                                           FontSize="13"
-                                                           TextWrapping="Wrap"/>
-                                            </StackPanel>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </Grid>
-                </Border>
             </Grid>
         </Grid>
     </Grid>

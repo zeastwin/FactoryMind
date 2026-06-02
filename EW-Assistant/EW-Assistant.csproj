@@ -216,6 +216,9 @@
     <Compile Include="Services\Processes\ProcessBarcodeDataService.cs" />
     <Compile Include="Services\Processes\ProcessDataSourceConfig.cs" />
     <Compile Include="Services\Processes\ProcessDataSourceConfigService.cs" />
+    <Compile Include="Services\Processes\ProcessFactorStandardService.cs" />
+    <Compile Include="Services\Processes\ProcessAnalysisExportService.cs" />
+    <Compile Include="Services\Processes\ProcessAnalysisWorkflowClient.cs" />
     <Compile Include="Services\Processes\ProcessParameterRecommendationService.cs" />
     <!-- LLM Workflow 客户端 -->
     <Compile Include="Services\Reports\LlmWorkflowClient.cs" />

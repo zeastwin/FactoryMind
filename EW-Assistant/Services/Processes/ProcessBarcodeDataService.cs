@@ -113,24 +113,27 @@ namespace EW_Assistant.Services.Processes
             ProcessDataSourceConfig config,
             IEnumerable<DateTime> queryDates,
             string variantCode,
-            int maxSamplesPerVariant)
+            int? maxSamplesPerVariant)
         {
             var batch = new ProcessRecommendationSampleBatch();
             if (config == null || !config.HasQueryPath)
                 return batch;
 
             var dates = NormalizeQueryDates(queryDates);
-            var limit = Math.Max(1, maxSamplesPerVariant);
             foreach (var scope in ResolveQueryScopes(config, variantCode))
             {
-                var samples = LoadOutputRecommendationSamples(config, dates, scope, limit);
+                var samples = LoadOutputRecommendationSamples(config, dates, scope, maxSamplesPerVariant);
                 AddPressureCurveRecommendationValues(config, dates, scope, samples);
                 foreach (var sample in samples.Items)
                     batch.Samples.Add(sample);
 
-                batch.VariantSampleSummaries.Add(
-                    scope.Name + " " + samples.Items.Count.ToString(CultureInfo.InvariantCulture)
-                    + "/" + samples.TotalCount.ToString(CultureInfo.InvariantCulture) + " 条SN");
+                var summary = scope.Name + " " + samples.Items.Count.ToString(CultureInfo.InvariantCulture);
+                if (samples.Items.Count != samples.TotalCount)
+                {
+                    summary += "/" + samples.TotalCount.ToString(CultureInfo.InvariantCulture);
+                }
+
+                batch.VariantSampleSummaries.Add(summary + " 条SN");
             }
 
             return batch;
@@ -332,7 +335,7 @@ namespace EW_Assistant.Services.Processes
             ProcessDataSourceConfig config,
             IReadOnlyList<DateTime> queryDates,
             ProcessDataSourceScope scope,
-            int limit)
+            int? limit)
         {
             var result = new RecommendationScopeSamples();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -371,11 +374,13 @@ namespace EW_Assistant.Services.Processes
             }
 
             result.TotalCount = seen.Count;
-            result.Items.AddRange(allItems
+            var ordered = allItems
                 .OrderByDescending(x => x.DateText, StringComparer.OrdinalIgnoreCase)
                 .ThenByDescending(x => x.DisplayTime, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(x => x.Barcode, StringComparer.OrdinalIgnoreCase)
-                .Take(limit));
+                .ThenBy(x => x.Barcode, StringComparer.OrdinalIgnoreCase);
+            result.Items.AddRange(limit.HasValue
+                ? ordered.Take(Math.Max(1, limit.Value))
+                : ordered);
             return result;
         }
 
