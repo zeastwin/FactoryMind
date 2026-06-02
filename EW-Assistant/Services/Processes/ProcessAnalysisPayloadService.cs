@@ -39,8 +39,6 @@ namespace EW_Assistant.Services.Processes
 
         private static readonly string[] PressureMetrics =
         {
-            "S2_工位1保压压力",
-            "S2_工位2保压压力",
             "S2_扣B2B峰值",
             "S2_扣B2B谷值"
         };
@@ -191,7 +189,7 @@ namespace EW_Assistant.Services.Processes
                     + " 的";
             }
 
-            return "分析 " + scope + " B2B 组装过程指标。请结合指标字段角色、已对齐SN样本和压力曲线统计，区分有效过程指标、站别互斥字段、零值混合字段、算法状态和工程关注方向；重点覆盖出站高度、压力、对位补偿、压力曲线跳变识别结果，以及异常跳变的日期和工位分布。输出面向管理汇报的数据概览、关键发现、核心结论和建议。";
+            return "分析 " + scope + " B2B 组装过程指标。请结合已对齐SN样本、过程指标分布和压力曲线统计，区分有效过程指标、曲线识别结果和工程关注方向；重点覆盖出站高度、扣B2B峰值/谷值、对位补偿、压力曲线跳变识别结果，以及异常跳变的日期和工位分布。输出面向正式工艺汇报的数据概览、关键发现、核心结论和建议。";
         }
 
         private static JObject BuildActiveDateCoverageJson(
@@ -382,8 +380,7 @@ namespace EW_Assistant.Services.Processes
 
         private static bool ShouldIncludeStationStatistics(string fieldRole, double zeroRatio)
         {
-            return string.Equals(fieldRole, "station_exclusive_metric", StringComparison.Ordinal)
-                || zeroRatio >= 0.05;
+            return zeroRatio >= 0.05;
         }
 
         private static bool IsCoreOrDataQualityMetric(JObject item)
@@ -471,9 +468,6 @@ namespace EW_Assistant.Services.Processes
             if (zeroRatio >= 0.95)
                 return "placeholder_or_inactive";
 
-            if (IsStationExclusiveMetric(metricName))
-                return "station_exclusive_metric";
-
             if (uniqueValueCount <= 1)
                 return "fixed_or_constant";
 
@@ -491,8 +485,6 @@ namespace EW_Assistant.Services.Processes
                     return "极小浮点占位值，按无效占位理解，不作为有效补偿量分析";
                 case "placeholder_or_inactive":
                     return "固定0/占位/未启用通道优先";
-                case "station_exclusive_metric":
-                    return "按组装工位互斥触发，非对应工位0值已剔除，匹配工位内0值仍按可能过程异常保留";
                 case "fixed_or_constant":
                     return "样本内固定或几乎不变化，优先按基准/占位/未动态参与理解";
                 case "zero_mixed_metric":
@@ -502,37 +494,6 @@ namespace EW_Assistant.Services.Processes
                 default:
                     return string.Empty;
             }
-        }
-
-        private static bool IsStationExclusiveMetric(string metricName)
-        {
-            var name = metricName ?? string.Empty;
-            return name.IndexOf("工位1", StringComparison.OrdinalIgnoreCase) >= 0
-                || name.IndexOf("工位2", StringComparison.OrdinalIgnoreCase) >= 0;
-        }
-
-        private static bool ShouldSkipStationExclusiveZero(string metricName, string station, double value)
-        {
-            if (!IsZeroLike(value))
-                return false;
-
-            var expectedStation = ResolveMetricExpectedStation(metricName);
-            if (string.IsNullOrWhiteSpace(expectedStation) || string.IsNullOrWhiteSpace(station))
-                return false;
-
-            return !string.Equals(expectedStation, station, StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static string ResolveMetricExpectedStation(string metricName)
-        {
-            var name = metricName ?? string.Empty;
-            if (name.IndexOf("工位1", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "1";
-
-            if (name.IndexOf("工位2", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "2";
-
-            return string.Empty;
         }
 
         private static bool ShouldSkipPhysicallyInvalidMetricValue(string category, string metricName, double value)
@@ -711,9 +672,6 @@ namespace EW_Assistant.Services.Processes
                     continue;
 
                 if (!TryExtractNumber(pair.Value, out var value))
-                    continue;
-
-                if (ShouldSkipStationExclusiveZero(name, station, value))
                     continue;
 
                 if (ShouldSkipPhysicallyInvalidMetricValue(category, name, value))
