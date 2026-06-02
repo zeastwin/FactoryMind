@@ -188,7 +188,7 @@
                     </TabItem>
 
                     <TabItem Header="数据限制">
-                        <TextBox Text="{Binding DataLimitationText}"
+                        <TextBox Text="{Binding DataLimitationText, Mode=OneWay}"
                                  IsReadOnly="True"
                                  AcceptsReturn="True"
                                  TextWrapping="Wrap"
@@ -205,14 +205,14 @@
                                 <RowDefinition Height="8"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
-                            <TextBox Text="{Binding ProcessTaskText}"
+                            <TextBox Text="{Binding ProcessTaskText, Mode=OneWay}"
                                      IsReadOnly="True"
                                      TextWrapping="Wrap"
                                      BorderBrush="#CBD5E1"
                                      Background="#F8FAFC"
                                      Padding="8"/>
                             <TextBox Grid.Row="2"
-                                     Text="{Binding PayloadJsonText}"
+                                     Text="{Binding PayloadJsonText, Mode=OneWay}"
                                      IsReadOnly="True"
                                      AcceptsReturn="True"
                                      TextWrapping="NoWrap"

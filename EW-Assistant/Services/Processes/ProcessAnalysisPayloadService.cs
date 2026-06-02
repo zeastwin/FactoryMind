@@ -1393,7 +1393,7 @@ namespace EW_Assistant.Services.Processes
                 return Directory.EnumerateFiles(
                     directory,
                     string.IsNullOrWhiteSpace(pattern) ? "*.*" : pattern,
-                    SearchOption.AllDirectories);
+                    System.IO.SearchOption.AllDirectories);
             }
             catch
             {
@@ -1401,7 +1401,7 @@ namespace EW_Assistant.Services.Processes
             }
         }
 
-        private static string GetFirstValue(Dictionary<string, string> row, params string[] names)
+        private static string GetFirstValue(IDictionary<string, string> row, params string[] names)
         {
             if (row == null)
                 return string.Empty;
