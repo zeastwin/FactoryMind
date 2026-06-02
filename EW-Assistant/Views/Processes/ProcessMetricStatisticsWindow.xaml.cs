@@ -26,9 +26,6 @@ namespace EW_Assistant.Views.Processes
         public ObservableCollection<ProcessPressureStatisticViewItem> PressureItems { get; } =
             new ObservableCollection<ProcessPressureStatisticViewItem>();
 
-        public ObservableCollection<ProcessFixedReferenceViewItem> FixedReferenceItems { get; } =
-            new ObservableCollection<ProcessFixedReferenceViewItem>();
-
         public ObservableCollection<ProcessVariantOption> VariantOptions { get; } =
             new ObservableCollection<ProcessVariantOption>
             {
@@ -207,7 +204,6 @@ namespace EW_Assistant.Views.Processes
             DataLimitationText = string.Empty;
             MetricItems.Clear();
             PressureItems.Clear();
-            FixedReferenceItems.Clear();
 
             try
             {
@@ -261,12 +257,6 @@ namespace EW_Assistant.Views.Processes
 
             AddPressureItems(data["pressure_curve_statistics"] as JObject);
 
-            foreach (var item in data["fixed_reference_data"] as JArray ?? new JArray())
-            {
-                if (item is JObject obj)
-                    FixedReferenceItems.Add(CreateFixedReferenceItem(obj));
-            }
-
             DataLimitationText = string.Join(Environment.NewLine,
                 (data["data_limitations"] as JArray ?? new JArray())
                 .Select((x, i) => (i + 1).ToString(CultureInfo.InvariantCulture) + ". " + TokenText(x))
@@ -280,7 +270,6 @@ namespace EW_Assistant.Views.Processes
             {
                 Category = TokenText(obj["category"]),
                 Metric = TokenText(obj["metric"]),
-                Source = TokenText(obj["source"]),
                 FieldRole = TokenText(obj["field_role"]),
                 SampleCount = TokenText(obj["sample_count"]),
                 Median = TokenText(obj["median"]),
@@ -293,24 +282,6 @@ namespace EW_Assistant.Views.Processes
             };
         }
 
-        private static ProcessFixedReferenceViewItem CreateFixedReferenceItem(JObject obj)
-        {
-            var extraParts = new List<string>();
-            if (obj["image_count"] != null)
-                extraParts.Add("图片 " + TokenText(obj["image_count"]) + " 张");
-            if (obj["file_size_bytes"] != null)
-                extraParts.Add("大小 " + TokenText(obj["file_size_bytes"]) + " bytes");
-
-            return new ProcessFixedReferenceViewItem
-            {
-                Name = TokenText(obj["name"]),
-                Type = TokenText(obj["type"]),
-                Status = TokenText(obj["status"]),
-                Extra = string.Join("；", extraParts),
-                Path = TokenText(obj["path"])
-            };
-        }
-
         private void AddPressureItems(JObject obj)
         {
             if (obj == null)
@@ -319,15 +290,11 @@ namespace EW_Assistant.Views.Processes
             AddPressureGroupItems("全部曲线", obj);
 
             AddCountItems("曲线关联类型", obj["curve_linkage_counts"] as JObject, "曲线文件按SN关联状态计数");
-
-            AddPressureGroupItems("SN关联曲线", obj["sn_linked_curves"] as JObject);
-            AddPressureGroupItems("未匹配SN曲线", obj["unlinked_sn_curves"] as JObject);
-
-            var byStation = obj["by_station"] as JObject;
-            if (byStation != null)
+            var jumpTypeByStation = obj["jump_type_counts_by_station"] as JObject;
+            if (jumpTypeByStation != null)
             {
-                foreach (var property in byStation.Properties())
-                    AddPressureGroupItems("工位" + property.Name, property.Value as JObject);
+                foreach (var property in jumpTypeByStation.Properties())
+                    AddCountItems("工位" + property.Name + "/跳变类型", property.Value as JObject, "按曲线文件名工位统计跳变状态");
             }
         }
 
@@ -507,7 +474,6 @@ namespace EW_Assistant.Views.Processes
     {
         public string Category { get; set; } = string.Empty;
         public string Metric { get; set; } = string.Empty;
-        public string Source { get; set; } = string.Empty;
         public string FieldRole { get; set; } = string.Empty;
         public string SampleCount { get; set; } = string.Empty;
         public string Median { get; set; } = string.Empty;
@@ -529,15 +495,6 @@ namespace EW_Assistant.Views.Processes
         public string Min { get; set; } = string.Empty;
         public string Max { get; set; } = string.Empty;
         public string Note { get; set; } = string.Empty;
-    }
-
-    public sealed class ProcessFixedReferenceViewItem
-    {
-        public string Name { get; set; } = string.Empty;
-        public string Type { get; set; } = string.Empty;
-        public string Status { get; set; } = string.Empty;
-        public string Extra { get; set; } = string.Empty;
-        public string Path { get; set; } = string.Empty;
     }
 
     public sealed class ProcessVariantOption

@@ -125,7 +125,7 @@
                                   AlternatingRowBackground="#F8FAFC">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="类别" Binding="{Binding Category}" Width="120"/>
-                                <DataGridTextColumn Header="字段语义" Binding="{Binding FieldRole}" Width="145"/>
+                                <DataGridTextColumn Header="字段角色" Binding="{Binding FieldRole}" Width="145"/>
                                 <DataGridTextColumn Header="指标" Binding="{Binding Metric}" Width="1.6*"/>
                                 <DataGridTextColumn Header="样本" Binding="{Binding SampleCount}" Width="70"/>
                                 <DataGridTextColumn Header="中位数" Binding="{Binding Median}" Width="90"/>
@@ -135,7 +135,6 @@
                                 <DataGridTextColumn Header="非零P10-P90" Binding="{Binding NonZeroObservedRange}" Width="150"/>
                                 <DataGridTextColumn Header="零值" Binding="{Binding ZeroText}" Width="100"/>
                                 <DataGridTextColumn Header="提示" Binding="{Binding InterpretationHint}" Width="1.4*"/>
-                                <DataGridTextColumn Header="来源" Binding="{Binding Source}" Width="90"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </TabItem>
@@ -161,28 +160,6 @@
                                 <DataGridTextColumn Header="最小" Binding="{Binding Min}" Width="90"/>
                                 <DataGridTextColumn Header="最大" Binding="{Binding Max}" Width="90"/>
                                 <DataGridTextColumn Header="说明" Binding="{Binding Note}" Width="1.4*"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </TabItem>
-
-                    <TabItem Header="固定参考">
-                        <DataGrid ItemsSource="{Binding FixedReferenceItems}"
-                                  AutoGenerateColumns="False"
-                                  CanUserAddRows="False"
-                                  CanUserDeleteRows="False"
-                                  IsReadOnly="True"
-                                  HeadersVisibility="Column"
-                                  GridLinesVisibility="Horizontal"
-                                  BorderBrush="#E5E7EB"
-                                  RowHeaderWidth="0"
-                                  Background="White"
-                                  AlternatingRowBackground="#F8FAFC">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="名称" Binding="{Binding Name}" Width="1.2*"/>
-                                <DataGridTextColumn Header="类型" Binding="{Binding Type}" Width="150"/>
-                                <DataGridTextColumn Header="状态" Binding="{Binding Status}" Width="90"/>
-                                <DataGridTextColumn Header="补充信息" Binding="{Binding Extra}" Width="180"/>
-                                <DataGridTextColumn Header="路径" Binding="{Binding Path}" Width="2*"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </TabItem>
