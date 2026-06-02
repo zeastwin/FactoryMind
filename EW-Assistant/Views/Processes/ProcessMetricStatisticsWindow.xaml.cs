@@ -289,7 +289,6 @@ namespace EW_Assistant.Views.Processes
 
             AddPressureGroupItems("全部曲线", obj);
 
-            AddCountItems("曲线关联类型", obj["curve_linkage_counts"] as JObject, "曲线文件按SN关联状态计数");
             var jumpTypeByStation = obj["jump_type_counts_by_station"] as JObject;
             if (jumpTypeByStation != null)
             {

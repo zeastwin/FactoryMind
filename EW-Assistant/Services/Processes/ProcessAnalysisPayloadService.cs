@@ -26,9 +26,7 @@ namespace EW_Assistant.Services.Processes
         private const double TinyFloatPlaceholderTolerance = 1E-20;
         private const int MinimumValidPressureCurvePointCount = 20;
         private const string MissingEffectiveJumpKind = "未出现有效跳变";
-        private const string LinkedSnCurve = "sn_linked_curve";
         private const string BlankSnCurve = "blank_sn_curve";
-        private const string UnlinkedSnCurve = "unlinked_sn_curve";
 
         private static readonly string[] HeightMetrics =
         {
@@ -62,21 +60,16 @@ namespace EW_Assistant.Services.Processes
                 : FormatDateRange(dates);
             var rootPath = ResolveVariantRootPath(config, variant);
 
-            var outboundRecordCountByDate = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            var pressureCurveFileCountByDate = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            var pressureCurveSnLinkedCountByDate = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            var pressureCurveUnlinkedSnCountByDate = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var metricValues = new Dictionary<string, MetricAccumulator>(StringComparer.OrdinalIgnoreCase);
-            var pressureFeatures = new List<PressureCurveFeatureSummary>();
+            var outboundRecords = new List<OutboundProcessRecord>();
+            var allPressureFeatures = new List<PressureCurveFeatureSummary>();
             var outboundSnSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var outboundRecords = 0;
 
             foreach (var date in dates)
             {
                 var dateText = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                 var dateRoot = BuildDateRoot(rootPath, config, date);
                 var outputFile = BuildRelativePath(dateRoot, config?.OutputDataRelativePath);
-                var dailyRows = 0;
 
                 if (!string.IsNullOrWhiteSpace(outputFile) && File.Exists(outputFile))
                 {
@@ -86,15 +79,15 @@ namespace EW_Assistant.Services.Processes
                         if (string.IsNullOrWhiteSpace(sn))
                             continue;
 
-                        dailyRows++;
-                        outboundRecords++;
                         outboundSnSet.Add(sn);
-
-                        AddRecordMetricValues(metricValues, record);
+                        outboundRecords.Add(new OutboundProcessRecord
+                        {
+                            Sn = sn,
+                            DateText = dateText,
+                            Record = record
+                        });
                     }
                 }
-
-                outboundRecordCountByDate[dateText] = dailyRows;
             }
 
             foreach (var date in dates)
@@ -103,37 +96,36 @@ namespace EW_Assistant.Services.Processes
                 var dateRoot = BuildDateRoot(rootPath, config, date);
                 var pressureRoot = BuildRelativePath(dateRoot, config?.PressureCurveDataRelativePath);
                 var pressureFiles = EnumeratePressureCurveFilesSafe(pressureRoot, "*.csv").ToList();
-                var dailyCurves = 0;
-                var dailyLinked = 0;
-                var dailyUnlinked = 0;
                 foreach (var file in pressureFiles)
                 {
                     var feature = TryReadPressureCurve(file);
                     if (feature == null)
                         continue;
 
-                    ApplyPressureCurveMetadata(feature, file, pressureRoot, dateText, outboundSnSet);
+                    ApplyPressureCurveMetadata(feature, file, pressureRoot, dateText);
                     if (ShouldExcludePressureCurveFeature(feature))
                         continue;
 
-                    dailyCurves++;
-                    if (string.Equals(feature.LinkageType, LinkedSnCurve, StringComparison.Ordinal))
-                        dailyLinked++;
-                    else
-                        dailyUnlinked++;
-
-                    pressureFeatures.Add(feature);
+                    allPressureFeatures.Add(feature);
                 }
-
-                pressureCurveFileCountByDate[dateText] = dailyCurves;
-                pressureCurveSnLinkedCountByDate[dateText] = dailyLinked;
-                pressureCurveUnlinkedSnCountByDate[dateText] = dailyUnlinked;
             }
 
+            var matchedSnSet = BuildMatchedSnSet(outboundSnSet, allPressureFeatures);
+            var alignedOutboundRecords = outboundRecords
+                .Where(x => matchedSnSet.Contains(x.Sn))
+                .ToList();
+            var pressureFeatures = allPressureFeatures
+                .Where(x => matchedSnSet.Contains(x.Sn))
+                .ToList();
+            foreach (var outboundRecord in alignedOutboundRecords)
+                AddRecordMetricValues(metricValues, outboundRecord.Record);
+
+            var outboundRecordCountByDate = BuildOutboundCountByDate(alignedOutboundRecords);
+            var pressureCurveFileCountByDate = BuildPressureCountByDate(pressureFeatures);
             var processMetricStatistics = BuildProcessMetricStatistics(metricValues);
             var data = new JObject
             {
-                ["schema_version"] = "b2b_process_analysis_v2_4",
+                ["schema_version"] = "b2b_process_analysis_v2_5",
                 ["process"] = string.IsNullOrWhiteSpace(processName) ? "B2B" : processName,
                 ["analysis_mode"] = "single_variant_process_metric_analysis",
                 ["data_scope"] = new JObject
@@ -148,6 +140,7 @@ namespace EW_Assistant.Services.Processes
                     ["source"] = "local_preprocessed"
                 },
                 ["input_notes"] = new JArray(
+                    "本次分析仅使用出站数据与压力曲线均存在的SN样本。",
                     "出站数据按有效SN记录统计，空SN行不进入核心统计。",
                     "压力曲线按有效PressureData CSV统计，空SN曲线和明显无效曲线不进入核心统计。",
                     "未出现有效跳变是压力曲线关注状态，不等同产品OKNG或不良率。"),
@@ -158,11 +151,9 @@ namespace EW_Assistant.Services.Processes
                         "压力曲线特征：最大压力、跳变类型、正常跳变、异常平台、未出现有效跳变"),
                     ["sample_situation"] = new JObject
                     {
-                        ["outbound_records"] = outboundRecords,
-                        ["unique_outbound_sn"] = outboundSnSet.Count,
+                        ["aligned_outbound_records"] = alignedOutboundRecords.Count,
+                        ["aligned_unique_sn"] = matchedSnSet.Count,
                         ["pressure_curve_files"] = pressureFeatures.Count,
-                        ["pressure_curve_sn_linked_files"] = pressureFeatures.Count(x => string.Equals(x.LinkageType, LinkedSnCurve, StringComparison.Ordinal)),
-                        ["pressure_curve_unlinked_sn_files"] = pressureFeatures.Count(x => string.Equals(x.LinkageType, UnlinkedSnCurve, StringComparison.Ordinal)),
                         ["pressure_curve_unique_sn"] = pressureFeatures
                             .Where(x => !string.IsNullOrWhiteSpace(x.Sn))
                             .Select(x => x.Sn)
@@ -172,14 +163,11 @@ namespace EW_Assistant.Services.Processes
                     ["data_range"] = BuildActiveDateCoverageJson(
                         dates,
                         outboundRecordCountByDate,
-                        pressureCurveFileCountByDate,
-                        pressureCurveSnLinkedCountByDate,
-                        pressureCurveUnlinkedSnCountByDate)
+                        pressureCurveFileCountByDate)
                 },
-                ["sn_linkage_summary"] = BuildSnLinkageSummary(outboundSnSet, pressureFeatures),
                 ["process_metric_statistics"] = processMetricStatistics,
                 ["pressure_curve_statistics"] = BuildPressureCurveStatisticsJson(pressureFeatures),
-                ["data_limitations"] = BuildDataLimitations(outboundRecords, outboundSnSet.Count, pressureFeatures, processMetricStatistics)
+                ["data_limitations"] = BuildDataLimitations(processMetricStatistics)
             };
 
             return new ProcessAnalysisPayload
@@ -187,7 +175,7 @@ namespace EW_Assistant.Services.Processes
                 ProcessTask = BuildProcessTask(variant, rangeText),
                 ProcessDataJson = data.ToString(Formatting.None),
                 ProcessData = data,
-                OutboundRecordCount = outboundRecords,
+                OutboundRecordCount = alignedOutboundRecords.Count,
                 PressureCurveFileCount = pressureFeatures.Count,
                 ProcessMetricStatCount = processMetricStatistics.Count
             };
@@ -204,15 +192,13 @@ namespace EW_Assistant.Services.Processes
                     + " 的";
             }
 
-            return "分析 " + scope + " B2B 组装过程指标。请结合指标字段角色、SN关联关系和压力曲线统计，区分有效过程指标、站别互斥字段、零值混合字段、算法状态、数据质量和工程关注方向；重点覆盖出站高度、压力、对位补偿、压力曲线跳变识别结果，以及SN关联曲线与未匹配SN曲线的差异。输出数据概览、关键发现、核心结论和建议。";
+            return "分析 " + scope + " B2B 组装过程指标。请结合指标字段角色、已对齐SN样本和压力曲线统计，区分有效过程指标、站别互斥字段、零值混合字段、算法状态和工程关注方向；重点覆盖出站高度、压力、对位补偿、压力曲线跳变识别结果，以及异常跳变的日期和工位分布。输出面向管理汇报的数据概览、关键发现、核心结论和建议。";
         }
 
         private static JObject BuildActiveDateCoverageJson(
             IReadOnlyList<DateTime> dates,
             SortedDictionary<string, int> outboundRecordCountByDate,
-            SortedDictionary<string, int> pressureCurveFileCountByDate,
-            SortedDictionary<string, int> pressureCurveSnLinkedCountByDate,
-            SortedDictionary<string, int> pressureCurveUnlinkedSnCountByDate)
+            SortedDictionary<string, int> pressureCurveFileCountByDate)
         {
             var allDateTexts = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var date in dates ?? Array.Empty<DateTime>())
@@ -227,18 +213,14 @@ namespace EW_Assistant.Services.Processes
             {
                 var outbound = GetDateCount(outboundRecordCountByDate, dateText);
                 var curves = GetDateCount(pressureCurveFileCountByDate, dateText);
-                var linked = GetDateCount(pressureCurveSnLinkedCountByDate, dateText);
-                var unlinked = GetDateCount(pressureCurveUnlinkedSnCountByDate, dateText);
-                if (outbound == 0 && curves == 0 && linked == 0 && unlinked == 0)
+                if (outbound == 0 && curves == 0)
                     continue;
 
                 activeDates.Add(new JObject
                 {
                     ["date"] = dateText,
                     ["outbound_records"] = outbound,
-                    ["pressure_curve_files"] = curves,
-                    ["sn_linked_curve_files"] = linked,
-                    ["unlinked_sn_curve_files"] = unlinked
+                    ["pressure_curve_files"] = curves
                 });
             }
 
@@ -258,6 +240,58 @@ namespace EW_Assistant.Services.Processes
                 return 0;
 
             return counts.TryGetValue(dateText, out var count) ? count : 0;
+        }
+
+        private static HashSet<string> BuildMatchedSnSet(
+            HashSet<string> outboundSnSet,
+            IReadOnlyList<PressureCurveFeatureSummary> pressureFeatures)
+        {
+            var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (outboundSnSet == null || outboundSnSet.Count == 0)
+                return result;
+
+            var pressureSnSet = new HashSet<string>(
+                (pressureFeatures ?? Array.Empty<PressureCurveFeatureSummary>())
+                .Select(x => x.Sn)
+                .Where(x => !string.IsNullOrWhiteSpace(x)),
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (var sn in outboundSnSet)
+            {
+                if (pressureSnSet.Contains(sn))
+                    result.Add(sn);
+            }
+
+            return result;
+        }
+
+        private static SortedDictionary<string, int> BuildOutboundCountByDate(IEnumerable<OutboundProcessRecord> records)
+        {
+            return BuildDateCountDictionary((records ?? Enumerable.Empty<OutboundProcessRecord>())
+                .Select(x => x.DateText));
+        }
+
+        private static SortedDictionary<string, int> BuildPressureCountByDate(IEnumerable<PressureCurveFeatureSummary> features)
+        {
+            return BuildDateCountDictionary((features ?? Enumerable.Empty<PressureCurveFeatureSummary>())
+                .Select(x => x.DateText));
+        }
+
+        private static SortedDictionary<string, int> BuildDateCountDictionary(IEnumerable<string> dateTexts)
+        {
+            var result = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var dateText in dateTexts ?? Enumerable.Empty<string>())
+            {
+                if (string.IsNullOrWhiteSpace(dateText))
+                    continue;
+
+                if (!result.ContainsKey(dateText))
+                    result[dateText] = 0;
+
+                result[dateText]++;
+            }
+
+            return result;
         }
 
         private static JArray BuildProcessMetricStatistics(Dictionary<string, MetricAccumulator> metricValues)
@@ -543,7 +577,6 @@ namespace EW_Assistant.Services.Processes
         {
             var list = features ?? Array.Empty<PressureCurveFeatureSummary>();
             var data = BuildPressureCurveGroupStatistics(list);
-            data["curve_linkage_counts"] = BuildStringCounts(list.Select(x => x.LinkageType));
             data["jump_type_counts_by_date"] = BuildJumpTypeCountsByDate(list);
             data["jump_type_counts_by_station"] = BuildJumpTypeCountsByStation(list);
             return data;
@@ -656,61 +689,13 @@ namespace EW_Assistant.Services.Processes
             };
         }
 
-        private static JArray BuildDataLimitations(
-            int outboundRecords,
-            int outboundUniqueSnCount,
-            IReadOnlyList<PressureCurveFeatureSummary> pressureFeatures,
-            JArray processMetricStatistics)
+        private static JArray BuildDataLimitations(JArray processMetricStatistics)
         {
-            var pressureCurveFiles = pressureFeatures?.Count ?? 0;
             var limitations = new JArray();
-            if (outboundRecords != pressureCurveFiles)
-                limitations.Add("出站有效SN记录数与有效压力曲线文件数不是一一对应关系，当前按出站记录、SN关联曲线、未匹配SN曲线分别分析。");
-
-            var pressureSnWithoutOutbound = (pressureFeatures ?? Array.Empty<PressureCurveFeatureSummary>())
-                .Where(x => string.Equals(x.LinkageType, UnlinkedSnCurve, StringComparison.Ordinal))
-                .Select(x => x.Sn)
-                .Where(x => !string.IsNullOrWhiteSpace(x))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Count();
-            if (pressureSnWithoutOutbound > 0)
-                limitations.Add("存在PressureData曲线SN未匹配当前出站SN，需按未匹配SN曲线谨慎解释。");
-
-            if (outboundUniqueSnCount == 0 && pressureCurveFiles > 0)
-                limitations.Add("当前出站记录未提供有效SN，压力曲线只能按文件级别和未匹配SN状态分析。");
-
             if ((processMetricStatistics ?? new JArray()).OfType<JObject>().Any(x => !string.IsNullOrWhiteSpace((string)x["interpretation_hint"])))
                 limitations.Add("部分保留字段存在全量0或大量0值，应优先按工位未触发、空循环或过程异常分层理解。");
 
             return limitations;
-        }
-
-        private static JObject BuildSnLinkageSummary(
-            HashSet<string> outboundSnSet,
-            IReadOnlyList<PressureCurveFeatureSummary> pressureFeatures)
-        {
-            var outboundSns = outboundSnSet ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var curves = pressureFeatures ?? Array.Empty<PressureCurveFeatureSummary>();
-            var pressureSns = curves
-                .Where(x => !string.IsNullOrWhiteSpace(x.Sn))
-                .Select(x => x.Sn)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            var matchedSnCount = pressureSns.Count(x => outboundSns.Contains(x));
-            var outboundWithoutCurveCount = outboundSns.Count(x => !pressureSns.Contains(x, StringComparer.OrdinalIgnoreCase));
-            var pressureSnWithoutOutboundCount = pressureSns.Count(x => !outboundSns.Contains(x));
-
-            return new JObject
-            {
-                ["outbound_unique_sn"] = outboundSns.Count,
-                ["pressure_curve_unique_sn"] = pressureSns.Count,
-                ["pressure_curve_sn_matched_to_outbound"] = matchedSnCount,
-                ["outbound_sn_without_pressure_curve"] = outboundWithoutCurveCount,
-                ["pressure_curve_sn_without_outbound"] = pressureSnWithoutOutboundCount,
-                ["pressure_curve_files_by_linkage"] = BuildStringCounts(curves.Select(x => x.LinkageType)),
-                ["pressure_curve_files_with_sn"] = curves.Count(x => !string.IsNullOrWhiteSpace(x.Sn)),
-                ["pressure_curve_files_without_sn"] = curves.Count(x => string.IsNullOrWhiteSpace(x.Sn))
-            };
         }
 
         private static void AddRecordMetricValues(IDictionary<string, MetricAccumulator> metrics, IDictionary<string, string> record)
@@ -873,8 +858,7 @@ namespace EW_Assistant.Services.Processes
             PressureCurveFeatureSummary feature,
             string file,
             string pressureRoot,
-            string dateText,
-            HashSet<string> outboundSnSet)
+            string dateText)
         {
             if (feature == null)
                 return;
@@ -885,17 +869,7 @@ namespace EW_Assistant.Services.Processes
             feature.Sn = ExtractPressureCurveSn(file, pressureRoot);
             feature.Station = ExtractPressureCurveStation(feature.FileName);
             if (string.IsNullOrWhiteSpace(feature.Sn))
-            {
                 feature.LinkageType = BlankSnCurve;
-            }
-            else if ((outboundSnSet ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Contains(feature.Sn))
-            {
-                feature.LinkageType = LinkedSnCurve;
-            }
-            else
-            {
-                feature.LinkageType = UnlinkedSnCurve;
-            }
         }
 
         private static bool ShouldExcludePressureCurveFeature(PressureCurveFeatureSummary feature)
