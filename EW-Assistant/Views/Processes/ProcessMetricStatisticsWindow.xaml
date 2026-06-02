@@ -125,6 +125,7 @@
                                   AlternatingRowBackground="#F8FAFC">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="类别" Binding="{Binding Category}" Width="120"/>
+                                <DataGridTextColumn Header="字段语义" Binding="{Binding FieldRole}" Width="145"/>
                                 <DataGridTextColumn Header="指标" Binding="{Binding Metric}" Width="1.6*"/>
                                 <DataGridTextColumn Header="样本" Binding="{Binding SampleCount}" Width="70"/>
                                 <DataGridTextColumn Header="中位数" Binding="{Binding Median}" Width="90"/>

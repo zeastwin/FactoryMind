@@ -22,6 +22,12 @@ namespace EW_Assistant.Services.Processes
         private const double AbnormalPlateauRecoverySlopeRatio = 0.45;
         private const int MinimumMetricSampleCount = 5;
         private const int MaxCompensationMetrics = 10;
+        private const double ZeroValueTolerance = 0.0000000001;
+        private const double TinyFloatPlaceholderTolerance = 1E-20;
+        private const string MissingEffectiveJumpKind = "未出现有效跳变";
+        private const string LinkedSnCurve = "sn_linked_curve";
+        private const string BlankSnCurve = "blank_sn_curve";
+        private const string UnlinkedSnCurve = "unlinked_sn_curve";
 
         private static readonly string[] HeightMetrics =
         {
@@ -67,8 +73,12 @@ namespace EW_Assistant.Services.Processes
 
             var outboundRecordCountByDate = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var pressureCurveFileCountByDate = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var pressureCurveSnLinkedCountByDate = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var pressureCurveBlankSnCountByDate = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var pressureCurveUnlinkedSnCountByDate = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var metricValues = new Dictionary<string, MetricAccumulator>(StringComparer.OrdinalIgnoreCase);
             var pressureFeatures = new List<PressureCurveFeatureSummary>();
+            var outboundSnSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var outboundRecords = 0;
             var nonEmptySnRecords = 0;
 
@@ -85,31 +95,57 @@ namespace EW_Assistant.Services.Processes
                     {
                         dailyRows++;
                         outboundRecords++;
-                        if (!string.IsNullOrWhiteSpace(GetFirstValue(record, "HSN", "SN", "HSG_SN", "HSG SN", "HSG条码", "产品条码")))
+                        var sn = GetFirstValue(record, "HSN", "SN", "HSG_SN", "HSG SN", "HSG条码", "产品条码").Trim();
+                        if (!string.IsNullOrWhiteSpace(sn))
+                        {
                             nonEmptySnRecords++;
+                            outboundSnSet.Add(sn);
+                        }
 
                         AddRecordMetricValues(metricValues, record);
                     }
                 }
 
                 outboundRecordCountByDate[dateText] = dailyRows;
+            }
 
+            foreach (var date in dates)
+            {
+                var dateText = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                var dateRoot = BuildDateRoot(rootPath, config, date);
                 var pressureRoot = BuildRelativePath(dateRoot, config?.PressureCurveDataRelativePath);
-                var pressureFiles = EnumerateFilesSafe(pressureRoot, "*.csv").ToList();
+                var pressureFiles = EnumeratePressureCurveFilesSafe(pressureRoot, "*.csv").ToList();
+                var dailyLinked = 0;
+                var dailyBlank = 0;
+                var dailyUnlinked = 0;
                 pressureCurveFileCountByDate[dateText] = pressureFiles.Count;
                 foreach (var file in pressureFiles)
                 {
                     var feature = TryReadPressureCurve(file);
-                    if (feature != null)
-                        pressureFeatures.Add(feature);
+                    if (feature == null)
+                        continue;
+
+                    ApplyPressureCurveMetadata(feature, file, pressureRoot, dateText, outboundSnSet);
+                    if (string.Equals(feature.LinkageType, LinkedSnCurve, StringComparison.Ordinal))
+                        dailyLinked++;
+                    else if (string.Equals(feature.LinkageType, BlankSnCurve, StringComparison.Ordinal))
+                        dailyBlank++;
+                    else
+                        dailyUnlinked++;
+
+                    pressureFeatures.Add(feature);
                 }
+
+                pressureCurveSnLinkedCountByDate[dateText] = dailyLinked;
+                pressureCurveBlankSnCountByDate[dateText] = dailyBlank;
+                pressureCurveUnlinkedSnCountByDate[dateText] = dailyUnlinked;
             }
 
             var fixedReferenceData = BuildFixedReferenceData(config, variant);
             var processMetricStatistics = BuildProcessMetricStatistics(metricValues);
             var data = new JObject
             {
-                ["schema_version"] = "b2b_process_analysis_v2_1",
+                ["schema_version"] = "b2b_process_analysis_v2_2",
                 ["process"] = string.IsNullOrWhiteSpace(processName) ? "B2B" : processName,
                 ["analysis_mode"] = "single_variant_process_metric_analysis",
                 ["data_scope"] = new JObject
@@ -127,32 +163,46 @@ namespace EW_Assistant.Services.Processes
                 ["sample_definition"] = new JObject
                 {
                     ["outbound_record_unit"] = "出站数据每行记录，近似代表一次工艺循环或出站记录",
-                    ["pressure_curve_unit"] = "PressureData CSV 文件，每个文件代表一条压力曲线",
-                    ["sn_usage_note"] = "当前分析以出站记录与曲线文件为主要样本单位，SN作为辅助字段。"
+                    ["pressure_curve_unit"] = "PressureData CSV 文件，每个文件代表一条压力曲线；曲线可能按SN子目录保存，也可能是空SN根目录文件",
+                    ["sn_usage_note"] = "当前分析同时保留出站SN、压力曲线SN和曲线空SN状态，压力曲线按SN关联/空SN/未匹配SN分层。"
                 },
                 ["data_overview"] = new JObject
                 {
                     ["metric_composition"] = new JArray(
-                        "出站过程指标：组装高度、组装压力、组装对位补偿",
-                        "压力曲线特征：点数、最大/最小压力、跳变类型、峰谷与跳变幅度",
+                        "出站过程指标：组装高度、组装压力、组装对位补偿，并标注有效指标、站别互斥、零值混合、占位常量和极小浮点占位",
+                        "压力曲线特征：递归读取PressureData，按SN关联曲线、空SN曲线、未匹配SN曲线和A/B工位分层统计",
                         "固定参考数据：刚性精度、校验块复检、压印均匀度图片目录"),
                     ["sample_situation"] = new JObject
                     {
                         ["outbound_records"] = outboundRecords,
                         ["records_with_non_empty_sn"] = nonEmptySnRecords,
+                        ["unique_outbound_sn"] = outboundSnSet.Count,
                         ["pressure_curve_files"] = pressureFeatures.Count,
+                        ["pressure_curve_sn_linked_files"] = pressureFeatures.Count(x => string.Equals(x.LinkageType, LinkedSnCurve, StringComparison.Ordinal)),
+                        ["pressure_curve_blank_sn_files"] = pressureFeatures.Count(x => string.Equals(x.LinkageType, BlankSnCurve, StringComparison.Ordinal)),
+                        ["pressure_curve_unlinked_sn_files"] = pressureFeatures.Count(x => string.Equals(x.LinkageType, UnlinkedSnCurve, StringComparison.Ordinal)),
+                        ["pressure_curve_unique_sn"] = pressureFeatures
+                            .Where(x => !string.IsNullOrWhiteSpace(x.Sn))
+                            .Select(x => x.Sn)
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .Count(),
                         ["fixed_reference_item_count"] = fixedReferenceData.Count
                     },
                     ["date_coverage"] = new JObject
                     {
                         ["outbound_records_by_date"] = ToDateCountObject(outboundRecordCountByDate),
-                        ["pressure_curve_files_by_date"] = ToDateCountObject(pressureCurveFileCountByDate)
+                        ["pressure_curve_files_by_date"] = ToDateCountObject(pressureCurveFileCountByDate),
+                        ["pressure_curve_sn_linked_files_by_date"] = ToDateCountObject(pressureCurveSnLinkedCountByDate),
+                        ["pressure_curve_blank_sn_files_by_date"] = ToDateCountObject(pressureCurveBlankSnCountByDate),
+                        ["pressure_curve_unlinked_sn_files_by_date"] = ToDateCountObject(pressureCurveUnlinkedSnCountByDate)
                     }
                 },
+                ["field_semantics"] = BuildFieldSemanticsJson(processMetricStatistics),
+                ["sn_linkage_summary"] = BuildSnLinkageSummary(outboundSnSet, pressureFeatures),
                 ["process_metric_statistics"] = processMetricStatistics,
                 ["pressure_curve_statistics"] = BuildPressureCurveStatisticsJson(pressureFeatures),
                 ["fixed_reference_data"] = fixedReferenceData,
-                ["data_limitations"] = BuildDataLimitations(outboundRecords, pressureFeatures.Count, processMetricStatistics, fixedReferenceData)
+                ["data_limitations"] = BuildDataLimitations(outboundRecords, outboundSnSet.Count, pressureFeatures, processMetricStatistics, fixedReferenceData)
             };
 
             return new ProcessAnalysisPayload
@@ -178,7 +228,7 @@ namespace EW_Assistant.Services.Processes
                     + " 的";
             }
 
-            return "分析 " + scope + " B2B 组装过程指标。请区分观测分布、算法状态、数据质量和工程关注方向，重点覆盖出站高度、压力、对位补偿、压力曲线跳变识别结果，以及零值/固定值对判断的影响。输出数据概览、关键发现、核心结论和建议。";
+            return "分析 " + scope + " B2B 组装过程指标。请结合字段语义、SN关联关系和压力曲线分层统计，区分有效过程指标、站别互斥字段、占位/零值字段、算法状态、数据质量和工程关注方向；重点覆盖出站高度、压力、对位补偿、压力曲线跳变识别结果，以及SN关联曲线与空SN曲线的差异。输出数据概览、关键发现、核心结论和建议。";
         }
 
         private static JObject BuildEngineeringSemanticsJson()
@@ -188,6 +238,9 @@ namespace EW_Assistant.Services.Processes
                 ["observed_range_p10_p90"] = "样本主要分布的观测区间，用于描述分布集中程度，不等同规格、管控标准或推荐设定值。",
                 ["missing_effective_jump"] = "压力曲线未呈现满足当前定义的有效跳变特征，是需要分析的压力曲线关注状态；不等同产品OKNG字段或不良率，可能对应真实无跳变、跳变幅度过小、平台异常或采样/阈值不匹配。",
                 ["zero_value_metrics"] = "零值可能来自占位、未启用通道、工位未触发或空循环；含大量零值的指标需要分层解释，非零有效分布优先参考 nonzero_statistics。",
+                ["station_exclusive_metrics"] = "工位1/工位2相关字段通常按S2_组装工位互斥触发，整体零值分布不代表真实压力为0，应优先结合 station_statistics 与 nonzero_statistics。",
+                ["tiny_float_placeholders"] = "接近0的极小浮点数通常是设备或PLC默认占位值，应按无效占位处理，不应解释为有效补偿量。",
+                ["blank_sn_pressure_curves"] = "PressureData根目录下以空SN命名的曲线无法直接关联出站SN，已与SN关联曲线分开统计，避免掩盖真实产品曲线状态。",
                 ["capability_assessment"] = "当前输入未提供USL/LSL等规格上下限，适合输出观测分布、可疑数据特征和工程关注方向。"
             };
         }
@@ -228,28 +281,35 @@ namespace EW_Assistant.Services.Processes
                 return null;
 
             var values = metric.Values.OrderBy(x => x).ToList();
-            var zeroCount = values.Count(x => Math.Abs(x) < 0.0000000001);
+            var zeroCount = values.Count(IsZeroLike);
+            var tinyValueCount = values.Count(IsTinyFloatPlaceholder);
             var zeroRatio = values.Count == 0 ? 0 : (double)zeroCount / values.Count;
+            var tinyValueRatio = values.Count == 0 ? 0 : (double)tinyValueCount / values.Count;
+            var uniqueValueCount = CountUniqueRoundedValues(values);
+            var fieldRole = ResolveFieldRole(metric.Name, zeroRatio, tinyValueRatio, uniqueValueCount);
+            var interpretationHint = BuildInterpretationHint(fieldRole, zeroRatio);
             var item = new JObject
             {
                 ["category"] = metric.Category,
                 ["metric"] = metric.Name,
                 ["source"] = metric.Source,
+                ["field_role"] = fieldRole,
                 ["sample_count"] = values.Count,
                 ["median"] = ToNumberToken(Percentile(values, 0.50)),
                 ["observed_range_p10_p90"] = new JArray(ToNumberToken(Percentile(values, 0.10)), ToNumberToken(Percentile(values, 0.90))),
                 ["min"] = ToNumberToken(values.First()),
                 ["max"] = ToNumberToken(values.Last()),
                 ["zero_count"] = zeroCount,
-                ["zero_ratio"] = Math.Round(zeroRatio, 4)
+                ["zero_ratio"] = Math.Round(zeroRatio, 4),
+                ["tiny_value_count"] = tinyValueCount,
+                ["tiny_value_ratio"] = Math.Round(tinyValueRatio, 4),
+                ["unique_value_count"] = uniqueValueCount
             };
 
-            if (zeroRatio >= 0.95)
-                item["interpretation_hint"] = "固定0/占位/未启用通道优先";
-            else if (zeroRatio >= 0.25)
-                item["interpretation_hint"] = "混合了有效记录与0值记录，分布评价需分层";
+            if (!string.IsNullOrWhiteSpace(interpretationHint))
+                item["interpretation_hint"] = interpretationHint;
 
-            var nonZeroValues = values.Where(x => Math.Abs(x) >= 0.0000000001).ToList();
+            var nonZeroValues = values.Where(x => !IsZeroLike(x)).ToList();
             if (zeroCount > 0 && nonZeroValues.Count >= MinimumMetricSampleCount)
             {
                 item["nonzero_statistics"] = new JObject
@@ -261,6 +321,10 @@ namespace EW_Assistant.Services.Processes
                     ["max"] = ToNumberToken(nonZeroValues.Last())
                 };
             }
+
+            var stationStatistics = BuildStationStatisticsJson(metric.ValuesByStation);
+            if (stationStatistics.Count > 0)
+                item["station_statistics"] = stationStatistics;
 
             return item;
         }
@@ -284,23 +348,189 @@ namespace EW_Assistant.Services.Processes
             return Math.Abs(p90 - p10);
         }
 
+        private static JArray BuildFieldSemanticsJson(JArray processMetricStatistics)
+        {
+            var result = new JArray();
+            foreach (var item in (processMetricStatistics ?? new JArray()).OfType<JObject>())
+            {
+                var semantic = new JObject
+                {
+                    ["category"] = item["category"],
+                    ["metric"] = item["metric"],
+                    ["field_role"] = item["field_role"],
+                    ["sample_count"] = item["sample_count"],
+                    ["zero_ratio"] = item["zero_ratio"],
+                    ["tiny_value_ratio"] = item["tiny_value_ratio"],
+                    ["unique_value_count"] = item["unique_value_count"]
+                };
+
+                if (item["interpretation_hint"] != null)
+                    semantic["interpretation_hint"] = item["interpretation_hint"];
+                if (item["station_statistics"] != null)
+                    semantic["has_station_statistics"] = true;
+
+                result.Add(semantic);
+            }
+
+            return result;
+        }
+
+        private static JObject BuildStationStatisticsJson(Dictionary<string, List<double>> valuesByStation)
+        {
+            var result = new JObject();
+            if (valuesByStation == null || valuesByStation.Count == 0)
+                return result;
+
+            foreach (var pair in valuesByStation.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                var values = pair.Value?
+                    .Where(x => !double.IsNaN(x) && !double.IsInfinity(x))
+                    .OrderBy(x => x)
+                    .ToList() ?? new List<double>();
+                if (values.Count == 0)
+                    continue;
+
+                var zeroCount = values.Count(IsZeroLike);
+                var zeroRatio = values.Count == 0 ? 0 : (double)zeroCount / values.Count;
+                var station = new JObject
+                {
+                    ["sample_count"] = values.Count,
+                    ["median"] = ToNumberToken(Percentile(values, 0.50)),
+                    ["observed_range_p10_p90"] = new JArray(ToNumberToken(Percentile(values, 0.10)), ToNumberToken(Percentile(values, 0.90))),
+                    ["min"] = ToNumberToken(values.First()),
+                    ["max"] = ToNumberToken(values.Last()),
+                    ["zero_count"] = zeroCount,
+                    ["zero_ratio"] = Math.Round(zeroRatio, 4)
+                };
+
+                var nonZeroValues = values.Where(x => !IsZeroLike(x)).ToList();
+                if (zeroCount > 0 && nonZeroValues.Count >= MinimumMetricSampleCount)
+                {
+                    station["nonzero_statistics"] = new JObject
+                    {
+                        ["sample_count"] = nonZeroValues.Count,
+                        ["median"] = ToNumberToken(Percentile(nonZeroValues, 0.50)),
+                        ["observed_range_p10_p90"] = new JArray(ToNumberToken(Percentile(nonZeroValues, 0.10)), ToNumberToken(Percentile(nonZeroValues, 0.90))),
+                        ["min"] = ToNumberToken(nonZeroValues.First()),
+                        ["max"] = ToNumberToken(nonZeroValues.Last())
+                    };
+                }
+
+                result[pair.Key] = station;
+            }
+
+            return result;
+        }
+
+        private static string ResolveFieldRole(
+            string metricName,
+            double zeroRatio,
+            double tinyValueRatio,
+            int uniqueValueCount)
+        {
+            if (tinyValueRatio >= 0.95)
+                return "tiny_float_placeholder";
+
+            if (zeroRatio >= 0.95)
+                return "placeholder_or_inactive";
+
+            if (IsStationExclusiveMetric(metricName))
+                return "station_exclusive_metric";
+
+            if (uniqueValueCount <= 1)
+                return "fixed_or_constant";
+
+            if (zeroRatio >= 0.25)
+                return "zero_mixed_metric";
+
+            return "effective_numeric";
+        }
+
+        private static string BuildInterpretationHint(string fieldRole, double zeroRatio)
+        {
+            switch (fieldRole ?? string.Empty)
+            {
+                case "tiny_float_placeholder":
+                    return "极小浮点占位值，按无效占位理解，不作为有效补偿量分析";
+                case "placeholder_or_inactive":
+                    return "固定0/占位/未启用通道优先";
+                case "station_exclusive_metric":
+                    return "按组装工位互斥触发，整体零值包含非对应工位或未触发记录，优先看 station_statistics 与 nonzero_statistics";
+                case "fixed_or_constant":
+                    return "样本内固定或几乎不变化，优先按基准/占位/未动态参与理解";
+                case "zero_mixed_metric":
+                    return zeroRatio >= 0.25
+                        ? "混合了有效记录与0值记录，分布评价需分层"
+                        : string.Empty;
+                default:
+                    return string.Empty;
+            }
+        }
+
+        private static bool IsStationExclusiveMetric(string metricName)
+        {
+            var name = metricName ?? string.Empty;
+            return name.IndexOf("工位1", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("工位2", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool IsZeroLike(double value)
+        {
+            return Math.Abs(value) < ZeroValueTolerance;
+        }
+
+        private static bool IsTinyFloatPlaceholder(double value)
+        {
+            var abs = Math.Abs(value);
+            return abs > 0 && abs < TinyFloatPlaceholderTolerance;
+        }
+
+        private static int CountUniqueRoundedValues(IEnumerable<double> values)
+        {
+            return (values ?? Enumerable.Empty<double>())
+                .Where(x => !double.IsNaN(x) && !double.IsInfinity(x))
+                .Select(x => Math.Round(x, 12))
+                .Distinct()
+                .Count();
+        }
+
         private static JObject BuildPressureCurveStatisticsJson(IReadOnlyList<PressureCurveFeatureSummary> features)
+        {
+            var list = features ?? Array.Empty<PressureCurveFeatureSummary>();
+            var data = BuildPressureCurveGroupStatistics(list);
+            data["source"] = "PressureData";
+            data["curve_linkage_counts"] = BuildStringCounts(list.Select(x => x.LinkageType));
+            data["jump_type_counts_by_date"] = BuildJumpTypeCountsByDate(list);
+            data["sn_linked_jump_type_counts_by_date"] = BuildJumpTypeCountsByDate(list.Where(x => string.Equals(x.LinkageType, LinkedSnCurve, StringComparison.Ordinal)).ToList());
+            data["blank_sn_jump_type_counts_by_date"] = BuildJumpTypeCountsByDate(list.Where(x => string.Equals(x.LinkageType, BlankSnCurve, StringComparison.Ordinal)).ToList());
+            data["sn_linked_curves"] = BuildPressureCurveGroupStatistics(list.Where(x => string.Equals(x.LinkageType, LinkedSnCurve, StringComparison.Ordinal)).ToList());
+            data["blank_sn_curves"] = BuildPressureCurveGroupStatistics(list.Where(x => string.Equals(x.LinkageType, BlankSnCurve, StringComparison.Ordinal)).ToList());
+            data["unlinked_sn_curves"] = BuildPressureCurveGroupStatistics(list.Where(x => string.Equals(x.LinkageType, UnlinkedSnCurve, StringComparison.Ordinal)).ToList());
+            data["by_station"] = BuildPressureCurveStationGroups(list);
+            return data;
+        }
+
+        private static JObject BuildPressureCurveGroupStatistics(IReadOnlyList<PressureCurveFeatureSummary> features)
         {
             var list = features ?? Array.Empty<PressureCurveFeatureSummary>();
             var normalJumps = list.Where(x => string.Equals(x.JumpKind, "正常跳变", StringComparison.Ordinal)).ToList();
             var abnormalJumps = list.Where(x => string.Equals(x.JumpKind, "异常跳变", StringComparison.Ordinal)).ToList();
-            var jumpTypeCounts = new JObject();
-            foreach (var group in list.GroupBy(x => x.JumpKind ?? string.Empty).OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
-                jumpTypeCounts[string.IsNullOrWhiteSpace(group.Key) ? "未识别" : group.Key] = group.Count();
+            var missingJumps = list.Where(x => string.Equals(x.JumpKind, MissingEffectiveJumpKind, StringComparison.Ordinal)).ToList();
+            var uniqueSnCount = list
+                .Where(x => !string.IsNullOrWhiteSpace(x.Sn))
+                .Select(x => x.Sn)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count();
 
             var data = new JObject
             {
-                ["source"] = "PressureData",
                 ["curve_file_count"] = list.Count,
+                ["unique_sn_count"] = uniqueSnCount,
+                ["station_counts"] = BuildStringCounts(list.Select(x => x.Station)),
+                ["jump_type_counts"] = BuildStringCounts(list.Select(x => x.JumpKind)),
                 ["point_count"] = BuildNumericStatObject(list.Select(x => (double?)x.PointCount)),
                 ["max_pressure"] = BuildNumericStatObject(list.Select(x => (double?)x.MaxPressure)),
                 ["min_pressure"] = BuildNumericStatObject(list.Select(x => (double?)x.MinPressure)),
-                ["jump_type_counts"] = jumpTypeCounts,
                 ["normal_jump_feature_statistics"] = new JObject
                 {
                     ["sample_count"] = normalJumps.Count,
@@ -308,6 +538,10 @@ namespace EW_Assistant.Services.Processes
                     ["jump_valley_pressure"] = BuildNumericStatObject(normalJumps.Select(x => x.JumpPressure)),
                     ["jump_delta"] = BuildNumericStatObject(normalJumps.Select(x => (double?)x.JumpDelta)),
                     ["jump_axis"] = BuildNumericStatObject(normalJumps.Select(x => x.JumpAxis))
+                },
+                ["missing_effective_jump_statistics"] = new JObject
+                {
+                    ["sample_count"] = missingJumps.Count
                 }
             };
 
@@ -324,6 +558,47 @@ namespace EW_Assistant.Services.Processes
             }
 
             return data;
+        }
+
+        private static JObject BuildPressureCurveStationGroups(IReadOnlyList<PressureCurveFeatureSummary> features)
+        {
+            var result = new JObject();
+            foreach (var group in (features ?? Array.Empty<PressureCurveFeatureSummary>())
+                .GroupBy(x => string.IsNullOrWhiteSpace(x.Station) ? "unknown" : x.Station, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                result[group.Key] = BuildPressureCurveGroupStatistics(group.ToList());
+            }
+
+            return result;
+        }
+
+        private static JObject BuildJumpTypeCountsByDate(IReadOnlyList<PressureCurveFeatureSummary> features)
+        {
+            var result = new JObject();
+            foreach (var dateGroup in (features ?? Array.Empty<PressureCurveFeatureSummary>())
+                .GroupBy(x => x.DateText ?? string.Empty)
+                .OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                result[string.IsNullOrWhiteSpace(dateGroup.Key) ? "unknown" : dateGroup.Key] =
+                    BuildStringCounts(dateGroup.Select(x => x.JumpKind));
+            }
+
+            return result;
+        }
+
+        private static JObject BuildStringCounts(IEnumerable<string> values)
+        {
+            var result = new JObject();
+            foreach (var group in (values ?? Enumerable.Empty<string>())
+                .Select(x => string.IsNullOrWhiteSpace(x) ? "unknown" : x.Trim())
+                .GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                result[group.Key] = group.Count();
+            }
+
+            return result;
         }
 
         private static JObject BuildNumericStatObject(IEnumerable<double?> values)
@@ -396,13 +671,30 @@ namespace EW_Assistant.Services.Processes
 
         private static JArray BuildDataLimitations(
             int outboundRecords,
-            int pressureCurveFiles,
+            int outboundUniqueSnCount,
+            IReadOnlyList<PressureCurveFeatureSummary> pressureFeatures,
             JArray processMetricStatistics,
             JArray fixedReferenceData)
         {
+            var pressureCurveFiles = pressureFeatures?.Count ?? 0;
             var limitations = new JArray();
             if (outboundRecords != pressureCurveFiles)
-                limitations.Add("出站记录数与压力曲线文件数不一致，当前只能分别分析分布特征。");
+                limitations.Add("出站记录数与压力曲线文件数不是一一对应关系，当前按出站记录、SN关联曲线、空SN曲线分别分析。");
+
+            if ((pressureFeatures ?? Array.Empty<PressureCurveFeatureSummary>()).Any(x => string.Equals(x.LinkageType, BlankSnCurve, StringComparison.Ordinal)))
+                limitations.Add("PressureData包含空SN曲线，已单独分层统计；判断产品工艺状态时应优先参考SN关联曲线。");
+
+            var pressureSnWithoutOutbound = (pressureFeatures ?? Array.Empty<PressureCurveFeatureSummary>())
+                .Where(x => string.Equals(x.LinkageType, UnlinkedSnCurve, StringComparison.Ordinal))
+                .Select(x => x.Sn)
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count();
+            if (pressureSnWithoutOutbound > 0)
+                limitations.Add("存在PressureData曲线SN未匹配当前出站SN，需按未匹配SN曲线谨慎解释。");
+
+            if (outboundUniqueSnCount == 0 && pressureCurveFiles > 0)
+                limitations.Add("当前出站记录未提供有效SN，压力曲线只能按文件级别和空SN状态分析。");
 
             if ((processMetricStatistics ?? new JArray()).OfType<JObject>().Any(x => !string.IsNullOrWhiteSpace((string)x["interpretation_hint"])))
                 limitations.Add("部分字段存在全量0或大量0值，应优先按占位、未启用、工位未触发或空循环记录理解。");
@@ -415,11 +707,40 @@ namespace EW_Assistant.Services.Processes
             return limitations;
         }
 
+        private static JObject BuildSnLinkageSummary(
+            HashSet<string> outboundSnSet,
+            IReadOnlyList<PressureCurveFeatureSummary> pressureFeatures)
+        {
+            var outboundSns = outboundSnSet ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var curves = pressureFeatures ?? Array.Empty<PressureCurveFeatureSummary>();
+            var pressureSns = curves
+                .Where(x => !string.IsNullOrWhiteSpace(x.Sn))
+                .Select(x => x.Sn)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var matchedSnCount = pressureSns.Count(x => outboundSns.Contains(x));
+            var outboundWithoutCurveCount = outboundSns.Count(x => !pressureSns.Contains(x, StringComparer.OrdinalIgnoreCase));
+            var pressureSnWithoutOutboundCount = pressureSns.Count(x => !outboundSns.Contains(x));
+
+            return new JObject
+            {
+                ["outbound_unique_sn"] = outboundSns.Count,
+                ["pressure_curve_unique_sn"] = pressureSns.Count,
+                ["pressure_curve_sn_matched_to_outbound"] = matchedSnCount,
+                ["outbound_sn_without_pressure_curve"] = outboundWithoutCurveCount,
+                ["pressure_curve_sn_without_outbound"] = pressureSnWithoutOutboundCount,
+                ["pressure_curve_files_by_linkage"] = BuildStringCounts(curves.Select(x => x.LinkageType)),
+                ["pressure_curve_files_with_sn"] = curves.Count(x => !string.IsNullOrWhiteSpace(x.Sn)),
+                ["pressure_curve_files_without_sn"] = curves.Count(x => string.IsNullOrWhiteSpace(x.Sn))
+            };
+        }
+
         private static void AddRecordMetricValues(IDictionary<string, MetricAccumulator> metrics, IDictionary<string, string> record)
         {
             if (record == null)
                 return;
 
+            var station = NormalizeStation(GetFirstValue(record, "S2_组装工位", "组装工位", "Station"));
             foreach (var pair in record)
             {
                 var name = CleanHeader(pair.Key);
@@ -443,6 +764,16 @@ namespace EW_Assistant.Services.Processes
                 }
 
                 metric.Values.Add(value);
+                if (!string.IsNullOrWhiteSpace(station))
+                {
+                    if (!metric.ValuesByStation.TryGetValue(station, out var stationValues))
+                    {
+                        stationValues = new List<double>();
+                        metric.ValuesByStation[station] = stationValues;
+                    }
+
+                    stationValues.Add(value);
+                }
             }
         }
 
@@ -550,11 +881,100 @@ namespace EW_Assistant.Services.Processes
             }
         }
 
+        private static void ApplyPressureCurveMetadata(
+            PressureCurveFeatureSummary feature,
+            string file,
+            string pressureRoot,
+            string dateText,
+            HashSet<string> outboundSnSet)
+        {
+            if (feature == null)
+                return;
+
+            feature.FileName = Path.GetFileName(file) ?? string.Empty;
+            feature.RelativePath = GetRelativePathSafe(pressureRoot, file);
+            feature.DateText = dateText ?? string.Empty;
+            feature.Sn = ExtractPressureCurveSn(file, pressureRoot);
+            feature.Station = ExtractPressureCurveStation(feature.FileName);
+            if (string.IsNullOrWhiteSpace(feature.Sn))
+            {
+                feature.LinkageType = BlankSnCurve;
+            }
+            else if ((outboundSnSet ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Contains(feature.Sn))
+            {
+                feature.LinkageType = LinkedSnCurve;
+            }
+            else
+            {
+                feature.LinkageType = UnlinkedSnCurve;
+            }
+        }
+
+        private static string ExtractPressureCurveSn(string file, string pressureRoot)
+        {
+            var fileName = Path.GetFileNameWithoutExtension(file) ?? string.Empty;
+            var sn = ExtractSnFromPressureFileName(fileName);
+            if (!string.IsNullOrWhiteSpace(sn))
+                return sn;
+
+            var relativePath = GetRelativePathSafe(pressureRoot, file);
+            var parts = relativePath.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length > 1)
+            {
+                var directorySn = parts[0].Trim();
+                if (!string.IsNullOrWhiteSpace(directorySn) && !directorySn.StartsWith("_", StringComparison.Ordinal))
+                    return directorySn;
+            }
+
+            return string.Empty;
+        }
+
+        private static string ExtractSnFromPressureFileName(string fileNameWithoutExtension)
+        {
+            var text = (fileNameWithoutExtension ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(text) || text.StartsWith("_", StringComparison.Ordinal))
+                return string.Empty;
+
+            var index = text.IndexOf('_');
+            return index > 0 ? text.Substring(0, index).Trim() : text;
+        }
+
+        private static string ExtractPressureCurveStation(string fileName)
+        {
+            var match = Regex.Match(fileName ?? string.Empty, @"_([AB])工位_", RegexOptions.IgnoreCase);
+            return match.Success ? match.Groups[1].Value.ToUpperInvariant() : "unknown";
+        }
+
+        private static string GetRelativePathSafe(string root, string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return string.Empty;
+
+            try
+            {
+                var fullPath = Path.GetFullPath(path);
+                var fullRoot = string.IsNullOrWhiteSpace(root)
+                    ? string.Empty
+                    : Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                        + Path.DirectorySeparatorChar;
+                if (!string.IsNullOrWhiteSpace(fullRoot)
+                    && fullPath.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    return fullPath.Substring(fullRoot.Length);
+                }
+            }
+            catch
+            {
+            }
+
+            return Path.GetFileName(path) ?? string.Empty;
+        }
+
         private static void DetectJump(PressureCurveFeatureSummary feature)
         {
             if (feature == null || feature.Points == null || feature.Points.Count < 2)
             {
-                ApplyJumpStatus(feature, "未出现有效跳变");
+                ApplyJumpStatus(feature, MissingEffectiveJumpKind);
                 return;
             }
 
@@ -571,7 +991,7 @@ namespace EW_Assistant.Services.Processes
                 return;
             }
 
-            ApplyJumpStatus(feature, "未出现有效跳变");
+            ApplyJumpStatus(feature, MissingEffectiveJumpKind);
         }
 
         private static void ApplyJump(
@@ -903,6 +1323,24 @@ namespace EW_Assistant.Services.Processes
             }
         }
 
+        private static IEnumerable<string> EnumeratePressureCurveFilesSafe(string directory, string pattern)
+        {
+            if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+                return Enumerable.Empty<string>();
+
+            try
+            {
+                return Directory.EnumerateFiles(
+                    directory,
+                    string.IsNullOrWhiteSpace(pattern) ? "*.*" : pattern,
+                    SearchOption.AllDirectories);
+            }
+            catch
+            {
+                return Enumerable.Empty<string>();
+            }
+        }
+
         private static string GetFirstValue(Dictionary<string, string> row, params string[] names)
         {
             if (row == null)
@@ -956,6 +1394,31 @@ namespace EW_Assistant.Services.Processes
                 return "\t";
 
             return ",";
+        }
+
+        private static string NormalizeStation(string value)
+        {
+            var text = (value ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(text))
+                return string.Empty;
+
+            if (string.Equals(text, "1", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(text, "A", StringComparison.OrdinalIgnoreCase)
+                || text.IndexOf("A工位", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("工位1", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "1";
+            }
+
+            if (string.Equals(text, "2", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(text, "B", StringComparison.OrdinalIgnoreCase)
+                || text.IndexOf("B工位", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("工位2", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "2";
+            }
+
+            return text;
         }
 
         private static string[] SplitSimpleDelimitedLine(string line, string delimiter)
@@ -1021,10 +1484,18 @@ namespace EW_Assistant.Services.Processes
             public string Name { get; set; } = string.Empty;
             public string Source { get; set; } = string.Empty;
             public List<double> Values { get; } = new List<double>();
+            public Dictionary<string, List<double>> ValuesByStation { get; } =
+                new Dictionary<string, List<double>>(StringComparer.OrdinalIgnoreCase);
         }
 
         private sealed class PressureCurveFeatureSummary
         {
+            public string DateText { get; set; } = string.Empty;
+            public string FileName { get; set; } = string.Empty;
+            public string RelativePath { get; set; } = string.Empty;
+            public string Sn { get; set; } = string.Empty;
+            public string Station { get; set; } = string.Empty;
+            public string LinkageType { get; set; } = string.Empty;
             public int PointCount { get; set; }
             public double MinPressure { get; set; }
             public double MaxPressure { get; set; }

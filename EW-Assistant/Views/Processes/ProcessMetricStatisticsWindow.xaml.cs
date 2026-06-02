@@ -281,6 +281,7 @@ namespace EW_Assistant.Views.Processes
                 Category = TokenText(obj["category"]),
                 Metric = TokenText(obj["metric"]),
                 Source = TokenText(obj["source"]),
+                FieldRole = TokenText(obj["field_role"]),
                 SampleCount = TokenText(obj["sample_count"]),
                 Median = TokenText(obj["median"]),
                 ObservedRange = FormatRange(obj["observed_range_p10_p90"]),
@@ -315,27 +316,78 @@ namespace EW_Assistant.Views.Processes
             if (obj == null)
                 return;
 
-            AddNumericPressureItem("基础特征", "曲线点数", obj["point_count"] as JObject, string.Empty);
-            AddNumericPressureItem("基础特征", "最大压力", obj["max_pressure"] as JObject, string.Empty);
-            AddNumericPressureItem("基础特征", "最小压力", obj["min_pressure"] as JObject, string.Empty);
+            AddPressureGroupItems("全部曲线", obj);
 
-            var jumpCounts = obj["jump_type_counts"] as JObject;
-            if (jumpCounts != null)
+            AddCountItems("曲线关联类型", obj["curve_linkage_counts"] as JObject, "曲线文件按SN关联状态计数");
+
+            AddPressureGroupItems("SN关联曲线", obj["sn_linked_curves"] as JObject);
+            AddPressureGroupItems("空SN曲线", obj["blank_sn_curves"] as JObject);
+            AddPressureGroupItems("未匹配SN曲线", obj["unlinked_sn_curves"] as JObject);
+
+            var byStation = obj["by_station"] as JObject;
+            if (byStation != null)
             {
-                foreach (var property in jumpCounts.Properties())
+                foreach (var property in byStation.Properties())
+                    AddPressureGroupItems("工位" + property.Name, property.Value as JObject);
+            }
+        }
+
+        private void AddPressureGroupItems(string groupName, JObject obj)
+        {
+            if (obj == null)
+                return;
+
+            PressureItems.Add(new ProcessPressureStatisticViewItem
+            {
+                Group = groupName,
+                Metric = "曲线文件数",
+                SampleCount = TokenText(obj["curve_file_count"]),
+                Note = "当前分组样本数"
+            });
+            if (!string.IsNullOrWhiteSpace(TokenText(obj["unique_sn_count"])))
+            {
+                PressureItems.Add(new ProcessPressureStatisticViewItem
                 {
-                    PressureItems.Add(new ProcessPressureStatisticViewItem
-                    {
-                        Group = "跳变类型",
-                        Metric = property.Name,
-                        SampleCount = TokenText(property.Value),
-                        Note = "本地算法状态计数"
-                    });
-                }
+                    Group = groupName,
+                    Metric = "关联SN数",
+                    SampleCount = TokenText(obj["unique_sn_count"]),
+                    Note = "非空SN去重数量"
+                });
             }
 
-            AddJumpFeatureItems("正常跳变", obj["normal_jump_feature_statistics"] as JObject);
-            AddJumpFeatureItems("异常跳变", obj["abnormal_jump_feature_statistics"] as JObject);
+            AddNumericPressureItem(groupName, "曲线点数", obj["point_count"] as JObject, string.Empty);
+            AddNumericPressureItem(groupName, "最大压力", obj["max_pressure"] as JObject, string.Empty);
+            AddNumericPressureItem(groupName, "最小压力", obj["min_pressure"] as JObject, string.Empty);
+            AddCountItems(groupName + "/跳变类型", obj["jump_type_counts"] as JObject, "本地算法状态计数");
+            AddCountItems(groupName + "/工位", obj["station_counts"] as JObject, "曲线文件名工位计数");
+            AddJumpFeatureItems(groupName + "/正常跳变", obj["normal_jump_feature_statistics"] as JObject);
+            AddJumpFeatureItems(groupName + "/异常跳变", obj["abnormal_jump_feature_statistics"] as JObject);
+            var missingStats = obj["missing_effective_jump_statistics"] as JObject;
+            if (missingStats != null)
+                AddCountItem(groupName + "/未出现有效跳变", "样本数", missingStats["sample_count"], "压力曲线关注状态计数");
+        }
+
+        private void AddCountItems(string groupName, JObject counts, string note)
+        {
+            if (counts == null)
+                return;
+
+            foreach (var property in counts.Properties())
+                AddCountItem(groupName, property.Name, property.Value, note);
+        }
+
+        private void AddCountItem(string groupName, string metric, JToken value, string note)
+        {
+            if (value == null)
+                return;
+
+            PressureItems.Add(new ProcessPressureStatisticViewItem
+            {
+                Group = groupName,
+                Metric = metric,
+                SampleCount = TokenText(value),
+                Note = note
+            });
         }
 
         private void AddJumpFeatureItems(string groupName, JObject obj)
@@ -457,6 +509,7 @@ namespace EW_Assistant.Views.Processes
         public string Category { get; set; } = string.Empty;
         public string Metric { get; set; } = string.Empty;
         public string Source { get; set; } = string.Empty;
+        public string FieldRole { get; set; } = string.Empty;
         public string SampleCount { get; set; } = string.Empty;
         public string Median { get; set; } = string.Empty;
         public string ObservedRange { get; set; } = string.Empty;
