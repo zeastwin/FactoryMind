@@ -293,8 +293,8 @@ namespace EW_Assistant.Views.Processes
             if (feature == null)
                 return string.Empty;
 
-            if (feature.IsNgJump)
-                return "NG 未识别跳变";
+            if (feature.IsMissingEffectiveJump)
+                return "未出现有效跳变";
 
             if (!feature.HasJump)
                 return string.Empty;

@@ -24,7 +24,7 @@ namespace EW_Assistant.Services.Processes
         private const double AbnormalPlateauRecoverySlopeRatio = 0.45;
         private const string NormalJumpKind = "正常跳变";
         private const string AbnormalJumpKind = "异常跳变";
-        private const string NgJumpKind = "NG";
+        private const string MissingEffectiveJumpKind = "未出现有效跳变";
         private const string VisualRecordKeyPrefix = "visual:";
         private const int MaxPressureCurveCacheItems = 4096;
         private static readonly string[] VisualWorkbookExtensions = { ".xlsx", ".xls" };
@@ -107,36 +107,6 @@ namespace EW_Assistant.Services.Processes
                 .ThenByDescending(x => x.DisplayTime, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(x => x.Barcode, StringComparer.OrdinalIgnoreCase)
                 .ToList();
-        }
-
-        public ProcessRecommendationSampleBatch LoadRecommendationSamples(
-            ProcessDataSourceConfig config,
-            IEnumerable<DateTime> queryDates,
-            string variantCode,
-            int? maxSamplesPerVariant)
-        {
-            var batch = new ProcessRecommendationSampleBatch();
-            if (config == null || !config.HasQueryPath)
-                return batch;
-
-            var dates = NormalizeQueryDates(queryDates);
-            foreach (var scope in ResolveQueryScopes(config, variantCode))
-            {
-                var samples = LoadOutputRecommendationSamples(config, dates, scope, maxSamplesPerVariant);
-                AddPressureCurveRecommendationValues(config, dates, scope, samples);
-                foreach (var sample in samples.Items)
-                    batch.Samples.Add(sample);
-
-                var summary = scope.Name + " " + samples.Items.Count.ToString(CultureInfo.InvariantCulture);
-                if (samples.Items.Count != samples.TotalCount)
-                {
-                    summary += "/" + samples.TotalCount.ToString(CultureInfo.InvariantCulture);
-                }
-
-                batch.VariantSampleSummaries.Add(summary + " 条SN");
-            }
-
-            return batch;
         }
 
         public ProcessBarcodeQueryResult QueryByBarcode(ProcessDataSourceConfig config, string barcode, IEnumerable<DateTime> queryDates)
@@ -298,10 +268,11 @@ namespace EW_Assistant.Services.Processes
             AddValue(result, "压力曲线与跳变点", "最小压力", FormatNumber(feature.MinPressure), "PressureData");
             if (!string.IsNullOrWhiteSpace(feature.JumpKind))
             {
-                AddValue(result, "压力曲线与跳变点", "跳变类型", feature.JumpKind, "PressureData");
-                if (feature.IsNgJump)
+                var jumpKind = feature.IsMissingEffectiveJump ? MissingEffectiveJumpKind : feature.JumpKind;
+                AddValue(result, "压力曲线与跳变点", "跳变类型", jumpKind, "PressureData");
+                if (feature.IsMissingEffectiveJump)
                 {
-                    AddValue(result, "压力曲线与跳变点", "跳变点", "NG 未识别跳变", "PressureData");
+                    AddValue(result, "压力曲线与跳变点", "跳变点", MissingEffectiveJumpKind, "PressureData");
                 }
                 else if (feature.IsAbnormalJump)
                 {
@@ -329,135 +300,6 @@ namespace EW_Assistant.Services.Processes
                 }
             }
             AddValue(result, "组装压力", "曲线最大压力", FormatNumber(feature.MaxPressure), "PressureData");
-        }
-
-        private static RecommendationScopeSamples LoadOutputRecommendationSamples(
-            ProcessDataSourceConfig config,
-            IReadOnlyList<DateTime> queryDates,
-            ProcessDataSourceScope scope,
-            int? limit)
-        {
-            var result = new RecommendationScopeSamples();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var allItems = new List<ProcessRecommendationSample>();
-            foreach (var file in EnumerateOutputDataFiles(config, queryDates, scope))
-            {
-                foreach (var record in ReadCsvRecords(file))
-                {
-                    var barcode = GetBarcodeValue(record);
-                    if (string.IsNullOrWhiteSpace(barcode) || !seen.Add(barcode))
-                        continue;
-
-                    var queryResult = new ProcessBarcodeQueryResult
-                    {
-                        ProcessCode = config?.ProcessCode ?? string.Empty,
-                        Barcode = barcode,
-                        VariantCode = scope.Code,
-                        VariantName = scope.Name,
-                        OutputDataFile = file
-                    };
-                    ApplyScope(queryResult, scope);
-                    AddOutputDataValues(queryResult, record);
-
-                    var time = GetFirstValue(record, "Time", "时间", "出站时间", "DateTime", "日期");
-                    allItems.Add(new ProcessRecommendationSample
-                    {
-                        Barcode = barcode,
-                        VariantCode = scope.Code,
-                        VariantName = scope.Name,
-                        DisplayTime = time,
-                        DateText = ExtractDateText(file, time),
-                        SourcePath = file,
-                        Values = queryResult.Values.ToList()
-                    });
-                }
-            }
-
-            result.TotalCount = seen.Count;
-            var ordered = allItems
-                .OrderByDescending(x => x.DateText, StringComparer.OrdinalIgnoreCase)
-                .ThenByDescending(x => x.DisplayTime, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(x => x.Barcode, StringComparer.OrdinalIgnoreCase);
-            result.Items.AddRange(limit.HasValue
-                ? ordered.Take(Math.Max(1, limit.Value))
-                : ordered);
-            return result;
-        }
-
-        private static void AddPressureCurveRecommendationValues(
-            ProcessDataSourceConfig config,
-            IReadOnlyList<DateTime> queryDates,
-            ProcessDataSourceScope scope,
-            RecommendationScopeSamples samples)
-        {
-            if (samples == null || samples.Items.Count == 0)
-                return;
-
-            var candidateFilesByBarcode = BuildPressureCurveCandidateFileIndex(config, queryDates, scope, samples.Items);
-            foreach (var sample in samples.Items)
-            {
-                if (!candidateFilesByBarcode.TryGetValue(sample.Barcode, out var files) || files.Count == 0)
-                    continue;
-
-                var candidates = files
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Select(CreatePressureCurveCandidate)
-                    .Where(x => x != null)
-                    .ToList();
-                var candidate = SelectPressureCurveCandidate(candidates);
-                if (candidate == null)
-                    continue;
-
-                var queryResult = new ProcessBarcodeQueryResult
-                {
-                    ProcessCode = config?.ProcessCode ?? string.Empty,
-                    Barcode = sample.Barcode,
-                    VariantCode = scope.Code,
-                    VariantName = scope.Name,
-                    PressureCurveDataFile = candidate.FilePath,
-                    PressureCurve = candidate.Feature
-                };
-                ApplyScope(queryResult, scope);
-                AddPressureCurveValues(queryResult, candidate.Feature, candidate.FilePath);
-                sample.Values.AddRange(queryResult.Values);
-            }
-        }
-
-        private static Dictionary<string, List<string>> BuildPressureCurveCandidateFileIndex(
-            ProcessDataSourceConfig config,
-            IReadOnlyList<DateTime> queryDates,
-            ProcessDataSourceScope scope,
-            IReadOnlyList<ProcessRecommendationSample> samples)
-        {
-            var result = samples
-                .Where(x => !string.IsNullOrWhiteSpace(x.Barcode))
-                .GroupBy(x => x.Barcode, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(x => x.Key, _ => new List<string>(), StringComparer.OrdinalIgnoreCase);
-            if (result.Count == 0)
-                return result;
-
-            var barcodes = result.Keys.ToList();
-            foreach (var root in EnumeratePressureCurveDataRoots(config, queryDates, scope))
-            {
-                foreach (var barcode in barcodes)
-                {
-                    var directBarcodeDir = Path.Combine(root, barcode);
-                    foreach (var file in EnumerateFilesSafe(directBarcodeDir, "*.csv"))
-                        result[barcode].Add(file);
-                }
-
-                foreach (var file in EnumerateFilesSafe(root, "*.csv"))
-                {
-                    var fileName = Path.GetFileName(file) ?? string.Empty;
-                    foreach (var barcode in barcodes)
-                    {
-                        if (fileName.IndexOf(barcode, StringComparison.OrdinalIgnoreCase) >= 0)
-                            result[barcode].Add(file);
-                    }
-                }
-            }
-
-            return result;
         }
 
         private static PressureCurveCandidate CreatePressureCurveCandidate(string file)
@@ -1683,7 +1525,7 @@ namespace EW_Assistant.Services.Processes
 
             if (feature.Points == null || feature.Points.Count < 2)
             {
-                ApplyJumpStatus(feature, NgJumpKind);
+                ApplyJumpStatus(feature, MissingEffectiveJumpKind);
                 return;
             }
 
@@ -1700,7 +1542,7 @@ namespace EW_Assistant.Services.Processes
                 return;
             }
 
-            ApplyJumpStatus(feature, NgJumpKind);
+            ApplyJumpStatus(feature, MissingEffectiveJumpKind);
         }
 
         private static void ApplyJump(
@@ -1971,12 +1813,6 @@ namespace EW_Assistant.Services.Processes
             public string RootPath { get; set; } = string.Empty;
         }
 
-        private sealed class RecommendationScopeSamples
-        {
-            public int TotalCount { get; set; }
-            public List<ProcessRecommendationSample> Items { get; } = new List<ProcessRecommendationSample>();
-        }
-
         private sealed class PressureCurveCandidate
         {
             public string FilePath { get; set; } = string.Empty;
@@ -2028,23 +1864,6 @@ namespace EW_Assistant.Services.Processes
         public string SourcePath { get; set; } = string.Empty;
     }
 
-    public sealed class ProcessRecommendationSampleBatch
-    {
-        public List<ProcessRecommendationSample> Samples { get; } = new List<ProcessRecommendationSample>();
-        public List<string> VariantSampleSummaries { get; } = new List<string>();
-    }
-
-    public sealed class ProcessRecommendationSample
-    {
-        public string Barcode { get; set; } = string.Empty;
-        public string VariantCode { get; set; } = string.Empty;
-        public string VariantName { get; set; } = string.Empty;
-        public string DisplayTime { get; set; } = string.Empty;
-        public string DateText { get; set; } = string.Empty;
-        public string SourcePath { get; set; } = string.Empty;
-        public List<ProcessDataValue> Values { get; set; } = new List<ProcessDataValue>();
-    }
-
     public sealed class ProcessDataValue
     {
         public string Category { get; set; } = string.Empty;
@@ -2086,7 +1905,8 @@ namespace EW_Assistant.Services.Processes
         public bool HasJump { get; set; }
         public string JumpKind { get; set; } = string.Empty;
         public bool IsAbnormalJump => string.Equals(JumpKind, "异常跳变", StringComparison.Ordinal);
-        public bool IsNgJump => string.Equals(JumpKind, "NG", StringComparison.Ordinal);
+        public bool IsMissingEffectiveJump => string.Equals(JumpKind, "未出现有效跳变", StringComparison.Ordinal)
+            || string.Equals(JumpKind, "NG", StringComparison.Ordinal);
         public double JumpPeakAxis { get; set; }
         public double JumpPeakPressure { get; set; }
         public double JumpAxis { get; set; }

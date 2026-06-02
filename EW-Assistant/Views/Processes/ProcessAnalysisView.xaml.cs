@@ -239,7 +239,7 @@ namespace EW_Assistant.Views.Processes
 
         private ProcessSnDataWindow _snDataWindow;
         private FixedProcessParameterWindow _fixedParameterWindow;
-        private ProcessParameterRecommendationWindow _parameterRecommendationWindow;
+        private ProcessMetricStatisticsWindow _metricStatisticsWindow;
         private readonly ProcessDataSourceConfigService _processConfigService = new ProcessDataSourceConfigService();
         private readonly ProcessFactorStandardService _factorStandardService = new ProcessFactorStandardService();
         private readonly ProcessAnalysisPayloadService _processAnalysisPayloadService = new ProcessAnalysisPayloadService();
@@ -491,26 +491,26 @@ namespace EW_Assistant.Views.Processes
             _fixedParameterWindow.Show();
         }
 
-        private void OpenParameterRecommendationWindowButton_Click(object sender, RoutedEventArgs e)
+        private void OpenMetricStatisticsWindowButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_parameterRecommendationWindow != null)
+            if (_metricStatisticsWindow != null)
             {
-                _parameterRecommendationWindow.WindowState = WindowState.Maximized;
-                _parameterRecommendationWindow.Activate();
+                _metricStatisticsWindow.WindowState = WindowState.Maximized;
+                _metricStatisticsWindow.Activate();
                 return;
             }
 
             LoadCurrentProcessDataConfig();
 
-            _parameterRecommendationWindow = new ProcessParameterRecommendationWindow(
+            _metricStatisticsWindow = new ProcessMetricStatisticsWindow(
                 _currentDataConfig,
                 GetQueryDates())
             {
                 Owner = Window.GetWindow(this),
                 WindowState = WindowState.Maximized
             };
-            _parameterRecommendationWindow.Closed += (_, __) => _parameterRecommendationWindow = null;
-            _parameterRecommendationWindow.Show();
+            _metricStatisticsWindow.Closed += (_, __) => _metricStatisticsWindow = null;
+            _metricStatisticsWindow.Show();
         }
 
         private void OpenKeyFactorsPopupButton_Click(object sender, RoutedEventArgs e)

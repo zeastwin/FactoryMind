@@ -220,7 +220,6 @@
     <Compile Include="Services\Processes\ProcessAnalysisExportService.cs" />
     <Compile Include="Services\Processes\ProcessAnalysisPayloadService.cs" />
     <Compile Include="Services\Processes\ProcessAnalysisWorkflowClient.cs" />
-    <Compile Include="Services\Processes\ProcessParameterRecommendationService.cs" />
     <!-- LLM Workflow 客户端 -->
     <Compile Include="Services\Reports\LlmWorkflowClient.cs" />
     <Compile Include="Services\Reports\ReportGeneratorService.cs" />
@@ -295,8 +294,8 @@
     <Compile Include="Views\Processes\ProcessDataConfigWindow.xaml.cs">
       <DependentUpon>ProcessDataConfigWindow.xaml</DependentUpon>
     </Compile>
-    <Compile Include="Views\Processes\ProcessParameterRecommendationWindow.xaml.cs">
-      <DependentUpon>ProcessParameterRecommendationWindow.xaml</DependentUpon>
+    <Compile Include="Views\Processes\ProcessMetricStatisticsWindow.xaml.cs">
+      <DependentUpon>ProcessMetricStatisticsWindow.xaml</DependentUpon>
     </Compile>
     <Compile Include="Views\Processes\ProcessSnDataWindow.xaml.cs">
       <DependentUpon>ProcessSnDataWindow.xaml</DependentUpon>
@@ -377,7 +376,7 @@
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
-    <Page Include="Views\Processes\ProcessParameterRecommendationWindow.xaml">
+    <Page Include="Views\Processes\ProcessMetricStatisticsWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

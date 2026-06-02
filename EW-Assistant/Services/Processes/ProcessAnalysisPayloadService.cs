@@ -159,6 +159,7 @@ namespace EW_Assistant.Services.Processes
             {
                 ProcessTask = BuildProcessTask(variant, rangeText),
                 ProcessDataJson = data.ToString(Formatting.None),
+                ProcessData = data,
                 OutboundRecordCount = outboundRecords,
                 PressureCurveFileCount = pressureFeatures.Count,
                 ProcessMetricStatCount = processMetricStatistics.Count,
@@ -177,7 +178,7 @@ namespace EW_Assistant.Services.Processes
                     + " 的";
             }
 
-            return "分析" + scope + " B2B 组装过程指标。请区分观测分布、算法状态、数据质量和工程关注方向，重点覆盖出站高度、压力、对位补偿、压力曲线跳变识别结果，以及零值/固定值对判断的影响。输出数据概览、关键发现、核心结论和建议。";
+            return "分析 " + scope + " B2B 组装过程指标。请区分观测分布、算法状态、数据质量和工程关注方向，重点覆盖出站高度、压力、对位补偿、压力曲线跳变识别结果，以及零值/固定值对判断的影响。输出数据概览、关键发现、核心结论和建议。";
         }
 
         private static JObject BuildEngineeringSemanticsJson()
@@ -185,7 +186,7 @@ namespace EW_Assistant.Services.Processes
             return new JObject
             {
                 ["observed_range_p10_p90"] = "样本主要分布的观测区间，用于描述分布集中程度，不等同规格、管控标准或推荐设定值。",
-                ["ng_unrecognized_jump"] = "本地压力曲线算法未识别到正常跳变的状态，不等同产品NG、不良率或真实设备异常率。",
+                ["missing_effective_jump"] = "压力曲线未呈现满足当前定义的有效跳变特征，是需要分析的压力曲线关注状态；不等同产品OKNG字段或不良率，可能对应真实无跳变、跳变幅度过小、平台异常或采样/阈值不匹配。",
                 ["zero_value_metrics"] = "零值可能来自占位、未启用通道、工位未触发或空循环；含大量零值的指标需要分层解释，非零有效分布优先参考 nonzero_statistics。",
                 ["capability_assessment"] = "当前输入未提供USL/LSL等规格上下限，适合输出观测分布、可疑数据特征和工程关注方向。"
             };
@@ -553,7 +554,7 @@ namespace EW_Assistant.Services.Processes
         {
             if (feature == null || feature.Points == null || feature.Points.Count < 2)
             {
-                ApplyJumpStatus(feature, "NG 未识别跳变");
+                ApplyJumpStatus(feature, "未出现有效跳变");
                 return;
             }
 
@@ -570,7 +571,7 @@ namespace EW_Assistant.Services.Processes
                 return;
             }
 
-            ApplyJumpStatus(feature, "NG 未识别跳变");
+            ApplyJumpStatus(feature, "未出现有效跳变");
         }
 
         private static void ApplyJump(
@@ -1063,6 +1064,7 @@ namespace EW_Assistant.Services.Processes
     {
         public string ProcessTask { get; set; } = string.Empty;
         public string ProcessDataJson { get; set; } = string.Empty;
+        public JObject ProcessData { get; set; }
         public int OutboundRecordCount { get; set; }
         public int PressureCurveFileCount { get; set; }
         public int ProcessMetricStatCount { get; set; }
