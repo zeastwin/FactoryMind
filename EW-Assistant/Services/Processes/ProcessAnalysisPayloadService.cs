@@ -26,7 +26,6 @@ namespace EW_Assistant.Services.Processes
         private const double TinyFloatPlaceholderTolerance = 1E-20;
         private const int MinimumValidPressureCurvePointCount = 20;
         private const string MissingEffectiveJumpKind = "未出现有效跳变";
-        private const string BlankSnCurve = "blank_sn_curve";
 
         private static readonly string[] HeightMetrics =
         {
@@ -868,8 +867,6 @@ namespace EW_Assistant.Services.Processes
             feature.DateText = dateText ?? string.Empty;
             feature.Sn = ExtractPressureCurveSn(file, pressureRoot);
             feature.Station = ExtractPressureCurveStation(feature.FileName);
-            if (string.IsNullOrWhiteSpace(feature.Sn))
-                feature.LinkageType = BlankSnCurve;
         }
 
         private static bool ShouldExcludePressureCurveFeature(PressureCurveFeatureSummary feature)
@@ -877,7 +874,7 @@ namespace EW_Assistant.Services.Processes
             if (feature == null)
                 return true;
 
-            return string.Equals(feature.LinkageType, BlankSnCurve, StringComparison.Ordinal);
+            return string.IsNullOrWhiteSpace(feature.Sn);
         }
 
         private static string ExtractPressureCurveSn(string file, string pressureRoot)
@@ -1402,6 +1399,14 @@ namespace EW_Assistant.Services.Processes
             return (text ?? string.Empty).Trim().TrimStart('\uFEFF').Trim();
         }
 
+        private sealed class OutboundProcessRecord
+        {
+            public string Sn { get; set; } = string.Empty;
+            public string DateText { get; set; } = string.Empty;
+            public Dictionary<string, string> Record { get; set; } =
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+
         private sealed class MetricAccumulator
         {
             public string Category { get; set; } = string.Empty;
@@ -1419,7 +1424,6 @@ namespace EW_Assistant.Services.Processes
             public string RelativePath { get; set; } = string.Empty;
             public string Sn { get; set; } = string.Empty;
             public string Station { get; set; } = string.Empty;
-            public string LinkageType { get; set; } = string.Empty;
             public int PointCount { get; set; }
             public double MinPressure { get; set; }
             public double MaxPressure { get; set; }
