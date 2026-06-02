@@ -238,7 +238,7 @@ namespace EW_Assistant.Services.Processes
                 ["observed_range_p10_p90"] = "样本主要分布的观测区间，用于描述分布集中程度，不等同规格、管控标准或推荐设定值。",
                 ["missing_effective_jump"] = "压力曲线未呈现满足当前定义的有效跳变特征，是需要分析的压力曲线关注状态；不等同产品OKNG字段或不良率，可能对应真实无跳变、跳变幅度过小、平台异常或采样/阈值不匹配。",
                 ["zero_value_metrics"] = "零值可能来自占位、未启用通道、工位未触发或空循环；含大量零值的指标需要分层解释，非零有效分布优先参考 nonzero_statistics。",
-                ["station_exclusive_metrics"] = "工位1/工位2相关字段通常按S2_组装工位互斥触发，整体零值分布不代表真实压力为0，应优先结合 station_statistics 与 nonzero_statistics。",
+                ["station_exclusive_metrics"] = "工位1/工位2相关字段通常按S2_组装工位互斥触发；非对应工位的0值已在本地输入阶段剔除，不进入核心统计或摘要，匹配工位内的0值仍保留为可能的过程异常。",
                 ["tiny_float_placeholders"] = "接近0的极小浮点数通常是设备或PLC默认占位值，应按无效占位处理，不应解释为有效补偿量。",
                 ["blank_sn_pressure_curves"] = "PressureData根目录下以空SN命名的曲线无法直接关联出站SN，已与SN关联曲线分开统计，避免掩盖真实产品曲线状态。",
                 ["capability_assessment"] = "当前输入未提供USL/LSL等规格上下限，适合输出观测分布、可疑数据特征和工程关注方向。"
@@ -455,7 +455,7 @@ namespace EW_Assistant.Services.Processes
                 case "placeholder_or_inactive":
                     return "固定0/占位/未启用通道优先";
                 case "station_exclusive_metric":
-                    return "按组装工位互斥触发，整体零值包含非对应工位或未触发记录，优先看 station_statistics 与 nonzero_statistics";
+                    return "按组装工位互斥触发，非对应工位0值已剔除，匹配工位内0值仍按可能过程异常保留";
                 case "fixed_or_constant":
                     return "样本内固定或几乎不变化，优先按基准/占位/未动态参与理解";
                 case "zero_mixed_metric":
@@ -472,6 +472,30 @@ namespace EW_Assistant.Services.Processes
             var name = metricName ?? string.Empty;
             return name.IndexOf("工位1", StringComparison.OrdinalIgnoreCase) >= 0
                 || name.IndexOf("工位2", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool ShouldSkipStationExclusiveZero(string metricName, string station, double value)
+        {
+            if (!IsZeroLike(value))
+                return false;
+
+            var expectedStation = ResolveMetricExpectedStation(metricName);
+            if (string.IsNullOrWhiteSpace(expectedStation) || string.IsNullOrWhiteSpace(station))
+                return false;
+
+            return !string.Equals(expectedStation, station, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string ResolveMetricExpectedStation(string metricName)
+        {
+            var name = metricName ?? string.Empty;
+            if (name.IndexOf("工位1", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "1";
+
+            if (name.IndexOf("工位2", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "2";
+
+            return string.Empty;
         }
 
         private static bool IsZeroLike(double value)
@@ -749,6 +773,9 @@ namespace EW_Assistant.Services.Processes
                     continue;
 
                 if (!TryExtractNumber(pair.Value, out var value))
+                    continue;
+
+                if (ShouldSkipStationExclusiveZero(name, station, value))
                     continue;
 
                 var key = category + "|" + name + "|出站数据";
