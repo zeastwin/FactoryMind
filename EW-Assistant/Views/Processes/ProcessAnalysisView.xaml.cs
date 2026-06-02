@@ -126,6 +126,7 @@ namespace EW_Assistant.Views.Processes
 
         private ProcessSnDataWindow _snDataWindow;
         private FixedProcessParameterWindow _fixedParameterWindow;
+        private ProcessParameterRecommendationWindow _parameterRecommendationWindow;
         private readonly ProcessDataSourceConfigService _processConfigService = new ProcessDataSourceConfigService();
         private ProcessDataSourceConfig _currentDataConfig;
         private string _currentProcessCode = string.Empty;
@@ -378,6 +379,28 @@ namespace EW_Assistant.Views.Processes
             };
             _fixedParameterWindow.Closed += (_, __) => _fixedParameterWindow = null;
             _fixedParameterWindow.Show();
+        }
+
+        private void OpenParameterRecommendationWindowButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_parameterRecommendationWindow != null)
+            {
+                _parameterRecommendationWindow.WindowState = WindowState.Maximized;
+                _parameterRecommendationWindow.Activate();
+                return;
+            }
+
+            LoadCurrentProcessDataConfig();
+
+            _parameterRecommendationWindow = new ProcessParameterRecommendationWindow(
+                _currentDataConfig,
+                GetQueryDates())
+            {
+                Owner = Window.GetWindow(this),
+                WindowState = WindowState.Maximized
+            };
+            _parameterRecommendationWindow.Closed += (_, __) => _parameterRecommendationWindow = null;
+            _parameterRecommendationWindow.Show();
         }
 
         private IReadOnlyList<DateTime> GetQueryDates()

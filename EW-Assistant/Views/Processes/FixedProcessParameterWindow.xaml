@@ -13,6 +13,8 @@
         FontSize="14"
         Loaded="Window_Loaded">
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+
         <Style x:Key="PanelBorderStyle" TargetType="Border">
             <Setter Property="Background" Value="White"/>
             <Setter Property="BorderBrush" Value="#E5E7EB"/>
@@ -80,15 +82,29 @@
                             <DataTemplate>
                                 <Border Padding="8" Margin="0,2">
                                     <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
-                                        <TextBlock Text="{Binding DisplayName}"
+                                        <CheckBox Grid.RowSpan="2"
+                                                  VerticalAlignment="Top"
+                                                  Margin="0,2,0,0"
+                                                  IsEnabled="{Binding CanIncludeInPrompt}"
+                                                  IsChecked="{Binding IsIncludedInPrompt, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  ToolTip="加入LLM输入摘要"
+                                                  Click="PromptIncludeCheckBox_Click"/>
+                                        <TextBlock Grid.Column="2"
+                                                   Text="{Binding DisplayName}"
                                                    Foreground="#0F172A"
                                                    FontWeight="SemiBold"
                                                    TextWrapping="Wrap"/>
                                         <StackPanel Grid.Row="1"
+                                                    Grid.Column="2"
                                                     Margin="0,5,0,0">
                                             <TextBlock Text="{Binding RowCountText}"
                                                        FontSize="11"
@@ -159,7 +175,7 @@
                                            FontSize="12"
                                            Foreground="#64748B"
                                            VerticalAlignment="Center"/>
-                                <TextBlock Text="刚性图表"
+                                <TextBlock Text="{Binding SelectedPreviewTitle}"
                                            FontWeight="SemiBold"
                                            Foreground="#0F172A"/>
                             </DockPanel>
@@ -170,14 +186,32 @@
                                     BorderThickness="1"
                                     CornerRadius="5"
                                     ClipToBounds="True">
-                                <Canvas x:Name="FixedParameterChartCanvas"
-                                        Background="White"
-                                        SizeChanged="FixedParameterChartCanvas_SizeChanged"
-                                        MouseWheel="FixedParameterChartCanvas_MouseWheel"
-                                        MouseMove="FixedParameterChartCanvas_MouseMove"
-                                        MouseLeave="FixedParameterChartCanvas_MouseLeave"
-                                        MouseLeftButtonDown="FixedParameterChartCanvas_MouseLeftButtonDown"
-                                        Cursor="Cross"/>
+                                <Grid>
+                                    <Image Source="{Binding SelectedImagePath}"
+                                           Stretch="Uniform"
+                                           Margin="8"
+                                           Visibility="{Binding SelectedIsImage, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
+                                    <Canvas x:Name="FixedParameterChartCanvas"
+                                            Background="White"
+                                            SizeChanged="FixedParameterChartCanvas_SizeChanged"
+                                            MouseWheel="FixedParameterChartCanvas_MouseWheel"
+                                            MouseMove="FixedParameterChartCanvas_MouseMove"
+                                            MouseLeave="FixedParameterChartCanvas_MouseLeave"
+                                            MouseLeftButtonDown="FixedParameterChartCanvas_MouseLeftButtonDown"
+                                            Cursor="Cross">
+                                        <Canvas.Style>
+                                            <Style TargetType="Canvas">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SelectedIsImage}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Canvas.Style>
+                                    </Canvas>
+                                </Grid>
                             </Border>
                         </Grid>
                     </Border>

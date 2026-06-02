@@ -17,7 +17,9 @@ namespace EW_Assistant.Views.Processes
     public partial class FixedProcessParameterWindow : Window, INotifyPropertyChanged
     {
         private readonly FixedProcessParameterDataService _dataService = new FixedProcessParameterDataService();
+        private readonly ProcessDataSourceConfigService _configService = new ProcessDataSourceConfigService();
         private readonly ProcessDataSourceConfig _config;
+        private bool _isLoadingSheets;
         private FixedChartViewRange _chartAutoRange;
         private FixedChartViewRange _chartViewRange;
         private FixedChartHoverPoint _hoveredChartPoint;
@@ -40,6 +42,9 @@ namespace EW_Assistant.Views.Processes
                 OnPropertyChanged(nameof(SelectedTitle));
                 OnPropertyChanged(nameof(SelectedPathText));
                 OnPropertyChanged(nameof(SelectedStatusText));
+                OnPropertyChanged(nameof(SelectedIsImage));
+                OnPropertyChanged(nameof(SelectedImagePath));
+                OnPropertyChanged(nameof(SelectedPreviewTitle));
                 OnPropertyChanged(nameof(SelectedChartSummaryText));
                 ResetChartInteractionState();
                 RenderChart();
@@ -55,10 +60,19 @@ namespace EW_Assistant.Views.Processes
 
         public string SelectedStatusText => SelectedSheet == null ? string.Empty : SelectedSheet.StatusText;
 
+        public bool SelectedIsImage => SelectedSheet?.IsImage == true;
+
+        public string SelectedImagePath => SelectedSheet?.ImagePath ?? string.Empty;
+
+        public string SelectedPreviewTitle => SelectedIsImage ? "压印均匀度图片" : "刚性图表";
+
         public string SelectedChartSummaryText
         {
             get
             {
+                if (SelectedIsImage)
+                    return "图片预览";
+
                 var count = SelectedSheet?.ChartSeries?.Count ?? 0;
                 return count == 0 ? "无曲线数据" : count + " 条曲线";
             }
@@ -92,13 +106,75 @@ namespace EW_Assistant.Views.Processes
                 ? string.Empty
                 : SelectedSheet.SourceName + "|" + SelectedSheet.SheetName;
 
-            Sheets.Clear();
-            foreach (var sheet in _dataService.LoadSheets(_config))
-                Sheets.Add(sheet);
+            _isLoadingSheets = true;
+            try
+            {
+                Sheets.Clear();
+                foreach (var sheet in _dataService.LoadSheets(_config))
+                {
+                    ApplyPromptSelection(sheet);
+                    Sheets.Add(sheet);
+                }
+            }
+            finally
+            {
+                _isLoadingSheets = false;
+            }
 
             SelectedSheet = Sheets.FirstOrDefault(x =>
                 string.Equals(x.SourceName + "|" + x.SheetName, previousKey, StringComparison.OrdinalIgnoreCase))
                 ?? Sheets.FirstOrDefault();
+        }
+
+        private void PromptIncludeCheckBox_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isLoadingSheets || _config == null)
+                return;
+
+            var checkBox = sender as CheckBox;
+            var sheet = checkBox?.DataContext as FixedProcessParameterSheet;
+            if (sheet == null || !sheet.CanIncludeInPrompt || string.IsNullOrWhiteSpace(sheet.PromptKey))
+                return;
+
+            sheet.IsIncludedInPrompt = checkBox.IsChecked == true;
+            var excludedKeys = new HashSet<string>(
+                _config.FixedParameterPromptExcludedKeys ?? new List<string>(),
+                StringComparer.OrdinalIgnoreCase);
+
+            if (sheet.IsIncludedInPrompt)
+                excludedKeys.Remove(sheet.PromptKey);
+            else
+                excludedKeys.Add(sheet.PromptKey);
+
+            _config.FixedParameterPromptExcludedKeys = excludedKeys
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            try
+            {
+                _configService.SaveConfig(_config);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("保存固定参数 LLM 选择失败：\n" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void ApplyPromptSelection(FixedProcessParameterSheet sheet)
+        {
+            if (sheet == null)
+                return;
+
+            if (!sheet.CanIncludeInPrompt || string.IsNullOrWhiteSpace(sheet.PromptKey))
+            {
+                sheet.IsIncludedInPrompt = false;
+                return;
+            }
+
+            var excludedKeys = _config?.FixedParameterPromptExcludedKeys ?? new List<string>();
+            sheet.IsIncludedInPrompt = !excludedKeys.Any(x =>
+                string.Equals(x, sheet.PromptKey, StringComparison.OrdinalIgnoreCase));
         }
 
         private void ResetChartInteractionState()
@@ -171,6 +247,14 @@ namespace EW_Assistant.Views.Processes
 
             canvas.Children.Clear();
             _chartPlot = Rect.Empty;
+            if (SelectedIsImage)
+            {
+                _chartAutoRange = null;
+                _chartViewRange = null;
+                _hoveredChartPoint = null;
+                return;
+            }
+
             var series = SelectedSheet?.ChartSeries?
                 .Where(x => x?.Points != null && x.Points.Count > 1)
                 .Take(2)

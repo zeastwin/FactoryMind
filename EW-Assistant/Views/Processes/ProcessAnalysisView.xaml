@@ -498,6 +498,8 @@
                     <RowDefinition Height="12"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="12"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="12"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
@@ -558,6 +560,34 @@
                 </Border>
 
                 <Border Grid.Row="4" Style="{StaticResource PanelBorderStyle}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Text="参数推荐"
+                                   Style="{StaticResource SectionTitleStyle}"/>
+
+                        <TextBlock Grid.Row="1"
+                                   Text="按 LG / SM 分开汇总 SN 数据、压力曲线和固定参数，生成推荐参数范围与 LLM 输入摘要。"
+                                   Margin="0,8,0,0"
+                                   Foreground="#64748B"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"/>
+
+                        <Button Grid.Row="2"
+                                Content="生成推荐"
+                                Margin="0,12,0,0"
+                                HorizontalAlignment="Left"
+                                MinWidth="112"
+                                Style="{StaticResource OutlineActionButtonStyle}"
+                                Click="OpenParameterRecommendationWindowButton_Click"/>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="6" Style="{StaticResource PanelBorderStyle}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>

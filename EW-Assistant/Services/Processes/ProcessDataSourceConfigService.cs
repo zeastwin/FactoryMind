@@ -72,6 +72,9 @@ namespace EW_Assistant.Services.Processes
                 copy.FixedParameterSmFilePath = NormalizeFixedParameterSmFilePath(copy.FixedParameterSmFilePath);
                 copy.FixedParameterLgRecheckFilePath = NormalizeFixedParameterLgRecheckFilePath(copy.FixedParameterLgRecheckFilePath);
                 copy.FixedParameterSmRecheckFilePath = NormalizeFixedParameterSmRecheckFilePath(copy.FixedParameterSmRecheckFilePath);
+                copy.FixedParameterLgImprintImagePath = NormalizeFixedParameterLgImprintImagePath(copy.FixedParameterLgImprintImagePath);
+                copy.FixedParameterSmImprintImagePath = NormalizeFixedParameterSmImprintImagePath(copy.FixedParameterSmImprintImagePath);
+                copy.FixedParameterPromptExcludedKeys = NormalizeFixedParameterPromptExcludedKeys(copy.FixedParameterPromptExcludedKeys);
                 copy.UpdatedAt = DateTime.Now;
                 settings.Processes.Add(copy);
             }
@@ -80,6 +83,19 @@ namespace EW_Assistant.Services.Processes
             Directory.CreateDirectory(ConfigDirectory);
             var json = JsonConvert.SerializeObject(settings, Formatting.Indented);
             File.WriteAllText(ConfigFilePath, json);
+        }
+
+        public void SaveConfig(ProcessDataSourceConfig config)
+        {
+            if (config == null || string.IsNullOrWhiteSpace(config.ProcessCode))
+                return;
+
+            var settings = LoadSettings();
+            var code = config.ProcessCode.Trim();
+            settings.Processes.RemoveAll(x =>
+                string.Equals(x?.ProcessCode, code, StringComparison.OrdinalIgnoreCase));
+            settings.Processes.Add(config.Clone());
+            SaveConfigs(settings.Processes);
         }
 
         private static ProcessDataSourceConfig GetOrCreate(ProcessDataSourceSettings settings, string processCode, string processName)
@@ -141,6 +157,9 @@ namespace EW_Assistant.Services.Processes
                 item.FixedParameterSmFilePath = NormalizeFixedParameterSmFilePath(item.FixedParameterSmFilePath);
                 item.FixedParameterLgRecheckFilePath = NormalizeFixedParameterLgRecheckFilePath(item.FixedParameterLgRecheckFilePath);
                 item.FixedParameterSmRecheckFilePath = NormalizeFixedParameterSmRecheckFilePath(item.FixedParameterSmRecheckFilePath);
+                item.FixedParameterLgImprintImagePath = NormalizeFixedParameterLgImprintImagePath(item.FixedParameterLgImprintImagePath);
+                item.FixedParameterSmImprintImagePath = NormalizeFixedParameterSmImprintImagePath(item.FixedParameterSmImprintImagePath);
+                item.FixedParameterPromptExcludedKeys = NormalizeFixedParameterPromptExcludedKeys(item.FixedParameterPromptExcludedKeys);
                 merged[code] = item;
             }
 
@@ -189,6 +208,30 @@ namespace EW_Assistant.Services.Processes
             return string.IsNullOrWhiteSpace(value)
                 ? @"C:\EW-FactoryMind\Doc\视觉数据-523\SM\SM小铁片数据.xlsx"
                 : value.Trim();
+        }
+
+        private static string NormalizeFixedParameterLgImprintImagePath(string value)
+        {
+            return string.IsNullOrWhiteSpace(value)
+                ? @"C:\EW-FactoryMind\Doc\视觉数据-523\LG"
+                : value.Trim();
+        }
+
+        private static string NormalizeFixedParameterSmImprintImagePath(string value)
+        {
+            return string.IsNullOrWhiteSpace(value)
+                ? @"C:\EW-FactoryMind\Doc\视觉数据-523\SM"
+                : value.Trim();
+        }
+
+        private static List<string> NormalizeFixedParameterPromptExcludedKeys(IEnumerable<string> values)
+        {
+            return (values ?? Enumerable.Empty<string>())
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(x => x.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .ToList();
         }
     }
 

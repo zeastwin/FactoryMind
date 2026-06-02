@@ -215,6 +215,25 @@
                         </Grid>
                     </Grid>
 
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="96"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="压印均匀度图片目录" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBox Height="32"
+                                     VerticalContentAlignment="Center"
+                                     Text="{Binding SelectedConfig.FixedParameterLgImprintImagePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Content="选择"
+                                Margin="8,23,0,0"
+                                VerticalAlignment="Top"
+                                Style="{StaticResource OutlineButtonStyle}"
+                                Click="BrowseFixedParameterLgImprintImage_Click"/>
+                    </Grid>
+
                     <TextBlock Text="SM 固定数据"
                                Margin="0,16,0,0"
                                FontWeight="SemiBold"
@@ -264,6 +283,25 @@
                                     Style="{StaticResource OutlineButtonStyle}"
                                     Click="BrowseFixedParameterSmRecheck_Click"/>
                         </Grid>
+                    </Grid>
+
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="96"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="压印均匀度图片目录" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBox Height="32"
+                                     VerticalContentAlignment="Center"
+                                     Text="{Binding SelectedConfig.FixedParameterSmImprintImagePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Content="选择"
+                                Margin="8,23,0,0"
+                                VerticalAlignment="Top"
+                                Style="{StaticResource OutlineButtonStyle}"
+                                Click="BrowseFixedParameterSmImprintImage_Click"/>
                     </Grid>
 
                     <TextBlock Text="固定路径示例：LG根目录\2026-05-11\Log\出站数据信息.csv；如根目录选在线体上级，也可把日期模板写成 线体目录\{date}。"

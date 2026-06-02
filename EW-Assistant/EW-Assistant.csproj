@@ -216,6 +216,7 @@
     <Compile Include="Services\Processes\ProcessBarcodeDataService.cs" />
     <Compile Include="Services\Processes\ProcessDataSourceConfig.cs" />
     <Compile Include="Services\Processes\ProcessDataSourceConfigService.cs" />
+    <Compile Include="Services\Processes\ProcessParameterRecommendationService.cs" />
     <!-- LLM Workflow 客户端 -->
     <Compile Include="Services\Reports\LlmWorkflowClient.cs" />
     <Compile Include="Services\Reports\ReportGeneratorService.cs" />
@@ -289,6 +290,9 @@
     </Compile>
     <Compile Include="Views\Processes\ProcessDataConfigWindow.xaml.cs">
       <DependentUpon>ProcessDataConfigWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\Processes\ProcessParameterRecommendationWindow.xaml.cs">
+      <DependentUpon>ProcessParameterRecommendationWindow.xaml</DependentUpon>
     </Compile>
     <Compile Include="Views\Processes\ProcessSnDataWindow.xaml.cs">
       <DependentUpon>ProcessSnDataWindow.xaml</DependentUpon>
@@ -366,6 +370,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\Processes\ProcessDataConfigWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\Processes\ProcessParameterRecommendationWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

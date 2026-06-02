@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using System.Runtime.CompilerServices;
 
 namespace EW_Assistant.Services.Processes
@@ -83,12 +85,33 @@ namespace EW_Assistant.Services.Processes
         }
         private string _fixedParameterLgRecheckFilePath = @"C:\EW-FactoryMind\Doc\视觉数据-523\LG\校验块复检-LG-523.xls";
 
+        public string FixedParameterLgImprintImagePath
+        {
+            get => _fixedParameterLgImprintImagePath;
+            set => SetValue(ref _fixedParameterLgImprintImagePath, value);
+        }
+        private string _fixedParameterLgImprintImagePath = @"C:\EW-FactoryMind\Doc\视觉数据-523\LG";
+
         public string FixedParameterSmRecheckFilePath
         {
             get => _fixedParameterSmRecheckFilePath;
             set => SetValue(ref _fixedParameterSmRecheckFilePath, value);
         }
         private string _fixedParameterSmRecheckFilePath = @"C:\EW-FactoryMind\Doc\视觉数据-523\SM\SM小铁片数据.xlsx";
+
+        public string FixedParameterSmImprintImagePath
+        {
+            get => _fixedParameterSmImprintImagePath;
+            set => SetValue(ref _fixedParameterSmImprintImagePath, value);
+        }
+        private string _fixedParameterSmImprintImagePath = @"C:\EW-FactoryMind\Doc\视觉数据-523\SM";
+
+        public List<string> FixedParameterPromptExcludedKeys
+        {
+            get => _fixedParameterPromptExcludedKeys;
+            set => SetValue(ref _fixedParameterPromptExcludedKeys, value ?? new List<string>());
+        }
+        private List<string> _fixedParameterPromptExcludedKeys = new List<string>();
 
         public DateTime UpdatedAt
         {
@@ -123,6 +146,8 @@ namespace EW_Assistant.Services.Processes
                     || !string.IsNullOrWhiteSpace(FixedParameterSmFilePath)
                     || !string.IsNullOrWhiteSpace(FixedParameterLgRecheckFilePath)
                     || !string.IsNullOrWhiteSpace(FixedParameterSmRecheckFilePath)
+                    || !string.IsNullOrWhiteSpace(FixedParameterLgImprintImagePath)
+                    || !string.IsNullOrWhiteSpace(FixedParameterSmImprintImagePath)
                     ? "刚性已配置"
                     : "刚性未配置";
                 return mode + " / " + output + " / " + curve + " / " + fixedParameter;
@@ -145,6 +170,11 @@ namespace EW_Assistant.Services.Processes
                 FixedParameterSmFilePath = FixedParameterSmFilePath,
                 FixedParameterLgRecheckFilePath = FixedParameterLgRecheckFilePath,
                 FixedParameterSmRecheckFilePath = FixedParameterSmRecheckFilePath,
+                FixedParameterLgImprintImagePath = FixedParameterLgImprintImagePath,
+                FixedParameterSmImprintImagePath = FixedParameterSmImprintImagePath,
+                FixedParameterPromptExcludedKeys = FixedParameterPromptExcludedKeys == null
+                    ? new List<string>()
+                    : FixedParameterPromptExcludedKeys.Where(x => !string.IsNullOrWhiteSpace(x)).ToList(),
                 UpdatedAt = UpdatedAt
             };
         }

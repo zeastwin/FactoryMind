@@ -15,6 +15,18 @@ namespace EW_Assistant.Services.Processes
         private const string DefaultSmPath = @"C:\EW-FactoryMind\Doc\视觉数据-523\吸头刚性精度-SM.xlsx";
         private const string DefaultLgRecheckPath = @"C:\EW-FactoryMind\Doc\视觉数据-523\LG\校验块复检-LG-523.xls";
         private const string DefaultSmRecheckPath = @"C:\EW-FactoryMind\Doc\视觉数据-523\SM\SM小铁片数据.xlsx";
+        private const string DefaultLgImprintImagePath = @"C:\EW-FactoryMind\Doc\视觉数据-523\LG";
+        private const string DefaultSmImprintImagePath = @"C:\EW-FactoryMind\Doc\视觉数据-523\SM";
+
+        private static readonly string[] ImageExtensions =
+        {
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".bmp",
+            ".gif",
+            ".webp"
+        };
 
         private static readonly string[] RecheckHeaders =
         {
@@ -37,7 +49,9 @@ namespace EW_Assistant.Services.Processes
                 new FixedProcessParameterSource("LG / 吸头刚性精度", DefaultLgPath, true, FixedProcessParameterReadMode.Sheet1Only, FixedProcessParameterDataKind.Generic),
                 new FixedProcessParameterSource("SM / 吸头刚性精度", DefaultSmPath, true, FixedProcessParameterReadMode.Sheet1Only, FixedProcessParameterDataKind.Generic),
                 new FixedProcessParameterSource("LG / 校验块复检", DefaultLgRecheckPath, true, FixedProcessParameterReadMode.AllSheets, FixedProcessParameterDataKind.Recheck),
-                new FixedProcessParameterSource("SM / 小铁片复检", DefaultSmRecheckPath, true, FixedProcessParameterReadMode.AllSheets, FixedProcessParameterDataKind.Recheck)
+                new FixedProcessParameterSource("SM / 小铁片复检", DefaultSmRecheckPath, true, FixedProcessParameterReadMode.AllSheets, FixedProcessParameterDataKind.Recheck),
+                new FixedProcessParameterSource("LG / 压印均匀度图片", DefaultLgImprintImagePath, true, FixedProcessParameterReadMode.Sheet1Only, FixedProcessParameterDataKind.Image),
+                new FixedProcessParameterSource("SM / 压印均匀度图片", DefaultSmImprintImagePath, true, FixedProcessParameterReadMode.Sheet1Only, FixedProcessParameterDataKind.Image)
             };
 
         public IReadOnlyList<FixedProcessParameterSheet> LoadDefaultSheets()
@@ -47,8 +61,13 @@ namespace EW_Assistant.Services.Processes
 
         public IReadOnlyList<FixedProcessParameterSheet> LoadSheets(ProcessDataSourceConfig config)
         {
+            return LoadSheets(config, string.Empty);
+        }
+
+        public IReadOnlyList<FixedProcessParameterSheet> LoadSheets(ProcessDataSourceConfig config, string variantCode)
+        {
             var sheets = new List<FixedProcessParameterSheet>();
-            foreach (var source in BuildSources(config))
+            foreach (var source in BuildSources(config).Where(source => IsSourceVariantMatch(source, variantCode)))
             {
                 sheets.AddRange(LoadSource(source));
             }
@@ -59,6 +78,9 @@ namespace EW_Assistant.Services.Processes
         private IEnumerable<FixedProcessParameterSheet> LoadSource(FixedProcessParameterSource source)
         {
             var resolvedPath = ResolvePath(source.FilePath, source.AllowRepositoryFallback);
+            if (source.DataKind == FixedProcessParameterDataKind.Image)
+                return LoadImageSource(source, resolvedPath);
+
             if (string.IsNullOrWhiteSpace(resolvedPath) || !File.Exists(resolvedPath))
             {
                 return new[]
@@ -118,6 +140,12 @@ namespace EW_Assistant.Services.Processes
             var smRecheckPath = string.IsNullOrWhiteSpace(config.FixedParameterSmRecheckFilePath)
                 ? DefaultSmRecheckPath
                 : config.FixedParameterSmRecheckFilePath;
+            var lgImprintImagePath = string.IsNullOrWhiteSpace(config.FixedParameterLgImprintImagePath)
+                ? DefaultLgImprintImagePath
+                : config.FixedParameterLgImprintImagePath;
+            var smImprintImagePath = string.IsNullOrWhiteSpace(config.FixedParameterSmImprintImagePath)
+                ? DefaultSmImprintImagePath
+                : config.FixedParameterSmImprintImagePath;
 
             return new[]
             {
@@ -144,7 +172,142 @@ namespace EW_Assistant.Services.Processes
                     smRecheckPath,
                     string.Equals(smRecheckPath, DefaultSmRecheckPath, StringComparison.OrdinalIgnoreCase),
                     FixedProcessParameterReadMode.AllSheets,
-                    FixedProcessParameterDataKind.Recheck)
+                    FixedProcessParameterDataKind.Recheck),
+                new FixedProcessParameterSource(
+                    "LG / 压印均匀度图片",
+                    lgImprintImagePath,
+                    string.Equals(lgImprintImagePath, DefaultLgImprintImagePath, StringComparison.OrdinalIgnoreCase),
+                    FixedProcessParameterReadMode.Sheet1Only,
+                    FixedProcessParameterDataKind.Image),
+                new FixedProcessParameterSource(
+                    "SM / 压印均匀度图片",
+                    smImprintImagePath,
+                    string.Equals(smImprintImagePath, DefaultSmImprintImagePath, StringComparison.OrdinalIgnoreCase),
+                    FixedProcessParameterReadMode.Sheet1Only,
+                    FixedProcessParameterDataKind.Image)
+            };
+        }
+
+        private static bool IsSourceVariantMatch(FixedProcessParameterSource source, string variantCode)
+        {
+            var code = NormalizeVariantCode(variantCode);
+            if (string.IsNullOrWhiteSpace(code))
+                return true;
+
+            return source != null
+                && source.Name.IndexOf(code, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static string NormalizeVariantCode(string value)
+        {
+            var text = (value ?? string.Empty).Trim().ToUpperInvariant();
+            if (text.IndexOf("LG", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "LG";
+
+            if (text.IndexOf("SM", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "SM";
+
+            return text;
+        }
+
+        private static IEnumerable<FixedProcessParameterSheet> LoadImageSource(
+            FixedProcessParameterSource source,
+            string resolvedPath)
+        {
+            var sheets = new List<FixedProcessParameterSheet>();
+            if (string.IsNullOrWhiteSpace(resolvedPath) || (!File.Exists(resolvedPath) && !Directory.Exists(resolvedPath)))
+            {
+                sheets.Add(FixedProcessParameterSheet.CreateError(
+                    source.Name,
+                    "未找到图片",
+                    source.FilePath,
+                    "图片路径不存在：" + source.FilePath));
+                return sheets;
+            }
+
+            var imageFiles = EnumerateImageFiles(resolvedPath)
+                .OrderBy(x => Path.GetFileName(x), StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (imageFiles.Count == 0)
+            {
+                sheets.Add(FixedProcessParameterSheet.CreateError(
+                    source.Name,
+                    "无图片",
+                    resolvedPath,
+                    "未读取到可展示的压印均匀度图片。"));
+                return sheets;
+            }
+
+            foreach (var imageFile in imageFiles)
+                sheets.Add(CreateImageSheet(source, imageFile));
+
+            return sheets;
+        }
+
+        private static IEnumerable<string> EnumerateImageFiles(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                yield break;
+
+            if (File.Exists(path))
+            {
+                if (IsImageFile(path))
+                    yield return path;
+                yield break;
+            }
+
+            if (!Directory.Exists(path))
+                yield break;
+
+            IEnumerable<string> files;
+            try
+            {
+                files = Directory.EnumerateFiles(path, "*.*", System.IO.SearchOption.TopDirectoryOnly);
+            }
+            catch
+            {
+                yield break;
+            }
+
+            foreach (var file in files)
+            {
+                if (IsImageFile(file))
+                    yield return file;
+            }
+        }
+
+        private static FixedProcessParameterSheet CreateImageSheet(
+            FixedProcessParameterSource source,
+            string imageFile)
+        {
+            var table = new DataTable();
+            table.Columns.Add("属性", typeof(string));
+            table.Columns.Add("值", typeof(string));
+            table.Rows.Add("图片文件", Path.GetFileName(imageFile));
+            table.Rows.Add("完整路径", imageFile);
+
+            try
+            {
+                var info = new FileInfo(imageFile);
+                table.Rows.Add("文件大小", FormatFileSize(info.Length));
+                table.Rows.Add("修改时间", info.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+            }
+            catch
+            {
+            }
+
+            return new FixedProcessParameterSheet
+            {
+                SourceName = source.Name,
+                SheetName = Path.GetFileName(imageFile),
+                FilePath = imageFile,
+                ImagePath = imageFile,
+                PromptKey = FixedProcessParameterSheet.CreatePromptKey(source.Name, Path.GetFileName(imageFile), imageFile),
+                CanIncludeInPrompt = true,
+                IsIncludedInPrompt = true,
+                Table = table,
+                ChartSeries = new List<FixedProcessChartSeries>(),
+                StatusText = "已加载压印均匀度图片"
             };
         }
 
@@ -296,6 +459,9 @@ namespace EW_Assistant.Services.Processes
                 SourceName = source.Name,
                 SheetName = sheetName,
                 FilePath = filePath,
+                PromptKey = FixedProcessParameterSheet.CreatePromptKey(source.Name, sheetName, filePath),
+                CanIncludeInPrompt = true,
+                IsIncludedInPrompt = true,
                 Table = table ?? new DataTable(),
                 ChartSeries = chartSeries,
                 StatusText = "已加载 " + (table?.Rows.Count ?? 0) + " 行 / " + Math.Max(0, (table?.Columns.Count ?? 1) - 1) + " 列"
@@ -592,6 +758,23 @@ namespace EW_Assistant.Services.Processes
             return (value ?? string.Empty).Trim();
         }
 
+        private static bool IsImageFile(string path)
+        {
+            var extension = Path.GetExtension(path) ?? string.Empty;
+            return ImageExtensions.Any(x => string.Equals(x, extension, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static string FormatFileSize(long bytes)
+        {
+            if (bytes >= 1024 * 1024)
+                return (bytes / 1024.0 / 1024.0).ToString("0.##", CultureInfo.InvariantCulture) + " MB";
+
+            if (bytes >= 1024)
+                return (bytes / 1024.0).ToString("0.##", CultureInfo.InvariantCulture) + " KB";
+
+            return bytes.ToString(CultureInfo.InvariantCulture) + " B";
+        }
+
         private static string ToColumnName(int columnNumber)
         {
             var value = string.Empty;
@@ -608,7 +791,7 @@ namespace EW_Assistant.Services.Processes
 
         private static string ResolvePath(string path, bool allowRepositoryFallback)
         {
-            if (File.Exists(path))
+            if (File.Exists(path) || Directory.Exists(path))
                 return path;
 
             if (!allowRepositoryFallback)
@@ -627,7 +810,7 @@ namespace EW_Assistant.Services.Processes
                     Path.Combine(root, "Doc", "视觉数据-523", "SM", fileName)
                 })
                 {
-                    if (File.Exists(candidate))
+                    if (File.Exists(candidate) || Directory.Exists(candidate))
                         return candidate;
                 }
             }
@@ -691,7 +874,8 @@ namespace EW_Assistant.Services.Processes
     public enum FixedProcessParameterDataKind
     {
         Generic,
-        Recheck
+        Recheck,
+        Image
     }
 
     public sealed class FixedProcessParameterSheet
@@ -701,6 +885,14 @@ namespace EW_Assistant.Services.Processes
         public string SheetName { get; set; } = string.Empty;
 
         public string FilePath { get; set; } = string.Empty;
+
+        public string ImagePath { get; set; } = string.Empty;
+
+        public string PromptKey { get; set; } = string.Empty;
+
+        public bool CanIncludeInPrompt { get; set; } = true;
+
+        public bool IsIncludedInPrompt { get; set; } = true;
 
         public string StatusText { get; set; } = string.Empty;
 
@@ -713,7 +905,18 @@ namespace EW_Assistant.Services.Processes
             ? SourceName
             : SourceName + " / " + SheetName;
 
-        public string RowCountText => Table == null ? "0 行" : Table.Rows.Count + " 行";
+        public bool IsImage => !string.IsNullOrWhiteSpace(ImagePath);
+
+        public string RowCountText => IsImage ? "图片" : (Table == null ? "0 行" : Table.Rows.Count + " 行");
+
+        public static string CreatePromptKey(string sourceName, string sheetName, string filePath)
+        {
+            return (sourceName ?? string.Empty).Trim()
+                + "|"
+                + (sheetName ?? string.Empty).Trim()
+                + "|"
+                + (filePath ?? string.Empty).Trim();
+        }
 
         public static FixedProcessParameterSheet CreateError(string sourceName, string sheetName, string filePath, string message)
         {
@@ -725,6 +928,9 @@ namespace EW_Assistant.Services.Processes
                 SourceName = sourceName ?? string.Empty,
                 SheetName = sheetName ?? string.Empty,
                 FilePath = filePath ?? string.Empty,
+                PromptKey = CreatePromptKey(sourceName, sheetName, filePath),
+                CanIncludeInPrompt = false,
+                IsIncludedInPrompt = false,
                 StatusText = message ?? string.Empty,
                 Table = table
             };

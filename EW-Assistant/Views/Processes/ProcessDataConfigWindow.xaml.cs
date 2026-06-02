@@ -89,11 +89,25 @@ namespace EW_Assistant.Views.Processes
                 path => SelectedConfig.FixedParameterLgRecheckFilePath = path);
         }
 
+        private void BrowseFixedParameterLgImprintImage_Click(object sender, RoutedEventArgs e)
+        {
+            SetSelectedPath(
+                SelectedConfig?.FixedParameterLgImprintImagePath,
+                path => SelectedConfig.FixedParameterLgImprintImagePath = path);
+        }
+
         private void BrowseFixedParameterSmRecheck_Click(object sender, RoutedEventArgs e)
         {
             SetSelectedFilePath(
                 SelectedConfig?.FixedParameterSmRecheckFilePath,
                 path => SelectedConfig.FixedParameterSmRecheckFilePath = path);
+        }
+
+        private void BrowseFixedParameterSmImprintImage_Click(object sender, RoutedEventArgs e)
+        {
+            SetSelectedPath(
+                SelectedConfig?.FixedParameterSmImprintImagePath,
+                path => SelectedConfig.FixedParameterSmImprintImagePath = path);
         }
 
         private void SetSelectedPath(string currentPath, Action<string> setter)
@@ -126,7 +140,9 @@ namespace EW_Assistant.Views.Processes
             {
                 currentPath,
                 SelectedConfig.LgDataRootPath,
-                SelectedConfig.SmDataRootPath
+                SelectedConfig.SmDataRootPath,
+                SelectedConfig.FixedParameterLgImprintImagePath,
+                SelectedConfig.FixedParameterSmImprintImagePath
             })
             {
                 if (string.IsNullOrWhiteSpace(path))
