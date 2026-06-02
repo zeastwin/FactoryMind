@@ -321,7 +321,6 @@ namespace EW_Assistant.Views.Processes
             AddCountItems("曲线关联类型", obj["curve_linkage_counts"] as JObject, "曲线文件按SN关联状态计数");
 
             AddPressureGroupItems("SN关联曲线", obj["sn_linked_curves"] as JObject);
-            AddPressureGroupItems("空SN曲线", obj["blank_sn_curves"] as JObject);
             AddPressureGroupItems("未匹配SN曲线", obj["unlinked_sn_curves"] as JObject);
 
             var byStation = obj["by_station"] as JObject;
