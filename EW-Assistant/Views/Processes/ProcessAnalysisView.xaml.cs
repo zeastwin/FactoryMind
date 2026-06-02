@@ -1,8 +1,6 @@
 using EW_Assistant.Services;
 using EW_Assistant.Services.Processes;
 using Microsoft.Win32;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -20,7 +18,6 @@ namespace EW_Assistant.Views.Processes
 {
     public partial class ProcessAnalysisView : UserControl, INotifyPropertyChanged
     {
-        private const string DefaultProcessAnalysisTask = "分析当前日期范围内 B2B 工艺数据，输出数据分析、核心结论和建议。";
         private const string InitialAiConclusionText = "点击“生成AI分析”后显示当前日期范围内的工艺数据分析结果。";
 
         public ObservableCollection<ProcessDefinition> ProcessOptions { get; } =
@@ -245,7 +242,7 @@ namespace EW_Assistant.Views.Processes
         private ProcessParameterRecommendationWindow _parameterRecommendationWindow;
         private readonly ProcessDataSourceConfigService _processConfigService = new ProcessDataSourceConfigService();
         private readonly ProcessFactorStandardService _factorStandardService = new ProcessFactorStandardService();
-        private readonly ProcessParameterRecommendationService _parameterRecommendationService = new ProcessParameterRecommendationService();
+        private readonly ProcessAnalysisPayloadService _processAnalysisPayloadService = new ProcessAnalysisPayloadService();
         private readonly ProcessAnalysisWorkflowClient _processAnalysisWorkflowClient = new ProcessAnalysisWorkflowClient();
         private readonly ProcessAnalysisExportService _processAnalysisExportService = new ProcessAnalysisExportService();
         private ProcessDataSourceConfig _currentDataConfig;
@@ -577,20 +574,29 @@ namespace EW_Assistant.Views.Processes
 
             try
             {
-                var report = await Task.Run(() =>
-                    _parameterRecommendationService.BuildReport(_currentDataConfig, dates, variantCode));
-                var dataJson = BuildProcessAnalysisDataJson(report, dates, variantCode);
+                var payload = await Task.Run(() =>
+                    _processAnalysisPayloadService.BuildPayload(
+                        _currentDataConfig,
+                        dates,
+                        variantCode,
+                        CurrentProcessName,
+                        DateRangeText));
 
                 ProcessAnalysisStatusText = "正在调用 B2B 工艺分析 Workflow...";
                 var markdown = await _processAnalysisWorkflowClient.GenerateMarkdownAsync(
-                    DefaultProcessAnalysisTask,
-                    dataJson,
+                    payload.ProcessTask,
+                    payload.ProcessDataJson,
                     CancellationToken.None);
 
                 AiConclusionSummary = string.IsNullOrWhiteSpace(markdown)
                     ? "Workflow 已返回，但未解析到 Markdown 文本。"
                     : markdown.Trim();
-                ProcessAnalysisStatusText = "AI 分析已生成：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+                ProcessAnalysisStatusText = "AI 分析已生成：出站 "
+                    + payload.OutboundRecordCount
+                    + " 条，曲线 "
+                    + payload.PressureCurveFileCount
+                    + " 条，"
+                    + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
                 MainWindow.PostProgramInfo("B2B 工艺 AI 分析已生成。", "ok");
             }
             catch (Exception ex)
@@ -715,105 +721,6 @@ namespace EW_Assistant.Views.Processes
             return string.Equals(ext, extension, StringComparison.OrdinalIgnoreCase)
                 ? fileName
                 : Path.ChangeExtension(fileName, extension);
-        }
-
-        private string BuildProcessAnalysisDataJson(
-            ProcessParameterRecommendationReport report,
-            IReadOnlyList<DateTime> queryDates,
-            string variantCode)
-        {
-            var dates = (queryDates ?? Array.Empty<DateTime>())
-                .Select(x => x.Date)
-                .Distinct()
-                .OrderBy(x => x)
-                .ToList();
-            var startText = dates.Count == 0 ? string.Empty : dates.First().ToString("yyyy-MM-dd");
-            var endText = dates.Count == 0 ? string.Empty : dates.Last().ToString("yyyy-MM-dd");
-
-            var data = new JObject
-            {
-                ["schema_version"] = "b2b_process_v1",
-                ["process"] = CurrentProcessName,
-                ["task"] = DefaultProcessAnalysisTask,
-                ["analysis_scope_note"] = "输入数据已由本地系统筛选为单一数据范围，Workflow 不再比较 LG/SM。",
-                ["data_scope"] = new JObject
-                {
-                    ["variant"] = NormalizeVariantCode(variantCode),
-                    ["date_range"] = new JObject
-                    {
-                        ["start"] = startText,
-                        ["end"] = endText,
-                        ["label"] = DateRangeText
-                    },
-                    ["source"] = "local_preprocessed"
-                },
-                ["data_quality"] = new JObject
-                {
-                    ["status_text"] = NormalizeProcessMetricStatusText(report?.StatusText),
-                    ["date_count"] = dates.Count,
-                    ["process_metric_stat_count"] = report?.Items.Count ?? 0,
-                    ["fixed_reference_data_count"] = report?.FixedItems.Count ?? 0
-                },
-                ["local_summary"] = new JObject
-                {
-                    ["data_source_status"] = DataSourceStatusText,
-                    ["rule_status"] = RuleStatusText
-                },
-                ["process_metric_statistics"] = BuildProcessMetricStatisticsJson(report),
-                ["fixed_reference_data"] = BuildFixedReferenceDataJson(report)
-            };
-
-            return data.ToString(Formatting.None);
-        }
-
-        private static JArray BuildProcessMetricStatisticsJson(ProcessParameterRecommendationReport report)
-        {
-            var array = new JArray();
-            foreach (var item in report?.Items ?? new List<ProcessParameterRecommendationItem>())
-            {
-                array.Add(new JObject
-                {
-                    ["category"] = item.Category ?? string.Empty,
-                    ["metric"] = item.ParameterName ?? string.Empty,
-                    ["source"] = item.Source ?? string.Empty,
-                    ["sample_count"] = item.SampleCount,
-                    ["median"] = item.MedianText ?? string.Empty,
-                    ["observed_range_p10_p90"] = item.SuggestedRange ?? string.Empty,
-                    ["basis"] = NormalizeProcessMetricBasisText(item.Reason)
-                });
-            }
-
-            return array;
-        }
-
-        private static JArray BuildFixedReferenceDataJson(ProcessParameterRecommendationReport report)
-        {
-            var array = new JArray();
-            foreach (var item in report?.FixedItems ?? new List<ProcessFixedParameterPromptItem>())
-            {
-                array.Add(new JObject
-                {
-                    ["name"] = item.Name ?? string.Empty,
-                    ["type"] = item.Type ?? string.Empty,
-                    ["summary"] = item.Summary ?? string.Empty,
-                    ["path"] = item.Path ?? string.Empty
-                });
-            }
-
-            return array;
-        }
-
-        private static string NormalizeProcessMetricStatusText(string text)
-        {
-            return (text ?? string.Empty)
-                .Replace("参数推荐", "过程指标统计")
-                .Replace("推荐参数", "过程指标统计");
-        }
-
-        private static string NormalizeProcessMetricBasisText(string text)
-        {
-            return (text ?? string.Empty)
-                .Replace("P10-P90稳定区间", "P10-P90观测区间");
         }
 
         private IReadOnlyList<DateTime> GetQueryDates()
