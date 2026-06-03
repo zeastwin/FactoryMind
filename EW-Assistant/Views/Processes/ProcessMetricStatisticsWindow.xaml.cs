@@ -10,6 +10,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace EW_Assistant.Views.Processes
 {
@@ -192,6 +193,20 @@ namespace EW_Assistant.Views.Processes
         private void CloseButton_Click(object sender, RoutedEventArgs e)
         {
             Close();
+        }
+
+        private void DialogHeader_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left)
+                return;
+
+            try
+            {
+                DragMove();
+            }
+            catch
+            {
+            }
         }
 
         private async Task GenerateAsync()

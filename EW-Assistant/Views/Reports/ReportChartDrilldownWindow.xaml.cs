@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Linq;
 using System.Windows;
+using System.Windows.Input;
 using EW_Assistant.Services.Reports;
 
 namespace EW_Assistant.Views.Reports
@@ -17,6 +18,25 @@ namespace EW_Assistant.Views.Reports
         }
 
         public ReportChartDrilldownViewModel ViewModel { get; }
+
+        private void CloseWindowButton_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
+        private void DialogHeader_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left)
+                return;
+
+            try
+            {
+                DragMove();
+            }
+            catch
+            {
+            }
+        }
 
         public sealed class ReportChartDrilldownViewModel
         {

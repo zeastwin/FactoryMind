@@ -3,6 +3,7 @@ using System;
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media.Animation;
 
 namespace EW_Assistant.Views.Processes
@@ -271,6 +272,26 @@ namespace EW_Assistant.Views.Processes
         {
             DialogResult = false;
             Close();
+        }
+
+        private void CloseWindowButton_Click(object sender, RoutedEventArgs e)
+        {
+            DialogResult = false;
+            Close();
+        }
+
+        private void DialogHeader_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left)
+                return;
+
+            try
+            {
+                DragMove();
+            }
+            catch
+            {
+            }
         }
 
         public event PropertyChangedEventHandler PropertyChanged;

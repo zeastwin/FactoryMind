@@ -95,6 +95,25 @@ namespace EW_Assistant.Views.Processes
             LoadSheets();
         }
 
+        private void CloseWindowButton_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
+        private void DialogHeader_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left)
+                return;
+
+            try
+            {
+                DragMove();
+            }
+            catch
+            {
+            }
+        }
+
         private void FixedParameterChartCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
         {
             RenderChart();

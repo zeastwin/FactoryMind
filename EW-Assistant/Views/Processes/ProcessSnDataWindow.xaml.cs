@@ -186,6 +186,25 @@ namespace EW_Assistant.Views.Processes
             LoadBarcodeList();
         }
 
+        private void CloseWindowButton_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
+        private void DialogHeader_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left)
+                return;
+
+            try
+            {
+                DragMove();
+            }
+            catch
+            {
+            }
+        }
+
         private void FilterTextBox_KeyUp(object sender, KeyEventArgs e)
         {
             ApplyFilter();
