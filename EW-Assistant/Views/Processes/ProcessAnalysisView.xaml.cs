@@ -178,24 +178,6 @@ namespace EW_Assistant.Views.Processes
             && !string.Equals(AiConclusionSummary.Trim(), InitialAiConclusionText, StringComparison.Ordinal)
             && !string.Equals(AiConclusionSummary.Trim(), "待接入 AI Workflow 输出结论。", StringComparison.Ordinal);
 
-        public bool IsAiConclusionExpanded
-        {
-            get => _isAiConclusionExpanded;
-            private set
-            {
-                if (_isAiConclusionExpanded == value)
-                    return;
-
-                _isAiConclusionExpanded = value;
-                OnPropertyChanged(nameof(IsAiConclusionExpanded));
-                OnPropertyChanged(nameof(AiConclusionToggleButtonText));
-            }
-        }
-        private bool _isAiConclusionExpanded;
-
-        public string AiConclusionToggleButtonText =>
-            IsAiConclusionExpanded ? "收起AI原文" : "查看AI原文";
-
         public string SelectedAnalysisVariantCode
         {
             get => _selectedAnalysisVariantCode;
@@ -865,11 +847,6 @@ namespace EW_Assistant.Views.Processes
             MainWindow.PostProgramInfo(entryName + "入口已预留，待外部设备数据结构确认后接入。", "info");
         }
 
-        private void ToggleAiConclusionButton_Click(object sender, RoutedEventArgs e)
-        {
-            IsAiConclusionExpanded = !IsAiConclusionExpanded;
-        }
-
         private void ClearB2BReportDashboard()
         {
             HasB2BReportDashboard = false;
@@ -1190,7 +1167,6 @@ namespace EW_Assistant.Views.Processes
                     ? "Workflow 已返回，但未解析到 Markdown 文本。"
                     : markdown.Trim();
                 ApplyB2BReportDashboard(payload, variantCode);
-                IsAiConclusionExpanded = false;
                 ProcessAnalysisStatusText = "AI 分析已生成：出站 "
                     + payload.OutboundRecordCount
                     + " 条，曲线 "

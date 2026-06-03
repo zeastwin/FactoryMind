@@ -950,9 +950,10 @@
                                     <Setter Property="Grid.Row" Value="0"/>
                                     <Setter Property="Grid.RowSpan" Value="3"/>
                                 </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
+	                            </Style.Triggers>
+	                        </Style>
+	                    </Border.Style>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
 		                    <Grid>
 	                        <Grid.RowDefinitions>
 	                            <RowDefinition Height="Auto"/>
@@ -978,15 +979,12 @@
                                         Style="{StaticResource OutlineActionButtonStyle}"
                                         IsEnabled="{Binding CanExportAiConclusion}"
                                         Click="ExportAiConclusionPdfButton_Click"/>
-                                <Button Content="{Binding GenerateProcessAnalysisButtonText}"
-                                        Margin="0,0,8,0"
-                                        Style="{StaticResource ActionButtonStyle}"
-                                        IsEnabled="{Binding CanGenerateProcessAnalysis}"
-                                        Click="GenerateProcessAnalysisButton_Click"/>
-                                <Button Content="{Binding AiConclusionToggleButtonText}"
-                                        Style="{StaticResource OutlineActionButtonStyle}"
-                                        Click="ToggleAiConclusionButton_Click"/>
-                            </WrapPanel>
+	                                <Button Content="{Binding GenerateProcessAnalysisButtonText}"
+	                                        Margin="0,0,8,0"
+	                                        Style="{StaticResource ActionButtonStyle}"
+	                                        IsEnabled="{Binding CanGenerateProcessAnalysis}"
+	                                        Click="GenerateProcessAnalysisButton_Click"/>
+	                            </WrapPanel>
 	                            <TextBlock Text="B2B图表汇报"
 	                                       Style="{StaticResource SectionTitleStyle}"
 	                                       VerticalAlignment="Center"/>
@@ -1201,19 +1199,18 @@
 	                                   FontSize="12"
 	                                   TextWrapping="Wrap"/>
 
-	                        <md:MarkdownScrollViewer Grid.Row="3"
-	                                                 Markdown="{Binding AiConclusionSummary}"
-	                                                 Margin="0,10,0,0"
-                                                 MinHeight="240"
-                                                 MaxHeight="320"
-                                                 Padding="0"
-                                                 Background="White"
-                                                 BorderThickness="0"
-                                                 VerticalScrollBarVisibility="Auto"
-                                                 FontSize="14"
-                                                 Visibility="{Binding IsAiConclusionExpanded, Converter={StaticResource BoolToVisibilityConverter}}"/>
-                    </Grid>
-                </Border>
+		                        <md:MarkdownScrollViewer Grid.Row="3"
+		                                                 Markdown="{Binding AiConclusionSummary}"
+		                                                 Margin="0,10,0,0"
+	                                                 MinHeight="120"
+	                                                 Padding="0"
+	                                                 Background="White"
+	                                                 BorderThickness="0"
+	                                                 VerticalScrollBarVisibility="Disabled"
+	                                                 FontSize="14"/>
+	                    </Grid>
+                    </ScrollViewer>
+	                </Border>
             </Grid>
 
             <Grid Grid.Column="2">
