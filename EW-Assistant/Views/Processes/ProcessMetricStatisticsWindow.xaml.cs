@@ -140,10 +140,13 @@ namespace EW_Assistant.Views.Processes
 
         public ProcessMetricStatisticsWindow(
             ProcessDataSourceConfig config,
-            IEnumerable<DateTime> queryDates)
+            IEnumerable<DateTime> queryDates,
+            string initialVariantCode = null)
         {
             _config = config?.Clone();
-            _selectedVariantCode = ResolveInitialVariantCode(_config);
+            _selectedVariantCode = string.IsNullOrWhiteSpace(initialVariantCode)
+                ? ResolveInitialVariantCode(_config)
+                : NormalizeVariantCode(initialVariantCode);
             _queryDates = (queryDates ?? Enumerable.Empty<DateTime>())
                 .Select(x => x.Date)
                 .Distinct()

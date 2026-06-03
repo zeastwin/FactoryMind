@@ -291,6 +291,12 @@
     <Compile Include="Views\Processes\ProcessAnalysisView.xaml.cs">
       <DependentUpon>ProcessAnalysisView.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Views\Processes\ProcessAnalysisDataConfirmWindow.xaml.cs">
+      <DependentUpon>ProcessAnalysisDataConfirmWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\Processes\ProcessAnalysisTaskSetupWindow.xaml.cs">
+      <DependentUpon>ProcessAnalysisTaskSetupWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Views\Processes\ProcessDataConfigWindow.xaml.cs">
       <DependentUpon>ProcessDataConfigWindow.xaml</DependentUpon>
     </Compile>
@@ -369,6 +375,14 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\Processes\ProcessAnalysisView.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\Processes\ProcessAnalysisDataConfirmWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\Processes\ProcessAnalysisTaskSetupWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

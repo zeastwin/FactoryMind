@@ -17,6 +17,7 @@ namespace EW_Assistant.Views.Processes
     {
         private readonly ProcessDataSourceConfig _config;
         private readonly IReadOnlyList<DateTime> _queryDates;
+        private readonly string _variantCode;
         private readonly ProcessBarcodeDataService _dataService = new ProcessBarcodeDataService();
         private readonly List<ProcessBarcodeListItem> _allBarcodeItems = new List<ProcessBarcodeListItem>();
         private PressureCurveFeature _currentPressureCurve;
@@ -165,9 +166,11 @@ namespace EW_Assistant.Views.Processes
 
         public ProcessSnDataWindow(
             ProcessDataSourceConfig config,
-            IEnumerable<DateTime> queryDates)
+            IEnumerable<DateTime> queryDates,
+            string variantCode = null)
         {
             _config = config?.Clone();
+            _variantCode = (variantCode ?? string.Empty).Trim();
             _queryDates = (queryDates ?? Enumerable.Empty<DateTime>())
                 .Select(x => x.Date)
                 .Distinct()
@@ -199,7 +202,7 @@ namespace EW_Assistant.Views.Processes
             DetailStatusText = "正在加载 SN 列表...";
             DetailSummaryText = string.Empty;
 
-            var items = _dataService.ListBarcodes(_config, _queryDates);
+            var items = _dataService.ListBarcodes(_config, _queryDates, _variantCode);
             _allBarcodeItems.AddRange(items);
             ApplyFilter();
 

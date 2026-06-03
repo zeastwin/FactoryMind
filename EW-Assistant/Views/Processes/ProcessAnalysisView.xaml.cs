@@ -1,12 +1,16 @@
 using EW_Assistant.Services;
 using EW_Assistant.Services.Processes;
 using Microsoft.Win32;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -56,6 +60,37 @@ namespace EW_Assistant.Views.Processes
             }
         }
         private string _currentProcessStatus = string.Empty;
+
+        public string CurrentAnalysisModeName
+        {
+            get => _currentAnalysisModeName;
+            private set
+            {
+                if (_currentAnalysisModeName == value)
+                    return;
+
+                _currentAnalysisModeName = value ?? string.Empty;
+                OnPropertyChanged(nameof(CurrentAnalysisModeName));
+            }
+        }
+        private string _currentAnalysisModeName = "未选择";
+
+        public string CurrentAnalysisRangeName
+        {
+            get => _currentAnalysisRangeName;
+            private set
+            {
+                if (_currentAnalysisRangeName == value)
+                    return;
+
+                _currentAnalysisRangeName = value ?? string.Empty;
+                OnPropertyChanged(nameof(CurrentAnalysisRangeName));
+            }
+        }
+        private string _currentAnalysisRangeName = "参数待配置";
+
+        public bool HasSelectedAnalysisTask =>
+            !string.IsNullOrWhiteSpace(_currentProcessCode);
 
         public DateTime? StartDate
         {
@@ -136,6 +171,24 @@ namespace EW_Assistant.Views.Processes
             !string.IsNullOrWhiteSpace(AiConclusionSummary)
             && !string.Equals(AiConclusionSummary.Trim(), InitialAiConclusionText, StringComparison.Ordinal)
             && !string.Equals(AiConclusionSummary.Trim(), "待接入 AI Workflow 输出结论。", StringComparison.Ordinal);
+
+        public bool IsAiConclusionExpanded
+        {
+            get => _isAiConclusionExpanded;
+            private set
+            {
+                if (_isAiConclusionExpanded == value)
+                    return;
+
+                _isAiConclusionExpanded = value;
+                OnPropertyChanged(nameof(IsAiConclusionExpanded));
+                OnPropertyChanged(nameof(AiConclusionToggleButtonText));
+            }
+        }
+        private bool _isAiConclusionExpanded;
+
+        public string AiConclusionToggleButtonText =>
+            IsAiConclusionExpanded ? "收起AI原文" : "查看AI原文";
 
         public string SelectedAnalysisVariantCode
         {
@@ -232,10 +285,87 @@ namespace EW_Assistant.Views.Processes
         }
         private bool _isGeneratingProcessAnalysis;
 
-        public bool CanGenerateProcessAnalysis => !IsGeneratingProcessAnalysis;
+        public bool CanGenerateProcessAnalysis =>
+            !IsGeneratingProcessAnalysis
+            && string.Equals(_currentProcessCode, "B2B", StringComparison.OrdinalIgnoreCase)
+            && _currentAnalysisMode == ProcessAnalysisMode.SingleMachine
+            && _hasConfirmedAnalysisData;
 
         public string GenerateProcessAnalysisButtonText =>
-            IsGeneratingProcessAnalysis ? "生成中..." : "生成AI分析";
+            IsGeneratingProcessAnalysis
+                ? "生成中..."
+                : _currentAnalysisMode == ProcessAnalysisMode.MultiMachineComparison
+                    ? "多机对比待接入"
+                    : string.IsNullOrWhiteSpace(_currentProcessCode)
+                        ? "先选择任务"
+                        : !_hasConfirmedAnalysisData
+                            ? "先确认配置"
+                            : "生成AI分析";
+
+        public ObservableCollection<ProcessDashboardJumpItem> B2BJumpChartItems { get; } =
+            new ObservableCollection<ProcessDashboardJumpItem>();
+
+        public ObservableCollection<ProcessDashboardMetricItem> B2BMetricChartItems { get; } =
+            new ObservableCollection<ProcessDashboardMetricItem>();
+
+        public ObservableCollection<ProcessDashboardInsightItem> B2BReportInsights { get; } =
+            new ObservableCollection<ProcessDashboardInsightItem>();
+
+        public bool HasB2BReportDashboard
+        {
+            get => _hasB2BReportDashboard;
+            private set => SetProperty(ref _hasB2BReportDashboard, value, nameof(HasB2BReportDashboard));
+        }
+        private bool _hasB2BReportDashboard;
+
+        public string B2BReportScopeText
+        {
+            get => _b2BReportScopeText;
+            private set => SetProperty(ref _b2BReportScopeText, value ?? string.Empty, nameof(B2BReportScopeText));
+        }
+        private string _b2BReportScopeText = "生成后展示 B2B 图表汇报";
+
+        public string B2BReportGeneratedAtText
+        {
+            get => _b2BReportGeneratedAtText;
+            private set => SetProperty(ref _b2BReportGeneratedAtText, value ?? string.Empty, nameof(B2BReportGeneratedAtText));
+        }
+        private string _b2BReportGeneratedAtText = string.Empty;
+
+        public string B2BOutboundRecordText
+        {
+            get => _b2BOutboundRecordText;
+            private set => SetProperty(ref _b2BOutboundRecordText, value ?? string.Empty, nameof(B2BOutboundRecordText));
+        }
+        private string _b2BOutboundRecordText = "--";
+
+        public string B2BPressureCurveText
+        {
+            get => _b2BPressureCurveText;
+            private set => SetProperty(ref _b2BPressureCurveText, value ?? string.Empty, nameof(B2BPressureCurveText));
+        }
+        private string _b2BPressureCurveText = "--";
+
+        public string B2BUniqueSnText
+        {
+            get => _b2BUniqueSnText;
+            private set => SetProperty(ref _b2BUniqueSnText, value ?? string.Empty, nameof(B2BUniqueSnText));
+        }
+        private string _b2BUniqueSnText = "--";
+
+        public string B2BActiveDateText
+        {
+            get => _b2BActiveDateText;
+            private set => SetProperty(ref _b2BActiveDateText, value ?? string.Empty, nameof(B2BActiveDateText));
+        }
+        private string _b2BActiveDateText = "--";
+
+        public string B2BMetricCountText
+        {
+            get => _b2BMetricCountText;
+            private set => SetProperty(ref _b2BMetricCountText, value ?? string.Empty, nameof(B2BMetricCountText));
+        }
+        private string _b2BMetricCountText = "--";
 
         private ProcessSnDataWindow _snDataWindow;
         private FixedProcessParameterWindow _fixedParameterWindow;
@@ -247,6 +377,10 @@ namespace EW_Assistant.Views.Processes
         private readonly ProcessAnalysisExportService _processAnalysisExportService = new ProcessAnalysisExportService();
         private ProcessDataSourceConfig _currentDataConfig;
         private string _currentProcessCode = string.Empty;
+        private ProcessDefinition _currentProcessDefinition;
+        private ProcessAnalysisMode _currentAnalysisMode = ProcessAnalysisMode.None;
+        private ProcessAnalysisRangeMode _currentRangeMode = ProcessAnalysisRangeMode.DateRange;
+        private bool _hasConfirmedAnalysisData;
 
         public string DataSourceStatusText
         {
@@ -283,19 +417,23 @@ namespace EW_Assistant.Views.Processes
 
             LoadProcessOptions();
             InitializeDateRange();
-            ApplyProcess(ProcessOptions.FirstOrDefault(x => x.Code == "B2B"));
+            InitializeEmptyAnalysisTask();
         }
 
-        private void SwitchProcessButton_Click(object sender, RoutedEventArgs e)
+        private void SelectAnalysisTaskButton_Click(object sender, RoutedEventArgs e)
         {
-            var window = new ProcessSwitchWindow(ProcessOptions, CurrentProcessName)
+            var window = new ProcessAnalysisTaskSetupWindow(
+                ProcessOptions,
+                _currentProcessDefinition,
+                _currentAnalysisMode)
             {
                 Owner = Window.GetWindow(this)
             };
 
             if (window.ShowDialog() == true)
             {
-                ApplyProcess(window.SelectedProcess);
+                ApplyAnalysisTask(window.SelectedProcess, window.SelectedMode);
+                OpenAnalysisDataConfirmWindow();
             }
         }
 
@@ -312,10 +450,26 @@ namespace EW_Assistant.Views.Processes
             });
             ProcessOptions.Add(new ProcessDefinition
             {
+                Code = "DISPENSE",
+                Name = "点胶工艺",
+                Status = "待接入",
+                Description = "预留点胶压力、胶量、轨迹和固化数据分析入口",
+                IsAvailable = false
+            });
+            ProcessOptions.Add(new ProcessDefinition
+            {
+                Code = "VISION",
+                Name = "视觉检测工艺",
+                Status = "待接入",
+                Description = "预留视觉尺寸、缺陷、复检和图片数据分析入口",
+                IsAvailable = false
+            });
+            ProcessOptions.Add(new ProcessDefinition
+            {
                 Code = "FUTURE-1",
-                Name = "待新增工艺",
+                Name = "其他工艺",
                 Status = "未启用",
-                Description = "待新增",
+                Description = "后续按现场数据结构扩展",
                 IsAvailable = false
             });
         }
@@ -330,6 +484,96 @@ namespace EW_Assistant.Views.Processes
             return DateTime.Today.AddMonths(-3);
         }
 
+        private void InitializeEmptyAnalysisTask()
+        {
+            _currentProcessDefinition = null;
+            _currentProcessCode = string.Empty;
+            _currentAnalysisMode = ProcessAnalysisMode.None;
+            _currentRangeMode = ProcessAnalysisRangeMode.DateRange;
+            _hasConfirmedAnalysisData = false;
+            CurrentProcessName = "请选择工艺";
+            CurrentProcessStatus = "待选择任务";
+            CurrentAnalysisModeName = "未选择";
+            CurrentAnalysisRangeName = "参数待配置";
+            DataSourceStatusText = "待选择";
+            RuleStatusText = "待选择";
+            ProcessAnalysisStatusText = "等待选择分析任务。";
+            KeyFactors.Clear();
+            LoadEmptyAnalysisFramework();
+            RefreshAnalysisTaskBindings();
+        }
+
+        private void ApplyAnalysisTask(ProcessDefinition process, ProcessAnalysisMode mode)
+        {
+            if (process == null)
+                return;
+
+            _currentProcessDefinition = process;
+            _currentAnalysisMode = mode == ProcessAnalysisMode.MultiMachineComparison
+                ? ProcessAnalysisMode.MultiMachineComparison
+                : ProcessAnalysisMode.SingleMachine;
+            _hasConfirmedAnalysisData = false;
+            CurrentAnalysisModeName = FormatAnalysisMode(_currentAnalysisMode);
+            CurrentAnalysisRangeName = FormatPendingAnalysisScopeName(process);
+            ApplyProcess(process);
+            RefreshAnalysisTaskBindings();
+
+            if (_currentAnalysisMode == ProcessAnalysisMode.MultiMachineComparison)
+            {
+                ProcessAnalysisStatusText = "多机台对比待接入。";
+                ClearB2BReportDashboard();
+            }
+            else
+            {
+                ProcessAnalysisStatusText = "B2B 参数待确认。";
+            }
+        }
+
+        private void RefreshAnalysisTaskBindings()
+        {
+            OnPropertyChanged(nameof(HasSelectedAnalysisTask));
+            OnPropertyChanged(nameof(CanGenerateProcessAnalysis));
+            OnPropertyChanged(nameof(GenerateProcessAnalysisButtonText));
+        }
+
+        private static string FormatAnalysisMode(ProcessAnalysisMode mode)
+        {
+            if (mode == ProcessAnalysisMode.MultiMachineComparison)
+                return "多机台对比";
+
+            if (mode == ProcessAnalysisMode.SingleMachine)
+                return "单机分析";
+
+            return "未选择";
+        }
+
+        private static string FormatAnalysisRange(ProcessAnalysisRangeMode mode)
+        {
+            return mode == ProcessAnalysisRangeMode.FullRange ? "全量分析" : "按日期范围";
+        }
+
+        private static string FormatPendingAnalysisScopeName(ProcessDefinition process)
+        {
+            if (process == null)
+                return "参数待配置";
+
+            if (string.Equals(process.Code, "B2B", StringComparison.OrdinalIgnoreCase))
+                return "B2B参数待确认";
+
+            return "参数待配置";
+        }
+
+        private string FormatConfirmedAnalysisScopeName()
+        {
+            if (_currentAnalysisMode == ProcessAnalysisMode.MultiMachineComparison)
+                return "路径已确认";
+
+            if (string.Equals(_currentProcessCode, "B2B", StringComparison.OrdinalIgnoreCase))
+                return NormalizeVariantCode(SelectedAnalysisVariantCode) + " / " + FormatAnalysisRange(_currentRangeMode);
+
+            return "参数已确认";
+        }
+
         private void ApplyProcess(ProcessDefinition process)
         {
             if (process == null)
@@ -338,6 +582,7 @@ namespace EW_Assistant.Views.Processes
             CurrentProcessName = process.Name;
             CurrentProcessStatus = process.Status;
             _currentProcessCode = process.Code ?? string.Empty;
+            _currentProcessDefinition = process;
 
             KeyFactors.Clear();
 
@@ -376,11 +621,13 @@ namespace EW_Assistant.Views.Processes
         private void LoadEmptyAnalysisFramework()
         {
             AiConclusionSummary = "待接入 AI Workflow 输出结论。";
+            ClearB2BReportDashboard();
         }
 
         private void LoadB2BAiConclusion()
         {
             AiConclusionSummary = InitialAiConclusionText;
+            ClearB2BReportDashboard();
         }
 
         private void LoadCurrentProcessDataConfig()
@@ -433,22 +680,55 @@ namespace EW_Assistant.Views.Processes
                 : AnalysisVariantOptions.First().Code;
         }
 
-        private void OpenProcessDataConfigButton_Click(object sender, RoutedEventArgs e)
+        private void OpenAnalysisDataConfirmWindow()
         {
-            var window = new ProcessDataConfigWindow(ProcessOptions, CurrentProcessName)
+            if (_currentProcessDefinition == null || string.IsNullOrWhiteSpace(_currentProcessCode))
+                return;
+
+            var window = new ProcessAnalysisDataConfirmWindow(
+                _currentProcessDefinition,
+                _currentAnalysisMode,
+                SelectedAnalysisVariantCode,
+                _currentRangeMode,
+                StartDate,
+                EndDate)
             {
                 Owner = Window.GetWindow(this)
             };
 
-            if (window.ShowDialog() == true)
+            if (window.ShowDialog() != true)
+                return;
+
+            LoadCurrentProcessDataConfig();
+            SelectedAnalysisVariantCode = window.SelectedVariantCode;
+            _currentRangeMode = window.SelectedRangeMode;
+            if (_currentRangeMode == ProcessAnalysisRangeMode.DateRange
+                && window.SelectedStartDate.HasValue
+                && window.SelectedEndDate.HasValue)
             {
-                LoadCurrentProcessDataConfig();
-                MainWindow.PostProgramInfo("工艺数据源配置已保存。", "ok");
+                SetDateRange(window.SelectedStartDate.Value, window.SelectedEndDate.Value);
             }
+            else
+            {
+                UpdateDateRangeText();
+            }
+
+            _hasConfirmedAnalysisData = true;
+            CurrentAnalysisRangeName = FormatConfirmedAnalysisScopeName();
+            RefreshAnalysisTaskBindings();
+
+            var message = _currentAnalysisMode == ProcessAnalysisMode.MultiMachineComparison
+                ? "多机台对比路径已确认，真实对比分析待接入。"
+                : "单机分析数据路径已确认：" + CurrentAnalysisRangeName + "。";
+            ProcessAnalysisStatusText = message;
+            MainWindow.PostProgramInfo(message, "ok");
         }
 
         private void OpenSnDataWindowButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureB2BSingleMachineTask("查看 SN 工艺数据"))
+                return;
+
             if (_snDataWindow != null)
             {
                 _snDataWindow.WindowState = WindowState.Maximized;
@@ -461,7 +741,8 @@ namespace EW_Assistant.Views.Processes
 
             _snDataWindow = new ProcessSnDataWindow(
                 _currentDataConfig,
-                GetQueryDates())
+                GetQueryDatesForCurrentRange(),
+                SelectedAnalysisVariantCode)
             {
                 Owner = Window.GetWindow(this),
                 WindowState = WindowState.Maximized
@@ -472,6 +753,9 @@ namespace EW_Assistant.Views.Processes
 
         private void OpenFixedProcessParameterWindowButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureB2BSingleMachineTask("查看固定工艺参数"))
+                return;
+
             if (_fixedParameterWindow != null)
             {
                 _fixedParameterWindow.WindowState = WindowState.Maximized;
@@ -493,6 +777,9 @@ namespace EW_Assistant.Views.Processes
 
         private void OpenMetricStatisticsWindowButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureB2BSingleMachineTask("查看过程指标统计"))
+                return;
+
             if (_metricStatisticsWindow != null)
             {
                 _metricStatisticsWindow.WindowState = WindowState.Maximized;
@@ -504,13 +791,283 @@ namespace EW_Assistant.Views.Processes
 
             _metricStatisticsWindow = new ProcessMetricStatisticsWindow(
                 _currentDataConfig,
-                GetQueryDates())
+                GetQueryDatesForCurrentRange(),
+                SelectedAnalysisVariantCode)
             {
                 Owner = Window.GetWindow(this),
                 WindowState = WindowState.Maximized
             };
             _metricStatisticsWindow.Closed += (_, __) => _metricStatisticsWindow = null;
             _metricStatisticsWindow.Show();
+        }
+
+        private bool EnsureB2BSingleMachineTask(string actionName)
+        {
+            if (string.IsNullOrWhiteSpace(_currentProcessCode))
+            {
+                ProcessAnalysisStatusText = "请先选择分析任务，再" + actionName + "。";
+                MainWindow.PostProgramInfo("请先选择分析任务。", "warn");
+                return false;
+            }
+
+            if (_currentAnalysisMode == ProcessAnalysisMode.MultiMachineComparison)
+            {
+                ProcessAnalysisStatusText = actionName + "当前仅适用于 B2B 单机分析；多机台对比入口待接入。";
+                MainWindow.PostProgramInfo("多机台对比暂未接入该入口。", "warn");
+                return false;
+            }
+
+            if (!string.Equals(_currentProcessCode, "B2B", StringComparison.OrdinalIgnoreCase))
+            {
+                ProcessAnalysisStatusText = actionName + "当前仅适用于已接入的 B2B 工艺。";
+                MainWindow.PostProgramInfo("当前工艺暂未接入该入口。", "warn");
+                return false;
+            }
+
+            if (!_hasConfirmedAnalysisData)
+            {
+                ProcessAnalysisStatusText = "B2B 参数待确认。";
+                MainWindow.PostProgramInfo("请先确认 B2B 分析参数。", "warn");
+                return false;
+            }
+
+            return true;
+        }
+
+        private void OpenCrossProcessAnalysisButton_Click(object sender, RoutedEventArgs e)
+        {
+            PostCrossProcessAnalysisPlaceholder("跨设备工艺分析");
+        }
+
+        private void ImportExternalProcessDataButton_Click(object sender, RoutedEventArgs e)
+        {
+            PostCrossProcessAnalysisPlaceholder("外部数据导入");
+        }
+
+        private void OpenProcessTemplateLibraryButton_Click(object sender, RoutedEventArgs e)
+        {
+            PostCrossProcessAnalysisPlaceholder("工艺模板管理");
+        }
+
+        private static void PostCrossProcessAnalysisPlaceholder(string entryName)
+        {
+            MainWindow.PostProgramInfo(entryName + "入口已预留，待外部设备数据结构确认后接入。", "info");
+        }
+
+        private void ToggleAiConclusionButton_Click(object sender, RoutedEventArgs e)
+        {
+            IsAiConclusionExpanded = !IsAiConclusionExpanded;
+        }
+
+        private void ClearB2BReportDashboard()
+        {
+            HasB2BReportDashboard = false;
+            B2BReportScopeText = "生成后展示 B2B 图表汇报";
+            B2BReportGeneratedAtText = string.Empty;
+            B2BOutboundRecordText = "--";
+            B2BPressureCurveText = "--";
+            B2BUniqueSnText = "--";
+            B2BActiveDateText = "--";
+            B2BMetricCountText = "--";
+            B2BJumpChartItems.Clear();
+            B2BMetricChartItems.Clear();
+            B2BReportInsights.Clear();
+        }
+
+        private void ApplyB2BReportDashboard(ProcessAnalysisPayload payload, string variantCode)
+        {
+            var data = ResolveProcessData(payload);
+            if (payload == null || data == null)
+            {
+                ClearB2BReportDashboard();
+                return;
+            }
+
+            var sample = data["data_overview"]?["sample_situation"] as JObject;
+            var range = data["data_overview"]?["data_range"] as JObject;
+            var pressure = data["pressure_curve_statistics"] as JObject;
+            var jumpCounts = pressure?["jump_type_counts"] as JObject;
+
+            var uniqueSn = GetInt(sample?["aligned_unique_sn"]);
+            var activeDates = GetInt(range?["active_date_count"]);
+            var requestedDates = GetInt(range?["requested_date_count"]);
+
+            B2BReportScopeText = (CurrentProcessName ?? "B2B")
+                + " "
+                + NormalizeVariantCode(variantCode)
+                + " · "
+                + GetEffectiveRangeText();
+            B2BReportGeneratedAtText = "生成时间 " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            B2BOutboundRecordText = FormatCount(payload.OutboundRecordCount);
+            B2BPressureCurveText = FormatCount(payload.PressureCurveFileCount);
+            B2BUniqueSnText = FormatCount(uniqueSn);
+            B2BActiveDateText = FormatDateCoverage(activeDates, requestedDates);
+            B2BMetricCountText = FormatCount(payload.ProcessMetricStatCount);
+
+            var normalJump = GetObjectCount(jumpCounts, "正常跳变");
+            var abnormalJump = GetObjectCount(jumpCounts, "异常跳变");
+            var missingJump = GetObjectCount(jumpCounts, "未出现有效跳变");
+            var totalJump = SumObjectCounts(jumpCounts);
+            if (totalJump <= 0)
+                totalJump = payload.PressureCurveFileCount;
+
+            B2BJumpChartItems.Clear();
+            AddJumpDashboardItem("正常跳变", normalJump, totalJump, "#10B981");
+            AddJumpDashboardItem("异常跳变", abnormalJump, totalJump, "#F59E0B");
+            AddJumpDashboardItem("未出现有效跳变", missingJump, totalJump, "#DC2626");
+
+            BuildMetricDashboardItems(data["process_metric_statistics"] as JArray);
+            BuildB2BReportInsights(payload, activeDates, requestedDates, normalJump, abnormalJump, missingJump, totalJump);
+            HasB2BReportDashboard = true;
+        }
+
+        private static JObject ResolveProcessData(ProcessAnalysisPayload payload)
+        {
+            if (payload?.ProcessData != null)
+                return payload.ProcessData;
+
+            if (string.IsNullOrWhiteSpace(payload?.ProcessDataJson))
+                return null;
+
+            try
+            {
+                return JObject.Parse(payload.ProcessDataJson);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private void AddJumpDashboardItem(string name, int count, int total, string color)
+        {
+            var percent = total <= 0 ? 0 : Math.Round(count * 100.0 / total, 1);
+            B2BJumpChartItems.Add(new ProcessDashboardJumpItem
+            {
+                Name = name,
+                CountText = FormatCount(count),
+                PercentText = FormatPercent(percent),
+                PercentValue = percent,
+                BarBrush = CreateBrush(color)
+            });
+        }
+
+        private void BuildMetricDashboardItems(JArray metrics)
+        {
+            B2BMetricChartItems.Clear();
+            var selected = SelectMetricDashboardItems(metrics).ToList();
+            var maxWidth = selected
+                .Select(GetMetricObservedRangeWidth)
+                .DefaultIfEmpty(0)
+                .Max();
+
+            foreach (var item in selected)
+            {
+                var category = TokenText(item["category"]);
+                var width = GetMetricObservedRangeWidth(item);
+                var score = maxWidth <= 0 ? 35 : Math.Max(12, Math.Min(100, width * 100 / maxWidth));
+                B2BMetricChartItems.Add(new ProcessDashboardMetricItem
+                {
+                    Category = category,
+                    Metric = ShortMetricName(TokenText(item["metric"])),
+                    RangeText = FormatRange(item["observed_range_p10_p90"]),
+                    MedianText = "中位 " + TokenText(item["median"]),
+                    PercentValue = Math.Round(score, 1),
+                    BarBrush = ResolveMetricBrush(category)
+                });
+            }
+
+            if (B2BMetricChartItems.Count == 0)
+            {
+                B2BMetricChartItems.Add(new ProcessDashboardMetricItem
+                {
+                    Category = "过程指标",
+                    Metric = "生成后展示关键指标波动",
+                    RangeText = "暂无可展示统计",
+                    MedianText = string.Empty,
+                    PercentValue = 18,
+                    BarBrush = CreateBrush("#94A3B8")
+                });
+            }
+        }
+
+        private static IEnumerable<JObject> SelectMetricDashboardItems(JArray metrics)
+        {
+            var list = (metrics ?? new JArray())
+                .OfType<JObject>()
+                .ToList();
+            var selected = new List<JObject>();
+
+            AddBestMetricByCategory(selected, list, "组装压力");
+            AddBestMetricByCategory(selected, list, "组装高度");
+            AddBestMetricByCategory(selected, list, "组装对位补偿");
+
+            foreach (var item in list
+                .OrderByDescending(GetMetricObservedRangeWidth)
+                .Where(x => !selected.Any(y => string.Equals(TokenText(y["metric"]), TokenText(x["metric"]), StringComparison.OrdinalIgnoreCase)))
+                .Take(4 - selected.Count))
+            {
+                selected.Add(item);
+            }
+
+            return selected.Take(4);
+        }
+
+        private static void AddBestMetricByCategory(ICollection<JObject> selected, IEnumerable<JObject> list, string category)
+        {
+            var item = (list ?? Enumerable.Empty<JObject>())
+                .Where(x => string.Equals(TokenText(x["category"]), category, StringComparison.Ordinal))
+                .OrderByDescending(GetMetricObservedRangeWidth)
+                .FirstOrDefault();
+            if (item != null)
+                selected.Add(item);
+        }
+
+        private void BuildB2BReportInsights(
+            ProcessAnalysisPayload payload,
+            int activeDates,
+            int requestedDates,
+            int normalJump,
+            int abnormalJump,
+            int missingJump,
+            int totalJump)
+        {
+            B2BReportInsights.Clear();
+
+            B2BReportInsights.Add(new ProcessDashboardInsightItem
+            {
+                Title = "样本覆盖",
+                Detail = payload.OutboundRecordCount <= 0
+                    ? "当前日期范围未形成可汇报样本，先补齐出站数据与压力曲线。"
+                    : "已对齐 " + FormatCount(payload.OutboundRecordCount) + " 条出站记录、"
+                        + FormatCount(payload.PressureCurveFileCount) + " 条压力曲线，覆盖 "
+                        + FormatDateCoverage(activeDates, requestedDates) + "。",
+                AccentBrush = CreateBrush("#2563EB")
+            });
+
+            var concernCount = abnormalJump + missingJump;
+            B2BReportInsights.Add(new ProcessDashboardInsightItem
+            {
+                Title = concernCount > 0 ? "曲线关注" : "曲线稳定",
+                Detail = concernCount > 0
+                    ? "异常跳变/未出现有效跳变共 " + FormatCount(concernCount) + " 条，占 "
+                        + FormatPercent(totalJump <= 0 ? 0 : concernCount * 100.0 / totalJump) + "，建议优先看日期与工位分布。"
+                    : "当前样本未识别到异常跳变和未出现有效跳变，压力曲线状态整体可作为稳定基准。",
+                AccentBrush = CreateBrush(concernCount > 0 ? "#DC2626" : "#10B981")
+            });
+
+            var topMetric = B2BMetricChartItems
+                .Where(x => !string.Equals(x.Category, "过程指标", StringComparison.Ordinal))
+                .OrderByDescending(x => x.PercentValue)
+                .FirstOrDefault();
+            B2BReportInsights.Add(new ProcessDashboardInsightItem
+            {
+                Title = "指标抓手",
+                Detail = topMetric == null
+                    ? "过程指标统计待生成。"
+                    : "优先关注 " + topMetric.Metric + "，P10-P90 观测区间为 " + topMetric.RangeText + "，适合展开做批次/工位对比。",
+                AccentBrush = CreateBrush("#F59E0B")
+            });
         }
 
         private void OpenKeyFactorsPopupButton_Click(object sender, RoutedEventArgs e)
@@ -553,10 +1110,40 @@ namespace EW_Assistant.Views.Processes
             if (IsGeneratingProcessAnalysis)
                 return;
 
+            if (string.IsNullOrWhiteSpace(_currentProcessCode))
+            {
+                ProcessAnalysisStatusText = "未选择分析任务。";
+                return;
+            }
+
+            if (_currentAnalysisMode == ProcessAnalysisMode.MultiMachineComparison)
+            {
+                ProcessAnalysisStatusText = "多机台对比已预留配置入口，真实对比分析待后续数据结构接入。";
+                return;
+            }
+
+            if (!string.Equals(_currentProcessCode, "B2B", StringComparison.OrdinalIgnoreCase))
+            {
+                ProcessAnalysisStatusText = "当前工艺暂未接入 AI 分析 Workflow。";
+                return;
+            }
+
+            if (!_hasConfirmedAnalysisData)
+            {
+                ProcessAnalysisStatusText = "B2B 参数待确认。";
+                return;
+            }
+
             LoadCurrentProcessDataConfig();
             if (_currentDataConfig == null || !_currentDataConfig.HasQueryPath)
             {
                 ProcessAnalysisStatusText = "请先配置 B2B 的 LG 或 SM 数据根目录、出站数据路径与压力曲线路径。";
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(GetSelectedVariantRootPath()))
+            {
+                ProcessAnalysisStatusText = "请先在配置页面填写 " + NormalizeVariantCode(SelectedAnalysisVariantCode) + " 日期结构根目录。";
                 return;
             }
 
@@ -567,10 +1154,10 @@ namespace EW_Assistant.Views.Processes
                 return;
             }
 
-            var dates = GetQueryDates();
+            var dates = GetQueryDatesForCurrentRange();
             var variantCode = SelectedAnalysisVariantCode;
             IsGeneratingProcessAnalysis = true;
-            ProcessAnalysisStatusText = "正在读取 " + variantCode + " 数据并构建 Dify 输入...";
+            ProcessAnalysisStatusText = "正在读取 " + CurrentAnalysisRangeName + " 数据并构建 Dify 输入...";
 
             try
             {
@@ -580,7 +1167,7 @@ namespace EW_Assistant.Views.Processes
                         dates,
                         variantCode,
                         CurrentProcessName,
-                        DateRangeText));
+                        GetEffectiveRangeText()));
 
                 ProcessAnalysisStatusText = "正在调用 B2B 工艺分析 Workflow...";
                 var markdown = await _processAnalysisWorkflowClient.GenerateMarkdownAsync(
@@ -591,6 +1178,8 @@ namespace EW_Assistant.Views.Processes
                 AiConclusionSummary = string.IsNullOrWhiteSpace(markdown)
                     ? "Workflow 已返回，但未解析到 Markdown 文本。"
                     : markdown.Trim();
+                ApplyB2BReportDashboard(payload, variantCode);
+                IsAiConclusionExpanded = false;
                 ProcessAnalysisStatusText = "AI 分析已生成：出站 "
                     + payload.OutboundRecordCount
                     + " 条，曲线 "
@@ -661,7 +1250,7 @@ namespace EW_Assistant.Views.Processes
                         targetPath,
                         CurrentProcessName,
                         SelectedAnalysisVariantCode,
-                        DateRangeText);
+                        GetEffectiveRangeText());
                 }
                 else
                 {
@@ -670,7 +1259,7 @@ namespace EW_Assistant.Views.Processes
                         targetPath,
                         CurrentProcessName,
                         SelectedAnalysisVariantCode,
-                        DateRangeText);
+                        GetEffectiveRangeText());
                 }
 
                 MainWindow.PostProgramInfo("AI 分析回答已导出：" + targetPath, "ok");
@@ -695,15 +1284,16 @@ namespace EW_Assistant.Views.Processes
 
         private string BuildAiConclusionExportFileName(string extension)
         {
-            var start = StartDate.HasValue ? StartDate.Value.ToString("yyyyMMdd") : "start";
-            var end = EndDate.HasValue ? EndDate.Value.ToString("yyyyMMdd") : "end";
+            var range = _currentRangeMode == ProcessAnalysisRangeMode.FullRange
+                ? "full"
+                : (StartDate.HasValue ? StartDate.Value.ToString("yyyyMMdd") : "start")
+                    + "-"
+                    + (EndDate.HasValue ? EndDate.Value.ToString("yyyyMMdd") : "end");
             var name = (CurrentProcessName ?? "B2B")
                 + "-工艺分析-"
                 + NormalizeVariantCode(SelectedAnalysisVariantCode)
                 + "-"
-                + start
-                + "-"
-                + end
+                + range
                 + extension;
 
             foreach (var c in Path.GetInvalidFileNameChars())
@@ -742,6 +1332,83 @@ namespace EW_Assistant.Views.Processes
                 dates.Add(day);
 
             return dates;
+        }
+
+        private IReadOnlyList<DateTime> GetQueryDatesForCurrentRange()
+        {
+            if (_currentRangeMode != ProcessAnalysisRangeMode.FullRange)
+                return GetQueryDates();
+
+            var dates = DiscoverFullRangeDates();
+            return dates.Count > 0 ? dates : GetQueryDates();
+        }
+
+        private IReadOnlyList<DateTime> DiscoverFullRangeDates()
+        {
+            if (_currentDataConfig == null)
+                return Array.Empty<DateTime>();
+
+            var rootPath = GetSelectedVariantRootPath();
+            if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath))
+                return Array.Empty<DateTime>();
+
+            var dates = new SortedSet<DateTime>();
+            try
+            {
+                foreach (var directory in Directory.EnumerateDirectories(rootPath, "*", SearchOption.TopDirectoryOnly))
+                {
+                    DateTime date;
+                    if (TryParseDateFromText(Path.GetFileName(directory), out date))
+                        dates.Add(date.Date);
+                }
+            }
+            catch
+            {
+                return Array.Empty<DateTime>();
+            }
+
+            return dates.Reverse().ToList();
+        }
+
+        private static bool TryParseDateFromText(string text, out DateTime date)
+        {
+            date = DateTime.MinValue;
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            foreach (var format in new[] { "yyyy-MM-dd", "yyyyMMdd", "yyyy_MM_dd", "yyyy.MM.dd" })
+            {
+                if (DateTime.TryParseExact(text.Trim(), format, CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
+                    return true;
+            }
+
+            var match = Regex.Match(text, @"(?<y>20\d{2})[-_.]?(?<m>\d{2})[-_.]?(?<d>\d{2})");
+            if (!match.Success)
+                return false;
+
+            return DateTime.TryParseExact(
+                match.Groups["y"].Value + match.Groups["m"].Value + match.Groups["d"].Value,
+                "yyyyMMdd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out date);
+        }
+
+        private string GetEffectiveRangeText()
+        {
+            return _currentRangeMode == ProcessAnalysisRangeMode.FullRange
+                ? "全量分析"
+                : DateRangeText;
+        }
+
+        private string GetSelectedVariantRootPath()
+        {
+            if (_currentDataConfig == null)
+                return string.Empty;
+
+            return string.Equals(SelectedAnalysisVariantCode, "SM", StringComparison.OrdinalIgnoreCase)
+                ? _currentDataConfig.SmDataRootPath
+                : _currentDataConfig.LgDataRootPath;
         }
 
         private void AddFactor(string factor, string standard, string heatText, string heatColor)
@@ -783,6 +1450,131 @@ namespace EW_Assistant.Views.Processes
         private static Brush CreateBrush(string color)
         {
             return new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+        }
+
+        private static Brush ResolveMetricBrush(string category)
+        {
+            if (string.Equals(category, "组装压力", StringComparison.Ordinal))
+                return CreateBrush("#2563EB");
+
+            if (string.Equals(category, "组装高度", StringComparison.Ordinal))
+                return CreateBrush("#0F766E");
+
+            if (string.Equals(category, "组装对位补偿", StringComparison.Ordinal))
+                return CreateBrush("#F59E0B");
+
+            return CreateBrush("#64748B");
+        }
+
+        private static int GetObjectCount(JObject obj, string propertyName)
+        {
+            if (obj == null || string.IsNullOrWhiteSpace(propertyName))
+                return 0;
+
+            var property = obj.Properties()
+                .FirstOrDefault(x => string.Equals(x.Name, propertyName, StringComparison.OrdinalIgnoreCase));
+            return GetInt(property?.Value);
+        }
+
+        private static int SumObjectCounts(JObject obj)
+        {
+            if (obj == null)
+                return 0;
+
+            var sum = 0;
+            foreach (var property in obj.Properties())
+                sum += Math.Max(0, GetInt(property.Value));
+
+            return sum;
+        }
+
+        private static int GetInt(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null)
+                return 0;
+
+            if (token.Type == JTokenType.Integer || token.Type == JTokenType.Float)
+                return Convert.ToInt32(Math.Round(token.Value<double>()));
+
+            int value;
+            return int.TryParse(TokenText(token), NumberStyles.Any, CultureInfo.InvariantCulture, out value)
+                ? value
+                : 0;
+        }
+
+        private static double GetMetricObservedRangeWidth(JObject item)
+        {
+            var range = item?["observed_range_p10_p90"] as JArray;
+            if (range == null || range.Count < 2)
+                return 0;
+
+            return Math.Abs(GetDouble(range[1]) - GetDouble(range[0]));
+        }
+
+        private static double GetDouble(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null)
+                return 0;
+
+            if (token.Type == JTokenType.Integer || token.Type == JTokenType.Float)
+                return token.Value<double>();
+
+            double value;
+            return double.TryParse(TokenText(token), NumberStyles.Any, CultureInfo.InvariantCulture, out value)
+                ? value
+                : 0;
+        }
+
+        private static string FormatCount(int value)
+        {
+            return Math.Max(0, value).ToString("N0", CultureInfo.InvariantCulture);
+        }
+
+        private static string FormatDateCoverage(int activeDates, int requestedDates)
+        {
+            if (requestedDates <= 0)
+                return FormatCount(activeDates) + " 天";
+
+            return FormatCount(activeDates) + " / " + FormatCount(requestedDates) + " 天";
+        }
+
+        private static string FormatPercent(double value)
+        {
+            return Math.Max(0, value).ToString("0.#", CultureInfo.InvariantCulture) + "%";
+        }
+
+        private static string FormatRange(JToken token)
+        {
+            var array = token as JArray;
+            if (array == null || array.Count < 2)
+                return "--";
+
+            return TokenText(array[0]) + " ~ " + TokenText(array[1]);
+        }
+
+        private static string TokenText(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null)
+                return string.Empty;
+
+            if (token.Type == JTokenType.Float)
+                return token.Value<double>().ToString("0.###", CultureInfo.InvariantCulture);
+
+            return token.Type == JTokenType.String
+                ? token.Value<string>() ?? string.Empty
+                : token.ToString(Formatting.None);
+        }
+
+        private static string ShortMetricName(string metric)
+        {
+            var text = (metric ?? string.Empty)
+                .Replace("S2_", string.Empty)
+                .Replace("B2B", string.Empty)
+                .Trim('_', ' ', '-');
+            if (string.IsNullOrWhiteSpace(text))
+                return "过程指标";
+
+            return text.Length <= 18 ? text : text.Substring(0, 18) + "...";
         }
 
         private void NormalizeDateRange(bool startChanged)
@@ -834,6 +1626,13 @@ namespace EW_Assistant.Views.Processes
 
         private void UpdateDateRangeText()
         {
+            if (_currentRangeMode == ProcessAnalysisRangeMode.FullRange)
+            {
+                DateRangeText = "全量分析";
+                DateRangeSpanText = "全部数据";
+                return;
+            }
+
             if (!StartDate.HasValue || !EndDate.HasValue)
             {
                 DateRangeText = "请选择日期范围";
@@ -942,6 +1741,16 @@ namespace EW_Assistant.Views.Processes
 
         public event PropertyChangedEventHandler PropertyChanged;
 
+        private bool SetProperty<T>(ref T storage, T value, string propertyName)
+        {
+            if (EqualityComparer<T>.Default.Equals(storage, value))
+                return false;
+
+            storage = value;
+            OnPropertyChanged(propertyName);
+            return true;
+        }
+
         private void OnPropertyChanged(string propertyName)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
@@ -975,6 +1784,45 @@ namespace EW_Assistant.Views.Processes
 
         public string Code { get; }
         public string Name { get; }
+    }
+
+    public enum ProcessAnalysisMode
+    {
+        None = 0,
+        SingleMachine = 1,
+        MultiMachineComparison = 2
+    }
+
+    public enum ProcessAnalysisRangeMode
+    {
+        DateRange = 0,
+        FullRange = 1
+    }
+
+    public sealed class ProcessDashboardJumpItem
+    {
+        public string Name { get; set; } = string.Empty;
+        public string CountText { get; set; } = string.Empty;
+        public string PercentText { get; set; } = string.Empty;
+        public double PercentValue { get; set; }
+        public Brush BarBrush { get; set; } = Brushes.Transparent;
+    }
+
+    public sealed class ProcessDashboardMetricItem
+    {
+        public string Category { get; set; } = string.Empty;
+        public string Metric { get; set; } = string.Empty;
+        public string MedianText { get; set; } = string.Empty;
+        public string RangeText { get; set; } = string.Empty;
+        public double PercentValue { get; set; }
+        public Brush BarBrush { get; set; } = Brushes.Transparent;
+    }
+
+    public sealed class ProcessDashboardInsightItem
+    {
+        public string Title { get; set; } = string.Empty;
+        public string Detail { get; set; } = string.Empty;
+        public Brush AccentBrush { get; set; } = Brushes.Transparent;
     }
 
 }

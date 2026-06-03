@@ -1,0 +1,273 @@
+using EW_Assistant.Services.Processes;
+using System;
+using System.ComponentModel;
+using System.IO;
+using System.Windows;
+
+namespace EW_Assistant.Views.Processes
+{
+    public partial class ProcessAnalysisDataConfirmWindow : Window, INotifyPropertyChanged
+    {
+        private readonly ProcessDataSourceConfigService _configService = new ProcessDataSourceConfigService();
+        private readonly ProcessDefinition _process;
+        private readonly ProcessAnalysisMode _mode;
+
+        public ProcessDataSourceConfig SelectedConfig
+        {
+            get => _selectedConfig;
+            private set
+            {
+                if (_selectedConfig == value)
+                    return;
+
+                _selectedConfig = value;
+                OnPropertyChanged(nameof(SelectedConfig));
+            }
+        }
+        private ProcessDataSourceConfig _selectedConfig;
+
+        public string ProcessName => _process?.Name ?? "未选择工艺";
+
+        public string ModeName =>
+            _mode == ProcessAnalysisMode.MultiMachineComparison ? "多机台对比" : "单机分析";
+
+        public string WindowHeading =>
+            _mode == ProcessAnalysisMode.MultiMachineComparison ? "确认多机台对比路径" : "确认单机分析路径";
+
+        public string WindowDescription =>
+            _mode == ProcessAnalysisMode.MultiMachineComparison
+                ? "按机台分别确认数据目录，为后续同工艺多设备对比预留输入。"
+                : "确认本次单机分析要读取的核心路径，保存后可直接生成 B2B 图表汇报。";
+
+        public string FooterHintText =>
+            _mode == ProcessAnalysisMode.MultiMachineComparison
+                ? "多机台对比暂不触发 AI 生成。"
+                : "单机分析会保存到本地工艺数据源配置。";
+
+        public string SelectedVariantCode { get; private set; } = "LG";
+
+        public ProcessAnalysisRangeMode SelectedRangeMode { get; private set; } =
+            ProcessAnalysisRangeMode.DateRange;
+
+        public DateTime? SelectedStartDate { get; private set; }
+
+        public DateTime? SelectedEndDate { get; private set; }
+
+        public ProcessAnalysisDataConfirmWindow(
+            ProcessDefinition process,
+            ProcessAnalysisMode mode,
+            string currentVariantCode,
+            ProcessAnalysisRangeMode currentRangeMode,
+            DateTime? currentStartDate,
+            DateTime? currentEndDate)
+        {
+            _process = process;
+            _mode = mode;
+
+            InitializeComponent();
+            DataContext = this;
+
+            SelectedConfig = _configService.GetOrCreate(_process?.Code ?? string.Empty, _process?.Name ?? string.Empty);
+            InitializeB2BOptions(currentVariantCode, currentRangeMode, currentStartDate, currentEndDate);
+            ApplyModeLayout();
+            SeedMultiMachineDefaults();
+        }
+
+        private void InitializeB2BOptions(
+            string currentVariantCode,
+            ProcessAnalysisRangeMode currentRangeMode,
+            DateTime? currentStartDate,
+            DateTime? currentEndDate)
+        {
+            var variant = string.Equals((currentVariantCode ?? string.Empty).Trim(), "SM", StringComparison.OrdinalIgnoreCase)
+                ? "SM"
+                : "LG";
+            LgVariantRadio.IsChecked = string.Equals(variant, "LG", StringComparison.OrdinalIgnoreCase);
+            SmVariantRadio.IsChecked = string.Equals(variant, "SM", StringComparison.OrdinalIgnoreCase);
+
+            var rangeMode = currentRangeMode == ProcessAnalysisRangeMode.FullRange
+                ? ProcessAnalysisRangeMode.FullRange
+                : ProcessAnalysisRangeMode.DateRange;
+            DateRangeModeRadio.IsChecked = rangeMode == ProcessAnalysisRangeMode.DateRange;
+            FullRangeModeRadio.IsChecked = rangeMode == ProcessAnalysisRangeMode.FullRange;
+            StartDatePicker.SelectedDate = currentStartDate ?? DateTime.Today.AddMonths(-3);
+            EndDatePicker.SelectedDate = currentEndDate ?? DateTime.Today;
+            RefreshRangeModeLayout();
+        }
+
+        private void ApplyModeLayout()
+        {
+            var isMulti = _mode == ProcessAnalysisMode.MultiMachineComparison;
+            SingleMachinePanel.Visibility = isMulti ? Visibility.Collapsed : Visibility.Visible;
+            MultiMachinePanel.Visibility = isMulti ? Visibility.Visible : Visibility.Collapsed;
+            B2BOptionsPanel.Visibility = !isMulti && IsB2BProcess()
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
+        private void SeedMultiMachineDefaults()
+        {
+            if (_mode != ProcessAnalysisMode.MultiMachineComparison || SelectedConfig == null)
+                return;
+
+            BaseMachineRootBox.Text = !string.IsNullOrWhiteSpace(SelectedConfig.LgDataRootPath)
+                ? SelectedConfig.LgDataRootPath
+                : SelectedConfig.SmDataRootPath;
+        }
+
+        private void BrowseLgDataRoot_Click(object sender, RoutedEventArgs e)
+        {
+            SetSelectedPath(SelectedConfig?.LgDataRootPath, path => SelectedConfig.LgDataRootPath = path);
+        }
+
+        private void BrowseSmDataRoot_Click(object sender, RoutedEventArgs e)
+        {
+            SetSelectedPath(SelectedConfig?.SmDataRootPath, path => SelectedConfig.SmDataRootPath = path);
+        }
+
+        private void BrowseBaseMachineRoot_Click(object sender, RoutedEventArgs e)
+        {
+            SetTextBoxPath(BaseMachineRootBox);
+        }
+
+        private void BrowseCompareMachineA_Click(object sender, RoutedEventArgs e)
+        {
+            SetTextBoxPath(CompareMachineARootBox);
+        }
+
+        private void BrowseCompareMachineB_Click(object sender, RoutedEventArgs e)
+        {
+            SetTextBoxPath(CompareMachineBRootBox);
+        }
+
+        private void RangeModeRadio_Checked(object sender, RoutedEventArgs e)
+        {
+            RefreshRangeModeLayout();
+        }
+
+        private void RefreshRangeModeLayout()
+        {
+            if (DateRangePanel == null)
+                return;
+
+            DateRangePanel.Visibility = FullRangeModeRadio != null && FullRangeModeRadio.IsChecked == true
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+        }
+
+        private void SetSelectedPath(string currentPath, Action<string> setter)
+        {
+            if (SelectedConfig == null || setter == null)
+                return;
+
+            var path = SelectFolder(currentPath);
+            if (!string.IsNullOrWhiteSpace(path))
+                setter(path);
+        }
+
+        private void SetTextBoxPath(System.Windows.Controls.TextBox textBox)
+        {
+            if (textBox == null)
+                return;
+
+            var path = SelectFolder(textBox.Text);
+            if (!string.IsNullOrWhiteSpace(path))
+                textBox.Text = path;
+        }
+
+        private string SelectFolder(string currentPath)
+        {
+            using (var dialog = new System.Windows.Forms.FolderBrowserDialog())
+            {
+                dialog.Description = "选择数据目录";
+                dialog.ShowNewFolderButton = true;
+
+                var preferred = GetPreferredDialogPath(currentPath);
+                if (!string.IsNullOrWhiteSpace(preferred))
+                    dialog.SelectedPath = preferred;
+
+                return dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK
+                    ? dialog.SelectedPath
+                    : string.Empty;
+            }
+        }
+
+        private string GetPreferredDialogPath(string currentPath)
+        {
+            foreach (var path in new[]
+            {
+                currentPath,
+                SelectedConfig?.LgDataRootPath,
+                SelectedConfig?.SmDataRootPath,
+                BaseMachineRootBox?.Text,
+                CompareMachineARootBox?.Text,
+                CompareMachineBRootBox?.Text
+            })
+            {
+                if (string.IsNullOrWhiteSpace(path))
+                    continue;
+
+                if (Directory.Exists(path))
+                    return path;
+
+                var directory = Path.GetDirectoryName(path);
+                if (!string.IsNullOrWhiteSpace(directory) && Directory.Exists(directory))
+                    return directory;
+            }
+
+            return string.Empty;
+        }
+
+        private void Confirm_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                CaptureB2BOptions();
+                if (_mode == ProcessAnalysisMode.SingleMachine)
+                    SaveSingleMachineConfig();
+
+                DialogResult = true;
+                Close();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("确认数据路径失败：\n" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void SaveSingleMachineConfig()
+        {
+            _configService.SaveConfig(SelectedConfig);
+        }
+
+        private void CaptureB2BOptions()
+        {
+            SelectedVariantCode = SmVariantRadio != null && SmVariantRadio.IsChecked == true ? "SM" : "LG";
+            SelectedRangeMode = FullRangeModeRadio != null && FullRangeModeRadio.IsChecked == true
+                ? ProcessAnalysisRangeMode.FullRange
+                : ProcessAnalysisRangeMode.DateRange;
+
+            SelectedStartDate = StartDatePicker?.SelectedDate;
+            SelectedEndDate = EndDatePicker?.SelectedDate;
+        }
+
+        private bool IsB2BProcess()
+        {
+            return string.Equals(_process?.Code, "B2B", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(_process?.Name, "B2B", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void Cancel_Click(object sender, RoutedEventArgs e)
+        {
+            DialogResult = false;
+            Close();
+        }
+
+        public event PropertyChangedEventHandler PropertyChanged;
+
+        private void OnPropertyChanged(string propertyName)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+    }
+}
