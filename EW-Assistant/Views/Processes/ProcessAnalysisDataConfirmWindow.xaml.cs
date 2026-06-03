@@ -3,6 +3,7 @@ using System;
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Media.Animation;
 
 namespace EW_Assistant.Views.Processes
 {
@@ -34,16 +35,6 @@ namespace EW_Assistant.Views.Processes
         public string WindowHeading =>
             _mode == ProcessAnalysisMode.MultiMachineComparison ? "确认多机台对比路径" : "确认单机分析路径";
 
-        public string WindowDescription =>
-            _mode == ProcessAnalysisMode.MultiMachineComparison
-                ? "按机台分别确认数据目录，为后续同工艺多设备对比预留输入。"
-                : "确认本次单机分析要读取的核心路径，保存后可直接生成 B2B 图表汇报。";
-
-        public string FooterHintText =>
-            _mode == ProcessAnalysisMode.MultiMachineComparison
-                ? "多机台对比暂不触发 AI 生成。"
-                : "单机分析会保存到本地工艺数据源配置。";
-
         public string SelectedVariantCode { get; private set; } = "LG";
 
         public ProcessAnalysisRangeMode SelectedRangeMode { get; private set; } =
@@ -71,6 +62,25 @@ namespace EW_Assistant.Views.Processes
             InitializeB2BOptions(currentVariantCode, currentRangeMode, currentStartDate, currentEndDate);
             ApplyModeLayout();
             SeedMultiMachineDefaults();
+        }
+
+        private void Window_Loaded(object sender, RoutedEventArgs e)
+        {
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            RootPanel.BeginAnimation(OpacityProperty, new DoubleAnimation
+            {
+                From = 0,
+                To = 1,
+                Duration = TimeSpan.FromMilliseconds(220),
+                EasingFunction = ease
+            });
+            RootTranslate.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new DoubleAnimation
+            {
+                From = 12,
+                To = 0,
+                Duration = TimeSpan.FromMilliseconds(260),
+                EasingFunction = ease
+            });
         }
 
         private void InitializeB2BOptions(

@@ -425,7 +425,9 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <Border Grid.Row="0" Style="{StaticResource PanelBorderStyle}">
+                <Border Grid.Row="0"
+                        Style="{StaticResource PanelBorderStyle}"
+                        Visibility="{Binding ShowProcessOverviewPanel, Converter={StaticResource BoolToVisibilityConverter}}">
                     <Grid>
                         <Border Padding="28"
                                 Background="#F8FAFC"
@@ -938,10 +940,20 @@
                     </Grid>
                 </Border>
 
-                <Border Grid.Row="2"
-                        Style="{StaticResource PanelBorderStyle}"
-                        Visibility="{Binding HasSelectedAnalysisTask, Converter={StaticResource BoolToVisibilityConverter}}">
-	                    <Grid>
+                <Border Visibility="{Binding HasSelectedAnalysisTask, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource PanelBorderStyle}">
+                            <Setter Property="Grid.Row" Value="2"/>
+                            <Setter Property="Grid.RowSpan" Value="1"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShowB2BWorkspaceAsPrimary}" Value="True">
+                                    <Setter Property="Grid.Row" Value="0"/>
+                                    <Setter Property="Grid.RowSpan" Value="3"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+		                    <Grid>
 	                        <Grid.RowDefinitions>
 	                            <RowDefinition Height="Auto"/>
 	                            <RowDefinition Height="Auto"/>

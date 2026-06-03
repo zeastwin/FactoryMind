@@ -1,8 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Animation;
 
 namespace EW_Assistant.Views.Processes
 {
@@ -39,6 +41,25 @@ namespace EW_Assistant.Views.Processes
             MultiMachineRadio.IsChecked = SelectedMode == ProcessAnalysisMode.MultiMachineComparison;
 
             RefreshSelectionState();
+        }
+
+        private void Window_Loaded(object sender, RoutedEventArgs e)
+        {
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            RootPanel.BeginAnimation(OpacityProperty, new DoubleAnimation
+            {
+                From = 0,
+                To = 1,
+                Duration = TimeSpan.FromMilliseconds(220),
+                EasingFunction = ease
+            });
+            RootTranslate.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new DoubleAnimation
+            {
+                From = 12,
+                To = 0,
+                Duration = TimeSpan.FromMilliseconds(260),
+                EasingFunction = ease
+            });
         }
 
         private void ProcessList_SelectionChanged(object sender, SelectionChangedEventArgs e)

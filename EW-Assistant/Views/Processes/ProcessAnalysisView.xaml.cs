@@ -92,6 +92,12 @@ namespace EW_Assistant.Views.Processes
         public bool HasSelectedAnalysisTask =>
             !string.IsNullOrWhiteSpace(_currentProcessCode);
 
+        public bool ShowProcessOverviewPanel =>
+            !HasSelectedAnalysisTask || !IsCurrentProcessB2B;
+
+        public bool ShowB2BWorkspaceAsPrimary =>
+            HasSelectedAnalysisTask && IsCurrentProcessB2B;
+
         public DateTime? StartDate
         {
             get => _startDate;
@@ -382,6 +388,9 @@ namespace EW_Assistant.Views.Processes
         private ProcessAnalysisRangeMode _currentRangeMode = ProcessAnalysisRangeMode.DateRange;
         private bool _hasConfirmedAnalysisData;
 
+        private bool IsCurrentProcessB2B =>
+            string.Equals(_currentProcessCode, "B2B", StringComparison.OrdinalIgnoreCase);
+
         public string DataSourceStatusText
         {
             get => _dataSourceStatusText;
@@ -532,6 +541,8 @@ namespace EW_Assistant.Views.Processes
         private void RefreshAnalysisTaskBindings()
         {
             OnPropertyChanged(nameof(HasSelectedAnalysisTask));
+            OnPropertyChanged(nameof(ShowProcessOverviewPanel));
+            OnPropertyChanged(nameof(ShowB2BWorkspaceAsPrimary));
             OnPropertyChanged(nameof(CanGenerateProcessAnalysis));
             OnPropertyChanged(nameof(GenerateProcessAnalysisButtonText));
         }

@@ -2,21 +2,30 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="确认数据路径"
-        Width="820"
-        Height="680"
-        MinWidth="720"
-        MinHeight="560"
+        Width="1040"
+        Height="760"
+        MinWidth="920"
+        MinHeight="640"
         WindowStartupLocation="CenterOwner"
-        Background="#F5F7FB"
+        Background="#F4F7FA"
         FontFamily="Microsoft YaHei UI, Microsoft YaHei"
-        FontSize="14">
+        FontSize="14"
+        Loaded="Window_Loaded">
     <Window.Resources>
         <Style x:Key="PanelBorderStyle" TargetType="Border">
             <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#E5E7EB"/>
+            <Setter Property="BorderBrush" Value="#DDE5EE"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="8"/>
-            <Setter Property="Padding" Value="14"/>
+            <Setter Property="Padding" Value="18"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect Color="#1F2A44"
+                                      BlurRadius="18"
+                                      ShadowDepth="0"
+                                      Opacity="0.08"/>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style x:Key="FieldLabelStyle" TargetType="TextBlock">
@@ -28,7 +37,7 @@
         <Style x:Key="ActionButtonStyle" TargetType="Button">
             <Setter Property="Height" Value="34"/>
             <Setter Property="MinWidth" Value="96"/>
-            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Padding" Value="16,0"/>
             <Setter Property="Background" Value="#2563EB"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderBrush" Value="#2563EB"/>
@@ -43,12 +52,17 @@
         </Style>
     </Window.Resources>
 
-    <Grid Margin="14">
+    <Grid x:Name="RootPanel"
+          Margin="22"
+          Opacity="0">
+        <Grid.RenderTransform>
+            <TranslateTransform x:Name="RootTranslate" Y="12"/>
+        </Grid.RenderTransform>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="12"/>
+            <RowDefinition Height="16"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="12"/>
+            <RowDefinition Height="18"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
@@ -61,13 +75,9 @@
 
                 <StackPanel>
                     <TextBlock Text="{Binding WindowHeading}"
-                               FontSize="20"
+                               FontSize="24"
                                FontWeight="SemiBold"
                                Foreground="#0F172A"/>
-                    <TextBlock Text="{Binding WindowDescription}"
-                               Margin="0,6,20,0"
-                               Foreground="#64748B"
-                               TextWrapping="Wrap"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1"
@@ -103,18 +113,13 @@
                 <Grid>
                     <StackPanel x:Name="SingleMachinePanel">
                         <TextBlock Text="单机数据路径"
-                                   FontSize="16"
+                                   FontSize="17"
                                    FontWeight="SemiBold"
                                    Foreground="#111827"/>
-                        <TextBlock Text="用于当前设备或一份外部拷贝数据。B2B 单机分析会基于这里的根目录、日期模板、出站数据和压力曲线路径生成图表汇报。"
-                                   Margin="0,6,0,0"
-                                   Foreground="#64748B"
-                                   FontSize="12"
-                                   TextWrapping="Wrap"/>
 
                         <Border x:Name="B2BOptionsPanel"
-                                Margin="0,14,0,0"
-                                Padding="12"
+                                Margin="0,16,0,0"
+                                Padding="16"
                                 Background="#F8FAFC"
                                 BorderBrush="#DBEAFE"
                                 BorderThickness="1"
@@ -128,19 +133,10 @@
                                     <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
 
-                                <DockPanel Grid.Row="0">
-                                    <Border DockPanel.Dock="Right"
-                                            Padding="8,2"
-                                            Background="#EFF6FF"
-                                            CornerRadius="9">
-                                        <TextBlock Text="B2B 专属"
-                                                   Foreground="#1D4ED8"
-                                                   FontSize="12"/>
-                                    </Border>
-                                    <TextBlock Text="B2B 分析参数"
-                                               FontWeight="SemiBold"
-                                               Foreground="#0F172A"/>
-                                </DockPanel>
+                                <TextBlock Grid.Row="0"
+                                           Text="分析参数"
+                                           FontWeight="SemiBold"
+                                           Foreground="#0F172A"/>
 
                                 <Grid Grid.Row="2">
                                     <Grid.ColumnDefinitions>
@@ -208,7 +204,7 @@
                             </Grid>
                         </Border>
 
-                        <Grid Margin="0,14,0,0">
+                        <Grid Margin="0,16,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="12"/>
@@ -218,11 +214,11 @@
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="96"/>
+                                    <ColumnDefinition Width="104"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
                                     <TextBlock Text="LG 日期结构根目录" Style="{StaticResource FieldLabelStyle}"/>
-                                    <TextBox Height="32"
+                                    <TextBox Height="36"
                                              VerticalContentAlignment="Center"
                                              Text="{Binding SelectedConfig.LgDataRootPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                                 </StackPanel>
@@ -237,11 +233,11 @@
                             <Grid Grid.Column="2">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="96"/>
+                                    <ColumnDefinition Width="104"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
                                     <TextBlock Text="SM 日期结构根目录" Style="{StaticResource FieldLabelStyle}"/>
-                                    <TextBox Height="32"
+                                    <TextBox Height="36"
                                              VerticalContentAlignment="Center"
                                              Text="{Binding SelectedConfig.SmDataRootPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                                 </StackPanel>
@@ -254,7 +250,7 @@
                             </Grid>
                         </Grid>
 
-                        <Grid Margin="0,14,0,0">
+                        <Grid Margin="0,16,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="170"/>
                                 <ColumnDefinition Width="12"/>
@@ -262,50 +258,33 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel>
                                 <TextBlock Text="日期目录格式/模板" Style="{StaticResource FieldLabelStyle}"/>
-                                <TextBox Height="32"
+                                <TextBox Height="36"
                                          VerticalContentAlignment="Center"
                                          Text="{Binding SelectedConfig.DateDirectoryPattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="出站数据相对路径" Style="{StaticResource FieldLabelStyle}"/>
-                                <TextBox Height="32"
+                                <TextBox Height="36"
                                          VerticalContentAlignment="Center"
                                          Text="{Binding SelectedConfig.OutputDataRelativePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                             </StackPanel>
                         </Grid>
 
-                        <StackPanel Margin="0,14,0,0">
+                        <StackPanel Margin="0,16,0,0">
                             <TextBlock Text="压力曲线数据相对路径" Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBox Height="32"
+                            <TextBox Height="36"
                                      VerticalContentAlignment="Center"
                                      Text="{Binding SelectedConfig.PressureCurveDataRelativePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                         </StackPanel>
-
-                        <Border Margin="0,16,0,0"
-                                Padding="12"
-                                Background="#F8FAFC"
-                                BorderBrush="#E2E8F0"
-                                BorderThickness="1"
-                                CornerRadius="8">
-                            <TextBlock Text="固定参数、复检文件和图片路径仍保留在详细工艺配置中维护；本窗口优先确认本次分析需要读取的核心路径。"
-                                       Foreground="#64748B"
-                                       FontSize="12"
-                                       TextWrapping="Wrap"/>
-                        </Border>
                     </StackPanel>
 
                     <StackPanel x:Name="MultiMachinePanel" Visibility="Collapsed">
                         <TextBlock Text="多机台对比路径"
-                                   FontSize="16"
+                                   FontSize="17"
                                    FontWeight="SemiBold"
                                    Foreground="#111827"/>
-                        <TextBlock Text="为后续多台设备对比预留：基准机台与对比机台分别配置数据根目录；真实解析规则确认后会按这些槽位生成对比图表。"
-                                   Margin="0,6,0,0"
-                                   Foreground="#64748B"
-                                   FontSize="12"
-                                   TextWrapping="Wrap"/>
 
-                        <Grid Margin="0,14,0,0">
+                        <Grid Margin="0,16,0,0">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="10"/>
@@ -318,7 +297,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="118"/>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="96"/>
+                                    <ColumnDefinition Width="104"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="基准机台"
                                            VerticalAlignment="Center"
@@ -326,7 +305,7 @@
                                            FontWeight="SemiBold"/>
                                 <TextBox x:Name="BaseMachineRootBox"
                                          Grid.Column="1"
-                                         Height="32"
+                                         Height="36"
                                          VerticalContentAlignment="Center"/>
                                 <Button Grid.Column="2"
                                         Content="选择"
@@ -339,7 +318,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="118"/>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="96"/>
+                                    <ColumnDefinition Width="104"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="对比机台 A"
                                            VerticalAlignment="Center"
@@ -347,7 +326,7 @@
                                            FontWeight="SemiBold"/>
                                 <TextBox x:Name="CompareMachineARootBox"
                                          Grid.Column="1"
-                                         Height="32"
+                                         Height="36"
                                          VerticalContentAlignment="Center"/>
                                 <Button Grid.Column="2"
                                         Content="选择"
@@ -360,7 +339,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="118"/>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="96"/>
+                                    <ColumnDefinition Width="104"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="对比机台 B"
                                            VerticalAlignment="Center"
@@ -368,7 +347,7 @@
                                            FontWeight="SemiBold"/>
                                 <TextBox x:Name="CompareMachineBRootBox"
                                          Grid.Column="1"
-                                         Height="32"
+                                         Height="36"
                                          VerticalContentAlignment="Center"/>
                                 <Button Grid.Column="2"
                                         Content="选择"
@@ -387,14 +366,14 @@
                             <StackPanel>
                                 <TextBlock Text="日期目录格式/模板" Style="{StaticResource FieldLabelStyle}"/>
                                 <TextBox x:Name="MultiDatePatternBox"
-                                         Height="32"
+                                         Height="36"
                                          VerticalContentAlignment="Center"
                                          Text="{Binding SelectedConfig.DateDirectoryPattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="出站数据相对路径" Style="{StaticResource FieldLabelStyle}"/>
                                 <TextBox x:Name="MultiOutputRelativePathBox"
-                                         Height="32"
+                                         Height="36"
                                          VerticalContentAlignment="Center"
                                          Text="{Binding SelectedConfig.OutputDataRelativePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                             </StackPanel>
@@ -403,32 +382,16 @@
                         <StackPanel Margin="0,14,0,0">
                             <TextBlock Text="压力曲线数据相对路径" Style="{StaticResource FieldLabelStyle}"/>
                             <TextBox x:Name="MultiPressureRelativePathBox"
-                                     Height="32"
+                                     Height="36"
                                      VerticalContentAlignment="Center"
                                      Text="{Binding SelectedConfig.PressureCurveDataRelativePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                         </StackPanel>
-
-                        <Border Margin="0,16,0,0"
-                                Padding="12"
-                                Background="#FFFBEB"
-                                BorderBrush="#FDE68A"
-                                BorderThickness="1"
-                                CornerRadius="8">
-                            <TextBlock Text="多机台对比当前仅确认路径槽位，不会立即进入 B2B 单机 AI 工作流；后续会按这些槽位生成设备差异排行、趋势对比与风险矩阵。"
-                                       Foreground="#92400E"
-                                       FontSize="12"
-                                       TextWrapping="Wrap"/>
-                        </Border>
                     </StackPanel>
                 </Grid>
             </ScrollViewer>
         </Border>
 
         <DockPanel Grid.Row="4" LastChildFill="False">
-            <TextBlock Text="{Binding FooterHintText}"
-                       DockPanel.Dock="Left"
-                       VerticalAlignment="Center"
-                       Foreground="#64748B"/>
             <Button Content="取消"
                     DockPanel.Dock="Right"
                     Margin="8,0,0,0"
