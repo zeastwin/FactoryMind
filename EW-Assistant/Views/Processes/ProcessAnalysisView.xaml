@@ -47,6 +47,45 @@
             </Style.Triggers>
         </Style>
 
+        <DataTemplate x:Key="ModuleAiInsightTemplate">
+            <Border Margin="0,12,0,0"
+                    Padding="10"
+                    Background="#F8FAFC"
+                    BorderBrush="#DBEAFE"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="6"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <DockPanel>
+                        <ProgressBar DockPanel.Dock="Right"
+                                     Width="48"
+                                     Height="5"
+                                     Margin="10,0,0,0"
+                                     IsIndeterminate="True"
+                                     Foreground="#2563EB"
+                                     Background="#DBEAFE"
+                                     BorderThickness="0"
+                                     Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                        <TextBlock Text="AI分析"
+                                   Foreground="#1D4ED8"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"/>
+                    </DockPanel>
+
+                    <TextBlock Grid.Row="2"
+                               Text="{Binding DisplayText}"
+                               Foreground="#334155"
+                               FontSize="12"
+                               TextWrapping="Wrap"/>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
         <Style x:Key="SectionTitleStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="16"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -991,116 +1030,215 @@
                         <DockPanel Grid.Row="0">
 	                            <WrapPanel DockPanel.Dock="Right"
 	                                       HorizontalAlignment="Right">
-	                                <Border Height="34"
-	                                        Margin="0,0,8,0"
-	                                        Padding="10,0"
-	                                        Background="#EFF6FF"
-	                                        BorderBrush="#BFDBFE"
-	                                        BorderThickness="1"
-	                                        CornerRadius="17"
-	                                        RenderTransformOrigin="0.5,0.5"
-	                                        Visibility="{Binding ShowCornerAnalysisActivity, Converter={StaticResource BoolToVisibilityConverter}}">
-	                                    <Border.RenderTransform>
-	                                        <ScaleTransform ScaleX="1" ScaleY="1"/>
-	                                    </Border.RenderTransform>
-	                                    <Border.Style>
-	                                        <Style TargetType="Border">
-	                                            <Style.Triggers>
-	                                                <DataTrigger Binding="{Binding ShowCornerAnalysisActivity}" Value="True">
-	                                                    <DataTrigger.EnterActions>
-	                                                        <BeginStoryboard>
-	                                                            <Storyboard>
-	                                                                <DoubleAnimation Storyboard.TargetProperty="Opacity"
-	                                                                                 From="0"
-	                                                                                 To="1"
-	                                                                                 Duration="0:0:0.22"/>
-	                                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
-	                                                                                 From="0.84"
-	                                                                                 To="1"
-	                                                                                 Duration="0:0:0.22">
-	                                                                    <DoubleAnimation.EasingFunction>
-	                                                                        <CubicEase EasingMode="EaseOut"/>
-	                                                                    </DoubleAnimation.EasingFunction>
-	                                                                </DoubleAnimation>
-	                                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
-	                                                                                 From="0.84"
-	                                                                                 To="1"
-	                                                                                 Duration="0:0:0.22">
-	                                                                    <DoubleAnimation.EasingFunction>
-	                                                                        <CubicEase EasingMode="EaseOut"/>
-	                                                                    </DoubleAnimation.EasingFunction>
-	                                                                </DoubleAnimation>
-	                                                            </Storyboard>
-	                                                        </BeginStoryboard>
-	                                                    </DataTrigger.EnterActions>
-	                                                </DataTrigger>
-	                                            </Style.Triggers>
-	                                        </Style>
-	                                    </Border.Style>
-	                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-	                                        <ProgressBar Width="54"
-	                                                     Height="6"
-	                                                     Margin="0,0,8,0"
-	                                                     IsIndeterminate="True"
-	                                                     Foreground="#2563EB"
-	                                                     Background="#DBEAFE"
-	                                                     BorderThickness="0"/>
-	                                        <TextBlock Text="{Binding AnalysisCornerActivityText}"
-	                                                   VerticalAlignment="Center"
-	                                                   Foreground="#1D4ED8"
-	                                                   FontSize="12"
-	                                                   FontWeight="SemiBold"/>
-	                                    </StackPanel>
-	                                </Border>
 		                                <Button Content="复制回答"
 		                                        Margin="0,0,8,0"
 		                                        Style="{StaticResource OutlineActionButtonStyle}"
 		                                        IsEnabled="{Binding CanExportAiConclusion}"
 		                                        Click="CopyAiConclusionButton_Click"/>
-		                                <Button Content="{Binding AiConclusionButtonText}"
-		                                        Margin="0,0,8,0"
-		                                        Visibility="{Binding HasAiConclusion, Converter={StaticResource BoolToVisibilityConverter}}"
-		                                        Click="ToggleAiConclusionButton_Click">
-		                                    <Button.RenderTransform>
-		                                        <ScaleTransform ScaleX="1" ScaleY="1"/>
-		                                    </Button.RenderTransform>
-		                                    <Button.Style>
-		                                        <Style TargetType="Button" BasedOn="{StaticResource ActionButtonStyle}">
-		                                            <Setter Property="Opacity" Value="1"/>
-		                                            <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
-		                                            <Style.Triggers>
-		                                                <DataTrigger Binding="{Binding HasAiConclusion}" Value="True">
-		                                                    <DataTrigger.EnterActions>
-		                                                        <BeginStoryboard>
-		                                                            <Storyboard>
-		                                                                <DoubleAnimation Storyboard.TargetProperty="Opacity"
-		                                                                                 From="0"
-		                                                                                 To="1"
-		                                                                                 Duration="0:0:0.2"/>
-		                                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
-		                                                                                 From="0.78"
-		                                                                                 To="1"
-		                                                                                 Duration="0:0:0.32">
-		                                                                    <DoubleAnimation.EasingFunction>
-		                                                                        <BackEase EasingMode="EaseOut" Amplitude="0.28"/>
-		                                                                    </DoubleAnimation.EasingFunction>
-		                                                                </DoubleAnimation>
-		                                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
-		                                                                                 From="0.78"
-		                                                                                 To="1"
-		                                                                                 Duration="0:0:0.32">
-		                                                                    <DoubleAnimation.EasingFunction>
-		                                                                        <BackEase EasingMode="EaseOut" Amplitude="0.28"/>
-		                                                                    </DoubleAnimation.EasingFunction>
-		                                                                </DoubleAnimation>
-		                                                            </Storyboard>
-		                                                        </BeginStoryboard>
-		                                                    </DataTrigger.EnterActions>
-		                                                </DataTrigger>
-		                                            </Style.Triggers>
-		                                        </Style>
-		                                    </Button.Style>
-		                                </Button>
+	                                <Grid Margin="0,0,8,0"
+	                                      VerticalAlignment="Top">
+	                                    <Border Height="34"
+	                                            Padding="10,0"
+	                                            Background="#EFF6FF"
+	                                            BorderBrush="#BFDBFE"
+	                                            BorderThickness="1"
+	                                            CornerRadius="17"
+	                                            RenderTransformOrigin="0.5,0.5"
+	                                            Visibility="{Binding ShowCornerAnalysisActivity, Converter={StaticResource BoolToVisibilityConverter}}">
+	                                        <Border.RenderTransform>
+	                                            <ScaleTransform ScaleX="1" ScaleY="1"/>
+	                                        </Border.RenderTransform>
+	                                        <Border.Style>
+	                                            <Style TargetType="Border">
+	                                                <Style.Triggers>
+	                                                    <DataTrigger Binding="{Binding ShowCornerAnalysisActivity}" Value="True">
+	                                                        <DataTrigger.EnterActions>
+	                                                            <BeginStoryboard>
+	                                                                <Storyboard>
+	                                                                    <DoubleAnimation Storyboard.TargetProperty="Opacity"
+	                                                                                     From="0"
+	                                                                                     To="1"
+	                                                                                     Duration="0:0:0.22"/>
+	                                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+	                                                                                     From="0.84"
+	                                                                                     To="1"
+	                                                                                     Duration="0:0:0.22">
+	                                                                        <DoubleAnimation.EasingFunction>
+	                                                                            <CubicEase EasingMode="EaseOut"/>
+	                                                                        </DoubleAnimation.EasingFunction>
+	                                                                    </DoubleAnimation>
+	                                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+	                                                                                     From="0.84"
+	                                                                                     To="1"
+	                                                                                     Duration="0:0:0.22">
+	                                                                        <DoubleAnimation.EasingFunction>
+	                                                                            <CubicEase EasingMode="EaseOut"/>
+	                                                                        </DoubleAnimation.EasingFunction>
+	                                                                    </DoubleAnimation>
+	                                                                </Storyboard>
+	                                                            </BeginStoryboard>
+	                                                        </DataTrigger.EnterActions>
+	                                                    </DataTrigger>
+	                                                </Style.Triggers>
+	                                            </Style>
+	                                        </Border.Style>
+	                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+	                                            <ProgressBar Width="54"
+	                                                         Height="6"
+	                                                         Margin="0,0,8,0"
+	                                                         IsIndeterminate="True"
+	                                                         Foreground="#2563EB"
+	                                                         Background="#DBEAFE"
+	                                                         BorderThickness="0"/>
+	                                            <TextBlock Text="{Binding AnalysisCornerActivityText}"
+	                                                       VerticalAlignment="Center"
+	                                                       Foreground="#1D4ED8"
+	                                                       FontSize="12"
+	                                                       FontWeight="SemiBold"/>
+	                                        </StackPanel>
+	                                    </Border>
+
+	                                    <Grid ClipToBounds="False"
+	                                          RenderTransformOrigin="0.5,0.5"
+	                                          Visibility="{Binding HasAiConclusion, Converter={StaticResource BoolToVisibilityConverter}}">
+	                                        <Grid.RenderTransform>
+	                                            <ScaleTransform ScaleX="1" ScaleY="1"/>
+	                                        </Grid.RenderTransform>
+	                                        <Grid.Style>
+	                                            <Style TargetType="Grid">
+	                                                <Setter Property="Opacity" Value="1"/>
+	                                                <Style.Triggers>
+	                                                    <DataTrigger Binding="{Binding IsAiReportReadyPulseActive}" Value="True">
+	                                                        <DataTrigger.EnterActions>
+	                                                            <BeginStoryboard>
+	                                                                <Storyboard>
+	                                                                    <DoubleAnimation Storyboard.TargetProperty="Opacity"
+	                                                                                     From="0"
+	                                                                                     To="1"
+	                                                                                     Duration="0:0:0.16"/>
+	                                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+	                                                                                     From="0.74"
+	                                                                                     To="1"
+	                                                                                     Duration="0:0:0.38">
+	                                                                        <DoubleAnimation.EasingFunction>
+	                                                                            <BackEase EasingMode="EaseOut" Amplitude="0.32"/>
+	                                                                        </DoubleAnimation.EasingFunction>
+	                                                                    </DoubleAnimation>
+	                                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+	                                                                                     From="0.74"
+	                                                                                     To="1"
+	                                                                                     Duration="0:0:0.38">
+	                                                                        <DoubleAnimation.EasingFunction>
+	                                                                            <BackEase EasingMode="EaseOut" Amplitude="0.32"/>
+	                                                                        </DoubleAnimation.EasingFunction>
+	                                                                    </DoubleAnimation>
+	                                                                </Storyboard>
+	                                                            </BeginStoryboard>
+	                                                        </DataTrigger.EnterActions>
+	                                                    </DataTrigger>
+	                                                </Style.Triggers>
+	                                            </Style>
+	                                        </Grid.Style>
+
+	                                        <Button Content="{Binding AiConclusionButtonText}"
+	                                                Style="{StaticResource ActionButtonStyle}"
+	                                                Click="ToggleAiConclusionButton_Click"/>
+
+	                                        <Border IsHitTestVisible="False"
+	                                                Margin="-4"
+	                                                BorderBrush="#93C5FD"
+	                                                BorderThickness="1.5"
+	                                                CornerRadius="9"
+	                                                Opacity="0">
+	                                            <Border.Effect>
+	                                                <DropShadowEffect Color="#2563EB" BlurRadius="18" ShadowDepth="0" Opacity="0.32"/>
+	                                            </Border.Effect>
+	                                            <Border.Style>
+	                                                <Style TargetType="Border">
+	                                                    <Setter Property="Opacity" Value="0"/>
+	                                                    <Style.Triggers>
+	                                                        <DataTrigger Binding="{Binding IsAiReportReadyPulseActive}" Value="True">
+	                                                            <DataTrigger.EnterActions>
+	                                                                <BeginStoryboard>
+	                                                                    <Storyboard>
+	                                                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetProperty="Opacity">
+	                                                                            <DiscreteDoubleKeyFrame KeyTime="0:0:0" Value="0"/>
+	                                                                            <EasingDoubleKeyFrame KeyTime="0:0:0.18" Value="1"/>
+	                                                                            <EasingDoubleKeyFrame KeyTime="0:0:1.1" Value="0.35"/>
+	                                                                            <EasingDoubleKeyFrame KeyTime="0:0:1.9" Value="0"/>
+	                                                                        </DoubleAnimationUsingKeyFrames>
+	                                                                    </Storyboard>
+	                                                                </BeginStoryboard>
+	                                                            </DataTrigger.EnterActions>
+	                                                        </DataTrigger>
+	                                                    </Style.Triggers>
+	                                                </Style>
+	                                            </Border.Style>
+	                                        </Border>
+
+	                                        <Canvas IsHitTestVisible="False"
+	                                                Width="128"
+	                                                Height="42"
+	                                                Margin="-10,-7,-10,-7"
+	                                                HorizontalAlignment="Center"
+	                                                VerticalAlignment="Center"
+	                                                ClipToBounds="True">
+	                                            <Path Data="M 9,29 C 29,1 92,0 120,24"
+	                                                  Stroke="#FFFFFF"
+	                                                  StrokeThickness="2.2"
+	                                                  StrokeStartLineCap="Round"
+	                                                  StrokeEndLineCap="Round"
+	                                                  Opacity="0">
+	                                                <Path.Effect>
+	                                                    <DropShadowEffect Color="#BFDBFE" BlurRadius="12" ShadowDepth="0" Opacity="0.92"/>
+	                                                </Path.Effect>
+	                                                <Path.RenderTransform>
+	                                                    <TranslateTransform X="-50"/>
+	                                                </Path.RenderTransform>
+	                                                <Path.Style>
+	                                                    <Style TargetType="Path">
+	                                                        <Setter Property="Opacity" Value="0"/>
+	                                                        <Style.Triggers>
+	                                                            <DataTrigger Binding="{Binding IsAiReportReadyPulseActive}" Value="True">
+	                                                                <DataTrigger.EnterActions>
+	                                                                    <BeginStoryboard>
+	                                                                        <Storyboard>
+	                                                                            <DoubleAnimationUsingKeyFrames Storyboard.TargetProperty="Opacity">
+	                                                                                <DiscreteDoubleKeyFrame KeyTime="0:0:0" Value="0"/>
+	                                                                                <EasingDoubleKeyFrame KeyTime="0:0:0.24" Value="0.95"/>
+	                                                                                <EasingDoubleKeyFrame KeyTime="0:0:0.92" Value="0"/>
+	                                                                                <EasingDoubleKeyFrame KeyTime="0:0:1.08" Value="0"/>
+	                                                                                <EasingDoubleKeyFrame KeyTime="0:0:1.32" Value="0.78"/>
+	                                                                                <EasingDoubleKeyFrame KeyTime="0:0:1.92" Value="0"/>
+	                                                                            </DoubleAnimationUsingKeyFrames>
+	                                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
+	                                                                                             From="-50"
+	                                                                                             To="56"
+	                                                                                             Duration="0:0:0.95">
+	                                                                                <DoubleAnimation.EasingFunction>
+	                                                                                    <CubicEase EasingMode="EaseOut"/>
+	                                                                                </DoubleAnimation.EasingFunction>
+	                                                                            </DoubleAnimation>
+	                                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
+	                                                                                             BeginTime="0:0:1.08"
+	                                                                                             From="-42"
+	                                                                                             To="48"
+	                                                                                             Duration="0:0:0.86">
+	                                                                                <DoubleAnimation.EasingFunction>
+	                                                                                    <CubicEase EasingMode="EaseOut"/>
+	                                                                                </DoubleAnimation.EasingFunction>
+	                                                                            </DoubleAnimation>
+	                                                                        </Storyboard>
+	                                                                    </BeginStoryboard>
+	                                                                </DataTrigger.EnterActions>
+	                                                            </DataTrigger>
+	                                                        </Style.Triggers>
+	                                                    </Style>
+	                                                </Path.Style>
+	                                            </Path>
+	                                        </Canvas>
+	                                    </Grid>
+	                                </Grid>
 	                                <Button Content="导出TXT"
 	                                        Margin="0,0,8,0"
 	                                        Style="{StaticResource OutlineActionButtonStyle}"
@@ -1164,17 +1302,18 @@
 		                                </Style>
 		                            </Border.Style>
 		                            <Grid>
-		                                <Grid.RowDefinitions>
-		                                    <RowDefinition Height="Auto"/>
-		                                    <RowDefinition Height="10"/>
-		                                    <RowDefinition Height="Auto"/>
-		                                </Grid.RowDefinitions>
+			                                            <Grid.RowDefinitions>
+			                                                <RowDefinition Height="Auto"/>
+			                                                <RowDefinition Height="10"/>
+			                                                <RowDefinition Height="Auto"/>
+			                                                <RowDefinition Height="Auto"/>
+			                                            </Grid.RowDefinitions>
 		                                <DockPanel>
 		                                    <Button Content="收起"
 		                                            DockPanel.Dock="Right"
 		                                            Style="{StaticResource OutlineActionButtonStyle}"
 		                                            Click="ToggleAiConclusionButton_Click"/>
-		                                    <TextBlock Text="AI回答"
+		                                    <TextBlock Text="AI报告"
 		                                               Foreground="#0F172A"
 		                                               FontWeight="SemiBold"
 		                                               VerticalAlignment="Center"/>
@@ -1266,53 +1405,58 @@
 		                                    </Border>
 		                                </primitives:UniformGrid>
 
-		                                <ItemsControl Grid.Row="4" ItemsSource="{Binding B2BExecutiveSignalItems}">
-		                                    <ItemsControl.ItemsPanel>
-		                                        <ItemsPanelTemplate>
-		                                            <primitives:UniformGrid Columns="4"/>
-		                                        </ItemsPanelTemplate>
-		                                    </ItemsControl.ItemsPanel>
-		                                    <ItemsControl.ItemTemplate>
-		                                        <DataTemplate>
-		                                            <Border Margin="0,0,8,0"
-		                                                    Style="{StaticResource DashboardInteractiveCardStyle}"
-		                                                    ToolTip="单击查看详情"
-		                                                    MouseLeftButtonUp="OpenB2BDashboardItemDetail_Click">
-		                                                <Grid>
-		                                                    <Grid.RowDefinitions>
-		                                                        <RowDefinition Height="Auto"/>
-		                                                        <RowDefinition Height="Auto"/>
-		                                                        <RowDefinition Height="8"/>
-		                                                        <RowDefinition Height="Auto"/>
-		                                                    </Grid.RowDefinitions>
-		                                                    <DockPanel>
-		                                                        <TextBlock Text="{Binding ValueText}"
-		                                                                   DockPanel.Dock="Right"
-		                                                                   Foreground="{Binding BarBrush}"
-		                                                                   FontSize="18"
-		                                                                   FontWeight="SemiBold"/>
-		                                                        <TextBlock Text="{Binding Name}"
-		                                                                   Foreground="#0F172A"
-		                                                                   FontWeight="SemiBold"/>
-		                                                    </DockPanel>
-		                                                    <TextBlock Grid.Row="1"
-		                                                               Text="{Binding Detail}"
-		                                                               Margin="0,5,0,0"
-		                                                               Foreground="#64748B"
-		                                                               FontSize="12"/>
-		                                                    <ProgressBar Grid.Row="3"
-		                                                                 Height="8"
-		                                                                 Minimum="0"
-		                                                                 Maximum="100"
-		                                                                 Value="{Binding PercentValue}"
-		                                                                 Foreground="{Binding BarBrush}"
-		                                                                 Background="#E2E8F0"
-		                                                                 BorderThickness="0"/>
-		                                                </Grid>
-		                                            </Border>
-		                                        </DataTemplate>
-		                                    </ItemsControl.ItemTemplate>
-		                                </ItemsControl>
+			                                <StackPanel Grid.Row="4">
+			                                    <ItemsControl ItemsSource="{Binding B2BExecutiveSignalItems}">
+			                                        <ItemsControl.ItemsPanel>
+			                                            <ItemsPanelTemplate>
+			                                                <primitives:UniformGrid Columns="4"/>
+			                                            </ItemsPanelTemplate>
+			                                        </ItemsControl.ItemsPanel>
+			                                        <ItemsControl.ItemTemplate>
+			                                            <DataTemplate>
+			                                                <Border Margin="0,0,8,0"
+			                                                        Style="{StaticResource DashboardInteractiveCardStyle}"
+			                                                        ToolTip="单击查看详情"
+			                                                        MouseLeftButtonUp="OpenB2BDashboardItemDetail_Click">
+			                                                    <Grid>
+			                                                        <Grid.RowDefinitions>
+			                                                            <RowDefinition Height="Auto"/>
+			                                                            <RowDefinition Height="Auto"/>
+			                                                            <RowDefinition Height="8"/>
+			                                                            <RowDefinition Height="Auto"/>
+			                                                        </Grid.RowDefinitions>
+			                                                        <DockPanel>
+			                                                            <TextBlock Text="{Binding ValueText}"
+			                                                                       DockPanel.Dock="Right"
+			                                                                       Foreground="{Binding BarBrush}"
+			                                                                       FontSize="18"
+			                                                                       FontWeight="SemiBold"/>
+			                                                            <TextBlock Text="{Binding Name}"
+			                                                                       Foreground="#0F172A"
+			                                                                       FontWeight="SemiBold"/>
+			                                                        </DockPanel>
+			                                                        <TextBlock Grid.Row="1"
+			                                                                   Text="{Binding Detail}"
+			                                                                   Margin="0,5,0,0"
+			                                                                   Foreground="#64748B"
+			                                                                   FontSize="12"/>
+			                                                        <ProgressBar Grid.Row="3"
+			                                                                     Height="8"
+			                                                                     Minimum="0"
+			                                                                     Maximum="100"
+			                                                                     Value="{Binding PercentValue}"
+			                                                                     Foreground="{Binding BarBrush}"
+			                                                                     Background="#E2E8F0"
+			                                                                     BorderThickness="0"/>
+			                                                    </Grid>
+			                                                </Border>
+			                                            </DataTemplate>
+			                                        </ItemsControl.ItemTemplate>
+			                                    </ItemsControl>
+
+			                                    <ContentControl Content="{Binding B2BSignalModuleAiInsight}"
+			                                                    ContentTemplate="{StaticResource ModuleAiInsightTemplate}"/>
+			                                </StackPanel>
 
 		                                <Grid Grid.Row="6">
 		                                    <Grid.ColumnDefinitions>
@@ -1327,15 +1471,16 @@
 		                                            ToolTip="单击查看说明"
 		                                            MouseLeftButtonUp="OpenB2BDashboardDetail_Click">
 		                                        <Grid>
-		                                            <Grid.RowDefinitions>
-		                                                <RowDefinition Height="Auto"/>
-		                                                <RowDefinition Height="10"/>
-		                                                <RowDefinition Height="Auto"/>
-		                                            </Grid.RowDefinitions>
+			                                            <Grid.RowDefinitions>
+			                                                <RowDefinition Height="Auto"/>
+			                                                <RowDefinition Height="10"/>
+			                                                <RowDefinition Height="Auto"/>
+			                                                <RowDefinition Height="Auto"/>
+			                                            </Grid.RowDefinitions>
 		                                            <TextBlock Text="样本漏斗"
 		                                                       Foreground="#111827"
 		                                                       FontWeight="SemiBold"/>
-		                                            <ItemsControl Grid.Row="2" ItemsSource="{Binding B2BSampleFunnelItems}">
+			                                            <ItemsControl Grid.Row="2" ItemsSource="{Binding B2BSampleFunnelItems}">
 		                                                <ItemsControl.ItemTemplate>
 		                                                    <DataTemplate>
 		                                                        <Grid Margin="0,0,0,9"
@@ -1378,10 +1523,13 @@
 		                                                                         BorderThickness="0"/>
 		                                                        </Grid>
 		                                                    </DataTemplate>
-		                                                </ItemsControl.ItemTemplate>
-		                                            </ItemsControl>
-		                                        </Grid>
-		                                    </Border>
+			                                                </ItemsControl.ItemTemplate>
+			                                            </ItemsControl>
+			                                            <ContentControl Grid.Row="3"
+			                                                            Content="{Binding B2BSampleFunnelModuleAiInsight}"
+			                                                            ContentTemplate="{StaticResource ModuleAiInsightTemplate}"/>
+			                                        </Grid>
+			                                    </Border>
 
 		                                    <Border Grid.Column="2"
 		                                            Style="{StaticResource DashboardInteractiveCardStyle}"
@@ -1389,11 +1537,12 @@
 		                                            ToolTip="单击查看说明"
 		                                            MouseLeftButtonUp="OpenB2BDashboardDetail_Click">
 		                                        <Grid>
-		                                            <Grid.RowDefinitions>
-		                                                <RowDefinition Height="Auto"/>
-		                                                <RowDefinition Height="10"/>
-		                                                <RowDefinition Height="Auto"/>
-		                                            </Grid.RowDefinitions>
+			                                            <Grid.RowDefinitions>
+			                                                <RowDefinition Height="Auto"/>
+			                                                <RowDefinition Height="10"/>
+			                                                <RowDefinition Height="Auto"/>
+			                                                <RowDefinition Height="Auto"/>
+			                                            </Grid.RowDefinitions>
 		                                            <DockPanel>
 		                                                <TextBlock Text="出站 / 曲线"
 		                                                           DockPanel.Dock="Right"
@@ -1403,7 +1552,7 @@
 		                                                           Foreground="#111827"
 		                                                           FontWeight="SemiBold"/>
 		                                            </DockPanel>
-		                                            <ItemsControl Grid.Row="2" ItemsSource="{Binding B2BDateCoverageChartItems}">
+			                                            <ItemsControl Grid.Row="2" ItemsSource="{Binding B2BDateCoverageChartItems}">
 		                                                <ItemsControl.ItemTemplate>
 		                                                    <DataTemplate>
 		                                                        <Grid Margin="0,0,0,8"
@@ -1455,10 +1604,13 @@
 		                                                                       FontSize="11"/>
 		                                                        </Grid>
 		                                                    </DataTemplate>
-		                                                </ItemsControl.ItemTemplate>
-		                                            </ItemsControl>
-		                                        </Grid>
-		                                    </Border>
+			                                                </ItemsControl.ItemTemplate>
+			                                            </ItemsControl>
+			                                            <ContentControl Grid.Row="3"
+			                                                            Content="{Binding B2BDateCoverageModuleAiInsight}"
+			                                                            ContentTemplate="{StaticResource ModuleAiInsightTemplate}"/>
+			                                        </Grid>
+			                                    </Border>
 		                                </Grid>
 
 		                                <Grid Grid.Row="8">
@@ -1474,15 +1626,16 @@
 		                                            ToolTip="单击查看说明"
 		                                            MouseLeftButtonUp="OpenB2BDashboardDetail_Click">
 	                                        <Grid>
-	                                            <Grid.RowDefinitions>
-	                                                <RowDefinition Height="Auto"/>
-	                                                <RowDefinition Height="10"/>
-	                                                <RowDefinition Height="Auto"/>
-	                                            </Grid.RowDefinitions>
+		                                            <Grid.RowDefinitions>
+		                                                <RowDefinition Height="Auto"/>
+		                                                <RowDefinition Height="10"/>
+		                                                <RowDefinition Height="Auto"/>
+		                                                <RowDefinition Height="Auto"/>
+		                                            </Grid.RowDefinitions>
 	                                            <TextBlock Text="压力曲线跳变结构"
 	                                                       Foreground="#111827"
 	                                                       FontWeight="SemiBold"/>
-	                                            <ItemsControl Grid.Row="2" ItemsSource="{Binding B2BJumpChartItems}">
+		                                            <ItemsControl Grid.Row="2" ItemsSource="{Binding B2BJumpChartItems}">
 	                                                <ItemsControl.ItemTemplate>
 	                                                    <DataTemplate>
 		                                                        <Grid Margin="0,0,0,9"
@@ -1510,10 +1663,13 @@
 	                                                                         ToolTip="{Binding PercentText}"/>
 	                                                        </Grid>
 	                                                    </DataTemplate>
-	                                                </ItemsControl.ItemTemplate>
-	                                            </ItemsControl>
-	                                        </Grid>
-	                                    </Border>
+		                                                </ItemsControl.ItemTemplate>
+		                                            </ItemsControl>
+		                                            <ContentControl Grid.Row="3"
+		                                                            Content="{Binding B2BJumpStructureModuleAiInsight}"
+		                                                            ContentTemplate="{StaticResource ModuleAiInsightTemplate}"/>
+		                                        </Grid>
+		                                    </Border>
 
 		                                    <Border Grid.Column="2"
 		                                            Style="{StaticResource DashboardInteractiveCardStyle}"
@@ -1521,15 +1677,16 @@
 		                                            ToolTip="单击查看说明"
 		                                            MouseLeftButtonUp="OpenB2BDashboardDetail_Click">
 	                                        <Grid>
-	                                            <Grid.RowDefinitions>
-	                                                <RowDefinition Height="Auto"/>
-	                                                <RowDefinition Height="10"/>
-	                                                <RowDefinition Height="Auto"/>
-	                                            </Grid.RowDefinitions>
+		                                            <Grid.RowDefinitions>
+		                                                <RowDefinition Height="Auto"/>
+		                                                <RowDefinition Height="10"/>
+		                                                <RowDefinition Height="Auto"/>
+		                                                <RowDefinition Height="Auto"/>
+		                                            </Grid.RowDefinitions>
 	                                            <TextBlock Text="关键过程指标波动"
 	                                                       Foreground="#111827"
 	                                                       FontWeight="SemiBold"/>
-	                                            <ItemsControl Grid.Row="2" ItemsSource="{Binding B2BMetricChartItems}">
+		                                            <ItemsControl Grid.Row="2" ItemsSource="{Binding B2BMetricChartItems}">
 	                                                <ItemsControl.ItemTemplate>
 	                                                    <DataTemplate>
 		                                                        <Grid Margin="0,0,0,9"
@@ -1561,10 +1718,13 @@
 	                                                                       FontSize="11"/>
 	                                                        </Grid>
 	                                                    </DataTemplate>
-	                                                </ItemsControl.ItemTemplate>
-	                                            </ItemsControl>
-	                                        </Grid>
-	                                    </Border>
+		                                                </ItemsControl.ItemTemplate>
+		                                            </ItemsControl>
+		                                            <ContentControl Grid.Row="3"
+		                                                            Content="{Binding B2BMetricVolatilityModuleAiInsight}"
+		                                                            ContentTemplate="{StaticResource ModuleAiInsightTemplate}"/>
+		                                        </Grid>
+		                                    </Border>
 	                                </Grid>
 
 		                                <Border Grid.Row="10"
@@ -1573,11 +1733,12 @@
 		                                        ToolTip="单击查看说明"
 		                                        MouseLeftButtonUp="OpenB2BDashboardDetail_Click">
 		                                    <Grid>
-		                                        <Grid.RowDefinitions>
-		                                            <RowDefinition Height="Auto"/>
-		                                            <RowDefinition Height="10"/>
-		                                            <RowDefinition Height="Auto"/>
-		                                        </Grid.RowDefinitions>
+			                                        <Grid.RowDefinitions>
+			                                            <RowDefinition Height="Auto"/>
+			                                            <RowDefinition Height="10"/>
+			                                            <RowDefinition Height="Auto"/>
+			                                            <RowDefinition Height="Auto"/>
+			                                        </Grid.RowDefinitions>
 		                                        <DockPanel>
 		                                            <TextBlock Text="异常跳变 / 未出现有效跳变"
 		                                                       DockPanel.Dock="Right"
@@ -1587,7 +1748,7 @@
 		                                                       Foreground="#111827"
 		                                                       FontWeight="SemiBold"/>
 		                                        </DockPanel>
-		                                        <ItemsControl Grid.Row="2" ItemsSource="{Binding B2BStationFocusItems}">
+			                                        <ItemsControl Grid.Row="2" ItemsSource="{Binding B2BStationFocusItems}">
 		                                            <ItemsControl.ItemTemplate>
 		                                                <DataTemplate>
 		                                                    <Grid Margin="0,0,0,9"
@@ -1641,10 +1802,13 @@
 		                                                                   FontSize="11"/>
 		                                                    </Grid>
 		                                                </DataTemplate>
-		                                            </ItemsControl.ItemTemplate>
-		                                        </ItemsControl>
-		                                    </Grid>
-		                                </Border>
+			                                            </ItemsControl.ItemTemplate>
+			                                        </ItemsControl>
+			                                        <ContentControl Grid.Row="3"
+			                                                        Content="{Binding B2BStationFocusModuleAiInsight}"
+			                                                        ContentTemplate="{StaticResource ModuleAiInsightTemplate}"/>
+			                                    </Grid>
+			                                </Border>
 
 		                                <ItemsControl Grid.Row="12" ItemsSource="{Binding B2BReportInsights}">
 	                                    <ItemsControl.ItemsPanel>

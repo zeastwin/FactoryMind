@@ -200,7 +200,14 @@ namespace EW_Assistant.Views.Processes
         private bool _isAiConclusionExpanded;
 
         public string AiConclusionButtonText =>
-            IsAiConclusionExpanded ? "收起AI回答" : "查看AI回答";
+            IsAiConclusionExpanded ? "收起AI报告" : "查看AI报告";
+
+        public bool IsAiReportReadyPulseActive
+        {
+            get => _isAiReportReadyPulseActive;
+            private set => SetProperty(ref _isAiReportReadyPulseActive, value, nameof(IsAiReportReadyPulseActive));
+        }
+        private bool _isAiReportReadyPulseActive;
 
         public string SelectedAnalysisVariantCode
         {
@@ -375,6 +382,24 @@ namespace EW_Assistant.Views.Processes
 
         public ObservableCollection<ProcessDashboardInsightItem> B2BReportInsights { get; } =
             new ObservableCollection<ProcessDashboardInsightItem>();
+
+        public ProcessDashboardModuleAiInsight B2BSignalModuleAiInsight { get; } =
+            new ProcessDashboardModuleAiInsight("综合信号");
+
+        public ProcessDashboardModuleAiInsight B2BSampleFunnelModuleAiInsight { get; } =
+            new ProcessDashboardModuleAiInsight("样本漏斗");
+
+        public ProcessDashboardModuleAiInsight B2BDateCoverageModuleAiInsight { get; } =
+            new ProcessDashboardModuleAiInsight("日期覆盖趋势");
+
+        public ProcessDashboardModuleAiInsight B2BJumpStructureModuleAiInsight { get; } =
+            new ProcessDashboardModuleAiInsight("压力曲线跳变结构");
+
+        public ProcessDashboardModuleAiInsight B2BMetricVolatilityModuleAiInsight { get; } =
+            new ProcessDashboardModuleAiInsight("关键过程指标波动");
+
+        public ProcessDashboardModuleAiInsight B2BStationFocusModuleAiInsight { get; } =
+            new ProcessDashboardModuleAiInsight("工位关注排行");
 
         public bool HasB2BReportDashboard
         {
@@ -958,6 +983,32 @@ namespace EW_Assistant.Views.Processes
             B2BExecutiveSignalItems.Clear();
             B2BStationFocusItems.Clear();
             B2BReportInsights.Clear();
+            ResetB2BDashboardModuleAiInsights(string.Empty);
+        }
+
+        private IEnumerable<ProcessDashboardModuleAiInsight> B2BDashboardModuleAiInsights
+        {
+            get
+            {
+                yield return B2BSignalModuleAiInsight;
+                yield return B2BSampleFunnelModuleAiInsight;
+                yield return B2BDateCoverageModuleAiInsight;
+                yield return B2BJumpStructureModuleAiInsight;
+                yield return B2BMetricVolatilityModuleAiInsight;
+                yield return B2BStationFocusModuleAiInsight;
+            }
+        }
+
+        private void ResetB2BDashboardModuleAiInsights(string text)
+        {
+            foreach (var insight in B2BDashboardModuleAiInsights)
+                insight.Reset(text);
+        }
+
+        private void PrepareB2BDashboardModuleAiInsights()
+        {
+            foreach (var insight in B2BDashboardModuleAiInsights)
+                insight.Queue();
         }
 
         private void ApplyB2BReportDashboard(ProcessAnalysisPayload payload, string variantCode)
@@ -1009,6 +1060,7 @@ namespace EW_Assistant.Views.Processes
             BuildB2BStationFocusItems(stationJumpCounts);
             BuildMetricDashboardItems(data["process_metric_statistics"] as JArray);
             BuildB2BReportInsights(payload, activeDates, requestedDates, normalJump, abnormalJump, missingJump, totalJump);
+            PrepareB2BDashboardModuleAiInsights();
             HasB2BReportDashboard = true;
         }
 
@@ -1725,6 +1777,7 @@ namespace EW_Assistant.Views.Processes
             var rangeText = GetEffectiveRangeText();
             ProcessAnalysisPayload payload = null;
 
+            IsAiReportReadyPulseActive = false;
             AiConclusionSummary = string.Empty;
             ClearB2BReportDashboard();
             ProcessModelingStageText = "正在读取本地样本、准备数据索引";
@@ -1778,7 +1831,10 @@ namespace EW_Assistant.Views.Processes
             }
 
             if (payload != null && runVersion == _processAnalysisRunVersion)
+            {
+                _ = RunB2BDashboardModuleAiAnalysesAsync(payload, runVersion);
                 _ = RunProcessAiAnalysisAsync(payload, runVersion);
+            }
         }
 
         private async Task AdvanceProcessModelingStageAsync(int runVersion, int delayMilliseconds, string stageText)
@@ -1846,6 +1902,238 @@ namespace EW_Assistant.Views.Processes
             return true;
         }
 
+        private async Task RunB2BDashboardModuleAiAnalysesAsync(
+            ProcessAnalysisPayload payload,
+            int runVersion)
+        {
+            if (payload == null || runVersion != _processAnalysisRunVersion)
+                return;
+
+            var cfg = ConfigService.Current;
+            if (cfg == null || string.IsNullOrWhiteSpace(cfg.URL) || string.IsNullOrWhiteSpace(cfg.ProcessAnalysisKey))
+            {
+                UpdateAllModuleAiInsights(runVersion, x => x.Unavailable("AI待配置"));
+                return;
+            }
+
+            var requests = BuildB2BDashboardModuleAiRequests(payload).ToList();
+            foreach (var request in requests)
+                UpdateModuleAiInsight(runVersion, request.Target, x => x.Start());
+
+            using (var gate = new SemaphoreSlim(2))
+            {
+                var tasks = requests.Select(async request =>
+                {
+                    await gate.WaitAsync();
+                    try
+                    {
+                        if (runVersion != _processAnalysisRunVersion)
+                            return;
+
+                        var markdown = await _processAnalysisWorkflowClient.GenerateMarkdownAsync(
+                            request.ProcessTask,
+                            request.ProcessDataJson,
+                            CancellationToken.None);
+
+                        var text = NormalizeModuleAiText(markdown);
+                        UpdateModuleAiInsight(runVersion, request.Target, x => x.Complete(text));
+                    }
+                    catch (Exception ex)
+                    {
+                        UpdateModuleAiInsight(runVersion, request.Target, x => x.Fail("AI分析失败：" + TrimExceptionMessage(ex.Message)));
+                    }
+                    finally
+                    {
+                        gate.Release();
+                    }
+                }).ToList();
+
+                await Task.WhenAll(tasks);
+            }
+        }
+
+        private IEnumerable<DashboardModuleAiRequest> BuildB2BDashboardModuleAiRequests(ProcessAnalysisPayload payload)
+        {
+            yield return CreateDashboardModuleAiRequest(
+                payload,
+                B2BSignalModuleAiInsight,
+                "综合信号",
+                B2BExecutiveSignalItems.Select(x => new
+                {
+                    name = x.Name,
+                    detail = x.Detail,
+                    value = x.ValueText,
+                    percent = FormatPercent(x.PercentValue)
+                }));
+
+            yield return CreateDashboardModuleAiRequest(
+                payload,
+                B2BSampleFunnelModuleAiInsight,
+                "样本漏斗",
+                B2BSampleFunnelItems.Select(x => new
+                {
+                    stage = x.Name,
+                    detail = x.Detail,
+                    count = x.CountText,
+                    percent = x.PercentText
+                }));
+
+            yield return CreateDashboardModuleAiRequest(
+                payload,
+                B2BDateCoverageModuleAiInsight,
+                "日期覆盖趋势",
+                B2BDateCoverageChartItems.Select(x => new
+                {
+                    date = x.DateText,
+                    outbound = x.OutboundText,
+                    pressure_curve = x.PressureText,
+                    outbound_percent = FormatPercent(x.OutboundPercentValue),
+                    pressure_percent = FormatPercent(x.PressurePercentValue)
+                }));
+
+            yield return CreateDashboardModuleAiRequest(
+                payload,
+                B2BJumpStructureModuleAiInsight,
+                "压力曲线跳变结构",
+                B2BJumpChartItems.Select(x => new
+                {
+                    type = x.Name,
+                    count = x.CountText,
+                    percent = x.PercentText
+                }));
+
+            yield return CreateDashboardModuleAiRequest(
+                payload,
+                B2BMetricVolatilityModuleAiInsight,
+                "关键过程指标波动",
+                B2BMetricChartItems.Select(x => new
+                {
+                    metric = x.Metric,
+                    category = x.Category,
+                    observed_range = x.RangeText,
+                    relative_width = FormatPercent(x.PercentValue)
+                }));
+
+            yield return CreateDashboardModuleAiRequest(
+                payload,
+                B2BStationFocusModuleAiInsight,
+                "工位关注排行",
+                B2BStationFocusItems.Select(x => new
+                {
+                    station = x.Station,
+                    concern_count = x.CountText,
+                    station_percent = x.PercentText,
+                    structure = x.DetailText,
+                    relative_rank = FormatPercent(x.PercentValue)
+                }));
+        }
+
+        private DashboardModuleAiRequest CreateDashboardModuleAiRequest(
+            ProcessAnalysisPayload payload,
+            ProcessDashboardModuleAiInsight target,
+            string moduleName,
+            IEnumerable<object> chartItems)
+        {
+            var json = ResolveProcessData(payload)?.DeepClone() as JObject ?? new JObject();
+            json["module_focus"] = new JObject
+            {
+                ["module"] = moduleName ?? string.Empty,
+                ["scope"] = B2BReportScopeText ?? string.Empty,
+                ["overview"] = new JObject
+                {
+                    ["aligned_sn"] = B2BUniqueSnText,
+                    ["outbound_records"] = B2BOutboundRecordText,
+                    ["pressure_curves"] = B2BPressureCurveText,
+                    ["active_dates"] = B2BActiveDateText,
+                    ["metric_count"] = B2BMetricCountText
+                },
+                ["chart_items"] = JToken.FromObject((chartItems ?? Enumerable.Empty<object>()).ToList())
+            };
+
+            return new DashboardModuleAiRequest
+            {
+                Target = target,
+                ModuleName = moduleName ?? string.Empty,
+                ProcessTask = BuildDashboardModuleAiTask(moduleName),
+                ProcessDataJson = json.ToString(Formatting.None)
+            };
+        }
+
+        private static string BuildDashboardModuleAiTask(string moduleName)
+        {
+            return "请只基于 PROCESS_DATA_JSON 中的【"
+                + (moduleName ?? "图表模块")
+                + "】模块做图表短分析，优先使用 module_focus 中的 chart_items。输出一段自然中文，1-2 句，总字数控制在 80 字以内；结论优先，直接给出主要看点、风险或下一步动作。";
+        }
+
+        private void UpdateAllModuleAiInsights(int runVersion, Action<ProcessDashboardModuleAiInsight> update)
+        {
+            foreach (var insight in B2BDashboardModuleAiInsights)
+                UpdateModuleAiInsight(runVersion, insight, update);
+        }
+
+        private void UpdateModuleAiInsight(
+            int runVersion,
+            ProcessDashboardModuleAiInsight insight,
+            Action<ProcessDashboardModuleAiInsight> update)
+        {
+            if (insight == null || update == null || runVersion != _processAnalysisRunVersion)
+                return;
+
+            if (Dispatcher.CheckAccess())
+            {
+                if (runVersion == _processAnalysisRunVersion)
+                    update(insight);
+                return;
+            }
+
+            Dispatcher.Invoke(() =>
+            {
+                if (runVersion == _processAnalysisRunVersion)
+                    update(insight);
+            });
+        }
+
+        private static string NormalizeModuleAiText(string markdown)
+        {
+            var text = (markdown ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(text))
+                return "AI已完成，当前图表未形成额外风险信号。";
+
+            text = Regex.Replace(text, @"^\s*#+\s*", string.Empty, RegexOptions.Multiline);
+            text = Regex.Replace(text, @"^\s*[-*]\s+", string.Empty, RegexOptions.Multiline);
+            text = text.Replace("\r", " ").Replace("\n", " ");
+            text = Regex.Replace(text, @"\s+", " ").Trim();
+            if (text.Length > 120)
+                text = text.Substring(0, 120).TrimEnd(' ', '，', '。', '；', ';', ',') + "。";
+
+            return text;
+        }
+
+        private static string TrimExceptionMessage(string message)
+        {
+            var text = Regex.Replace(message ?? string.Empty, @"\s+", " ").Trim();
+            if (text.Length > 48)
+                text = text.Substring(0, 48).TrimEnd() + "...";
+
+            return text;
+        }
+
+        private async void TriggerAiReportReadyPulse(int runVersion)
+        {
+            IsAiReportReadyPulseActive = false;
+            await Task.Delay(40);
+
+            if (runVersion != _processAnalysisRunVersion || !HasAiConclusion)
+                return;
+
+            IsAiReportReadyPulseActive = true;
+            await Task.Delay(2200);
+
+            if (runVersion == _processAnalysisRunVersion)
+                IsAiReportReadyPulseActive = false;
+        }
+
         private async Task RunProcessAiAnalysisAsync(
             ProcessAnalysisPayload payload,
             int runVersion)
@@ -1876,6 +2164,8 @@ namespace EW_Assistant.Views.Processes
                 AiConclusionSummary = string.IsNullOrWhiteSpace(markdown)
                     ? "Workflow 已返回，但未解析到 Markdown 文本。"
                     : markdown.Trim();
+                IsGeneratingProcessAnalysis = false;
+                TriggerAiReportReadyPulse(runVersion);
                 ProcessAnalysisStatusText = "AI 分析已生成：出站 "
                     + payload.OutboundRecordCount
                     + " 条，曲线 "
@@ -2602,6 +2892,96 @@ namespace EW_Assistant.Views.Processes
         public string Title { get; set; } = string.Empty;
         public string Detail { get; set; } = string.Empty;
         public Brush AccentBrush { get; set; } = Brushes.Transparent;
+    }
+
+    public sealed class ProcessDashboardModuleAiInsight : INotifyPropertyChanged
+    {
+        public ProcessDashboardModuleAiInsight(string moduleName)
+        {
+            ModuleName = moduleName ?? string.Empty;
+            Reset(string.Empty);
+        }
+
+        public string ModuleName { get; }
+
+        public bool IsBusy
+        {
+            get => _isBusy;
+            private set
+            {
+                if (_isBusy == value)
+                    return;
+
+                _isBusy = value;
+                OnPropertyChanged(nameof(IsBusy));
+            }
+        }
+        private bool _isBusy;
+
+        public string DisplayText
+        {
+            get => _displayText;
+            private set
+            {
+                if (_displayText == value)
+                    return;
+
+                _displayText = value ?? string.Empty;
+                OnPropertyChanged(nameof(DisplayText));
+            }
+        }
+        private string _displayText = string.Empty;
+
+        public void Reset(string text)
+        {
+            IsBusy = false;
+            DisplayText = text ?? string.Empty;
+        }
+
+        public void Queue()
+        {
+            IsBusy = false;
+            DisplayText = "AI分析排队中";
+        }
+
+        public void Start()
+        {
+            IsBusy = true;
+            DisplayText = "AI正在分析这张图表";
+        }
+
+        public void Complete(string text)
+        {
+            IsBusy = false;
+            DisplayText = string.IsNullOrWhiteSpace(text) ? "AI已完成，当前图表未形成额外风险信号。" : text.Trim();
+        }
+
+        public void Fail(string text)
+        {
+            IsBusy = false;
+            DisplayText = string.IsNullOrWhiteSpace(text) ? "AI分析失败" : text.Trim();
+        }
+
+        public void Unavailable(string text)
+        {
+            IsBusy = false;
+            DisplayText = string.IsNullOrWhiteSpace(text) ? "AI待配置" : text.Trim();
+        }
+
+        public event PropertyChangedEventHandler PropertyChanged;
+
+        private void OnPropertyChanged(string propertyName)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+    }
+
+    internal sealed class DashboardModuleAiRequest
+    {
+        public ProcessDashboardModuleAiInsight Target { get; set; }
+        public string ModuleName { get; set; } = string.Empty;
+        public string ProcessTask { get; set; } = string.Empty;
+        public string ProcessDataJson { get; set; } = string.Empty;
     }
 
 }
