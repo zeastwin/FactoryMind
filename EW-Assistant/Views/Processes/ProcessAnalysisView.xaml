@@ -1279,10 +1279,6 @@
 		                                    <RowDefinition Height="Auto"/>
 		                                    <RowDefinition Height="12"/>
 		                                    <RowDefinition Height="Auto"/>
-		                                    <RowDefinition Height="12"/>
-		                                    <RowDefinition Height="Auto"/>
-		                                    <RowDefinition Height="12"/>
-		                                    <RowDefinition Height="Auto"/>
 		                                </Grid.RowDefinitions>
 
 	                                <DockPanel Grid.Row="0">
@@ -1314,7 +1310,6 @@
 	                                            <RowDefinition Height="Auto"/>
 	                                            <RowDefinition Height="12"/>
 	                                            <RowDefinition Height="Auto"/>
-	                                            <RowDefinition Height="Auto"/>
 	                                            <RowDefinition Height="12"/>
 	                                            <RowDefinition Height="Auto"/>
 	                                        </Grid.RowDefinitions>
@@ -1329,7 +1324,7 @@
 	                                                           Foreground="#0F172A"
 	                                                           FontSize="18"
 	                                                           FontWeight="SemiBold"/>
-	                                                <TextBlock Text="压力 / 对位 / 水平度 / 刚性 / 曲线跳变 / 位置监控"
+	                                                <TextBlock Text="当前文件命中的因子数据"
 	                                                           Margin="0,4,0,0"
 	                                                           Foreground="#64748B"
 	                                                           FontSize="12"/>
@@ -1337,6 +1332,16 @@
 	                                        </DockPanel>
 
 	                                        <ItemsControl Grid.Row="2" ItemsSource="{Binding B2BKeyFactorFocusItems}">
+	                                            <ItemsControl.Style>
+	                                                <Style TargetType="ItemsControl">
+	                                                    <Setter Property="Visibility" Value="Visible"/>
+	                                                    <Style.Triggers>
+	                                                        <DataTrigger Binding="{Binding HasB2BKeyFactorFocusItems}" Value="False">
+	                                                            <Setter Property="Visibility" Value="Collapsed"/>
+	                                                        </DataTrigger>
+	                                                    </Style.Triggers>
+	                                                </Style>
+	                                            </ItemsControl.Style>
 	                                            <ItemsControl.ItemsPanel>
 	                                                <ItemsPanelTemplate>
 	                                                    <primitives:UniformGrid Columns="2"/>
@@ -1368,10 +1373,15 @@
 	                                                                           Foreground="#111827"
 	                                                                           FontWeight="SemiBold"
 	                                                                           TextTrimming="CharacterEllipsis"/>
-	                                                                <TextBlock Text="{Binding ControlStandard}"
+	                                                                <TextBlock Text="{Binding EvidenceText}"
 	                                                                           Margin="0,5,0,0"
-	                                                                           Foreground="#64748B"
+	                                                                           Foreground="#334155"
 	                                                                           FontSize="12"
+	                                                                           TextWrapping="Wrap"/>
+	                                                                <TextBlock Text="{Binding DataSummaryText}"
+	                                                                           Margin="0,4,0,0"
+	                                                                           Foreground="#94A3B8"
+	                                                                           FontSize="11"
 	                                                                           TextWrapping="Wrap"/>
 	                                                            </StackPanel>
 	                                                            <Border Grid.Column="3"
@@ -1393,169 +1403,38 @@
 	                                            </ItemsControl.ItemTemplate>
 	                                        </ItemsControl>
 
-	                                        <ContentControl Grid.Row="3"
+	                                        <Border Grid.Row="2"
+	                                                Padding="14"
+	                                                Background="#F8FAFC"
+	                                                BorderBrush="#E2E8F0"
+	                                                BorderThickness="1"
+	                                                CornerRadius="8">
+	                                            <Border.Style>
+	                                                <Style TargetType="Border">
+	                                                    <Setter Property="Visibility" Value="Collapsed"/>
+	                                                    <Style.Triggers>
+	                                                        <DataTrigger Binding="{Binding HasB2BKeyFactorFocusItems}" Value="False">
+	                                                            <Setter Property="Visibility" Value="Visible"/>
+	                                                        </DataTrigger>
+	                                                    </Style.Triggers>
+	                                                </Style>
+	                                            </Border.Style>
+	                                            <TextBlock Text="当前文件未命中可展开分析的关键影响因子数据"
+	                                                       Foreground="#64748B"
+	                                                       FontSize="12"/>
+	                                        </Border>
+
+	                                        <ContentControl Grid.Row="4"
 	                                                        Content="{Binding B2BKeyFactorModuleAiInsight}"
 	                                                        ContentTemplate="{StaticResource ModuleAiInsightTemplate}"/>
-
-	                                        <primitives:UniformGrid Grid.Row="5" Columns="4">
-	                                            <Border Margin="0,0,8,0" Padding="9" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8">
-	                                                <StackPanel>
-	                                                    <TextBlock Text="对齐SN" Foreground="#64748B" FontSize="12"/>
-	                                                    <TextBlock Text="{Binding B2BUniqueSnText}" Margin="0,3,0,0" Foreground="#0F172A" FontWeight="SemiBold"/>
-	                                                </StackPanel>
-	                                            </Border>
-	                                            <Border Margin="0,0,8,0" Padding="9" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8">
-	                                                <StackPanel>
-	                                                    <TextBlock Text="压力曲线" Foreground="#64748B" FontSize="12"/>
-	                                                    <TextBlock Text="{Binding B2BPressureCurveText}" Margin="0,3,0,0" Foreground="#0F172A" FontWeight="SemiBold"/>
-	                                                </StackPanel>
-	                                            </Border>
-	                                            <Border Margin="0,0,8,0" Padding="9" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8">
-	                                                <StackPanel>
-	                                                    <TextBlock Text="过程指标" Foreground="#64748B" FontSize="12"/>
-	                                                    <TextBlock Text="{Binding B2BMetricCountText}" Margin="0,3,0,0" Foreground="#0F172A" FontWeight="SemiBold"/>
-	                                                </StackPanel>
-	                                            </Border>
-	                                            <Border Padding="9" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8">
-	                                                <StackPanel>
-	                                                    <TextBlock Text="出站记录" Foreground="#64748B" FontSize="12"/>
-	                                                    <TextBlock Text="{Binding B2BOutboundRecordText}" Margin="0,3,0,0" Foreground="#0F172A" FontWeight="SemiBold"/>
-	                                                </StackPanel>
-	                                            </Border>
-	                                        </primitives:UniformGrid>
 	                                    </Grid>
 	                                </Border>
 
-			                                <StackPanel Grid.Row="8">
-			                                    <ItemsControl ItemsSource="{Binding B2BExecutiveSignalItems}">
-			                                        <ItemsControl.ItemsPanel>
-			                                            <ItemsPanelTemplate>
-			                                                <primitives:UniformGrid Columns="4"/>
-			                                            </ItemsPanelTemplate>
-			                                        </ItemsControl.ItemsPanel>
-			                                        <ItemsControl.ItemTemplate>
-			                                            <DataTemplate>
-			                                                <Border Margin="0,0,8,0"
-			                                                        Style="{StaticResource DashboardInteractiveCardStyle}"
-			                                                        ToolTip="单击查看详情"
-			                                                        MouseLeftButtonUp="OpenB2BDashboardItemDetail_Click">
-			                                                    <Grid>
-			                                                        <Grid.RowDefinitions>
-			                                                            <RowDefinition Height="Auto"/>
-			                                                            <RowDefinition Height="Auto"/>
-			                                                            <RowDefinition Height="8"/>
-			                                                            <RowDefinition Height="Auto"/>
-			                                                        </Grid.RowDefinitions>
-			                                                        <DockPanel>
-			                                                            <TextBlock Text="{Binding ValueText}"
-			                                                                       DockPanel.Dock="Right"
-			                                                                       Foreground="{Binding BarBrush}"
-			                                                                       FontSize="18"
-			                                                                       FontWeight="SemiBold"/>
-			                                                            <TextBlock Text="{Binding Name}"
-			                                                                       Foreground="#0F172A"
-			                                                                       FontWeight="SemiBold"/>
-			                                                        </DockPanel>
-			                                                        <TextBlock Grid.Row="1"
-			                                                                   Text="{Binding Detail}"
-			                                                                   Margin="0,5,0,0"
-			                                                                   Foreground="#64748B"
-			                                                                   FontSize="12"/>
-			                                                        <ProgressBar Grid.Row="3"
-			                                                                     Height="8"
-			                                                                     Minimum="0"
-			                                                                     Maximum="100"
-			                                                                     Value="{Binding PercentValue}"
-			                                                                     Foreground="{Binding BarBrush}"
-			                                                                     Background="#E2E8F0"
-			                                                                     BorderThickness="0"/>
-			                                                    </Grid>
-			                                                </Border>
-			                                            </DataTemplate>
-			                                        </ItemsControl.ItemTemplate>
-			                                    </ItemsControl>
-
-			                                    <ContentControl Content="{Binding B2BSignalModuleAiInsight}"
-			                                                    ContentTemplate="{StaticResource ModuleAiInsightTemplate}"/>
-			                                </StackPanel>
-
-		                                <Grid Grid.Row="10">
-		                                    <Grid.ColumnDefinitions>
-		                                        <ColumnDefinition Width="*"/>
-		                                        <ColumnDefinition Width="12"/>
-		                                        <ColumnDefinition Width="*"/>
-		                                    </Grid.ColumnDefinitions>
-
-		                                    <Border Grid.Column="0"
-		                                            Style="{StaticResource DashboardInteractiveCardStyle}"
-		                                            Tag="sample_funnel"
-		                                            ToolTip="单击查看说明"
-		                                            MouseLeftButtonUp="OpenB2BDashboardDetail_Click">
-		                                        <Grid>
-			                                            <Grid.RowDefinitions>
-			                                                <RowDefinition Height="Auto"/>
-			                                                <RowDefinition Height="10"/>
-			                                                <RowDefinition Height="Auto"/>
-			                                                <RowDefinition Height="Auto"/>
-			                                            </Grid.RowDefinitions>
-		                                            <TextBlock Text="样本漏斗"
-		                                                       Foreground="#111827"
-		                                                       FontWeight="SemiBold"/>
-			                                            <ItemsControl Grid.Row="2" ItemsSource="{Binding B2BSampleFunnelItems}">
-		                                                <ItemsControl.ItemTemplate>
-		                                                    <DataTemplate>
-		                                                        <Grid Margin="0,0,0,9"
-		                                                              Cursor="Hand"
-		                                                              ToolTip="单击查看详情"
-		                                                              MouseLeftButtonUp="OpenB2BDashboardItemDetail_Click">
-		                                                            <Grid.RowDefinitions>
-		                                                                <RowDefinition Height="Auto"/>
-		                                                                <RowDefinition Height="6"/>
-		                                                                <RowDefinition Height="Auto"/>
-		                                                            </Grid.RowDefinitions>
-		                                                            <DockPanel>
-		                                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-		                                                                    <TextBlock Text="{Binding CountText}"
-		                                                                               Foreground="#0F172A"
-		                                                                               FontWeight="SemiBold"/>
-		                                                                    <TextBlock Text="{Binding PercentText}"
-		                                                                               Margin="8,0,0,0"
-		                                                                               Foreground="#64748B"
-		                                                                               FontSize="12"/>
-		                                                                </StackPanel>
-		                                                                <StackPanel Orientation="Horizontal">
-		                                                                    <TextBlock Text="{Binding Name}"
-		                                                                               Foreground="#334155"
-		                                                                               FontSize="12"
-		                                                                               FontWeight="SemiBold"/>
-		                                                                    <TextBlock Text="{Binding Detail}"
-		                                                                               Margin="8,0,0,0"
-		                                                                               Foreground="#94A3B8"
-		                                                                               FontSize="12"/>
-		                                                                </StackPanel>
-		                                                            </DockPanel>
-		                                                            <ProgressBar Grid.Row="2"
-		                                                                         Height="8"
-		                                                                         Minimum="0"
-		                                                                         Maximum="100"
-		                                                                         Value="{Binding PercentValue}"
-		                                                                         Foreground="{Binding BarBrush}"
-		                                                                         Background="#E2E8F0"
-		                                                                         BorderThickness="0"/>
-		                                                        </Grid>
-		                                                    </DataTemplate>
-			                                                </ItemsControl.ItemTemplate>
-			                                            </ItemsControl>
-			                                            <ContentControl Grid.Row="3"
-			                                                            Content="{Binding B2BSampleFunnelModuleAiInsight}"
-			                                                            ContentTemplate="{StaticResource ModuleAiInsightTemplate}"/>
-			                                        </Grid>
-			                                    </Border>
-
-		                                    <Border Grid.Column="2"
-		                                            Style="{StaticResource DashboardInteractiveCardStyle}"
-		                                            Tag="date_coverage"
-		                                            ToolTip="单击查看说明"
+			                                <Grid Grid.Row="6">
+			                                    <Border
+			                                            Style="{StaticResource DashboardInteractiveCardStyle}"
+			                                            Tag="date_coverage"
+			                                            ToolTip="单击查看说明"
 		                                            MouseLeftButtonUp="OpenB2BDashboardDetail_Click">
 		                                        <Grid>
 			                                            <Grid.RowDefinitions>
@@ -1721,8 +1600,8 @@
 	                                                                <RowDefinition Height="Auto"/>
 	                                                            </Grid.RowDefinitions>
 	                                                            <DockPanel>
-	                                                                <TextBlock Text="{Binding Category}" DockPanel.Dock="Right" Foreground="#64748B" FontSize="12"/>
-	                                                                <TextBlock Text="{Binding Metric}" Foreground="#334155" FontSize="12" FontWeight="SemiBold"/>
+		                                                                <TextBlock Text="{Binding Category}" DockPanel.Dock="Right" Margin="8,0,0,0" Foreground="#64748B" FontSize="12"/>
+		                                                                <TextBlock Text="{Binding Metric}" Foreground="#334155" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
 	                                                            </DockPanel>
 	                                                            <ProgressBar Grid.Row="2"
 	                                                                         Height="8"
@@ -1732,11 +1611,12 @@
 	                                                                         Foreground="{Binding BarBrush}"
 	                                                                         Background="#E2E8F0"
 	                                                                         BorderThickness="0"/>
-	                                                            <TextBlock Grid.Row="3"
-	                                                                       Text="{Binding RangeText}"
-	                                                                       Margin="0,5,0,0"
-	                                                                       Foreground="#64748B"
-	                                                                       FontSize="11"/>
+		                                                            <TextBlock Grid.Row="3"
+		                                                                       Text="{Binding RangeText}"
+		                                                                       Margin="0,5,0,0"
+		                                                                       Foreground="#64748B"
+		                                                                       FontSize="11"
+		                                                                       TextWrapping="Wrap"/>
 	                                                        </Grid>
 	                                                    </DataTemplate>
 		                                                </ItemsControl.ItemTemplate>
@@ -1748,90 +1628,7 @@
 		                                    </Border>
 	                                </Grid>
 
-		                                <Border Grid.Row="6"
-		                                        Style="{StaticResource DashboardInteractiveCardStyle}"
-		                                        Tag="station_focus"
-		                                        ToolTip="单击查看说明"
-		                                        MouseLeftButtonUp="OpenB2BDashboardDetail_Click">
-		                                    <Grid>
-			                                        <Grid.RowDefinitions>
-			                                            <RowDefinition Height="Auto"/>
-			                                            <RowDefinition Height="10"/>
-			                                            <RowDefinition Height="Auto"/>
-			                                            <RowDefinition Height="Auto"/>
-			                                        </Grid.RowDefinitions>
-		                                        <DockPanel>
-		                                            <TextBlock Text="异常跳变 / 未出现有效跳变"
-		                                                       DockPanel.Dock="Right"
-		                                                       Foreground="#64748B"
-		                                                       FontSize="12"/>
-		                                            <TextBlock Text="工位关注排行"
-		                                                       Foreground="#111827"
-		                                                       FontWeight="SemiBold"/>
-		                                        </DockPanel>
-			                                        <ItemsControl Grid.Row="2" ItemsSource="{Binding B2BStationFocusItems}">
-		                                            <ItemsControl.ItemTemplate>
-		                                                <DataTemplate>
-		                                                    <Grid Margin="0,0,0,9"
-		                                                          Cursor="Hand"
-		                                                          ToolTip="单击查看详情"
-		                                                          MouseLeftButtonUp="OpenB2BDashboardItemDetail_Click">
-		                                                        <Grid.RowDefinitions>
-		                                                            <RowDefinition Height="Auto"/>
-		                                                            <RowDefinition Height="4"/>
-		                                                            <RowDefinition Height="Auto"/>
-		                                                        </Grid.RowDefinitions>
-		                                                        <Grid.ColumnDefinitions>
-		                                                            <ColumnDefinition Width="96"/>
-		                                                            <ColumnDefinition Width="*"/>
-		                                                            <ColumnDefinition Width="74"/>
-		                                                            <ColumnDefinition Width="64"/>
-		                                                        </Grid.ColumnDefinitions>
-		                                                        <TextBlock Grid.RowSpan="3"
-		                                                                   Text="{Binding Station}"
-		                                                                   VerticalAlignment="Center"
-		                                                                   Foreground="#334155"
-		                                                                   FontSize="12"
-		                                                                   FontWeight="SemiBold"/>
-		                                                        <ProgressBar Grid.Column="1"
-		                                                                     Height="8"
-		                                                                     Minimum="0"
-		                                                                     Maximum="100"
-		                                                                     Value="{Binding PercentValue}"
-		                                                                     Foreground="{Binding BarBrush}"
-		                                                                     Background="#E2E8F0"
-		                                                                     BorderThickness="0"
-		                                                                     VerticalAlignment="Center"/>
-		                                                        <TextBlock Grid.RowSpan="3"
-		                                                                   Grid.Column="2"
-		                                                                   Text="{Binding CountText}"
-		                                                                   Margin="10,0,0,0"
-		                                                                   VerticalAlignment="Center"
-		                                                                   Foreground="#0F172A"
-		                                                                   FontWeight="SemiBold"/>
-		                                                        <TextBlock Grid.RowSpan="3"
-		                                                                   Grid.Column="3"
-		                                                                   Text="{Binding PercentText}"
-		                                                                   VerticalAlignment="Center"
-		                                                                   HorizontalAlignment="Right"
-		                                                                   Foreground="#64748B"
-		                                                                   FontSize="12"/>
-		                                                        <TextBlock Grid.Row="2"
-		                                                                   Grid.Column="1"
-		                                                                   Text="{Binding DetailText}"
-		                                                                   Foreground="#94A3B8"
-		                                                                   FontSize="11"/>
-		                                                    </Grid>
-		                                                </DataTemplate>
-			                                            </ItemsControl.ItemTemplate>
-			                                        </ItemsControl>
-			                                        <ContentControl Grid.Row="3"
-			                                                        Content="{Binding B2BStationFocusModuleAiInsight}"
-			                                                        ContentTemplate="{StaticResource ModuleAiInsightTemplate}"/>
-			                                    </Grid>
-			                                </Border>
-
-		                                <ItemsControl Grid.Row="12" ItemsSource="{Binding B2BReportInsights}">
+			                                <ItemsControl Grid.Row="8" ItemsSource="{Binding B2BReportInsights}">
 	                                    <ItemsControl.ItemsPanel>
 	                                        <ItemsPanelTemplate>
 	                                            <primitives:UniformGrid Columns="3"/>

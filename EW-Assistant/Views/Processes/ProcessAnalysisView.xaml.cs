@@ -376,17 +376,8 @@ namespace EW_Assistant.Views.Processes
         public ObservableCollection<ProcessDashboardMetricItem> B2BMetricChartItems { get; } =
             new ObservableCollection<ProcessDashboardMetricItem>();
 
-        public ObservableCollection<ProcessDashboardFlowItem> B2BSampleFunnelItems { get; } =
-            new ObservableCollection<ProcessDashboardFlowItem>();
-
         public ObservableCollection<ProcessDashboardDateItem> B2BDateCoverageChartItems { get; } =
             new ObservableCollection<ProcessDashboardDateItem>();
-
-        public ObservableCollection<ProcessDashboardSignalItem> B2BExecutiveSignalItems { get; } =
-            new ObservableCollection<ProcessDashboardSignalItem>();
-
-        public ObservableCollection<ProcessDashboardStationItem> B2BStationFocusItems { get; } =
-            new ObservableCollection<ProcessDashboardStationItem>();
 
         public ObservableCollection<ProcessDashboardInsightItem> B2BReportInsights { get; } =
             new ObservableCollection<ProcessDashboardInsightItem>();
@@ -394,14 +385,11 @@ namespace EW_Assistant.Views.Processes
         public ObservableCollection<ProcessFactorItem> B2BKeyFactorFocusItems { get; } =
             new ObservableCollection<ProcessFactorItem>();
 
+        public bool HasB2BKeyFactorFocusItems =>
+            B2BKeyFactorFocusItems.Count > 0;
+
         public ProcessDashboardModuleAiInsight B2BKeyFactorModuleAiInsight { get; } =
             new ProcessDashboardModuleAiInsight("关键影响因素");
-
-        public ProcessDashboardModuleAiInsight B2BSignalModuleAiInsight { get; } =
-            new ProcessDashboardModuleAiInsight("综合信号");
-
-        public ProcessDashboardModuleAiInsight B2BSampleFunnelModuleAiInsight { get; } =
-            new ProcessDashboardModuleAiInsight("样本漏斗");
 
         public ProcessDashboardModuleAiInsight B2BDateCoverageModuleAiInsight { get; } =
             new ProcessDashboardModuleAiInsight("日期覆盖趋势");
@@ -411,9 +399,6 @@ namespace EW_Assistant.Views.Processes
 
         public ProcessDashboardModuleAiInsight B2BMetricVolatilityModuleAiInsight { get; } =
             new ProcessDashboardModuleAiInsight("关键过程指标波动");
-
-        public ProcessDashboardModuleAiInsight B2BStationFocusModuleAiInsight { get; } =
-            new ProcessDashboardModuleAiInsight("工位关注排行");
 
         public bool HasB2BReportDashboard
         {
@@ -992,12 +977,11 @@ namespace EW_Assistant.Views.Processes
             B2BMetricCountText = "--";
             B2BJumpChartItems.Clear();
             B2BMetricChartItems.Clear();
-            B2BSampleFunnelItems.Clear();
             B2BDateCoverageChartItems.Clear();
-            B2BExecutiveSignalItems.Clear();
-            B2BStationFocusItems.Clear();
             B2BReportInsights.Clear();
             B2BKeyFactorFocusItems.Clear();
+            ClearB2BKeyFactorEvidence();
+            OnPropertyChanged(nameof(HasB2BKeyFactorFocusItems));
             ResetB2BDashboardModuleAiInsights(string.Empty);
         }
 
@@ -1006,12 +990,9 @@ namespace EW_Assistant.Views.Processes
             get
             {
                 yield return B2BKeyFactorModuleAiInsight;
-                yield return B2BSignalModuleAiInsight;
-                yield return B2BSampleFunnelModuleAiInsight;
                 yield return B2BDateCoverageModuleAiInsight;
                 yield return B2BJumpStructureModuleAiInsight;
                 yield return B2BMetricVolatilityModuleAiInsight;
-                yield return B2BStationFocusModuleAiInsight;
             }
         }
 
@@ -1040,7 +1021,6 @@ namespace EW_Assistant.Views.Processes
             var range = data["data_overview"]?["data_range"] as JObject;
             var pressure = data["pressure_curve_statistics"] as JObject;
             var jumpCounts = pressure?["jump_type_counts"] as JObject;
-            var stationJumpCounts = pressure?["jump_type_counts_by_station"] as JObject;
 
             var uniqueSn = GetInt(sample?["aligned_unique_sn"]);
             var activeDates = GetInt(range?["active_date_count"]);
@@ -1057,7 +1037,7 @@ namespace EW_Assistant.Views.Processes
             B2BUniqueSnText = FormatCount(uniqueSn);
             B2BActiveDateText = FormatDateCoverage(activeDates, requestedDates);
             B2BMetricCountText = FormatCount(payload.ProcessMetricStatCount);
-            RefreshB2BKeyFactorFocusItems();
+            RefreshB2BKeyFactorFocusItems(data["process_metric_statistics"] as JArray, pressure);
 
             var normalJump = GetObjectCount(jumpCounts, "正常跳变");
             var abnormalJump = GetObjectCount(jumpCounts, "异常跳变");
@@ -1071,27 +1051,105 @@ namespace EW_Assistant.Views.Processes
             AddJumpDashboardItem("异常跳变", abnormalJump, totalJump, "#F59E0B");
             AddJumpDashboardItem("未出现有效跳变", missingJump, totalJump, "#DC2626");
 
-            BuildB2BSampleFunnelItems(payload, uniqueSn);
             BuildB2BDateCoverageItems(range?["active_dates"] as JArray);
-            BuildB2BExecutiveSignalItems(payload, uniqueSn, activeDates, requestedDates, normalJump, abnormalJump, missingJump, totalJump);
-            BuildB2BStationFocusItems(stationJumpCounts);
             BuildMetricDashboardItems(data["process_metric_statistics"] as JArray);
             BuildB2BReportInsights(payload, activeDates, requestedDates, normalJump, abnormalJump, missingJump, totalJump);
             PrepareB2BDashboardModuleAiInsights();
             HasB2BReportDashboard = true;
         }
 
-        private void RefreshB2BKeyFactorFocusItems()
+        private void RefreshB2BKeyFactorFocusItems(JArray metrics, JObject pressure)
         {
             B2BKeyFactorFocusItems.Clear();
+            ClearB2BKeyFactorEvidence();
             foreach (var item in KeyFactors
                 .Select((factor, index) => new { Factor = factor, Index = index })
                 .OrderBy(x => GetFactorFocusRank(x.Factor?.HeatText))
                 .ThenBy(x => x.Index)
                 .Select(x => x.Factor))
             {
-                B2BKeyFactorFocusItems.Add(item);
+                if (TryPopulateB2BKeyFactorEvidence(item, metrics, pressure))
+                    B2BKeyFactorFocusItems.Add(item);
             }
+
+            OnPropertyChanged(nameof(HasB2BKeyFactorFocusItems));
+        }
+
+        private void ClearB2BKeyFactorEvidence()
+        {
+            foreach (var item in KeyFactors)
+            {
+                item.DataSummaryText = string.Empty;
+                item.EvidenceText = string.Empty;
+                item.EvidenceItems.Clear();
+            }
+        }
+
+        private bool TryPopulateB2BKeyFactorEvidence(
+            ProcessFactorItem factor,
+            JArray metrics,
+            JObject pressure)
+        {
+            if (factor == null)
+                return false;
+
+            var evidence = new List<ProcessFactorEvidenceItem>();
+            var factorName = factor.Factor ?? string.Empty;
+
+            if (TextContains(factorName, "组装压力"))
+            {
+                AddMetricCategoryEvidence(evidence, metrics, "组装压力", "压力指标");
+                AddPressureNumericEvidence(evidence, pressure?["max_pressure"] as JObject, "压力曲线最大压力", "压力曲线");
+            }
+            else if (TextContains(factorName, "组装对位"))
+            {
+                AddMetricCategoryEvidence(evidence, metrics, "组装对位补偿", "对位补偿指标");
+            }
+            else if (TextContains(factorName, "校准"))
+            {
+                AddMetricNameEvidence(evidence, metrics, "校准指标", name => TextContains(name, "校准"));
+            }
+            else if (TextContains(factorName, "水平度"))
+            {
+                AddMetricCategoryEvidence(evidence, metrics, "组装高度", "高度点指标");
+                AddMetricCategoryEvidence(evidence, metrics, "组装水平度", "水平度指标");
+            }
+            else if (TextContains(factorName, "组装速度"))
+            {
+                AddMetricCategoryEvidence(evidence, metrics, "组装速度", "速度指标");
+                AddMetricNameEvidence(evidence, metrics, "速度指标", name => TextContains(name, "速度") || TextContains(name, "speed"));
+            }
+            else if (TextContains(factorName, "吸嘴刚性") || TextContains(factorName, "底座支持刚性"))
+            {
+                AddMetricNameEvidence(evidence, metrics, "刚性相关指标", name => TextContains(name, "刚性") || TextContains(name, "吸嘴") || TextContains(name, "底座"));
+            }
+            else if (TextContains(factorName, "压力曲线") || TextContains(factorName, "跳变点"))
+            {
+                AddPressureJumpEvidence(evidence, pressure);
+            }
+            else if (TextContains(factorName, "模组位置") || TextContains(factorName, "位置相互监控"))
+            {
+                AddPressurePositionEvidence(evidence, pressure);
+            }
+            else if (TextContains(factorName, "来料尺寸"))
+            {
+                AddMetricNameEvidence(evidence, metrics, "来料尺寸指标", name =>
+                    TextContains(name, "来料尺寸")
+                    || (TextContains(name, "尺寸") && (TextContains(name, "BTB") || TextContains(name, "B2B"))));
+            }
+
+            if (evidence.Count == 0)
+                return false;
+
+            foreach (var item in evidence)
+                factor.EvidenceItems.Add(item);
+
+            factor.EvidenceText = evidence[0].Detail;
+            factor.DataSummaryText = "命中 "
+                + evidence.Count.ToString(CultureInfo.InvariantCulture)
+                + " 组数据 · "
+                + string.Join(" / ", evidence.Select(x => x.Name).Take(2));
+            return true;
         }
 
         private static int GetFactorFocusRank(string heatText)
@@ -1104,6 +1162,168 @@ namespace EW_Assistant.Views.Processes
                 return 1;
 
             return 2;
+        }
+
+        private static void AddMetricCategoryEvidence(
+            ICollection<ProcessFactorEvidenceItem> evidence,
+            JArray metrics,
+            string category,
+            string evidenceName)
+        {
+            AddMetricEvidence(
+                evidence,
+                metrics,
+                evidenceName,
+                item => string.Equals(TokenText(item["category"]), category, StringComparison.Ordinal));
+        }
+
+        private static void AddMetricNameEvidence(
+            ICollection<ProcessFactorEvidenceItem> evidence,
+            JArray metrics,
+            string evidenceName,
+            Func<string, bool> metricNamePredicate)
+        {
+            if (metricNamePredicate == null)
+                return;
+
+            AddMetricEvidence(
+                evidence,
+                metrics,
+                evidenceName,
+                item => metricNamePredicate(TokenText(item["metric"])));
+        }
+
+        private static void AddMetricEvidence(
+            ICollection<ProcessFactorEvidenceItem> evidence,
+            JArray metrics,
+            string evidenceName,
+            Func<JObject, bool> predicate)
+        {
+            if (evidence == null || predicate == null)
+                return;
+
+            if (evidence.Any(x => string.Equals(x.Name, evidenceName, StringComparison.OrdinalIgnoreCase)))
+                return;
+
+            var matched = (metrics ?? new JArray())
+                .OfType<JObject>()
+                .Where(predicate)
+                .Where(x => GetInt(x["sample_count"]) > 0)
+                .ToList();
+            if (matched.Count == 0)
+                return;
+
+            var top = matched
+                .OrderByDescending(GetMetricObservedRangeWidth)
+                .First();
+            var metricNames = string.Join("、", matched
+                .Select(x => ShortMetricName(TokenText(x["metric"])))
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(3));
+
+            evidence.Add(new ProcessFactorEvidenceItem
+            {
+                Source = "出站数据",
+                Name = evidenceName ?? "过程指标",
+                Value = FormatCount(matched.Count) + " 项指标",
+                Detail = metricNames
+                    + "；样本 "
+                    + FormatCount(GetInt(top["sample_count"]))
+                    + "；多数样本范围 "
+                    + FormatRange(top["observed_range_p10_p90"])
+            });
+        }
+
+        private static void AddPressureNumericEvidence(
+            ICollection<ProcessFactorEvidenceItem> evidence,
+            JObject stat,
+            string name,
+            string source)
+        {
+            if (evidence == null || stat == null)
+                return;
+
+            var sampleCount = GetInt(stat["sample_count"]);
+            if (sampleCount <= 0)
+                return;
+
+            evidence.Add(new ProcessFactorEvidenceItem
+            {
+                Source = source ?? "压力曲线",
+                Name = name ?? "压力曲线统计",
+                Value = "样本 " + FormatCount(sampleCount),
+                Detail = "中位 "
+                    + TokenText(stat["median"])
+                    + "；多数样本范围 "
+                    + FormatRange(stat["observed_range_p10_p90"])
+            });
+        }
+
+        private static void AddPressureJumpEvidence(
+            ICollection<ProcessFactorEvidenceItem> evidence,
+            JObject pressure)
+        {
+            if (evidence == null || pressure == null)
+                return;
+
+            var curveCount = GetInt(pressure["curve_file_count"]);
+            if (curveCount <= 0)
+                return;
+
+            var jumpCounts = pressure["jump_type_counts"] as JObject;
+            var normal = GetObjectCount(jumpCounts, "正常跳变");
+            var abnormal = GetObjectCount(jumpCounts, "异常跳变");
+            var missing = GetObjectCount(jumpCounts, "未出现有效跳变");
+            evidence.Add(new ProcessFactorEvidenceItem
+            {
+                Source = "压力曲线",
+                Name = "跳变识别",
+                Value = FormatCount(curveCount) + " 条曲线",
+                Detail = "正常 "
+                    + FormatCount(normal)
+                    + " / 异常 "
+                    + FormatCount(abnormal)
+                    + " / 未跳变 "
+                    + FormatCount(missing)
+            });
+
+            AddPressureNumericEvidence(
+                evidence,
+                pressure["normal_jump_feature_statistics"]?["jump_delta"] as JObject,
+                "正常跳变幅度",
+                "压力曲线");
+            AddPressureNumericEvidence(
+                evidence,
+                pressure["abnormal_jump_feature_statistics"]?["platform_delta"] as JObject,
+                "异常平台压差",
+                "压力曲线");
+        }
+
+        private static void AddPressurePositionEvidence(
+            ICollection<ProcessFactorEvidenceItem> evidence,
+            JObject pressure)
+        {
+            if (evidence == null || pressure == null)
+                return;
+
+            AddPressureNumericEvidence(
+                evidence,
+                pressure["normal_jump_feature_statistics"]?["jump_axis"] as JObject,
+                "正常跳变位置",
+                "压力曲线");
+            AddPressureNumericEvidence(
+                evidence,
+                pressure["abnormal_jump_feature_statistics"]?["platform_end_axis"] as JObject,
+                "异常平台终点位置",
+                "压力曲线");
+        }
+
+        private static bool TextContains(string text, string value)
+        {
+            return !string.IsNullOrWhiteSpace(text)
+                && !string.IsNullOrWhiteSpace(value)
+                && text.IndexOf(value, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static JObject ResolveProcessData(ProcessAnalysisPayload payload)
@@ -1130,33 +1350,6 @@ namespace EW_Assistant.Views.Processes
             B2BJumpChartItems.Add(new ProcessDashboardJumpItem
             {
                 Name = name,
-                CountText = FormatCount(count),
-                PercentText = FormatPercent(percent),
-                PercentValue = percent,
-                BarBrush = CreateBrush(color)
-            });
-        }
-
-        private void BuildB2BSampleFunnelItems(ProcessAnalysisPayload payload, int uniqueSn)
-        {
-            B2BSampleFunnelItems.Clear();
-            if (payload == null)
-                return;
-
-            var sampleMax = Math.Max(1, Math.Max(payload.OutboundRecordCount, payload.PressureCurveFileCount));
-            AddSampleFunnelItem("出站记录", "有效SN记录", payload.OutboundRecordCount, sampleMax, "#2563EB");
-            AddSampleFunnelItem("压力曲线", "有效曲线文件", payload.PressureCurveFileCount, sampleMax, "#14B8A6");
-            AddSampleFunnelItem("对齐SN", "交集样本", uniqueSn, sampleMax, "#7C3AED");
-            AddSampleFunnelItem("指标项", "进入AI输入", payload.ProcessMetricStatCount, Math.Max(12, payload.ProcessMetricStatCount), "#F59E0B");
-        }
-
-        private void AddSampleFunnelItem(string name, string detail, int count, int maxCount, string color)
-        {
-            var percent = CalculatePercent(count, maxCount);
-            B2BSampleFunnelItems.Add(new ProcessDashboardFlowItem
-            {
-                Name = name,
-                Detail = detail,
                 CountText = FormatCount(count),
                 PercentText = FormatPercent(percent),
                 PercentValue = percent,
@@ -1202,104 +1395,6 @@ namespace EW_Assistant.Views.Processes
                     PressureText = FormatCount(pressure),
                     OutboundPercentValue = CalculatePercent(outbound, maxCount),
                     PressurePercentValue = CalculatePercent(pressure, maxCount)
-                });
-            }
-        }
-
-        private void BuildB2BExecutiveSignalItems(
-            ProcessAnalysisPayload payload,
-            int uniqueSn,
-            int activeDates,
-            int requestedDates,
-            int normalJump,
-            int abnormalJump,
-            int missingJump,
-            int totalJump)
-        {
-            B2BExecutiveSignalItems.Clear();
-            var coverageScore = requestedDates <= 0
-                ? (activeDates > 0 ? 100 : 0)
-                : CalculatePercent(activeDates, requestedDates);
-            var sampleBase = Math.Max(payload?.OutboundRecordCount ?? 0, payload?.PressureCurveFileCount ?? 0);
-            var alignmentScore = CalculatePercent(uniqueSn, sampleBase <= 0 ? uniqueSn : sampleBase);
-            var concern = Math.Max(0, abnormalJump + missingJump);
-            var stabilityScore = totalJump <= 0 ? 100 : Math.Max(0, 100 - CalculatePercent(concern, totalJump));
-            var metricScore = Math.Min(100, CalculatePercent(payload?.ProcessMetricStatCount ?? 0, 12));
-
-            AddExecutiveSignalItem("数据覆盖", "有效日期完整度", coverageScore, FormatPercent(coverageScore), ResolveSignalBrush(coverageScore));
-            AddExecutiveSignalItem("样本对齐", "出站与曲线交集", alignmentScore, FormatPercent(alignmentScore), ResolveSignalBrush(alignmentScore));
-            AddExecutiveSignalItem("曲线稳定", "低关注曲线占比", stabilityScore, FormatPercent(stabilityScore), ResolveSignalBrush(stabilityScore));
-            AddExecutiveSignalItem("指标丰富", "有效指标密度", metricScore, FormatPercent(metricScore), ResolveSignalBrush(metricScore));
-        }
-
-        private void AddExecutiveSignalItem(string name, string detail, double percent, string valueText, Brush brush)
-        {
-            B2BExecutiveSignalItems.Add(new ProcessDashboardSignalItem
-            {
-                Name = name,
-                Detail = detail,
-                ValueText = valueText,
-                PercentValue = Math.Max(0, Math.Min(100, percent)),
-                BarBrush = brush ?? Brushes.Transparent
-            });
-        }
-
-        private void BuildB2BStationFocusItems(JObject stationJumpCounts)
-        {
-            B2BStationFocusItems.Clear();
-            var rows = (stationJumpCounts ?? new JObject())
-                .Properties()
-                .Select(property =>
-                {
-                    var counts = property.Value as JObject;
-                    var normal = GetObjectCount(counts, "正常跳变");
-                    var abnormal = GetObjectCount(counts, "异常跳变");
-                    var missing = GetObjectCount(counts, "未出现有效跳变");
-                    var total = SumObjectCounts(counts);
-                    var concern = Math.Max(0, abnormal + missing);
-                    return new
-                    {
-                        Station = string.IsNullOrWhiteSpace(property.Name) ? "unknown" : property.Name,
-                        Normal = normal,
-                        Abnormal = abnormal,
-                        Missing = missing,
-                        Concern = concern,
-                        Total = total
-                    };
-                })
-                .Where(x => x.Total > 0)
-                .OrderByDescending(x => x.Concern)
-                .ThenByDescending(x => x.Total)
-                .Take(5)
-                .ToList();
-
-            if (rows.Count == 0)
-            {
-                B2BStationFocusItems.Add(new ProcessDashboardStationItem
-                {
-                    Station = "暂无工位",
-                    DetailText = "未形成可展示工位分布",
-                    CountText = "--",
-                    PercentText = "--",
-                    PercentValue = 0,
-                    BarBrush = CreateBrush("#94A3B8")
-                });
-                return;
-            }
-
-            var maxConcern = rows.Select(x => x.Concern).DefaultIfEmpty(0).Max();
-            foreach (var row in rows)
-            {
-                var percent = row.Total <= 0 ? 0 : CalculatePercent(row.Concern, row.Total);
-                var barPercent = maxConcern <= 0 ? 10 : Math.Max(10, CalculatePercent(row.Concern, maxConcern));
-                B2BStationFocusItems.Add(new ProcessDashboardStationItem
-                {
-                    Station = row.Station,
-                    DetailText = "异常 " + FormatCount(row.Abnormal) + " / 未跳变 " + FormatCount(row.Missing),
-                    CountText = FormatCount(row.Concern),
-                    PercentText = FormatPercent(percent),
-                    PercentValue = barPercent,
-                    BarBrush = ResolveSignalBrush(100 - percent)
                 });
             }
         }
@@ -1403,7 +1498,7 @@ namespace EW_Assistant.Views.Processes
                 Title = concernCount > 0 ? "曲线关注" : "曲线稳定",
                 Detail = concernCount > 0
                     ? "异常跳变/未出现有效跳变共 " + FormatCount(concernCount) + " 条，占 "
-                        + FormatPercent(totalJump <= 0 ? 0 : concernCount * 100.0 / totalJump) + "，建议优先看日期与工位分布。"
+                        + FormatPercent(totalJump <= 0 ? 0 : concernCount * 100.0 / totalJump) + "，建议优先看日期与曲线样本分布。"
                     : "当前样本未识别到异常跳变和未出现有效跳变，压力曲线状态整体可作为稳定基准。",
                 AccentBrush = CreateBrush(concernCount > 0 ? "#DC2626" : "#10B981")
             });
@@ -1417,7 +1512,7 @@ namespace EW_Assistant.Views.Processes
                 Title = "指标抓手",
                 Detail = topMetric == null
                     ? "过程指标统计待生成。"
-                    : "优先关注 " + topMetric.Metric + "，P10-P90 观测区间为 " + topMetric.RangeText + "，适合展开做批次/工位对比。",
+                    : "优先关注 " + topMetric.Metric + "，多数样本范围为 " + topMetric.RangeText + "，适合展开做批次/样本对比。",
                 AccentBrush = CreateBrush("#F59E0B")
             });
         }
@@ -1441,16 +1536,12 @@ namespace EW_Assistant.Views.Processes
         {
             switch (tag ?? string.Empty)
             {
-                case "sample_funnel":
-                    return BuildSampleFunnelDataPoint();
                 case "date_coverage":
                     return BuildDateCoverageDataPoint();
                 case "jump_structure":
                     return BuildJumpStructureDataPoint();
                 case "metric_volatility":
                     return BuildMetricVolatilityDataPoint();
-                case "station_focus":
-                    return BuildStationFocusDataPoint();
                 case "key_factors":
                     return BuildKeyFactorsDataPoint();
                 default:
@@ -1460,25 +1551,6 @@ namespace EW_Assistant.Views.Processes
 
         private ReportChartDataPoint BuildB2BDashboardItemDataPoint(object item)
         {
-            var flow = item as ProcessDashboardFlowItem;
-            if (flow != null)
-            {
-                return new ReportChartDataPoint
-                {
-                    Label = B2BReportScopeText,
-                    DetailTitle = "样本漏斗 · " + flow.Name,
-                    Summary = "展示 " + flow.Detail + " 在当前数据建模链路中的数量和相对占比，用于判断样本是否足够支撑后续图表和 AI 分析。",
-                    Metrics = new List<ReportChartMetricItem>
-                    {
-                        CreateMetric("数量", flow.CountText, flow.BarBrush),
-                        CreateMetric("相对占比", flow.PercentText, flow.BarBrush)
-                    },
-                    DetailTable = BuildTable(
-                        new[] { "阶段", "说明", "数量", "相对占比" },
-                        new[] { new[] { flow.Name, flow.Detail, flow.CountText, flow.PercentText } })
-                };
-            }
-
             var date = item as ProcessDashboardDateItem;
             if (date != null)
             {
@@ -1505,7 +1577,7 @@ namespace EW_Assistant.Views.Processes
                 {
                     Label = B2BReportScopeText,
                     DetailTitle = "压力曲线跳变 · " + jump.Name,
-                    Summary = "展示压力曲线按当前识别规则归类后的数量占比。异常跳变和未出现有效跳变是后续排查日期、工位与曲线形态的重点。",
+                    Summary = "展示压力曲线按当前识别规则归类后的数量占比。异常跳变和未出现有效跳变用于判断日期与曲线形态的关注程度。",
                     Metrics = new List<ReportChartMetricItem>
                     {
                         CreateMetric("曲线数", jump.CountText, jump.BarBrush),
@@ -1524,55 +1596,16 @@ namespace EW_Assistant.Views.Processes
                 {
                     Label = B2BReportScopeText,
                     DetailTitle = "过程指标波动 · " + metric.Metric,
-                    Summary = "展示该过程指标在当前对齐样本中的 P10-P90 观测区间。条形长度用于横向比较不同指标的相对波动宽度，不等同管控上下限。",
+                    Summary = "展示该过程指标在当前对齐样本中的多数样本范围。这个范围会避开少量极端值，用来判断大多数样本主要落在哪个数值段；条形长度只用于比较不同指标谁的波动更大，不等同管控上下限。",
                     Metrics = new List<ReportChartMetricItem>
                     {
                         CreateMetric("类别", metric.Category, metric.BarBrush),
-                        CreateMetric("观测区间", metric.RangeText, metric.BarBrush),
-                        CreateMetric("相对波动", FormatPercent(metric.PercentValue), metric.BarBrush)
+                        CreateMetric("多数样本范围", metric.RangeText, metric.BarBrush),
+                        CreateMetric("波动对比值", FormatPercent(metric.PercentValue), metric.BarBrush)
                     },
                     DetailTable = BuildTable(
-                        new[] { "指标", "类别", "P10-P90观测区间", "相对波动" },
+                        new[] { "指标", "类别", "多数样本范围", "波动对比值" },
                         new[] { new[] { metric.Metric, metric.Category, metric.RangeText, FormatPercent(metric.PercentValue) } })
-                };
-            }
-
-            var signal = item as ProcessDashboardSignalItem;
-            if (signal != null)
-            {
-                return new ReportChartDataPoint
-                {
-                    Label = B2BReportScopeText,
-                    DetailTitle = "综合信号 · " + signal.Name,
-                    Summary = "综合信号把底层样本覆盖、样本对齐、曲线稳定和指标丰富度压缩成一眼可读的分析分数，用于快速判断本次图表是否值得继续展开。",
-                    Metrics = new List<ReportChartMetricItem>
-                    {
-                        CreateMetric(signal.Name, signal.ValueText, signal.BarBrush),
-                        CreateMetric("说明", signal.Detail, signal.BarBrush)
-                    },
-                    DetailTable = BuildTable(
-                        new[] { "信号", "说明", "分数", "可视化占比" },
-                        new[] { new[] { signal.Name, signal.Detail, signal.ValueText, FormatPercent(signal.PercentValue) } })
-                };
-            }
-
-            var station = item as ProcessDashboardStationItem;
-            if (station != null)
-            {
-                return new ReportChartDataPoint
-                {
-                    Label = B2BReportScopeText,
-                    DetailTitle = "工位关注 · " + station.Station,
-                    Summary = "展示该工位压力曲线中异常跳变和未出现有效跳变的关注量。条形长度用于在 Top 工位之间比较关注优先级。",
-                    Metrics = new List<ReportChartMetricItem>
-                    {
-                        CreateMetric("关注量", station.CountText, station.BarBrush),
-                        CreateMetric("工位内占比", station.PercentText, station.BarBrush),
-                        CreateMetric("构成", station.DetailText, station.BarBrush)
-                    },
-                    DetailTable = BuildTable(
-                        new[] { "工位", "关注量", "工位内占比", "构成" },
-                        new[] { new[] { station.Station, station.CountText, station.PercentText, station.DetailText } })
                 };
             }
 
@@ -1598,16 +1631,18 @@ namespace EW_Assistant.Views.Processes
                 {
                     Label = B2BReportScopeText,
                     DetailTitle = "关键影响因素 · " + factor.Factor,
-                    Summary = "该因子用于定位 B2B 工艺过程中的优先分析方向。管控标准来自当前本地工艺库，可在右侧入口维护。",
+                    Summary = string.IsNullOrWhiteSpace(factor.EvidenceText)
+                        ? "当前文件未命中该因子的可分析数据。"
+                        : factor.EvidenceText,
                     Metrics = new List<ReportChartMetricItem>
                     {
                         CreateMetric("影响因子", factor.Factor, factor.HeatBrush),
-                        CreateMetric("关注等级", factor.HeatText, factor.HeatBrush),
+                        CreateMetric("命中数据", factor.DataSummaryText, factor.HeatBrush),
                         CreateMetric("管控标准", factor.ControlStandard, factor.HeatBrush)
                     },
                     DetailTable = BuildTable(
-                        new[] { "影响因子", "关注等级", "管控标准" },
-                        new[] { new[] { factor.Factor, factor.HeatText, factor.ControlStandard } })
+                        new[] { "数据来源", "命中项", "摘要" },
+                        factor.EvidenceItems.Select(x => new[] { x.Source, x.Name, x.Detail }))
                 };
             }
 
@@ -1620,46 +1655,14 @@ namespace EW_Assistant.Views.Processes
             {
                 Label = B2BReportScopeText,
                 DetailTitle = "关键影响因素说明",
-                Summary = "关键影响因素用于把 B2B 工艺分析从数据完整性检查转向工艺本体：先看压力、对位、水平度、刚性、曲线跳变与位置监控，再结合过程指标和曲线分布判断后续排查方向。",
+                Summary = "这里只展示当前文件已命中的关键影响因素数据，未命中数据的工艺库因子不进入本轮图表和 AI 分析。",
                 Metrics = B2BKeyFactorFocusItems
                     .Take(6)
-                    .Select(x => CreateMetric(x.Factor, x.HeatText, x.HeatBrush))
+                    .Select(x => CreateMetric(x.Factor, x.DataSummaryText, x.HeatBrush))
                     .ToList(),
                 DetailTable = BuildTable(
-                    new[] { "影响因子", "关注等级", "管控标准" },
-                    B2BKeyFactorFocusItems.Select(x => new[] { x.Factor, x.HeatText, x.ControlStandard }))
-            };
-        }
-
-        private ReportChartDataPoint BuildExecutiveSignalsDataPoint()
-        {
-            return new ReportChartDataPoint
-            {
-                Label = B2BReportScopeText,
-                DetailTitle = "综合信号说明",
-                Summary = "综合信号把本地建模结果做二次归纳：覆盖度看数据连续性，对齐度看样本可信度，曲线稳定度看压力曲线关注程度，指标丰富度看可展开分析的过程指标数量。",
-                Metrics = B2BExecutiveSignalItems
-                    .Select(x => CreateMetric(x.Name, x.ValueText, x.BarBrush))
-                    .ToList(),
-                DetailTable = BuildTable(
-                    new[] { "信号", "说明", "分数", "可视化占比" },
-                    B2BExecutiveSignalItems.Select(x => new[] { x.Name, x.Detail, x.ValueText, FormatPercent(x.PercentValue) }))
-            };
-        }
-
-        private ReportChartDataPoint BuildSampleFunnelDataPoint()
-        {
-            return new ReportChartDataPoint
-            {
-                Label = B2BReportScopeText,
-                DetailTitle = "样本漏斗说明",
-                Summary = "样本漏斗把本地数据处理链路拆成出站记录、压力曲线、对齐 SN 和指标项，用来快速判断当前图表是否有足够样本基础。",
-                Metrics = B2BSampleFunnelItems
-                    .Select(x => CreateMetric(x.Name, x.CountText, x.BarBrush))
-                    .ToList(),
-                DetailTable = BuildTable(
-                    new[] { "阶段", "说明", "数量", "相对占比" },
-                    B2BSampleFunnelItems.Select(x => new[] { x.Name, x.Detail, x.CountText, x.PercentText }))
+                    new[] { "影响因子", "命中数据", "主要证据", "管控标准" },
+                    B2BKeyFactorFocusItems.Select(x => new[] { x.Factor, x.DataSummaryText, x.EvidenceText, x.ControlStandard }))
             };
         }
 
@@ -1705,34 +1708,18 @@ namespace EW_Assistant.Views.Processes
             };
         }
 
-        private ReportChartDataPoint BuildStationFocusDataPoint()
-        {
-            return new ReportChartDataPoint
-            {
-                Label = B2BReportScopeText,
-                DetailTitle = "工位关注排行说明",
-                Summary = "工位关注排行按异常跳变和未出现有效跳变的关注量排序，用于快速定位后续要先展开查看的工位、日期和 SN 曲线。",
-                Metrics = B2BStationFocusItems
-                    .Select(x => CreateMetric(x.Station, x.CountText, x.BarBrush))
-                    .ToList(),
-                DetailTable = BuildTable(
-                    new[] { "工位", "关注量", "工位内占比", "构成", "相对排行" },
-                    B2BStationFocusItems.Select(x => new[] { x.Station, x.CountText, x.PercentText, x.DetailText, FormatPercent(x.PercentValue) }))
-            };
-        }
-
         private ReportChartDataPoint BuildMetricVolatilityDataPoint()
         {
             return new ReportChartDataPoint
             {
                 Label = B2BReportScopeText,
                 DetailTitle = "关键过程指标波动说明",
-                Summary = "关键过程指标波动按 P10-P90 观测区间做相对比较，帮助快速找出最值得展开批次、日期或工位对比的指标。",
+                Summary = "关键过程指标波动按多数样本范围做相对比较，帮助快速找出最值得展开批次、日期或样本对比的指标。多数样本范围会避开少量极端值，更适合看整体波动。",
                 Metrics = B2BMetricChartItems
                     .Select(x => CreateMetric(x.Metric, x.RangeText, x.BarBrush))
                     .ToList(),
                 DetailTable = BuildTable(
-                    new[] { "指标", "类别", "P10-P90观测区间", "相对波动" },
+                    new[] { "指标", "类别", "多数样本范围", "波动对比值" },
                     B2BMetricChartItems.Select(x => new[] { x.Metric, x.Category, x.RangeText, FormatPercent(x.PercentValue) }))
             };
         }
@@ -1743,14 +1730,7 @@ namespace EW_Assistant.Views.Processes
             {
                 Label = B2BReportScopeText,
                 DetailTitle = "B2B 分析看板说明",
-                Summary = "当前图表基于本地预处理 payload 生成，先展示样本覆盖、日期覆盖、压力曲线跳变和过程指标波动，再把同一份结构化数据交给 AI 生成文字分析。",
-                Metrics = new List<ReportChartMetricItem>
-                {
-                    CreateMetric("对齐SN", B2BUniqueSnText, CreateBrush("#7C3AED")),
-                    CreateMetric("出站记录", B2BOutboundRecordText, CreateBrush("#2563EB")),
-                    CreateMetric("压力曲线", B2BPressureCurveText, CreateBrush("#14B8A6")),
-                    CreateMetric("关键指标", B2BMetricCountText, CreateBrush("#F59E0B"))
-                }
+                Summary = "当前看板聚焦关键影响因素、压力曲线跳变和关键过程指标波动，日期覆盖只作为数据背景辅助判断可信度。"
             };
         }
 
@@ -1887,7 +1867,7 @@ namespace EW_Assistant.Views.Processes
                 if (runVersion != _processAnalysisRunVersion)
                     return;
 
-                ProcessModelingStageText = "正在生成综合信号与可交互图表看板";
+                ProcessModelingStageText = "正在生成关键因子与可交互图表看板";
                 await EnsureMinimumDashboardBuildDurationAsync(runVersion, buildStartedAt, MinimumDashboardBuildMilliseconds);
                 if (runVersion != _processAnalysisRunVersion)
                     return;
@@ -1999,6 +1979,9 @@ namespace EW_Assistant.Views.Processes
             }
 
             var requests = BuildB2BDashboardModuleAiRequests(payload).ToList();
+            if (!HasB2BKeyFactorFocusItems)
+                UpdateModuleAiInsight(runVersion, B2BKeyFactorModuleAiInsight, x => x.Complete("当前文件未命中可展开分析的关键影响因子数据。"));
+
             foreach (var request in requests)
                 UpdateModuleAiInsight(runVersion, request.Target, x => x.Start());
 
@@ -2036,40 +2019,28 @@ namespace EW_Assistant.Views.Processes
 
         private IEnumerable<DashboardModuleAiRequest> BuildB2BDashboardModuleAiRequests(ProcessAnalysisPayload payload)
         {
-            yield return CreateDashboardModuleAiRequest(
-                payload,
-                B2BKeyFactorModuleAiInsight,
-                "关键影响因素",
-                B2BKeyFactorFocusItems.Select(x => new
-                {
-                    factor = x.Factor,
-                    control_standard = x.ControlStandard,
-                    focus_level = x.HeatText
-                }));
-
-            yield return CreateDashboardModuleAiRequest(
-                payload,
-                B2BSignalModuleAiInsight,
-                "综合信号",
-                B2BExecutiveSignalItems.Select(x => new
-                {
-                    name = x.Name,
-                    detail = x.Detail,
-                    value = x.ValueText,
-                    percent = FormatPercent(x.PercentValue)
-                }));
-
-            yield return CreateDashboardModuleAiRequest(
-                payload,
-                B2BSampleFunnelModuleAiInsight,
-                "样本漏斗",
-                B2BSampleFunnelItems.Select(x => new
-                {
-                    stage = x.Name,
-                    detail = x.Detail,
-                    count = x.CountText,
-                    percent = x.PercentText
-                }));
+            if (HasB2BKeyFactorFocusItems)
+            {
+                yield return CreateDashboardModuleAiRequest(
+                    payload,
+                    B2BKeyFactorModuleAiInsight,
+                    "关键影响因素",
+                    B2BKeyFactorFocusItems.Select(x => new
+                    {
+                        factor = x.Factor,
+                        data_summary = x.DataSummaryText,
+                        primary_evidence = x.EvidenceText,
+                        control_standard = x.ControlStandard,
+                        focus_level = x.HeatText,
+                        evidence = x.EvidenceItems.Select(e => new
+                        {
+                            source = e.Source,
+                            name = e.Name,
+                            value = e.Value,
+                            detail = e.Detail
+                        }).ToList()
+                    }));
+            }
 
             yield return CreateDashboardModuleAiRequest(
                 payload,
@@ -2103,21 +2074,8 @@ namespace EW_Assistant.Views.Processes
                 {
                     metric = x.Metric,
                     category = x.Category,
-                    observed_range = x.RangeText,
-                    relative_width = FormatPercent(x.PercentValue)
-                }));
-
-            yield return CreateDashboardModuleAiRequest(
-                payload,
-                B2BStationFocusModuleAiInsight,
-                "工位关注排行",
-                B2BStationFocusItems.Select(x => new
-                {
-                    station = x.Station,
-                    concern_count = x.CountText,
-                    station_percent = x.PercentText,
-                    structure = x.DetailText,
-                    relative_rank = FormatPercent(x.PercentValue)
+                    typical_sample_range = x.RangeText,
+                    relative_fluctuation = FormatPercent(x.PercentValue)
                 }));
         }
 
@@ -2156,7 +2114,7 @@ namespace EW_Assistant.Views.Processes
         {
             return "请只基于 PROCESS_DATA_JSON 中的【"
                 + (moduleName ?? "图表模块")
-                + "】模块做短分析，优先使用 module_focus 中的 chart_items。输出一段自然中文，1-2 句，总字数控制在 80 字以内；结论优先，直接给出主要看点、风险或下一步动作。";
+                + "】模块做短分析，优先使用 module_focus 中的 chart_items。输出一段自然中文，1-2 句，总字数控制在 80 字以内；结论优先，聚焦主要看点或风险判断；涉及区间类数据时统一写“多数样本范围”。";
         }
 
         private void UpdateAllModuleAiInsights(int runVersion, Action<ProcessDashboardModuleAiInsight> update)
@@ -2224,10 +2182,10 @@ namespace EW_Assistant.Views.Processes
             if (runVersion != _processAnalysisRunVersion)
                 return;
 
-            ProcessAnalysisStatusText = "AI 报告已生成，正在补充图表短分析...";
+            MainWindow.PostProgramInfo("B2B 工艺 AI 报告已生成，开始补充图表短分析。", "info");
             await RunB2BDashboardModuleAiAnalysesAsync(payload, runVersion);
             if (runVersion == _processAnalysisRunVersion)
-                ProcessAnalysisStatusText = "AI 报告与图表短分析已完成。";
+                MainWindow.PostProgramInfo("B2B 工艺图表短分析已完成。", "ok");
         }
 
         private async void TriggerAiReportReadyPulse(int runVersion)
@@ -2252,18 +2210,40 @@ namespace EW_Assistant.Views.Processes
                 .Take(8)
                 .Select(x => (x.Factor ?? string.Empty)
                     + "（"
-                    + (x.HeatText ?? string.Empty)
-                    + "，标准："
-                    + (x.ControlStandard ?? string.Empty)
+                    + (x.DataSummaryText ?? string.Empty)
+                    + "，证据："
+                    + (x.EvidenceText ?? string.Empty)
                     + "）"));
 
             return baseTask
-                + "\n\n本轮报告请把工艺分析放在最前面，优先围绕关键影响因素、压力曲线跳变、关键过程指标波动和工位关注排行展开。"
-                + "日期覆盖、样本漏斗、记录数量只作为数据背景，用于说明可信度或限制，不作为主要结论。"
-                + "输出顺序建议为：关键影响因素判断、过程信号解读、风险优先级、下一步验证动作。"
+                + "\n\n本轮报告请把工艺分析放在最前面，优先围绕关键影响因素、压力曲线跳变和关键过程指标波动展开。"
+                + "日期覆盖、记录数量只作为数据背景，用于说明可信度或限制，不作为主要结论。"
+                + "输出顺序固定为：关键影响因素判断、过程信号解读、风险优先级。涉及区间类数据时统一写“多数样本范围”。"
                 + (string.IsNullOrWhiteSpace(factorSummary)
-                    ? string.Empty
-                    : "\n当前关键影响因素库：" + factorSummary);
+                    ? "\n当前文件未命中可展开分析的关键影响因子数据，关键影响因素判断只基于本次可用过程指标和曲线信号。"
+                    : "\n当前文件命中的关键影响因素：" + factorSummary);
+        }
+
+        private string BuildMainProcessDataJson(ProcessAnalysisPayload payload)
+        {
+            var json = ResolveProcessData(payload)?.DeepClone() as JObject ?? new JObject();
+            json["key_factor_evidence"] = JToken.FromObject(B2BKeyFactorFocusItems.Select(x => new
+            {
+                factor = x.Factor,
+                data_summary = x.DataSummaryText,
+                primary_evidence = x.EvidenceText,
+                control_standard = x.ControlStandard,
+                focus_level = x.HeatText,
+                evidence = x.EvidenceItems.Select(e => new
+                {
+                    source = e.Source,
+                    name = e.Name,
+                    value = e.Value,
+                    detail = e.Detail
+                }).ToList()
+            }).ToList());
+
+            return json.ToString(Formatting.None);
         }
 
         private async Task<bool> RunProcessAiAnalysisAsync(
@@ -2281,13 +2261,13 @@ namespace EW_Assistant.Views.Processes
             }
 
             IsGeneratingProcessAnalysis = true;
-            ProcessAnalysisStatusText = "图表已生成，AI 分析中...";
+            MainWindow.PostProgramInfo("B2B 工艺 AI 分析开始。", "info");
 
             try
             {
                 var markdown = await _processAnalysisWorkflowClient.GenerateMarkdownAsync(
                     BuildMainProcessAiTask(payload),
-                    payload.ProcessDataJson,
+                    BuildMainProcessDataJson(payload),
                     CancellationToken.None);
 
                 if (runVersion != _processAnalysisRunVersion)
@@ -2299,12 +2279,6 @@ namespace EW_Assistant.Views.Processes
                 IsGeneratingProcessAnalysis = false;
                 OpenAiConclusionOverlay();
                 TriggerAiReportReadyPulse(runVersion);
-                ProcessAnalysisStatusText = "AI 分析已生成：出站 "
-                    + payload.OutboundRecordCount
-                    + " 条，曲线 "
-                    + payload.PressureCurveFileCount
-                    + " 条，"
-                    + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
                 MainWindow.PostProgramInfo("B2B 工艺 AI 分析已生成。", "ok");
                 return true;
             }
@@ -2312,7 +2286,6 @@ namespace EW_Assistant.Views.Processes
             {
                 if (runVersion == _processAnalysisRunVersion)
                 {
-                    ProcessAnalysisStatusText = "生成 AI 分析失败：" + ex.Message;
                     MainWindow.PostProgramInfo("B2B 工艺 AI 分析失败：" + ex.Message, "error");
                 }
 
@@ -2970,6 +2943,9 @@ namespace EW_Assistant.Views.Processes
     {
         public event PropertyChangedEventHandler PropertyChanged;
 
+        public ObservableCollection<ProcessFactorEvidenceItem> EvidenceItems { get; } =
+            new ObservableCollection<ProcessFactorEvidenceItem>();
+
         public string Factor
         {
             get => _factor;
@@ -2998,6 +2974,20 @@ namespace EW_Assistant.Views.Processes
         }
         private Brush _heatBrush = Brushes.Transparent;
 
+        public string EvidenceText
+        {
+            get => _evidenceText;
+            set => SetProperty(ref _evidenceText, value ?? string.Empty, nameof(EvidenceText));
+        }
+        private string _evidenceText = string.Empty;
+
+        public string DataSummaryText
+        {
+            get => _dataSummaryText;
+            set => SetProperty(ref _dataSummaryText, value ?? string.Empty, nameof(DataSummaryText));
+        }
+        private string _dataSummaryText = string.Empty;
+
         private void SetProperty<T>(ref T storage, T value, string propertyName)
         {
             if (EqualityComparer<T>.Default.Equals(storage, value))
@@ -3006,6 +2996,14 @@ namespace EW_Assistant.Views.Processes
             storage = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
+    }
+
+    public sealed class ProcessFactorEvidenceItem
+    {
+        public string Source { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string Value { get; set; } = string.Empty;
+        public string Detail { get; set; } = string.Empty;
     }
 
     public sealed class ProcessAnalysisVariantOption
@@ -3052,16 +3050,6 @@ namespace EW_Assistant.Views.Processes
         public Brush BarBrush { get; set; } = Brushes.Transparent;
     }
 
-    public sealed class ProcessDashboardFlowItem
-    {
-        public string Name { get; set; } = string.Empty;
-        public string Detail { get; set; } = string.Empty;
-        public string CountText { get; set; } = string.Empty;
-        public string PercentText { get; set; } = string.Empty;
-        public double PercentValue { get; set; }
-        public Brush BarBrush { get; set; } = Brushes.Transparent;
-    }
-
     public sealed class ProcessDashboardDateItem
     {
         public string DateText { get; set; } = string.Empty;
@@ -3069,25 +3057,6 @@ namespace EW_Assistant.Views.Processes
         public string PressureText { get; set; } = string.Empty;
         public double OutboundPercentValue { get; set; }
         public double PressurePercentValue { get; set; }
-    }
-
-    public sealed class ProcessDashboardSignalItem
-    {
-        public string Name { get; set; } = string.Empty;
-        public string Detail { get; set; } = string.Empty;
-        public string ValueText { get; set; } = string.Empty;
-        public double PercentValue { get; set; }
-        public Brush BarBrush { get; set; } = Brushes.Transparent;
-    }
-
-    public sealed class ProcessDashboardStationItem
-    {
-        public string Station { get; set; } = string.Empty;
-        public string DetailText { get; set; } = string.Empty;
-        public string CountText { get; set; } = string.Empty;
-        public string PercentText { get; set; } = string.Empty;
-        public double PercentValue { get; set; }
-        public Brush BarBrush { get; set; } = Brushes.Transparent;
     }
 
     public sealed class ProcessDashboardInsightItem

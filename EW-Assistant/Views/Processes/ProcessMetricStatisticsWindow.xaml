@@ -124,27 +124,35 @@
             <Grid>
                 <TabControl>
                     <TabItem Header="过程指标">
-                        <DataGrid ItemsSource="{Binding MetricItems}"
-                                  AutoGenerateColumns="False"
-                                  CanUserAddRows="False"
-                                  CanUserDeleteRows="False"
-                                  IsReadOnly="True"
-                                  HeadersVisibility="Column"
-                                  GridLinesVisibility="Horizontal"
-                                  BorderBrush="#E5E7EB"
-                                  RowHeaderWidth="0"
-                                  Background="White"
-                                  AlternatingRowBackground="#F8FAFC">
-                            <DataGrid.Columns>
+	                        <DataGrid ItemsSource="{Binding MetricItems}"
+	                                  AutoGenerateColumns="False"
+	                                  CanUserAddRows="False"
+	                                  CanUserDeleteRows="False"
+	                                  IsReadOnly="True"
+	                                  HeadersVisibility="Column"
+	                                  GridLinesVisibility="Horizontal"
+	                                  BorderBrush="#E5E7EB"
+	                                  RowHeaderWidth="0"
+	                                  Background="White"
+	                                  AlternatingRowBackground="#F8FAFC"
+	                                  HorizontalScrollBarVisibility="Auto"
+	                                  VerticalScrollBarVisibility="Auto">
+	                            <DataGrid.Resources>
+	                                <Style TargetType="TextBlock">
+	                                    <Setter Property="TextWrapping" Value="Wrap"/>
+	                                    <Setter Property="TextTrimming" Value="None"/>
+	                                </Style>
+	                            </DataGrid.Resources>
+	                            <DataGrid.Columns>
                                 <DataGridTextColumn Header="类别" Binding="{Binding Category}" Width="120"/>
                                 <DataGridTextColumn Header="字段角色" Binding="{Binding FieldRole}" Width="145"/>
                                 <DataGridTextColumn Header="指标" Binding="{Binding Metric}" Width="1.6*"/>
                                 <DataGridTextColumn Header="样本" Binding="{Binding SampleCount}" Width="70"/>
                                 <DataGridTextColumn Header="中位数" Binding="{Binding Median}" Width="90"/>
-                                <DataGridTextColumn Header="P10-P90观测区间" Binding="{Binding ObservedRange}" Width="150"/>
+                                <DataGridTextColumn Header="多数样本范围" Binding="{Binding ObservedRange}" Width="150"/>
                                 <DataGridTextColumn Header="非零样本" Binding="{Binding NonZeroSampleCount}" Width="80"/>
                                 <DataGridTextColumn Header="非零中位数" Binding="{Binding NonZeroMedian}" Width="100"/>
-                                <DataGridTextColumn Header="非零P10-P90" Binding="{Binding NonZeroObservedRange}" Width="150"/>
+                                <DataGridTextColumn Header="非零样本范围" Binding="{Binding NonZeroObservedRange}" Width="150"/>
                                 <DataGridTextColumn Header="零值" Binding="{Binding ZeroText}" Width="100"/>
                                 <DataGridTextColumn Header="提示" Binding="{Binding InterpretationHint}" Width="1.4*"/>
                             </DataGrid.Columns>
@@ -152,23 +160,31 @@
                     </TabItem>
 
                     <TabItem Header="压力曲线">
-                        <DataGrid ItemsSource="{Binding PressureItems}"
-                                  AutoGenerateColumns="False"
-                                  CanUserAddRows="False"
-                                  CanUserDeleteRows="False"
-                                  IsReadOnly="True"
-                                  HeadersVisibility="Column"
-                                  GridLinesVisibility="Horizontal"
-                                  BorderBrush="#E5E7EB"
-                                  RowHeaderWidth="0"
-                                  Background="White"
-                                  AlternatingRowBackground="#F8FAFC">
-                            <DataGrid.Columns>
+	                        <DataGrid ItemsSource="{Binding PressureItems}"
+	                                  AutoGenerateColumns="False"
+	                                  CanUserAddRows="False"
+	                                  CanUserDeleteRows="False"
+	                                  IsReadOnly="True"
+	                                  HeadersVisibility="Column"
+	                                  GridLinesVisibility="Horizontal"
+	                                  BorderBrush="#E5E7EB"
+	                                  RowHeaderWidth="0"
+	                                  Background="White"
+	                                  AlternatingRowBackground="#F8FAFC"
+	                                  HorizontalScrollBarVisibility="Auto"
+	                                  VerticalScrollBarVisibility="Auto">
+	                            <DataGrid.Resources>
+	                                <Style TargetType="TextBlock">
+	                                    <Setter Property="TextWrapping" Value="Wrap"/>
+	                                    <Setter Property="TextTrimming" Value="None"/>
+	                                </Style>
+	                            </DataGrid.Resources>
+	                            <DataGrid.Columns>
                                 <DataGridTextColumn Header="分组" Binding="{Binding Group}" Width="160"/>
                                 <DataGridTextColumn Header="指标" Binding="{Binding Metric}" Width="1.4*"/>
                                 <DataGridTextColumn Header="样本/数量" Binding="{Binding SampleCount}" Width="90"/>
                                 <DataGridTextColumn Header="中位数" Binding="{Binding Median}" Width="90"/>
-                                <DataGridTextColumn Header="P10-P90观测区间" Binding="{Binding ObservedRange}" Width="160"/>
+                                <DataGridTextColumn Header="多数样本范围" Binding="{Binding ObservedRange}" Width="160"/>
                                 <DataGridTextColumn Header="最小" Binding="{Binding Min}" Width="90"/>
                                 <DataGridTextColumn Header="最大" Binding="{Binding Max}" Width="90"/>
                                 <DataGridTextColumn Header="说明" Binding="{Binding Note}" Width="1.4*"/>

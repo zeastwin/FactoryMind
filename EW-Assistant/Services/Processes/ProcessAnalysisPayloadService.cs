@@ -189,7 +189,7 @@ namespace EW_Assistant.Services.Processes
                     + " 的";
             }
 
-            return "分析 " + scope + " B2B 组装过程指标。请按简洁、决策友好的图表解读口径输出，先给核心摘要，再围绕样本覆盖、关键过程指标分布、压力曲线跳变结构、异常跳变日期/工位分布说明图表含义；重点覆盖出站高度、扣B2B峰值/谷值、对位补偿和压力曲线跳变识别结果。输出结构建议为：1. 核心摘要（3条以内）；2. 图表解读（按指标/曲线/工位展开）；3. 风险判断；4. 行动建议。每条结论使用短句，突出数值、趋势和优先级。";
+            return "分析 " + scope + " B2B 组装过程指标。请按简洁、决策友好的图表解读口径输出，先给核心摘要，再围绕关键影响因素、关键过程指标分布、压力曲线跳变结构、异常跳变日期/工位分布说明图表含义；重点覆盖出站高度、扣B2B峰值/谷值、对位补偿和压力曲线跳变识别结果。输出结构固定为：1. 核心摘要（3条以内）；2. 工艺因素解读（按因素/指标/曲线/工位展开）；3. 风险判断。每条结论使用短句，突出数值、趋势和优先级；涉及区间类数据时统一表述为“多数样本范围”。";
         }
 
         private static JObject BuildActiveDateCoverageJson(
@@ -388,6 +388,11 @@ namespace EW_Assistant.Services.Processes
             var category = (string)item["category"] ?? string.Empty;
             return string.Equals(category, "组装高度", StringComparison.Ordinal)
                 || string.Equals(category, "组装压力", StringComparison.Ordinal)
+                || string.Equals(category, "组装速度", StringComparison.Ordinal)
+                || string.Equals(category, "校准精度", StringComparison.Ordinal)
+                || string.Equals(category, "组装水平度", StringComparison.Ordinal)
+                || string.Equals(category, "刚性相关", StringComparison.Ordinal)
+                || string.Equals(category, "BTB 来料尺寸", StringComparison.Ordinal)
                 || !string.IsNullOrWhiteSpace((string)item["interpretation_hint"]);
         }
 
@@ -716,6 +721,29 @@ namespace EW_Assistant.Services.Processes
 
             if (name.IndexOf("补偿", StringComparison.OrdinalIgnoreCase) >= 0)
                 return "组装对位补偿";
+
+            if (name.IndexOf("速度", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("speed", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "组装速度";
+
+            if (name.IndexOf("校准", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "校准精度";
+
+            if (name.IndexOf("水平", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("平面度", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "组装水平度";
+
+            if (name.IndexOf("刚性", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("吸嘴", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("底座", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "刚性相关";
+
+            if (name.IndexOf("来料尺寸", StringComparison.OrdinalIgnoreCase) >= 0
+                || (name.IndexOf("尺寸", StringComparison.OrdinalIgnoreCase) >= 0
+                    && (name.IndexOf("BTB", StringComparison.OrdinalIgnoreCase) >= 0
+                        || name.IndexOf("B2B", StringComparison.OrdinalIgnoreCase) >= 0
+                        || name.IndexOf("来料", StringComparison.OrdinalIgnoreCase) >= 0)))
+                return "BTB 来料尺寸";
 
             return string.Empty;
         }

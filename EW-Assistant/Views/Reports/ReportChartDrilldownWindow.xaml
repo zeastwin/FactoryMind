@@ -3,10 +3,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="图表详情"
-        Width="820"
-        Height="660"
-        MinWidth="720"
-        MinHeight="560"
+        Width="980"
+        Height="760"
+        MinWidth="860"
+        MinHeight="640"
         WindowStyle="None"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner"
@@ -29,7 +29,7 @@
             <Setter Property="BorderBrush" Value="#FFFFFF"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="16"/>
-            <Setter Property="Padding" Value="16"/>
+            <Setter Property="Padding" Value="20"/>
             <Setter Property="SnapsToDevicePixels" Value="True"/>
             <Setter Property="Effect">
                 <Setter.Value>
@@ -46,17 +46,18 @@
             <Setter Property="BorderBrush" Value="#E5E7EB"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="12"/>
-            <Setter Property="Padding" Value="14"/>
+            <Setter Property="Padding" Value="16"/>
         </Style>
 
         <Style x:Key="MetricCardStyle" TargetType="Border" BasedOn="{StaticResource CardBorderStyle}">
             <Setter Property="Margin" Value="0,0,12,12"/>
-            <Setter Property="Width" Value="170"/>
-            <Setter Property="Padding" Value="12"/>
+            <Setter Property="MinWidth" Value="220"/>
+            <Setter Property="MaxWidth" Value="340"/>
+            <Setter Property="Padding" Value="14"/>
         </Style>
     </Window.Resources>
 
-    <Grid Margin="22">
+    <Grid Margin="24">
         <Border Style="{StaticResource DialogShellStyle}">
             <Grid>
                 <Grid.RowDefinitions>
@@ -123,34 +124,31 @@
                                             <WrapPanel/>
                                         </ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Style="{StaticResource MetricCardStyle}">
-                                                <Grid>
-                                                    <Grid.RowDefinitions>
-                                                        <RowDefinition Height="Auto"/>
-                                                        <RowDefinition Height="Auto"/>
-                                                    </Grid.RowDefinitions>
-                                                    <Border Width="36"
-                                                            Height="4"
-                                                            CornerRadius="2"
-                                                            HorizontalAlignment="Left"
-                                                            Background="{Binding AccentBrush}"/>
-                                                    <TextBlock Grid.Row="1"
-                                                               Text="{Binding Name}"
-                                                               Margin="0,12,0,6"
-                                                               Foreground="#64748B"
-                                                               FontSize="12"/>
-                                                    <TextBlock Grid.Row="1"
-                                                               Margin="0,30,0,0"
-                                                               Text="{Binding Value}"
-                                                               Foreground="#111827"
-                                                               FontSize="22"
-                                                               FontWeight="SemiBold"/>
-                                                </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
+	                                    <ItemsControl.ItemTemplate>
+	                                        <DataTemplate>
+	                                            <Border Style="{StaticResource MetricCardStyle}">
+	                                                <StackPanel>
+	                                                    <Border Width="36"
+	                                                            Height="4"
+	                                                            CornerRadius="2"
+	                                                            HorizontalAlignment="Left"
+	                                                            Background="{Binding AccentBrush}"/>
+	                                                    <TextBlock Text="{Binding Name}"
+	                                                               Margin="0,12,0,6"
+	                                                               Foreground="#64748B"
+	                                                               FontSize="12"
+	                                                               TextWrapping="Wrap"/>
+	                                                    <TextBlock Text="{Binding Value}"
+	                                                               Foreground="#111827"
+	                                                               FontSize="20"
+	                                                               LineHeight="24"
+	                                                               FontWeight="SemiBold"
+	                                                               TextWrapping="Wrap"
+	                                                               TextTrimming="None"/>
+	                                                </StackPanel>
+	                                            </Border>
+	                                        </DataTemplate>
+	                                    </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
                         </Border>
@@ -163,25 +161,37 @@
                                            FontSize="16"
                                            FontWeight="SemiBold"
                                            Foreground="#0B1220"/>
-                                <DataGrid Margin="0,12,0,0"
-                                          ItemsSource="{Binding DetailTableView}"
-                                          AutoGenerateColumns="True"
-                                          HeadersVisibility="Column"
-                                          IsReadOnly="True"
-                                          CanUserAddRows="False"
-                                          CanUserDeleteRows="False"
-                                          CanUserResizeRows="False"
-                                          BorderBrush="#E5E7EB"
-                                          BorderThickness="1"
-                                          Background="White"
+	                                <DataGrid Margin="0,12,0,0"
+	                                          ItemsSource="{Binding DetailTableView}"
+	                                          AutoGenerateColumns="True"
+	                                          AutoGeneratingColumn="DetailTable_AutoGeneratingColumn"
+	                                          HeadersVisibility="Column"
+	                                          IsReadOnly="True"
+	                                          CanUserAddRows="False"
+	                                          CanUserDeleteRows="False"
+	                                          CanUserResizeRows="False"
+	                                          CanUserResizeColumns="True"
+	                                          ColumnWidth="SizeToCells"
+	                                          MinColumnWidth="120"
+	                                          BorderBrush="#E5E7EB"
+	                                          BorderThickness="1"
+	                                          Background="White"
                                           RowBackground="White"
                                           AlternatingRowBackground="#F8FAFC"
-                                          GridLinesVisibility="Horizontal"
-                                          SelectionMode="Single"
-                                          SelectionUnit="FullRow"
-                                          VerticalScrollBarVisibility="Auto"/>
-                            </StackPanel>
-                        </Border>
+	                                          GridLinesVisibility="Horizontal"
+	                                          SelectionMode="Single"
+	                                          SelectionUnit="FullRow"
+	                                          HorizontalScrollBarVisibility="Auto"
+	                                          VerticalScrollBarVisibility="Auto">
+	                                    <DataGrid.Resources>
+	                                        <Style TargetType="TextBlock">
+	                                            <Setter Property="TextWrapping" Value="Wrap"/>
+	                                            <Setter Property="TextTrimming" Value="None"/>
+	                                        </Style>
+	                                    </DataGrid.Resources>
+	                                </DataGrid>
+	                            </StackPanel>
+	                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>
