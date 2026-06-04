@@ -10,7 +10,8 @@
         WindowStyle="None"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner"
-        Background="#F3F4F6"
+        AllowsTransparency="True"
+        Background="Transparent"
         FontFamily="Microsoft YaHei UI, Microsoft YaHei"
         FontSize="14">
     <shell:WindowChrome.WindowChrome>
@@ -22,6 +23,23 @@
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+
+        <Style x:Key="DialogShellStyle" TargetType="Border">
+            <Setter Property="Background" Value="#FBFCFE"/>
+            <Setter Property="BorderBrush" Value="#FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="16"/>
+            <Setter Property="Padding" Value="16"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect Color="#0F172A"
+                                      BlurRadius="38"
+                                      ShadowDepth="0"
+                                      Opacity="0.22"/>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <Style x:Key="CardBorderStyle" TargetType="Border">
             <Setter Property="Background" Value="White"/>
@@ -38,131 +56,135 @@
         </Style>
     </Window.Resources>
 
-    <Grid Margin="16">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-
-        <Border Grid.Row="0"
-                Style="{StaticResource CardBorderStyle}"
-                Margin="0,0,0,12"
-                MouseLeftButtonDown="DialogHeader_MouseLeftButtonDown">
+    <Grid Margin="22">
+        <Border Style="{StaticResource DialogShellStyle}">
             <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Margin="0,0,14,0">
-                    <TextBlock Text="{Binding WindowTitle}"
-                               FontSize="20"
-                               FontWeight="SemiBold"
-                               Foreground="#0B1220"/>
-                    <TextBlock Text="{Binding Subtitle}"
-                               Margin="0,6,0,0"
-                               Foreground="#6B7280"
-                               TextWrapping="Wrap"/>
-                </StackPanel>
-                <Button Grid.Column="1"
-                        Content="×"
-                        Style="{StaticResource BorderlessCloseButtonStyle}"
-                        Click="CloseWindowButton_Click"/>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0"
+                        Style="{StaticResource CardBorderStyle}"
+                        Margin="0,0,0,12"
+                        MouseLeftButtonDown="DialogHeader_MouseLeftButtonDown">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,14,0">
+                            <TextBlock Text="{Binding WindowTitle}"
+                                       FontSize="20"
+                                       FontWeight="SemiBold"
+                                       Foreground="#0B1220"/>
+                            <TextBlock Text="{Binding Subtitle}"
+                                       Margin="0,6,0,0"
+                                       Foreground="#6B7280"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Content="×"
+                                Style="{StaticResource BorderlessCloseButtonStyle}"
+                                Click="CloseWindowButton_Click"/>
+                    </Grid>
+                </Border>
+
+                <ScrollViewer Grid.Row="1"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <Border Style="{StaticResource CardBorderStyle}"
+                                Visibility="{Binding HasSummary, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel>
+                                <TextBlock Text="摘要说明"
+                                           FontSize="16"
+                                           FontWeight="SemiBold"
+                                           Foreground="#0B1220"/>
+                                <TextBlock Text="{Binding Summary}"
+                                           Margin="0,10,0,0"
+                                           Foreground="#475569"
+                                           TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardBorderStyle}"
+                                Margin="0,14,0,0"
+                                Visibility="{Binding HasMetrics, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel>
+                                <TextBlock Text="关键数据"
+                                           FontSize="16"
+                                           FontWeight="SemiBold"
+                                           Foreground="#0B1220"/>
+                                <ItemsControl ItemsSource="{Binding Metrics}"
+                                              Margin="0,12,0,0">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource MetricCardStyle}">
+                                                <Grid>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                    </Grid.RowDefinitions>
+                                                    <Border Width="36"
+                                                            Height="4"
+                                                            CornerRadius="2"
+                                                            HorizontalAlignment="Left"
+                                                            Background="{Binding AccentBrush}"/>
+                                                    <TextBlock Grid.Row="1"
+                                                               Text="{Binding Name}"
+                                                               Margin="0,12,0,6"
+                                                               Foreground="#64748B"
+                                                               FontSize="12"/>
+                                                    <TextBlock Grid.Row="1"
+                                                               Margin="0,30,0,0"
+                                                               Text="{Binding Value}"
+                                                               Foreground="#111827"
+                                                               FontSize="22"
+                                                               FontWeight="SemiBold"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardBorderStyle}"
+                                Margin="0,14,0,12"
+                                Visibility="{Binding HasDetailTable, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel>
+                                <TextBlock Text="明细信息"
+                                           FontSize="16"
+                                           FontWeight="SemiBold"
+                                           Foreground="#0B1220"/>
+                                <DataGrid Margin="0,12,0,0"
+                                          ItemsSource="{Binding DetailTableView}"
+                                          AutoGenerateColumns="True"
+                                          HeadersVisibility="Column"
+                                          IsReadOnly="True"
+                                          CanUserAddRows="False"
+                                          CanUserDeleteRows="False"
+                                          CanUserResizeRows="False"
+                                          BorderBrush="#E5E7EB"
+                                          BorderThickness="1"
+                                          Background="White"
+                                          RowBackground="White"
+                                          AlternatingRowBackground="#F8FAFC"
+                                          GridLinesVisibility="Horizontal"
+                                          SelectionMode="Single"
+                                          SelectionUnit="FullRow"
+                                          VerticalScrollBarVisibility="Auto"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
         </Border>
-
-        <ScrollViewer Grid.Row="1"
-                      VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled">
-            <StackPanel>
-                <Border Style="{StaticResource CardBorderStyle}"
-                        Visibility="{Binding HasSummary, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <StackPanel>
-                        <TextBlock Text="摘要说明"
-                                   FontSize="16"
-                                   FontWeight="SemiBold"
-                                   Foreground="#0B1220"/>
-                        <TextBlock Text="{Binding Summary}"
-                                   Margin="0,10,0,0"
-                                   Foreground="#475569"
-                                   TextWrapping="Wrap"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource CardBorderStyle}"
-                        Margin="0,14,0,0"
-                        Visibility="{Binding HasMetrics, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <StackPanel>
-                        <TextBlock Text="关键数据"
-                                   FontSize="16"
-                                   FontWeight="SemiBold"
-                                   Foreground="#0B1220"/>
-                        <ItemsControl ItemsSource="{Binding Metrics}"
-                                      Margin="0,12,0,0">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Style="{StaticResource MetricCardStyle}">
-                                        <Grid>
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="Auto"/>
-                                                <RowDefinition Height="Auto"/>
-                                            </Grid.RowDefinitions>
-                                            <Border Width="36"
-                                                    Height="4"
-                                                    CornerRadius="2"
-                                                    HorizontalAlignment="Left"
-                                                    Background="{Binding AccentBrush}"/>
-                                            <TextBlock Grid.Row="1"
-                                                       Text="{Binding Name}"
-                                                       Margin="0,12,0,6"
-                                                       Foreground="#64748B"
-                                                       FontSize="12"/>
-                                            <TextBlock Grid.Row="1"
-                                                       Margin="0,30,0,0"
-                                                       Text="{Binding Value}"
-                                                       Foreground="#111827"
-                                                       FontSize="22"
-                                                       FontWeight="SemiBold"/>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource CardBorderStyle}"
-                        Margin="0,14,0,12"
-                        Visibility="{Binding HasDetailTable, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <StackPanel>
-                        <TextBlock Text="明细信息"
-                                   FontSize="16"
-                                   FontWeight="SemiBold"
-                                   Foreground="#0B1220"/>
-                        <DataGrid Margin="0,12,0,0"
-                                  ItemsSource="{Binding DetailTableView}"
-                                  AutoGenerateColumns="True"
-                                  HeadersVisibility="Column"
-                                  IsReadOnly="True"
-                                  CanUserAddRows="False"
-                                  CanUserDeleteRows="False"
-                                  CanUserResizeRows="False"
-                                  BorderBrush="#E5E7EB"
-                                  BorderThickness="1"
-                                  Background="White"
-                                  RowBackground="White"
-                                  AlternatingRowBackground="#F8FAFC"
-                                  GridLinesVisibility="Horizontal"
-                                  SelectionMode="Single"
-                                  SelectionUnit="FullRow"
-                                  VerticalScrollBarVisibility="Auto"/>
-                    </StackPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
     </Grid>
 </Window>

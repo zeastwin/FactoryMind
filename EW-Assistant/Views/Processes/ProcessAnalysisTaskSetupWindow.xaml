@@ -10,7 +10,8 @@
         WindowStyle="None"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner"
-        Background="#E9EEF5"
+        AllowsTransparency="True"
+        Background="Transparent"
         FontFamily="Microsoft YaHei UI, Microsoft YaHei"
         FontSize="14"
         Loaded="Window_Loaded">
