@@ -10,7 +10,7 @@
         WindowStyle="None"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner"
-        Background="#F4F7FA"
+        Background="#E9EEF5"
         FontFamily="Microsoft YaHei UI, Microsoft YaHei"
         FontSize="14"
         Loaded="Window_Loaded">
@@ -22,6 +22,23 @@
     </shell:WindowChrome.WindowChrome>
 
     <Window.Resources>
+        <Style x:Key="DialogShellStyle" TargetType="Border">
+            <Setter Property="Background" Value="#FBFCFE"/>
+            <Setter Property="BorderBrush" Value="#FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="16"/>
+            <Setter Property="Padding" Value="18"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect Color="#0F172A"
+                                      BlurRadius="38"
+                                      ShadowDepth="0"
+                                      Opacity="0.22"/>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="PanelBorderStyle" TargetType="Border">
             <Setter Property="Background" Value="White"/>
             <Setter Property="BorderBrush" Value="#DDE5EE"/>
@@ -91,125 +108,127 @@
         <Grid.RenderTransform>
             <TranslateTransform x:Name="RootTranslate" Y="12"/>
         </Grid.RenderTransform>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="16"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="18"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
+        <Border Style="{StaticResource DialogShellStyle}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="16"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="18"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
-        <Border Grid.Row="0"
-                Style="{StaticResource PanelBorderStyle}"
-                MouseLeftButtonDown="DialogHeader_MouseLeftButtonDown">
-            <DockPanel LastChildFill="True">
-                <Button Content="×"
-                        DockPanel.Dock="Right"
-                        Style="{StaticResource BorderlessCloseButtonStyle}"
-                        Click="CloseWindowButton_Click"/>
-                <Border DockPanel.Dock="Left"
-                        Width="42"
-                        Height="42"
-                        Margin="0,0,14,0"
-                        Background="#E0F2FE"
-                        BorderBrush="#BAE6FD"
-                        BorderThickness="1"
-                        CornerRadius="8">
-                    <TextBlock Text="析"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"
-                               FontSize="20"
-                               FontWeight="SemiBold"
-                               Foreground="#0369A1"/>
+                <Border Grid.Row="0"
+                        Style="{StaticResource PanelBorderStyle}"
+                        MouseLeftButtonDown="DialogHeader_MouseLeftButtonDown">
+                    <DockPanel LastChildFill="True">
+                        <Button Content="×"
+                                DockPanel.Dock="Right"
+                                Style="{StaticResource BorderlessCloseButtonStyle}"
+                                Click="CloseWindowButton_Click"/>
+                        <Border DockPanel.Dock="Left"
+                                Width="42"
+                                Height="42"
+                                Margin="0,0,14,0"
+                                Background="#E0F2FE"
+                                BorderBrush="#BAE6FD"
+                                BorderThickness="1"
+                                CornerRadius="8">
+                            <TextBlock Text="析"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       FontSize="20"
+                                       FontWeight="SemiBold"
+                                       Foreground="#0369A1"/>
+                        </Border>
+                        <TextBlock Text="选择分析任务"
+                                   VerticalAlignment="Center"
+                                   FontSize="24"
+                                   FontWeight="SemiBold"
+                                   Foreground="#0F172A"/>
+                    </DockPanel>
                 </Border>
-                <TextBlock Text="选择分析任务"
-                           VerticalAlignment="Center"
-                           FontSize="24"
-                           FontWeight="SemiBold"
-                           Foreground="#0F172A"/>
-            </DockPanel>
-        </Border>
 
-        <Grid Grid.Row="2">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.16*"/>
-                <ColumnDefinition Width="16"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
+                <Grid Grid.Row="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.16*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
 
-            <Border Grid.Column="0" Style="{StaticResource PanelBorderStyle}">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="10"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
+                    <Border Grid.Column="0" Style="{StaticResource PanelBorderStyle}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="10"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
 
-                    <TextBlock Text="工艺类型"
-                               FontSize="17"
-                               FontWeight="SemiBold"
-                               Foreground="#111827"/>
+                            <TextBlock Text="工艺类型"
+                                       FontSize="17"
+                                       FontWeight="SemiBold"
+                                       Foreground="#111827"/>
 
-                    <ListBox x:Name="ProcessList"
-                             Grid.Row="2"
-                             ItemsSource="{Binding ProcessItems}"
-                             SelectionChanged="ProcessList_SelectionChanged"
-                             BorderThickness="0"
-                             Background="Transparent">
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem">
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                <Setter Property="Padding" Value="0"/>
-                                <Setter Property="Margin" Value="0,0,0,12"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsAvailable}" Value="False">
-                                        <Setter Property="IsEnabled" Value="False"/>
-                                        <Setter Property="Opacity" Value="0.56"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ListBox.ItemContainerStyle>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Border Padding="16"
-                                        Background="#F8FAFC"
-                                        BorderBrush="#DDE5EE"
-                                        BorderThickness="1"
-                                        CornerRadius="8">
-                                    <Grid>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="Auto"/>
-                                        </Grid.RowDefinitions>
-                                        <DockPanel>
-                                            <Border DockPanel.Dock="Right"
-                                                    Padding="9,3"
-                                                    Background="#EFF6FF"
-                                                    BorderBrush="#DBEAFE"
-                                                    BorderThickness="1"
-                                                    CornerRadius="8">
-                                                <TextBlock Text="{Binding Status}"
+                            <ListBox x:Name="ProcessList"
+                                     Grid.Row="2"
+                                     ItemsSource="{Binding ProcessItems}"
+                                     SelectionChanged="ProcessList_SelectionChanged"
+                                     BorderThickness="0"
+                                     Background="Transparent">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="Margin" Value="0,0,0,12"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsAvailable}" Value="False">
+                                                <Setter Property="IsEnabled" Value="False"/>
+                                                <Setter Property="Opacity" Value="0.56"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Padding="16"
+                                                Background="#F8FAFC"
+                                                BorderBrush="#DDE5EE"
+                                                BorderThickness="1"
+                                                CornerRadius="8">
+                                            <Grid>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                </Grid.RowDefinitions>
+                                                <DockPanel>
+                                                    <Border DockPanel.Dock="Right"
+                                                            Padding="9,3"
+                                                            Background="#EFF6FF"
+                                                            BorderBrush="#DBEAFE"
+                                                            BorderThickness="1"
+                                                            CornerRadius="8">
+                                                        <TextBlock Text="{Binding Status}"
+                                                                   FontSize="12"
+                                                                   Foreground="#2563EB"/>
+                                                    </Border>
+                                                    <TextBlock Text="{Binding Name}"
+                                                               FontSize="16"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="#111827"/>
+                                                </DockPanel>
+                                                <TextBlock Grid.Row="1"
+                                                           Text="{Binding Description}"
+                                                           Margin="0,7,0,0"
+                                                           Foreground="#64748B"
                                                            FontSize="12"
-                                                           Foreground="#2563EB"/>
-                                            </Border>
-                                            <TextBlock Text="{Binding Name}"
-                                                       FontSize="16"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="#111827"/>
-                                        </DockPanel>
-                                        <TextBlock Grid.Row="1"
-                                                   Text="{Binding Description}"
-                                                   Margin="0,7,0,0"
-                                                   Foreground="#64748B"
-                                                   FontSize="12"
-                                                   TextWrapping="Wrap"/>
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </Grid>
-            </Border>
+                                                           TextWrapping="Wrap"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
 
             <Border Grid.Column="2" Style="{StaticResource PanelBorderStyle}">
                 <StackPanel>
@@ -255,22 +274,24 @@
             </Border>
         </Grid>
 
-        <DockPanel Grid.Row="4" LastChildFill="False">
-            <TextBlock x:Name="SelectionHintText"
-                       DockPanel.Dock="Left"
-                       VerticalAlignment="Center"
-                       Foreground="#64748B"/>
-            <Button Content="取消"
-                    DockPanel.Dock="Right"
-                    Style="{StaticResource OutlineButtonStyle}"
-                    Click="CancelButton_Click"/>
-            <Button x:Name="ConfirmButton"
-                    Content="下一步"
-                    DockPanel.Dock="Right"
-                    Margin="8,0,0,0"
-                    IsEnabled="False"
-                    Style="{StaticResource ActionButtonStyle}"
-                    Click="ConfirmButton_Click"/>
-        </DockPanel>
+                <DockPanel Grid.Row="4" LastChildFill="False">
+                    <TextBlock x:Name="SelectionHintText"
+                               DockPanel.Dock="Left"
+                               VerticalAlignment="Center"
+                               Foreground="#64748B"/>
+                    <Button Content="取消"
+                            DockPanel.Dock="Right"
+                            Style="{StaticResource OutlineButtonStyle}"
+                            Click="CancelButton_Click"/>
+                    <Button x:Name="ConfirmButton"
+                            Content="下一步"
+                            DockPanel.Dock="Right"
+                            Margin="8,0,0,0"
+                            IsEnabled="False"
+                            Style="{StaticResource ActionButtonStyle}"
+                            Click="ConfirmButton_Click"/>
+                </DockPanel>
+            </Grid>
+        </Border>
     </Grid>
 </Window>

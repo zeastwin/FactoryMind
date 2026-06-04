@@ -10,7 +10,7 @@
         WindowStyle="None"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner"
-        Background="#F4F7FA"
+        Background="#E9EEF5"
         FontFamily="Microsoft YaHei UI, Microsoft YaHei"
         FontSize="14"
         Loaded="Window_Loaded">
@@ -22,6 +22,23 @@
     </shell:WindowChrome.WindowChrome>
 
     <Window.Resources>
+        <Style x:Key="DialogShellStyle" TargetType="Border">
+            <Setter Property="Background" Value="#FBFCFE"/>
+            <Setter Property="BorderBrush" Value="#FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="16"/>
+            <Setter Property="Padding" Value="18"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect Color="#0F172A"
+                                      BlurRadius="38"
+                                      ShadowDepth="0"
+                                      Opacity="0.22"/>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="PanelBorderStyle" TargetType="Border">
             <Setter Property="Background" Value="White"/>
             <Setter Property="BorderBrush" Value="#DDE5EE"/>
@@ -68,13 +85,15 @@
         <Grid.RenderTransform>
             <TranslateTransform x:Name="RootTranslate" Y="12"/>
         </Grid.RenderTransform>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="16"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="18"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
+        <Border Style="{StaticResource DialogShellStyle}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="16"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="18"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
         <Border Grid.Row="0"
                 Style="{StaticResource PanelBorderStyle}"
@@ -410,16 +429,18 @@
             </ScrollViewer>
         </Border>
 
-        <DockPanel Grid.Row="4" LastChildFill="False">
-            <Button Content="取消"
-                    DockPanel.Dock="Right"
-                    Margin="8,0,0,0"
-                    Style="{StaticResource OutlineButtonStyle}"
-                    Click="Cancel_Click"/>
-            <Button Content="确认"
-                    DockPanel.Dock="Right"
-                    Style="{StaticResource ActionButtonStyle}"
-                    Click="Confirm_Click"/>
-        </DockPanel>
+                <DockPanel Grid.Row="4" LastChildFill="False">
+                    <Button Content="取消"
+                            DockPanel.Dock="Right"
+                            Margin="8,0,0,0"
+                            Style="{StaticResource OutlineButtonStyle}"
+                            Click="Cancel_Click"/>
+                    <Button Content="确认"
+                            DockPanel.Dock="Right"
+                            Style="{StaticResource ActionButtonStyle}"
+                            Click="Confirm_Click"/>
+                </DockPanel>
+            </Grid>
+        </Border>
     </Grid>
 </Window>
