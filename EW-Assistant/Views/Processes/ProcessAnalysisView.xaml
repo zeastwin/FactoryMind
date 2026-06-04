@@ -1262,7 +1262,10 @@
 
 		                        <Border Grid.Row="1"
 		                                Margin="0,12,0,0"
-		                                Padding="14"
+		                                Padding="22"
+		                                MaxWidth="760"
+		                                MinHeight="640"
+		                                HorizontalAlignment="Stretch"
 		                                Background="White"
 		                                BorderBrush="#93C5FD"
 		                                BorderThickness="1"
@@ -1302,12 +1305,11 @@
 		                                </Style>
 		                            </Border.Style>
 		                            <Grid>
-			                                            <Grid.RowDefinitions>
-			                                                <RowDefinition Height="Auto"/>
-			                                                <RowDefinition Height="10"/>
-			                                                <RowDefinition Height="Auto"/>
-			                                                <RowDefinition Height="Auto"/>
-			                                            </Grid.RowDefinitions>
+		                                <Grid.RowDefinitions>
+		                                    <RowDefinition Height="Auto"/>
+		                                    <RowDefinition Height="14"/>
+		                                    <RowDefinition Height="Auto"/>
+		                                </Grid.RowDefinitions>
 		                                <DockPanel>
 		                                    <Button Content="收起"
 		                                            DockPanel.Dock="Right"
@@ -1320,10 +1322,13 @@
 		                                </DockPanel>
 		                                <md:MarkdownScrollViewer Grid.Row="2"
 		                                                         Markdown="{Binding AiConclusionSummary}"
-		                                                         Padding="0"
+		                                                         MinHeight="520"
+		                                                         MaxHeight="780"
+		                                                         Padding="4,0,10,0"
 		                                                         Background="White"
 		                                                         BorderThickness="0"
-		                                                         VerticalScrollBarVisibility="Disabled"
+		                                                         VerticalScrollBarVisibility="Auto"
+		                                                         HorizontalScrollBarVisibility="Disabled"
 		                                                         FontSize="14"/>
 		                            </Grid>
 		                        </Border>
