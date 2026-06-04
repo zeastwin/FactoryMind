@@ -2401,7 +2401,8 @@ namespace EW_Assistant.Views.Processes
                         targetPath,
                         CurrentProcessName,
                         SelectedAnalysisVariantCode,
-                        GetEffectiveRangeText());
+                        GetEffectiveRangeText(),
+                        BuildB2BPdfReportSnapshot());
                 }
                 else
                 {
@@ -2419,6 +2420,97 @@ namespace EW_Assistant.Views.Processes
             {
                 MainWindow.PostProgramInfo("导出 AI 分析回答失败：" + ex.Message, "error");
             }
+        }
+
+        private ProcessAnalysisPdfReportSnapshot BuildB2BPdfReportSnapshot()
+        {
+            return new ProcessAnalysisPdfReportSnapshot
+            {
+                ScopeText = B2BReportScopeText,
+                OutboundRecordText = B2BOutboundRecordText,
+                PressureCurveText = B2BPressureCurveText,
+                UniqueSnText = B2BUniqueSnText,
+                ActiveDateText = B2BActiveDateText,
+                MetricCountText = B2BMetricCountText,
+                DateCoverageItems = B2BDateCoverageChartItems
+                    .Select(x => new ProcessAnalysisPdfDateCoverageItem
+                    {
+                        DateText = x.DateText,
+                        OutboundText = x.OutboundText,
+                        PressureText = x.PressureText
+                    })
+                    .ToList(),
+                JumpItems = B2BJumpChartItems
+                    .Select(x => new ProcessAnalysisPdfJumpItem
+                    {
+                        Name = x.Name,
+                        CountText = x.CountText,
+                        PercentText = x.PercentText,
+                        ColorHex = BrushToHex(x.BarBrush, "#94A3B8")
+                    })
+                    .ToList(),
+                MetricItems = B2BMetricChartItems
+                    .Select(x => new ProcessAnalysisPdfMetricItem
+                    {
+                        Category = x.Category,
+                        Metric = x.Metric,
+                        MedianText = x.MedianText,
+                        RangeText = x.RangeText,
+                        PercentValue = x.PercentValue,
+                        ColorHex = BrushToHex(x.BarBrush, "#F59E0B")
+                    })
+                    .ToList(),
+                Insights = B2BReportInsights
+                    .Select(x => new ProcessAnalysisPdfInsightItem
+                    {
+                        Title = x.Title,
+                        Detail = x.Detail,
+                        ColorHex = BrushToHex(x.AccentBrush, "#2563EB")
+                    })
+                    .ToList(),
+                KeyFactors = B2BKeyFactorFocusItems
+                    .Select(x => new ProcessAnalysisPdfKeyFactorItem
+                    {
+                        Factor = x.Factor,
+                        DataSummaryText = x.DataSummaryText,
+                        EvidenceText = x.EvidenceText,
+                        ColorHex = BrushToHex(x.HeatBrush, "#64748B")
+                    })
+                    .ToList(),
+                ModuleInsights = B2BDashboardModuleAiInsights
+                    .Where(IsUsefulB2BModuleInsight)
+                    .Select(x => new ProcessAnalysisPdfModuleInsightItem
+                    {
+                        ModuleName = x.ModuleName,
+                        Text = x.DisplayText
+                    })
+                    .ToList()
+            };
+        }
+
+        private static bool IsUsefulB2BModuleInsight(ProcessDashboardModuleAiInsight insight)
+        {
+            if (insight == null || insight.IsBusy || string.IsNullOrWhiteSpace(insight.DisplayText))
+                return false;
+
+            var text = insight.DisplayText.Trim();
+            return !string.Equals(text, "AI分析排队中", StringComparison.Ordinal)
+                && !string.Equals(text, "AI正在分析这张图表", StringComparison.Ordinal)
+                && !string.Equals(text, "AI分析失败", StringComparison.Ordinal);
+        }
+
+        private static string BrushToHex(Brush brush, string fallback)
+        {
+            var solid = brush as SolidColorBrush;
+            if (solid == null)
+                return fallback;
+
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "#{0:X2}{1:X2}{2:X2}",
+                solid.Color.R,
+                solid.Color.G,
+                solid.Color.B);
         }
 
         private SaveFileDialog CreateAiConclusionExportDialog(bool isPdf)

@@ -28,21 +28,22 @@ namespace EW_Assistant.Services.Reports
             try
             {
                 var htmlPath = Path.Combine(tempDir, "report.html");
+                var tempPdfPath = Path.Combine(tempDir, "report.pdf");
+                var profileDir = Path.Combine(tempDir, "browser-profile");
+                Directory.CreateDirectory(profileDir);
                 File.WriteAllText(htmlPath, string.IsNullOrWhiteSpace(html) ? BuildEmptyHtml() : html, new UTF8Encoding(true));
 
                 EnsureTargetParentDirectory(targetPath);
-                if (File.Exists(targetPath))
-                {
-                    File.Delete(targetPath);
-                }
 
                 var htmlUri = new Uri(htmlPath).AbsoluteUri;
                 var arguments = string.Format(
                     CultureInfo.InvariantCulture,
-                    "--headless --disable-gpu --allow-file-access-from-files --print-to-pdf=\"{0}\" \"{1}\"",
-                    targetPath,
+                    "--headless --disable-gpu --disable-extensions --no-first-run --disable-background-networking --allow-file-access-from-files --user-data-dir=\"{0}\" --print-to-pdf-no-header --no-pdf-header-footer --print-to-pdf=\"{1}\" \"{2}\"",
+                    profileDir,
+                    tempPdfPath,
                     htmlUri);
 
+                var output = new StringBuilder();
                 using (var process = new Process())
                 {
                     process.StartInfo = new ProcessStartInfo
@@ -50,21 +51,38 @@ namespace EW_Assistant.Services.Reports
                         FileName = browserPath,
                         Arguments = arguments,
                         UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
                         CreateNoWindow = true,
                         WindowStyle = ProcessWindowStyle.Hidden
                     };
+                    process.OutputDataReceived += (s, e) => AppendProcessOutput(output, e.Data);
+                    process.ErrorDataReceived += (s, e) => AppendProcessOutput(output, e.Data);
 
                     process.Start();
+                    process.BeginOutputReadLine();
+                    process.BeginErrorReadLine();
                     if (!process.WaitForExit(45000))
                     {
                         try { process.Kill(); } catch { }
-                        throw new InvalidOperationException("导出 PDF 超时，浏览器未在预期时间内完成渲染。");
+                        throw new InvalidOperationException("导出 PDF 超时，浏览器未在预期时间内完成渲染。" + BuildBrowserErrorSuffix(output.ToString()));
                     }
 
-                    if (process.ExitCode != 0 || !File.Exists(targetPath))
+                    process.WaitForExit();
+
+                    if (process.ExitCode != 0 || !IsValidGeneratedPdf(tempPdfPath))
                     {
-                        throw new InvalidOperationException("浏览器返回失败，未能生成 PDF 文件。");
+                        throw new InvalidOperationException("浏览器返回失败，未能生成 PDF 文件。" + BuildBrowserErrorSuffix(output.ToString()));
                     }
+                }
+
+                try
+                {
+                    File.Copy(tempPdfPath, targetPath, true);
+                }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException("PDF 已渲染完成，但写入目标文件失败：" + ex.Message, ex);
                 }
             }
             finally
@@ -116,6 +134,56 @@ namespace EW_Assistant.Services.Reports
             catch
             {
                 // 临时目录删除失败时忽略，避免影响主流程。
+            }
+        }
+
+        private static void AppendProcessOutput(StringBuilder output, string data)
+        {
+            if (output == null || string.IsNullOrWhiteSpace(data))
+            {
+                return;
+            }
+
+            lock (output)
+            {
+                if (output.Length > 4000)
+                {
+                    return;
+                }
+
+                output.AppendLine(data.Trim());
+            }
+        }
+
+        private static string BuildBrowserErrorSuffix(string output)
+        {
+            if (string.IsNullOrWhiteSpace(output))
+            {
+                return string.Empty;
+            }
+
+            var compact = string.Join(
+                "；",
+                output
+                    .Replace("\r\n", "\n")
+                    .Replace('\r', '\n')
+                    .Split('\n')
+                    .Select(x => x.Trim())
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Take(5));
+
+            return string.IsNullOrWhiteSpace(compact) ? string.Empty : " 浏览器输出：" + compact;
+        }
+
+        private static bool IsValidGeneratedPdf(string path)
+        {
+            try
+            {
+                return File.Exists(path) && new FileInfo(path).Length > 0;
+            }
+            catch
+            {
+                return false;
             }
         }
 
