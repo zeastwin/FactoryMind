@@ -6,8 +6,13 @@
              xmlns:md="clr-namespace:MdXaml;assembly=MdXaml"
              xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
              mc:Ignorable="d"
-             FontFamily="Microsoft YaHei UI, Microsoft YaHei"
+             FontFamily="Segoe UI, Microsoft YaHei UI, Microsoft YaHei"
              FontSize="14"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True"
+             TextOptions.TextFormattingMode="Display"
+             TextOptions.TextRenderingMode="ClearType"
+             TextOptions.TextHintingMode="Fixed"
              d:DesignHeight="720"
              d:DesignWidth="1100">
     <UserControl.Resources>
@@ -38,11 +43,6 @@
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="#F8FAFC"/>
                     <Setter Property="BorderBrush" Value="#93C5FD"/>
-                    <Setter Property="Effect">
-                        <Setter.Value>
-                            <DropShadowEffect Color="#1E3A8A" BlurRadius="18" ShadowDepth="0" Opacity="0.14"/>
-                        </Setter.Value>
-                    </Setter>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -1260,79 +1260,6 @@
 		                                       VerticalAlignment="Center"/>
 		                        </DockPanel>
 
-		                        <Border Grid.Row="1"
-		                                Margin="0,12,0,0"
-		                                Padding="22"
-		                                MaxWidth="760"
-		                                MinHeight="640"
-		                                HorizontalAlignment="Stretch"
-		                                Background="White"
-		                                BorderBrush="#93C5FD"
-		                                BorderThickness="1"
-		                                CornerRadius="8"
-		                                Opacity="0"
-		                                Visibility="{Binding IsAiConclusionExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
-		                            <Border.Effect>
-		                                <DropShadowEffect Color="#1E40AF" BlurRadius="18" ShadowDepth="0" Opacity="0.12"/>
-		                            </Border.Effect>
-		                            <Border.RenderTransform>
-		                                <TranslateTransform Y="-8"/>
-		                            </Border.RenderTransform>
-		                            <Border.Style>
-		                                <Style TargetType="Border">
-		                                    <Style.Triggers>
-		                                        <DataTrigger Binding="{Binding IsAiConclusionExpanded}" Value="True">
-		                                            <DataTrigger.EnterActions>
-		                                                <BeginStoryboard>
-		                                                    <Storyboard>
-		                                                        <DoubleAnimation Storyboard.TargetProperty="Opacity"
-		                                                                         From="0"
-		                                                                         To="1"
-		                                                                         Duration="0:0:0.2"/>
-		                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
-		                                                                         From="-8"
-		                                                                         To="0"
-		                                                                         Duration="0:0:0.24">
-		                                                            <DoubleAnimation.EasingFunction>
-		                                                                <CubicEase EasingMode="EaseOut"/>
-		                                                            </DoubleAnimation.EasingFunction>
-		                                                        </DoubleAnimation>
-		                                                    </Storyboard>
-		                                                </BeginStoryboard>
-		                                            </DataTrigger.EnterActions>
-		                                        </DataTrigger>
-		                                    </Style.Triggers>
-		                                </Style>
-		                            </Border.Style>
-		                            <Grid>
-		                                <Grid.RowDefinitions>
-		                                    <RowDefinition Height="Auto"/>
-		                                    <RowDefinition Height="14"/>
-		                                    <RowDefinition Height="Auto"/>
-		                                </Grid.RowDefinitions>
-		                                <DockPanel>
-		                                    <Button Content="收起"
-		                                            DockPanel.Dock="Right"
-		                                            Style="{StaticResource OutlineActionButtonStyle}"
-		                                            Click="ToggleAiConclusionButton_Click"/>
-		                                    <TextBlock Text="AI报告"
-		                                               Foreground="#0F172A"
-		                                               FontWeight="SemiBold"
-		                                               VerticalAlignment="Center"/>
-		                                </DockPanel>
-		                                <md:MarkdownScrollViewer Grid.Row="2"
-		                                                         Markdown="{Binding AiConclusionSummary}"
-		                                                         MinHeight="520"
-		                                                         MaxHeight="780"
-		                                                         Padding="4,0,10,0"
-		                                                         Background="White"
-		                                                         BorderThickness="0"
-		                                                         VerticalScrollBarVisibility="Auto"
-		                                                         HorizontalScrollBarVisibility="Disabled"
-		                                                         FontSize="14"/>
-		                            </Grid>
-		                        </Border>
-
 		                        <Border Grid.Row="2"
 		                                Margin="0,12,0,0"
 		                                Padding="14"
@@ -2174,5 +2101,115 @@
 	                </Grid>
 	            </Border>
 	        </Border>
+
+	        <Grid Grid.RowSpan="2"
+	              Panel.ZIndex="90"
+	              Background="Transparent"
+	              Visibility="{Binding IsAiReportOverlayVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+	            <Grid.Style>
+	                <Style TargetType="Grid">
+	                    <Setter Property="Opacity" Value="0"/>
+	                    <Style.Triggers>
+	                        <DataTrigger Binding="{Binding IsAiConclusionExpanded}" Value="True">
+	                            <Setter Property="Opacity" Value="1"/>
+	                            <DataTrigger.EnterActions>
+	                                <BeginStoryboard>
+	                                    <Storyboard>
+	                                        <DoubleAnimation Storyboard.TargetProperty="Opacity"
+	                                                         From="0"
+	                                                         To="1"
+	                                                         Duration="0:0:0.18"/>
+	                                    </Storyboard>
+	                                </BeginStoryboard>
+	                            </DataTrigger.EnterActions>
+	                            <DataTrigger.ExitActions>
+	                                <BeginStoryboard>
+	                                    <Storyboard>
+	                                        <DoubleAnimation Storyboard.TargetProperty="Opacity"
+	                                                         From="1"
+	                                                         To="0"
+	                                                         Duration="0:0:0.16"/>
+	                                    </Storyboard>
+	                                </BeginStoryboard>
+	                            </DataTrigger.ExitActions>
+	                        </DataTrigger>
+	                    </Style.Triggers>
+	                </Style>
+	            </Grid.Style>
+
+	            <Grid Width="920"
+	                  MaxHeight="930"
+	                  Margin="24"
+	                  HorizontalAlignment="Center"
+	                  VerticalAlignment="Center">
+
+	                <Border Background="#FBFCFE"
+	                        BorderBrush="#FFFFFF"
+	                        BorderThickness="1"
+	                        CornerRadius="16">
+	                    <Border.Effect>
+	                        <DropShadowEffect Color="#0F172A" BlurRadius="42" ShadowDepth="0" Opacity="0.24"/>
+	                    </Border.Effect>
+	                </Border>
+
+	                <Border Padding="26"
+	                        Background="#FBFCFE"
+	                        BorderBrush="#FFFFFF"
+	                        BorderThickness="1"
+	                        CornerRadius="16">
+	                    <Grid>
+	                    <Grid.RowDefinitions>
+	                        <RowDefinition Height="Auto"/>
+	                        <RowDefinition Height="16"/>
+	                        <RowDefinition Height="*"/>
+	                    </Grid.RowDefinitions>
+
+	                    <DockPanel>
+	                        <Button Content="收起"
+	                                DockPanel.Dock="Right"
+	                                Style="{StaticResource OutlineActionButtonStyle}"
+	                                Click="ToggleAiConclusionButton_Click"/>
+	                        <TextBlock Text="AI报告"
+	                                   Foreground="#0F172A"
+	                                   FontSize="18"
+	                                   FontWeight="SemiBold"
+	                                   VerticalAlignment="Center"/>
+	                    </DockPanel>
+
+	                    <Border Grid.Row="2"
+	                            Padding="20"
+	                            Background="White"
+	                            BorderBrush="#E5E7EB"
+	                            BorderThickness="1"
+	                            CornerRadius="8"
+	                            ClipToBounds="True">
+	                        <md:MarkdownScrollViewer Markdown="{Binding AiConclusionSummary}"
+	                                                 MinHeight="620"
+	                                                 MaxHeight="800"
+	                                                 Padding="0,0,10,0"
+	                                                 Background="White"
+	                                                 BorderThickness="0"
+	                                                 VerticalScrollBarVisibility="Auto"
+	                                                 HorizontalScrollBarVisibility="Disabled"
+	                                                 FontSize="14">
+	                            <md:MarkdownScrollViewer.Resources>
+	                                <Style TargetType="{x:Type ScrollBar}">
+	                                    <Setter Property="Width" Value="7"/>
+	                                    <Setter Property="MinWidth" Value="7"/>
+	                                    <Setter Property="Background" Value="Transparent"/>
+	                                    <Style.Triggers>
+	                                        <Trigger Property="Orientation" Value="Horizontal">
+	                                            <Setter Property="Height" Value="7"/>
+	                                            <Setter Property="MinHeight" Value="7"/>
+	                                        </Trigger>
+	                                    </Style.Triggers>
+	                                </Style>
+	                            </md:MarkdownScrollViewer.Resources>
+	                        </md:MarkdownScrollViewer>
+	                    </Border>
+	                    </Grid>
+	                </Border>
+	            </Grid>
+	        </Grid>
 	    </Grid>
 	</UserControl>

@@ -16,7 +16,7 @@ namespace EW_Assistant.Services.Processes
     /// </summary>
     public sealed class ProcessAnalysisWorkflowClient
     {
-        private static readonly TimeSpan WorkflowTimeout = TimeSpan.FromMinutes(3);
+        private static readonly TimeSpan WorkflowTimeout = TimeSpan.FromMinutes(5);
         private readonly HttpClient _http;
 
         public ProcessAnalysisWorkflowClient(HttpClient http = null)

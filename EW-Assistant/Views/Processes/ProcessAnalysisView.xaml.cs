@@ -176,7 +176,7 @@ namespace EW_Assistant.Views.Processes
                 OnPropertyChanged(nameof(CanExportAiConclusion));
                 OnPropertyChanged(nameof(HasAiConclusion));
                 if (!HasAiConclusion)
-                    IsAiConclusionExpanded = false;
+                    CloseAiConclusionOverlay(immediate: true);
             }
         }
         private string _aiConclusionSummary = string.Empty;
@@ -201,6 +201,14 @@ namespace EW_Assistant.Views.Processes
 
         public string AiConclusionButtonText =>
             IsAiConclusionExpanded ? "收起AI报告" : "查看AI报告";
+
+        public bool IsAiReportOverlayVisible
+        {
+            get => _isAiReportOverlayVisible;
+            private set => SetProperty(ref _isAiReportOverlayVisible, value, nameof(IsAiReportOverlayVisible));
+        }
+        private bool _isAiReportOverlayVisible;
+        private int _aiReportOverlayTransitionVersion;
 
         public bool IsAiReportReadyPulseActive
         {
@@ -1831,10 +1839,7 @@ namespace EW_Assistant.Views.Processes
             }
 
             if (payload != null && runVersion == _processAnalysisRunVersion)
-            {
-                _ = RunB2BDashboardModuleAiAnalysesAsync(payload, runVersion);
-                _ = RunProcessAiAnalysisAsync(payload, runVersion);
-            }
+                _ = RunProcessAiReportThenModuleAnalysesAsync(payload, runVersion);
         }
 
         private async Task AdvanceProcessModelingStageAsync(int runVersion, int delayMilliseconds, string stageText)
@@ -2119,6 +2124,24 @@ namespace EW_Assistant.Views.Processes
             return text;
         }
 
+        private async Task RunProcessAiReportThenModuleAnalysesAsync(
+            ProcessAnalysisPayload payload,
+            int runVersion)
+        {
+            var reportGenerated = await RunProcessAiAnalysisAsync(payload, runVersion);
+            if (!reportGenerated || runVersion != _processAnalysisRunVersion)
+                return;
+
+            await Task.Delay(450);
+            if (runVersion != _processAnalysisRunVersion)
+                return;
+
+            ProcessAnalysisStatusText = "AI 报告已生成，正在补充图表短分析...";
+            await RunB2BDashboardModuleAiAnalysesAsync(payload, runVersion);
+            if (runVersion == _processAnalysisRunVersion)
+                ProcessAnalysisStatusText = "AI 报告与图表短分析已完成。";
+        }
+
         private async void TriggerAiReportReadyPulse(int runVersion)
         {
             IsAiReportReadyPulseActive = false;
@@ -2134,18 +2157,18 @@ namespace EW_Assistant.Views.Processes
                 IsAiReportReadyPulseActive = false;
         }
 
-        private async Task RunProcessAiAnalysisAsync(
+        private async Task<bool> RunProcessAiAnalysisAsync(
             ProcessAnalysisPayload payload,
             int runVersion)
         {
             if (payload == null || runVersion != _processAnalysisRunVersion)
-                return;
+                return false;
 
             var cfg = ConfigService.Current;
             if (cfg == null || string.IsNullOrWhiteSpace(cfg.URL) || string.IsNullOrWhiteSpace(cfg.ProcessAnalysisKey))
             {
                 ProcessAnalysisStatusText = "图表已生成；请先在设置页填写 API URL 与 ProcessAnalysis Key。";
-                return;
+                return false;
             }
 
             IsGeneratingProcessAnalysis = true;
@@ -2159,12 +2182,13 @@ namespace EW_Assistant.Views.Processes
                     CancellationToken.None);
 
                 if (runVersion != _processAnalysisRunVersion)
-                    return;
+                    return false;
 
                 AiConclusionSummary = string.IsNullOrWhiteSpace(markdown)
                     ? "Workflow 已返回，但未解析到 Markdown 文本。"
                     : markdown.Trim();
                 IsGeneratingProcessAnalysis = false;
+                OpenAiConclusionOverlay();
                 TriggerAiReportReadyPulse(runVersion);
                 ProcessAnalysisStatusText = "AI 分析已生成：出站 "
                     + payload.OutboundRecordCount
@@ -2173,6 +2197,7 @@ namespace EW_Assistant.Views.Processes
                     + " 条，"
                     + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
                 MainWindow.PostProgramInfo("B2B 工艺 AI 分析已生成。", "ok");
+                return true;
             }
             catch (Exception ex)
             {
@@ -2181,6 +2206,8 @@ namespace EW_Assistant.Views.Processes
                     ProcessAnalysisStatusText = "生成 AI 分析失败：" + ex.Message;
                     MainWindow.PostProgramInfo("B2B 工艺 AI 分析失败：" + ex.Message, "error");
                 }
+
+                return false;
             }
             finally
             {
@@ -2224,7 +2251,40 @@ namespace EW_Assistant.Views.Processes
                 return;
             }
 
-            IsAiConclusionExpanded = !IsAiConclusionExpanded;
+            if (IsAiConclusionExpanded || IsAiReportOverlayVisible)
+                CloseAiConclusionOverlay(immediate: false);
+            else
+                OpenAiConclusionOverlay();
+        }
+
+        private async void OpenAiConclusionOverlay()
+        {
+            if (!HasAiConclusion)
+                return;
+
+            var version = ++_aiReportOverlayTransitionVersion;
+            IsAiReportOverlayVisible = true;
+            IsAiConclusionExpanded = false;
+            await Task.Delay(24);
+
+            if (version == _aiReportOverlayTransitionVersion && HasAiConclusion)
+                IsAiConclusionExpanded = true;
+        }
+
+        private async void CloseAiConclusionOverlay(bool immediate)
+        {
+            var version = ++_aiReportOverlayTransitionVersion;
+            IsAiConclusionExpanded = false;
+
+            if (immediate)
+            {
+                IsAiReportOverlayVisible = false;
+                return;
+            }
+
+            await Task.Delay(180);
+            if (version == _aiReportOverlayTransitionVersion)
+                IsAiReportOverlayVisible = false;
         }
 
         private void ExportAiConclusionTextButton_Click(object sender, RoutedEventArgs e)
