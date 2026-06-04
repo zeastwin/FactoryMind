@@ -391,6 +391,12 @@ namespace EW_Assistant.Views.Processes
         public ObservableCollection<ProcessDashboardInsightItem> B2BReportInsights { get; } =
             new ObservableCollection<ProcessDashboardInsightItem>();
 
+        public ObservableCollection<ProcessFactorItem> B2BKeyFactorFocusItems { get; } =
+            new ObservableCollection<ProcessFactorItem>();
+
+        public ProcessDashboardModuleAiInsight B2BKeyFactorModuleAiInsight { get; } =
+            new ProcessDashboardModuleAiInsight("关键影响因素");
+
         public ProcessDashboardModuleAiInsight B2BSignalModuleAiInsight { get; } =
             new ProcessDashboardModuleAiInsight("综合信号");
 
@@ -991,6 +997,7 @@ namespace EW_Assistant.Views.Processes
             B2BExecutiveSignalItems.Clear();
             B2BStationFocusItems.Clear();
             B2BReportInsights.Clear();
+            B2BKeyFactorFocusItems.Clear();
             ResetB2BDashboardModuleAiInsights(string.Empty);
         }
 
@@ -998,6 +1005,7 @@ namespace EW_Assistant.Views.Processes
         {
             get
             {
+                yield return B2BKeyFactorModuleAiInsight;
                 yield return B2BSignalModuleAiInsight;
                 yield return B2BSampleFunnelModuleAiInsight;
                 yield return B2BDateCoverageModuleAiInsight;
@@ -1049,6 +1057,7 @@ namespace EW_Assistant.Views.Processes
             B2BUniqueSnText = FormatCount(uniqueSn);
             B2BActiveDateText = FormatDateCoverage(activeDates, requestedDates);
             B2BMetricCountText = FormatCount(payload.ProcessMetricStatCount);
+            RefreshB2BKeyFactorFocusItems();
 
             var normalJump = GetObjectCount(jumpCounts, "正常跳变");
             var abnormalJump = GetObjectCount(jumpCounts, "异常跳变");
@@ -1070,6 +1079,31 @@ namespace EW_Assistant.Views.Processes
             BuildB2BReportInsights(payload, activeDates, requestedDates, normalJump, abnormalJump, missingJump, totalJump);
             PrepareB2BDashboardModuleAiInsights();
             HasB2BReportDashboard = true;
+        }
+
+        private void RefreshB2BKeyFactorFocusItems()
+        {
+            B2BKeyFactorFocusItems.Clear();
+            foreach (var item in KeyFactors
+                .Select((factor, index) => new { Factor = factor, Index = index })
+                .OrderBy(x => GetFactorFocusRank(x.Factor?.HeatText))
+                .ThenBy(x => x.Index)
+                .Select(x => x.Factor))
+            {
+                B2BKeyFactorFocusItems.Add(item);
+            }
+        }
+
+        private static int GetFactorFocusRank(string heatText)
+        {
+            var text = heatText ?? string.Empty;
+            if (text.IndexOf("高", StringComparison.OrdinalIgnoreCase) >= 0)
+                return 0;
+
+            if (text.IndexOf("待", StringComparison.OrdinalIgnoreCase) >= 0)
+                return 1;
+
+            return 2;
         }
 
         private static JObject ResolveProcessData(ProcessAnalysisPayload payload)
@@ -1417,6 +1451,8 @@ namespace EW_Assistant.Views.Processes
                     return BuildMetricVolatilityDataPoint();
                 case "station_focus":
                     return BuildStationFocusDataPoint();
+                case "key_factors":
+                    return BuildKeyFactorsDataPoint();
                 default:
                     return BuildDashboardOverviewDataPoint();
             }
@@ -1555,7 +1591,44 @@ namespace EW_Assistant.Views.Processes
                 };
             }
 
+            var factor = item as ProcessFactorItem;
+            if (factor != null)
+            {
+                return new ReportChartDataPoint
+                {
+                    Label = B2BReportScopeText,
+                    DetailTitle = "关键影响因素 · " + factor.Factor,
+                    Summary = "该因子用于定位 B2B 工艺过程中的优先分析方向。管控标准来自当前本地工艺库，可在右侧入口维护。",
+                    Metrics = new List<ReportChartMetricItem>
+                    {
+                        CreateMetric("影响因子", factor.Factor, factor.HeatBrush),
+                        CreateMetric("关注等级", factor.HeatText, factor.HeatBrush),
+                        CreateMetric("管控标准", factor.ControlStandard, factor.HeatBrush)
+                    },
+                    DetailTable = BuildTable(
+                        new[] { "影响因子", "关注等级", "管控标准" },
+                        new[] { new[] { factor.Factor, factor.HeatText, factor.ControlStandard } })
+                };
+            }
+
             return BuildDashboardOverviewDataPoint();
+        }
+
+        private ReportChartDataPoint BuildKeyFactorsDataPoint()
+        {
+            return new ReportChartDataPoint
+            {
+                Label = B2BReportScopeText,
+                DetailTitle = "关键影响因素说明",
+                Summary = "关键影响因素用于把 B2B 工艺分析从数据完整性检查转向工艺本体：先看压力、对位、水平度、刚性、曲线跳变与位置监控，再结合过程指标和曲线分布判断后续排查方向。",
+                Metrics = B2BKeyFactorFocusItems
+                    .Take(6)
+                    .Select(x => CreateMetric(x.Factor, x.HeatText, x.HeatBrush))
+                    .ToList(),
+                DetailTable = BuildTable(
+                    new[] { "影响因子", "关注等级", "管控标准" },
+                    B2BKeyFactorFocusItems.Select(x => new[] { x.Factor, x.HeatText, x.ControlStandard }))
+            };
         }
 
         private ReportChartDataPoint BuildExecutiveSignalsDataPoint()
@@ -1725,9 +1798,13 @@ namespace EW_Assistant.Views.Processes
         private void OpenKeyFactorsPopupButton_Click(object sender, RoutedEventArgs e)
         {
             if (KeyFactorsPopup == null)
+            {
+                e.Handled = true;
                 return;
+            }
 
             KeyFactorsPopup.IsOpen = !KeyFactorsPopup.IsOpen;
+            e.Handled = true;
         }
 
         private void CloseKeyFactorsPopup_Click(object sender, RoutedEventArgs e)
@@ -1961,6 +2038,17 @@ namespace EW_Assistant.Views.Processes
         {
             yield return CreateDashboardModuleAiRequest(
                 payload,
+                B2BKeyFactorModuleAiInsight,
+                "关键影响因素",
+                B2BKeyFactorFocusItems.Select(x => new
+                {
+                    factor = x.Factor,
+                    control_standard = x.ControlStandard,
+                    focus_level = x.HeatText
+                }));
+
+            yield return CreateDashboardModuleAiRequest(
+                payload,
                 B2BSignalModuleAiInsight,
                 "综合信号",
                 B2BExecutiveSignalItems.Select(x => new
@@ -2068,7 +2156,7 @@ namespace EW_Assistant.Views.Processes
         {
             return "请只基于 PROCESS_DATA_JSON 中的【"
                 + (moduleName ?? "图表模块")
-                + "】模块做图表短分析，优先使用 module_focus 中的 chart_items。输出一段自然中文，1-2 句，总字数控制在 80 字以内；结论优先，直接给出主要看点、风险或下一步动作。";
+                + "】模块做短分析，优先使用 module_focus 中的 chart_items。输出一段自然中文，1-2 句，总字数控制在 80 字以内；结论优先，直接给出主要看点、风险或下一步动作。";
         }
 
         private void UpdateAllModuleAiInsights(int runVersion, Action<ProcessDashboardModuleAiInsight> update)
@@ -2157,6 +2245,27 @@ namespace EW_Assistant.Views.Processes
                 IsAiReportReadyPulseActive = false;
         }
 
+        private string BuildMainProcessAiTask(ProcessAnalysisPayload payload)
+        {
+            var baseTask = payload?.ProcessTask ?? string.Empty;
+            var factorSummary = string.Join("；", B2BKeyFactorFocusItems
+                .Take(8)
+                .Select(x => (x.Factor ?? string.Empty)
+                    + "（"
+                    + (x.HeatText ?? string.Empty)
+                    + "，标准："
+                    + (x.ControlStandard ?? string.Empty)
+                    + "）"));
+
+            return baseTask
+                + "\n\n本轮报告请把工艺分析放在最前面，优先围绕关键影响因素、压力曲线跳变、关键过程指标波动和工位关注排行展开。"
+                + "日期覆盖、样本漏斗、记录数量只作为数据背景，用于说明可信度或限制，不作为主要结论。"
+                + "输出顺序建议为：关键影响因素判断、过程信号解读、风险优先级、下一步验证动作。"
+                + (string.IsNullOrWhiteSpace(factorSummary)
+                    ? string.Empty
+                    : "\n当前关键影响因素库：" + factorSummary);
+        }
+
         private async Task<bool> RunProcessAiAnalysisAsync(
             ProcessAnalysisPayload payload,
             int runVersion)
@@ -2177,7 +2286,7 @@ namespace EW_Assistant.Views.Processes
             try
             {
                 var markdown = await _processAnalysisWorkflowClient.GenerateMarkdownAsync(
-                    payload.ProcessTask,
+                    BuildMainProcessAiTask(payload),
                     payload.ProcessDataJson,
                     CancellationToken.None);
 
@@ -2857,12 +2966,46 @@ namespace EW_Assistant.Views.Processes
         public bool IsAvailable { get; set; }
     }
 
-    public sealed class ProcessFactorItem
+    public sealed class ProcessFactorItem : INotifyPropertyChanged
     {
-        public string Factor { get; set; } = string.Empty;
-        public string ControlStandard { get; set; } = string.Empty;
-        public string HeatText { get; set; } = string.Empty;
-        public Brush HeatBrush { get; set; } = Brushes.Transparent;
+        public event PropertyChangedEventHandler PropertyChanged;
+
+        public string Factor
+        {
+            get => _factor;
+            set => SetProperty(ref _factor, value ?? string.Empty, nameof(Factor));
+        }
+        private string _factor = string.Empty;
+
+        public string ControlStandard
+        {
+            get => _controlStandard;
+            set => SetProperty(ref _controlStandard, value ?? string.Empty, nameof(ControlStandard));
+        }
+        private string _controlStandard = string.Empty;
+
+        public string HeatText
+        {
+            get => _heatText;
+            set => SetProperty(ref _heatText, value ?? string.Empty, nameof(HeatText));
+        }
+        private string _heatText = string.Empty;
+
+        public Brush HeatBrush
+        {
+            get => _heatBrush;
+            set => SetProperty(ref _heatBrush, value ?? Brushes.Transparent, nameof(HeatBrush));
+        }
+        private Brush _heatBrush = Brushes.Transparent;
+
+        private void SetProperty<T>(ref T storage, T value, string propertyName)
+        {
+            if (EqualityComparer<T>.Default.Equals(storage, value))
+                return;
+
+            storage = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
     }
 
     public sealed class ProcessAnalysisVariantOption
