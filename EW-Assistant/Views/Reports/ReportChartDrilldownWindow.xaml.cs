@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
@@ -19,6 +20,19 @@ namespace EW_Assistant.Views.Reports
         }
 
         public ReportChartDrilldownViewModel ViewModel { get; }
+
+        private void ReportChartDrilldownWindow_Loaded(object sender, RoutedEventArgs e)
+        {
+            var workArea = SystemParameters.WorkArea;
+            MaxWidth = Math.Max(MinWidth, workArea.Width * 0.96);
+            MaxHeight = Math.Max(MinHeight, workArea.Height * 0.94);
+
+            Width = Math.Min(Width, MaxWidth);
+            Height = Math.Min(Height, MaxHeight);
+
+            Left = workArea.Left + Math.Max(0, (workArea.Width - Width) / 2);
+            Top = workArea.Top + Math.Max(0, (workArea.Height - Height) / 2);
+        }
 
         private void CloseWindowButton_Click(object sender, RoutedEventArgs e)
         {
@@ -106,6 +120,7 @@ namespace EW_Assistant.Views.Reports
                     : reportTitle + (string.IsNullOrWhiteSpace(safePoint.Label) ? string.Empty : " · " + safePoint.Label);
                 Summary = safePoint.Summary ?? string.Empty;
                 Metrics = (safePoint.Metrics ?? new List<ReportChartMetricItem>()).ToList();
+                DetailSections = (safePoint.DetailSections ?? new List<ReportChartDetailSection>()).ToList();
                 DetailTableView = safePoint.DetailTable != null ? safePoint.DetailTable.DefaultView : null;
             }
 
@@ -113,10 +128,12 @@ namespace EW_Assistant.Views.Reports
             public string Subtitle { get; }
             public string Summary { get; }
             public IList<ReportChartMetricItem> Metrics { get; }
+            public IList<ReportChartDetailSection> DetailSections { get; }
             public DataView DetailTableView { get; }
 
             public bool HasSummary => !string.IsNullOrWhiteSpace(Summary);
             public bool HasMetrics => Metrics != null && Metrics.Count > 0;
+            public bool HasDetailSections => DetailSections != null && DetailSections.Count > 0;
             public bool HasDetailTable => DetailTableView != null && DetailTableView.Count > 0;
         }
     }

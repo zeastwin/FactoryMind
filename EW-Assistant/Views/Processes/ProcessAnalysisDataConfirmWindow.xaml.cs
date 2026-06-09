@@ -31,10 +31,10 @@ namespace EW_Assistant.Views.Processes
         public string ProcessName => _process?.Name ?? "未选择工艺";
 
         public string ModeName =>
-            _mode == ProcessAnalysisMode.MultiMachineComparison ? "多机台对比" : "单机分析";
+            _mode == ProcessAnalysisMode.MultiMachineComparison ? "多设备对比" : "单机分析";
 
         public string WindowHeading =>
-            _mode == ProcessAnalysisMode.MultiMachineComparison ? "确认多机台对比路径" : "确认单机分析路径";
+            _mode == ProcessAnalysisMode.MultiMachineComparison ? "确认多设备对比路径" : "确认单机分析路径";
 
         public string SelectedVariantCode { get; private set; } = "LG";
 

@@ -318,7 +318,7 @@
                     </StackPanel>
 
                     <StackPanel x:Name="MultiMachinePanel" Visibility="Collapsed">
-                        <TextBlock Text="多机台对比路径"
+                        <TextBlock Text="多设备对比路径"
                                    FontSize="17"
                                    FontWeight="SemiBold"
                                    Foreground="#111827"/>

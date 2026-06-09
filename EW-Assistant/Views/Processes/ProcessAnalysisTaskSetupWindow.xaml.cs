@@ -127,7 +127,7 @@ namespace EW_Assistant.Views.Processes
         private static string FormatMode(ProcessAnalysisMode mode)
         {
             return mode == ProcessAnalysisMode.MultiMachineComparison
-                ? "多机台对比"
+                ? "多设备对比"
                 : "单机分析";
         }
     }

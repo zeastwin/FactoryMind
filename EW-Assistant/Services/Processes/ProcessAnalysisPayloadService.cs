@@ -25,6 +25,7 @@ namespace EW_Assistant.Services.Processes
         private const double ZeroValueTolerance = 0.0000000001;
         private const double TinyFloatPlaceholderTolerance = 1E-20;
         private const int MinimumValidPressureCurvePointCount = 20;
+        private const int RecentWindowActiveDateCount = 3;
         private const string MissingEffectiveJumpKind = "未出现有效跳变";
 
         private static readonly string[] HeightMetrics =
@@ -115,14 +116,22 @@ namespace EW_Assistant.Services.Processes
                 .Where(x => matchedSnSet.Contains(x.Sn))
                 .ToList();
             foreach (var outboundRecord in alignedOutboundRecords)
-                AddRecordMetricValues(metricValues, outboundRecord.Record);
+                AddRecordMetricValues(metricValues, outboundRecord.Record, outboundRecord.DateText);
 
             var outboundRecordCountByDate = BuildOutboundCountByDate(alignedOutboundRecords);
             var pressureCurveFileCountByDate = BuildPressureCountByDate(pressureFeatures);
             var processMetricStatistics = BuildProcessMetricStatistics(metricValues);
+            var dailyTrends = BuildDailyTrendsJson(
+                dates,
+                alignedOutboundRecords,
+                pressureFeatures);
+            var recentDateTexts = SelectRecentDateTexts(dailyTrends, RecentWindowActiveDateCount);
+            var periodSummary = BuildPeriodSummaryJson(dailyTrends);
+            var recentWindow = BuildRecentWindowJson(dailyTrends, recentDateTexts);
+            var recentAnomalies = BuildRecentAnomaliesJson(dailyTrends, metricValues.Values, recentDateTexts);
             var data = new JObject
             {
-                ["schema_version"] = "b2b_process_analysis_v2_5",
+                ["schema_version"] = "b2b_process_analysis_v2_6",
                 ["process"] = string.IsNullOrWhiteSpace(processName) ? "B2B" : processName,
                 ["analysis_mode"] = "single_variant_process_metric_analysis",
                 ["data_scope"] = new JObject
@@ -162,6 +171,10 @@ namespace EW_Assistant.Services.Processes
                         outboundRecordCountByDate,
                         pressureCurveFileCountByDate)
                 },
+                ["period_summary"] = periodSummary,
+                ["daily_trends"] = dailyTrends,
+                ["recent_window"] = recentWindow,
+                ["recent_anomalies"] = recentAnomalies,
                 ["process_metric_statistics"] = processMetricStatistics,
                 ["pressure_curve_statistics"] = BuildPressureCurveStatisticsJson(pressureFeatures),
                 ["data_limitations"] = BuildDataLimitations(processMetricStatistics)
@@ -289,6 +302,441 @@ namespace EW_Assistant.Services.Processes
             }
 
             return result;
+        }
+
+        private static JArray BuildDailyTrendsJson(
+            IReadOnlyList<DateTime> requestedDates,
+            IReadOnlyList<OutboundProcessRecord> alignedOutboundRecords,
+            IReadOnlyList<PressureCurveFeatureSummary> alignedPressureFeatures)
+        {
+            var alignedOutboundCountByDate = BuildDateCountDictionary((alignedOutboundRecords ?? Array.Empty<OutboundProcessRecord>()).Select(x => x.DateText));
+            var alignedUniqueSnByDate = BuildUniqueSnCountByDate(alignedOutboundRecords);
+
+            var alignedPressureCountByDate = BuildDateCountDictionary((alignedPressureFeatures ?? Array.Empty<PressureCurveFeatureSummary>()).Select(x => x.DateText));
+            var alignedPressureByDate = (alignedPressureFeatures ?? Array.Empty<PressureCurveFeatureSummary>())
+                .GroupBy(x => x.DateText ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(x => x.Key, x => x.ToList(), StringComparer.OrdinalIgnoreCase);
+
+            var allDateTexts = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var date in requestedDates ?? Array.Empty<DateTime>())
+                allDateTexts.Add(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            foreach (var key in alignedOutboundCountByDate.Keys)
+                allDateTexts.Add(key);
+            foreach (var key in alignedPressureCountByDate.Keys)
+                allDateTexts.Add(key);
+
+            var result = new JArray();
+            foreach (var dateText in allDateTexts)
+            {
+                var alignedOutbound = GetDateCount(alignedOutboundCountByDate, dateText);
+                var alignedPressure = GetDateCount(alignedPressureCountByDate, dateText);
+                if (alignedOutbound == 0 && alignedPressure == 0)
+                    continue;
+
+                List<PressureCurveFeatureSummary> alignedDatePressure;
+                if (!alignedPressureByDate.TryGetValue(dateText ?? string.Empty, out alignedDatePressure))
+                    alignedDatePressure = new List<PressureCurveFeatureSummary>();
+
+                var alignedNormalJump = alignedDatePressure.Count(x => string.Equals(x.JumpKind, "正常跳变", StringComparison.Ordinal));
+                var alignedAbnormalJump = alignedDatePressure.Count(x => string.Equals(x.JumpKind, "异常跳变", StringComparison.Ordinal));
+                var alignedMissingJump = alignedDatePressure.Count(x => string.Equals(x.JumpKind, MissingEffectiveJumpKind, StringComparison.Ordinal));
+                var alignedConcern = alignedAbnormalJump + alignedMissingJump;
+
+                result.Add(new JObject
+                {
+                    ["date"] = dateText,
+                    ["outbound_records"] = alignedOutbound,
+                    ["matched_unique_sn"] = GetDateCount(alignedUniqueSnByDate, dateText),
+                    ["pressure_curve_files"] = alignedPressure,
+                    ["normal_jump"] = alignedNormalJump,
+                    ["abnormal_jump"] = alignedAbnormalJump,
+                    ["missing_effective_jump"] = alignedMissingJump,
+                    ["concern_curve_count"] = alignedConcern,
+                    ["concern_curve_rate"] = ToNumberToken(RatePercent(alignedConcern, alignedPressure)),
+                    ["top_concern_station"] = BuildTopConcernStationText(alignedDatePressure)
+                });
+            }
+
+            return result;
+        }
+
+        private static SortedDictionary<string, int> BuildUniqueSnCountByDate(IEnumerable<OutboundProcessRecord> records)
+        {
+            var result = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var group in (records ?? Enumerable.Empty<OutboundProcessRecord>())
+                .Where(x => !string.IsNullOrWhiteSpace(x.DateText))
+                .GroupBy(x => x.DateText, StringComparer.OrdinalIgnoreCase))
+            {
+                result[group.Key] = group
+                    .Where(x => !string.IsNullOrWhiteSpace(x.Sn))
+                    .Select(x => x.Sn)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Count();
+            }
+
+            return result;
+        }
+
+        private static JObject BuildPeriodSummaryJson(JArray dailyTrends)
+        {
+            var days = (dailyTrends ?? new JArray()).OfType<JObject>().ToList();
+            var pressure = days.Sum(x => GetJsonInt(x["pressure_curve_files"]));
+            var concern = days.Sum(x => GetJsonInt(x["concern_curve_count"]));
+            var outbound = days.Sum(x => GetJsonInt(x["outbound_records"]));
+
+            return new JObject
+            {
+                ["active_date_count"] = days.Count,
+                ["first_data_date"] = days.Count == 0 ? string.Empty : TokenText(days.First()["date"]),
+                ["latest_data_date"] = days.Count == 0 ? string.Empty : TokenText(days.Last()["date"]),
+                ["outbound_records"] = outbound,
+                ["pressure_curve_files"] = pressure,
+                ["concern_curve_count"] = concern,
+                ["concern_curve_rate"] = ToNumberToken(RatePercent(concern, pressure)),
+                ["aligned_pressure_curve_files"] = pressure,
+                ["aligned_concern_curve_count"] = concern,
+                ["aligned_concern_curve_rate"] = ToNumberToken(RatePercent(concern, pressure))
+            };
+        }
+
+        private static IReadOnlyList<string> SelectRecentDateTexts(JArray dailyTrends, int maxCount)
+        {
+            return (dailyTrends ?? new JArray()).OfType<JObject>()
+                .Where(x => GetJsonInt(x["outbound_records"]) >= 5
+                    && GetJsonInt(x["pressure_curve_files"]) >= 5)
+                .Select(x => TokenText(x["date"]))
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .OrderByDescending(x => x, StringComparer.OrdinalIgnoreCase)
+                .Take(Math.Max(1, maxCount))
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        private static JObject BuildRecentWindowJson(JArray dailyTrends, IReadOnlyList<string> recentDateTexts)
+        {
+            var recentSet = new HashSet<string>(recentDateTexts ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+            var allDays = (dailyTrends ?? new JArray()).OfType<JObject>().ToList();
+            var recentDays = allDays
+                .Where(x => recentSet.Contains(TokenText(x["date"])))
+                .OrderBy(x => TokenText(x["date"]), StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var periodPressure = allDays.Sum(x => GetJsonInt(x["pressure_curve_files"]));
+            var periodConcern = allDays.Sum(x => GetJsonInt(x["concern_curve_count"]));
+            var recentPressure = recentDays.Sum(x => GetJsonInt(x["pressure_curve_files"]));
+            var recentConcern = recentDays.Sum(x => GetJsonInt(x["concern_curve_count"]));
+            var recentOutbound = recentDays.Sum(x => GetJsonInt(x["outbound_records"]));
+            var periodRate = RatePercent(periodConcern, periodPressure);
+            var recentRate = RatePercent(recentConcern, recentPressure);
+            var rateDelta = recentRate - periodRate;
+
+            var statusCode = "stable";
+            var statusText = "近期稳定";
+            if (recentDays.Count == 0)
+            {
+                statusCode = string.Empty;
+                statusText = string.Empty;
+            }
+            else if (recentRate >= Math.Max(20, periodRate + 10))
+            {
+                statusCode = "risk";
+                statusText = "近期风险";
+            }
+            else if (recentRate >= Math.Max(10, periodRate + 5))
+            {
+                statusCode = "watch";
+                statusText = "近期关注";
+            }
+
+            return new JObject
+            {
+                ["window_active_date_count"] = recentDays.Count,
+                ["start"] = recentDays.Count == 0 ? string.Empty : TokenText(recentDays.First()["date"]),
+                ["end"] = recentDays.Count == 0 ? string.Empty : TokenText(recentDays.Last()["date"]),
+                ["status_code"] = statusCode,
+                ["status_text"] = statusText,
+                ["outbound_records"] = recentOutbound,
+                ["pressure_curve_files"] = recentPressure,
+                ["concern_curve_count"] = recentConcern,
+                ["concern_curve_rate"] = ToNumberToken(recentRate),
+                ["period_concern_curve_rate"] = ToNumberToken(periodRate),
+                ["concern_rate_delta"] = ToNumberToken(rateDelta),
+                ["summary"] = BuildRecentWindowSummary(recentDays.Count, recentRate, periodRate, statusText)
+            };
+        }
+
+        private static JArray BuildRecentAnomaliesJson(
+            JArray dailyTrends,
+            IEnumerable<MetricAccumulator> metrics,
+            IReadOnlyList<string> recentDateTexts)
+        {
+            var allDays = (dailyTrends ?? new JArray()).OfType<JObject>().ToList();
+            var recentSet = new HashSet<string>(recentDateTexts ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+            var recentDays = allDays
+                .Where(x => recentSet.Contains(TokenText(x["date"])))
+                .ToList();
+            var periodPressure = allDays.Sum(x => GetJsonInt(x["pressure_curve_files"]));
+            var periodConcern = allDays.Sum(x => GetJsonInt(x["concern_curve_count"]));
+            var baselineConcernRate = RatePercent(periodConcern, periodPressure);
+
+            var candidates = new List<RecentAnomalyCandidate>();
+            foreach (var day in recentDays)
+            {
+                var dateText = TokenText(day["date"]);
+                var pressure = GetJsonInt(day["pressure_curve_files"]);
+                var concern = GetJsonInt(day["concern_curve_count"]);
+                var concernRate = GetJsonDouble(day["concern_curve_rate"]);
+
+                if (pressure >= 5 && concern > 0 && (concernRate >= Math.Max(10, baselineConcernRate + 5) || concern >= 5))
+                {
+                    candidates.Add(new RecentAnomalyCandidate
+                    {
+                        DateText = dateText,
+                        Dimension = "压力曲线",
+                        Issue = "异常/未有效跳变占比升高",
+                        CurrentValueText = FormatPercentText(concernRate),
+                        BaselineText = FormatPercentText(baselineConcernRate),
+                        SampleText = "关注曲线 " + concern.ToString(CultureInfo.InvariantCulture) + " / " + pressure.ToString(CultureInfo.InvariantCulture),
+                        FocusObjectText = TokenText(day["top_concern_station"]),
+                        Evidence = "对齐完整曲线中，关注曲线 " + concern.ToString(CultureInfo.InvariantCulture) + " / " + pressure.ToString(CultureInfo.InvariantCulture)
+                            + "，占 " + FormatPercentText(concernRate)
+                            + "；全周期基线 " + FormatPercentText(baselineConcernRate) + "。"
+                            + BuildStationSuffix(TokenText(day["top_concern_station"])),
+                        Severity = concernRate >= Math.Max(20, baselineConcernRate + 10) ? "高" : "中",
+                        SeverityScore = 50 + concernRate + Math.Max(0, concernRate - baselineConcernRate),
+                        ActionHint = "优先按日期和工位复核压力曲线上升段、跳变点和平台段。"
+                    });
+                }
+            }
+
+            AddRecentMetricAnomalies(candidates, metrics, recentSet);
+
+            var result = new JArray();
+            foreach (var item in candidates
+                .OrderByDescending(x => x.SeverityScore)
+                .ThenByDescending(x => x.DateText, StringComparer.OrdinalIgnoreCase)
+                .Take(12))
+            {
+                result.Add(new JObject
+                {
+                    ["date"] = item.DateText,
+                    ["dimension"] = item.Dimension,
+                    ["issue"] = item.Issue,
+                    ["severity"] = item.Severity,
+                    ["severity_score"] = ToNumberToken(item.SeverityScore),
+                    ["current_value"] = item.CurrentValueText,
+                    ["baseline"] = item.BaselineText,
+                    ["sample"] = item.SampleText,
+                    ["focus_object"] = item.FocusObjectText,
+                    ["evidence"] = item.Evidence,
+                    ["action_hint"] = item.ActionHint
+                });
+            }
+
+            return result;
+        }
+
+        private static void AddRecentMetricAnomalies(
+            ICollection<RecentAnomalyCandidate> candidates,
+            IEnumerable<MetricAccumulator> metrics,
+            HashSet<string> recentDateSet)
+        {
+            if (candidates == null || recentDateSet == null || recentDateSet.Count == 0)
+                return;
+
+            foreach (var metric in metrics ?? Enumerable.Empty<MetricAccumulator>())
+            {
+                if (metric == null || metric.Values.Count < MinimumMetricSampleCount)
+                    continue;
+
+                var ordered = metric.Values
+                    .Where(x => !double.IsNaN(x) && !double.IsInfinity(x))
+                    .OrderBy(x => x)
+                    .ToList();
+                if (ordered.Count < MinimumMetricSampleCount)
+                    continue;
+
+                var zeroRatio = ordered.Count == 0 ? 0 : (double)ordered.Count(IsZeroLike) / ordered.Count;
+                var tinyRatio = ordered.Count == 0 ? 0 : (double)ordered.Count(IsTinyFloatPlaceholder) / ordered.Count;
+                var fieldRole = ResolveFieldRole(metric.Name, zeroRatio, tinyRatio, CountUniqueRoundedValues(ordered));
+                if (string.Equals(fieldRole, "placeholder_or_inactive", StringComparison.Ordinal)
+                    || string.Equals(fieldRole, "tiny_float_placeholder", StringComparison.Ordinal)
+                    || string.Equals(fieldRole, "fixed_or_constant", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var p10 = Percentile(ordered, 0.10);
+                var p90 = Percentile(ordered, 0.90);
+                if (!p10.HasValue || !p90.HasValue)
+                    continue;
+
+                var rangeWidth = Math.Max(Math.Abs(p90.Value - p10.Value), 0.000001);
+                foreach (var pair in metric.ValuesByDate)
+                {
+                    if (!recentDateSet.Contains(pair.Key))
+                        continue;
+
+                    var dailyValues = (pair.Value ?? new List<double>())
+                        .Where(x => !double.IsNaN(x) && !double.IsInfinity(x))
+                        .OrderBy(x => x)
+                        .ToList();
+                    if (dailyValues.Count < 3)
+                        continue;
+
+                    var median = Percentile(dailyValues, 0.50);
+                    if (!median.HasValue)
+                        continue;
+
+                    var direction = string.Empty;
+                    var distance = 0.0;
+                    if (median.Value > p90.Value)
+                    {
+                        direction = "高于";
+                        distance = median.Value - p90.Value;
+                    }
+                    else if (median.Value < p10.Value)
+                    {
+                        direction = "低于";
+                        distance = p10.Value - median.Value;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(direction))
+                        continue;
+
+                    var severityScore = 45 + Math.Min(45, distance / rangeWidth * 25);
+                    candidates.Add(new RecentAnomalyCandidate
+                    {
+                        DateText = pair.Key,
+                        Dimension = "过程指标",
+                        Issue = ShortMetricNameForPayload(metric.Name) + " 近期中位数偏离",
+                        CurrentValueText = FormatNumberText(median.Value),
+                        BaselineText = FormatNumberText(p10.Value) + " ~ " + FormatNumberText(p90.Value),
+                        SampleText = dailyValues.Count.ToString(CultureInfo.InvariantCulture) + " 条",
+                        FocusObjectText = metric.Category + " / " + ShortMetricNameForPayload(metric.Name),
+                        Evidence = metric.Category + "：" + ShortMetricNameForPayload(metric.Name)
+                            + " 当日中位数 " + FormatNumberText(median.Value)
+                            + "，" + direction + "全周期多数范围 "
+                            + FormatNumberText(p10.Value) + " ~ " + FormatNumberText(p90.Value)
+                            + "；当日样本 " + dailyValues.Count.ToString(CultureInfo.InvariantCulture) + " 条。",
+                        Severity = severityScore >= 70 ? "高" : "中",
+                        SeverityScore = severityScore,
+                        ActionHint = "建议结合该日期批次、工位和现场换型/维护记录确认是否存在过程漂移。"
+                    });
+                }
+            }
+        }
+
+        private static string BuildTopConcernStationText(IReadOnlyList<PressureCurveFeatureSummary> pressureFeatures)
+        {
+            var top = (pressureFeatures ?? Array.Empty<PressureCurveFeatureSummary>())
+                .Where(x => IsConcernJumpKind(x.JumpKind))
+                .GroupBy(x => string.IsNullOrWhiteSpace(x.Station) ? "unknown" : x.Station, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(x => x.Count())
+                .ThenBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+            if (top == null)
+                return string.Empty;
+
+            return top.Key + " " + top.Count().ToString(CultureInfo.InvariantCulture) + " 条";
+        }
+
+        private static bool IsConcernJumpKind(string jumpKind)
+        {
+            return string.Equals(jumpKind, "异常跳变", StringComparison.Ordinal)
+                || string.Equals(jumpKind, MissingEffectiveJumpKind, StringComparison.Ordinal);
+        }
+
+        private static string BuildStationSuffix(string stationText)
+        {
+            return string.IsNullOrWhiteSpace(stationText)
+                ? string.Empty
+                : " 主要集中：" + stationText + "。";
+        }
+
+        private static string BuildRecentWindowSummary(
+            int dayCount,
+            double recentRate,
+            double periodRate,
+            string statusText)
+        {
+            if (dayCount <= 0)
+                return string.Empty;
+
+            return statusText + "：最近 " + dayCount.ToString(CultureInfo.InvariantCulture)
+                + " 个有效生产日对齐完整曲线关注率 " + FormatPercentText(recentRate)
+                + "，全周期基线 " + FormatPercentText(periodRate) + "。";
+        }
+
+        private static double RatePercent(int numerator, int denominator)
+        {
+            if (denominator <= 0)
+                return 0;
+
+            return Math.Round(Math.Max(0, numerator) * 100.0 / denominator, 3);
+        }
+
+        private static int GetJsonInt(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null)
+                return 0;
+
+            if (token.Type == JTokenType.Integer || token.Type == JTokenType.Float)
+                return Convert.ToInt32(Math.Round(token.Value<double>()));
+
+            int value;
+            return int.TryParse(TokenText(token), NumberStyles.Any, CultureInfo.InvariantCulture, out value)
+                ? value
+                : 0;
+        }
+
+        private static double GetJsonDouble(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null)
+                return 0;
+
+            if (token.Type == JTokenType.Integer || token.Type == JTokenType.Float)
+                return token.Value<double>();
+
+            double value;
+            return double.TryParse(TokenText(token), NumberStyles.Any, CultureInfo.InvariantCulture, out value)
+                ? value
+                : 0;
+        }
+
+        private static string FormatPercentText(double value)
+        {
+            return Math.Max(0, value).ToString("0.#", CultureInfo.InvariantCulture) + "%";
+        }
+
+        private static string FormatNumberText(double value)
+        {
+            return value.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+
+        private static string TokenText(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null)
+                return string.Empty;
+
+            if (token.Type == JTokenType.Float)
+                return token.Value<double>().ToString("0.###", CultureInfo.InvariantCulture);
+
+            return token.Type == JTokenType.String
+                ? token.Value<string>() ?? string.Empty
+                : token.ToString(Formatting.None);
+        }
+
+        private static string ShortMetricNameForPayload(string metric)
+        {
+            var text = (metric ?? string.Empty)
+                .Replace("S2_", string.Empty)
+                .Replace("B2B", string.Empty)
+                .Trim('_', ' ', '-');
+            if (string.IsNullOrWhiteSpace(text))
+                return "过程指标";
+
+            return text.Length <= 18 ? text : text.Substring(0, 18) + "...";
         }
 
         private static JArray BuildProcessMetricStatistics(Dictionary<string, MetricAccumulator> metricValues)
@@ -663,7 +1111,7 @@ namespace EW_Assistant.Services.Processes
             return limitations;
         }
 
-        private static void AddRecordMetricValues(IDictionary<string, MetricAccumulator> metrics, IDictionary<string, string> record)
+        private static void AddRecordMetricValues(IDictionary<string, MetricAccumulator> metrics, IDictionary<string, string> record, string dateText)
         {
             if (record == null)
                 return;
@@ -695,6 +1143,17 @@ namespace EW_Assistant.Services.Processes
                 }
 
                 metric.Values.Add(value);
+                if (!string.IsNullOrWhiteSpace(dateText))
+                {
+                    if (!metric.ValuesByDate.TryGetValue(dateText, out var dateValues))
+                    {
+                        dateValues = new List<double>();
+                        metric.ValuesByDate[dateText] = dateValues;
+                    }
+
+                    dateValues.Add(value);
+                }
+
                 if (!string.IsNullOrWhiteSpace(station))
                 {
                     if (!metric.ValuesByStation.TryGetValue(station, out var stationValues))
@@ -1399,8 +1858,25 @@ namespace EW_Assistant.Services.Processes
             public string Name { get; set; } = string.Empty;
             public string Source { get; set; } = string.Empty;
             public List<double> Values { get; } = new List<double>();
+            public Dictionary<string, List<double>> ValuesByDate { get; } =
+                new Dictionary<string, List<double>>(StringComparer.OrdinalIgnoreCase);
             public Dictionary<string, List<double>> ValuesByStation { get; } =
                 new Dictionary<string, List<double>>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private sealed class RecentAnomalyCandidate
+        {
+            public string DateText { get; set; } = string.Empty;
+            public string Dimension { get; set; } = string.Empty;
+            public string Issue { get; set; } = string.Empty;
+            public string Severity { get; set; } = string.Empty;
+            public double SeverityScore { get; set; }
+            public string CurrentValueText { get; set; } = string.Empty;
+            public string BaselineText { get; set; } = string.Empty;
+            public string SampleText { get; set; } = string.Empty;
+            public string FocusObjectText { get; set; } = string.Empty;
+            public string Evidence { get; set; } = string.Empty;
+            public string ActionHint { get; set; } = string.Empty;
         }
 
         private sealed class PressureCurveFeatureSummary

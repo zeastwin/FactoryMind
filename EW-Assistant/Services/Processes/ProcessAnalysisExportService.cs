@@ -67,7 +67,6 @@ namespace EW_Assistant.Services.Processes
             string dateRangeText,
             ProcessAnalysisPdfReportSnapshot snapshot)
         {
-            var dateChart = BuildDateCoverageChart(snapshot);
             var jumpChart = BuildJumpStructureChart(snapshot);
             var metricChart = BuildMetricVolatilityChart(snapshot);
 
@@ -145,7 +144,7 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
             sb.AppendLine("</section>");
 
             AppendKpis(sb, snapshot);
-            AppendCharts(sb, dateChart, jumpChart, metricChart, snapshot);
+            AppendCharts(sb, jumpChart, metricChart, snapshot);
             AppendMetricHighlights(sb, snapshot);
             AppendInsights(sb, snapshot);
             AppendKeyFactors(sb, snapshot);
@@ -225,14 +224,12 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
 
         private static void AppendCharts(
             StringBuilder sb,
-            ReportChartDefinition dateChart,
             ReportChartDefinition jumpChart,
             ReportChartDefinition metricChart,
             ProcessAnalysisPdfReportSnapshot snapshot)
         {
             var charts = new[]
             {
-                new { Chart = dateChart, Width = 520, Height = 300, Full = false, Insight = FindModuleInsight(snapshot, "日期覆盖") },
                 new { Chart = jumpChart, Width = 520, Height = 300, Full = false, Insight = FindModuleInsight(snapshot, "压力曲线") },
                 new { Chart = metricChart, Width = 860, Height = 320, Full = true, Insight = FindModuleInsight(snapshot, "指标波动") ?? FindModuleInsight(snapshot, "关键过程") }
             }.Where(x => x.Chart != null).ToList();
@@ -332,30 +329,6 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
 
             sb.AppendLine("</div>");
             sb.AppendLine("</section>");
-        }
-
-        private static ReportChartDefinition BuildDateCoverageChart(ProcessAnalysisPdfReportSnapshot snapshot)
-        {
-            var items = snapshot?.DateCoverageItems?
-                .Where(x => x != null && !string.IsNullOrWhiteSpace(x.DateText) && !string.Equals(x.DateText, "暂无数据", StringComparison.Ordinal))
-                .ToList();
-            if (items == null || items.Count == 0)
-                return null;
-
-            return new ReportChartDefinition
-            {
-                Title = "日期覆盖趋势",
-                Subtitle = "最近有效日期内出站记录与压力曲线数量",
-                Kind = ReportChartKind.StackedBar,
-                ValueFormat = ReportChartValueFormat.Number,
-                Labels = items.Select(x => x.DateText).ToList(),
-                EmptyHint = "暂无日期覆盖数据",
-                Series = new List<ReportChartSeriesDefinition>
-                {
-                    CreateSeries("出站记录", "#2563EB", items.Select(x => ParseCount(x.OutboundText))),
-                    CreateSeries("压力曲线", "#14B8A6", items.Select(x => ParseCount(x.PressureText)))
-                }
-            };
         }
 
         private static ReportChartDefinition BuildJumpStructureChart(ProcessAnalysisPdfReportSnapshot snapshot)
@@ -577,7 +550,6 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
     {
         public ProcessAnalysisPdfReportSnapshot()
         {
-            DateCoverageItems = new List<ProcessAnalysisPdfDateCoverageItem>();
             JumpItems = new List<ProcessAnalysisPdfJumpItem>();
             MetricItems = new List<ProcessAnalysisPdfMetricItem>();
             Insights = new List<ProcessAnalysisPdfInsightItem>();
@@ -591,19 +563,11 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
         public string UniqueSnText { get; set; }
         public string ActiveDateText { get; set; }
         public string MetricCountText { get; set; }
-        public IList<ProcessAnalysisPdfDateCoverageItem> DateCoverageItems { get; set; }
         public IList<ProcessAnalysisPdfJumpItem> JumpItems { get; set; }
         public IList<ProcessAnalysisPdfMetricItem> MetricItems { get; set; }
         public IList<ProcessAnalysisPdfInsightItem> Insights { get; set; }
         public IList<ProcessAnalysisPdfKeyFactorItem> KeyFactors { get; set; }
         public IList<ProcessAnalysisPdfModuleInsightItem> ModuleInsights { get; set; }
-    }
-
-    public sealed class ProcessAnalysisPdfDateCoverageItem
-    {
-        public string DateText { get; set; }
-        public string OutboundText { get; set; }
-        public string PressureText { get; set; }
     }
 
     public sealed class ProcessAnalysisPdfJumpItem
