@@ -216,6 +216,7 @@
     <Compile Include="Services\Processes\ProcessBarcodeDataService.cs" />
     <Compile Include="Services\Processes\ProcessDataSourceConfig.cs" />
     <Compile Include="Services\Processes\ProcessDataSourceConfigService.cs" />
+    <Compile Include="Services\Processes\ProcessFactorBackgroundService.cs" />
     <Compile Include="Services\Processes\ProcessFactorStandardService.cs" />
     <Compile Include="Services\Processes\ProcessAnalysisExportService.cs" />
     <Compile Include="Services\Processes\ProcessAnalysisPayloadService.cs" />

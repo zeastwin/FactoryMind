@@ -565,6 +565,7 @@ namespace EW_Assistant.Views.Processes
         private FixedProcessParameterWindow _fixedParameterWindow;
         private ProcessMetricStatisticsWindow _metricStatisticsWindow;
         private readonly ProcessDataSourceConfigService _processConfigService = new ProcessDataSourceConfigService();
+        private readonly ProcessFactorBackgroundService _factorBackgroundService = new ProcessFactorBackgroundService();
         private readonly ProcessFactorStandardService _factorStandardService = new ProcessFactorStandardService();
         private readonly ProcessAnalysisPayloadService _processAnalysisPayloadService = new ProcessAnalysisPayloadService();
         private readonly ProcessAnalysisWorkflowClient _processAnalysisWorkflowClient = new ProcessAnalysisWorkflowClient();
@@ -936,6 +937,7 @@ namespace EW_Assistant.Views.Processes
             AddFactor("BTB 来料尺寸", "长宽尺寸", "待确认", "#F59E0B");
             AddFactor("CT", "单工艺 CT", "待确认", "#F59E0B");
             ApplySavedFactorStandards();
+            ApplyFactorBackgrounds();
 
             DataSourceStatusText = "待接入";
             RuleStatusText = "待确认";
@@ -2289,6 +2291,16 @@ namespace EW_Assistant.Views.Processes
                     CreateDetailItem("管控标准", factor.ControlStandard, factor.HeatBrush))
             };
 
+            if (factor.HasBackground)
+            {
+                sections.Add(CreateDetailSection(
+                    "工艺背景",
+                    string.IsNullOrWhiteSpace(factor.BackgroundMeaning)
+                        ? "来自关键因子背景信息采集表，用于解释这个因子在现场分析中的含义。"
+                        : factor.BackgroundMeaning,
+                    BuildFactorBackgroundDetailItems(factor).ToArray()));
+            }
+
             if (!string.IsNullOrWhiteSpace(factor.EvidenceText))
             {
                 sections.Add(CreateDetailSection(
@@ -2306,6 +2318,27 @@ namespace EW_Assistant.Views.Processes
                 CreateDetailItem("下一步", BuildFactorReviewHint(factor), factor.HeatBrush)));
 
             return sections;
+        }
+
+        private static IEnumerable<ReportChartDetailItem> BuildFactorBackgroundDetailItems(ProcessFactorItem factor)
+        {
+            if (factor == null)
+                yield break;
+
+            if (!string.IsNullOrWhiteSpace(factor.BackgroundImportance))
+                yield return CreateDetailItem("为什么重要", factor.BackgroundImportance, factor.HeatBrush);
+
+            if (!string.IsNullOrWhiteSpace(factor.BackgroundNormalReading))
+                yield return CreateDetailItem("正常表现", factor.BackgroundNormalReading, factor.HeatBrush);
+
+            if (!string.IsNullOrWhiteSpace(factor.BackgroundAbnormalReading))
+                yield return CreateDetailItem("异常表现", factor.BackgroundAbnormalReading, factor.HeatBrush);
+
+            if (!string.IsNullOrWhiteSpace(factor.BackgroundDirectionMeaning))
+                yield return CreateDetailItem("变化含义", factor.BackgroundDirectionMeaning, factor.HeatBrush);
+
+            if (!string.IsNullOrWhiteSpace(factor.BackgroundFirstCheck))
+                yield return CreateDetailItem("优先查看", factor.BackgroundFirstCheck, factor.HeatBrush);
         }
 
         private List<ReportChartDetailSection> BuildKeyFactorsDetailSections()
@@ -2334,12 +2367,45 @@ namespace EW_Assistant.Views.Processes
                     .ToList()
             });
 
+            var backgroundItems = focusItems
+                .Where(x => x.HasBackground)
+                .Take(5)
+                .Select(x => CreateDetailItem(
+                    x.Factor,
+                    BuildFactorBackgroundSummary(x),
+                    x.HeatBrush))
+                .ToList();
+            if (backgroundItems.Count > 0)
+            {
+                sections.Add(new ReportChartDetailSection
+                {
+                    Title = "工艺背景",
+                    Summary = "来自关键因子背景信息采集表，用来帮助理解命中因子的现场含义。",
+                    Items = backgroundItems
+                });
+            }
+
             sections.Add(CreateDetailSection(
                 "建议动作",
                 "关键影响因素是解释框架，不直接等同异常。真正判断近期生产状态时，应和近期趋势、异常榜、指标波动一起看。",
                 CreateDetailItem("查看顺序", "先看近期生产状态，再看异常榜，最后回到关键影响因素解释原因。", CreateBrush("#F59E0B"))));
 
             return sections;
+        }
+
+        private static string BuildFactorBackgroundSummary(ProcessFactorItem factor)
+        {
+            if (factor == null)
+                return string.Empty;
+
+            var meaning = factor.BackgroundMeaning ?? string.Empty;
+            var firstCheck = factor.BackgroundFirstCheck ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(meaning))
+                return string.IsNullOrWhiteSpace(firstCheck) ? string.Empty : "优先查看：" + firstCheck;
+
+            return string.IsNullOrWhiteSpace(firstCheck)
+                ? meaning
+                : meaning + " 优先查看：" + firstCheck;
         }
 
         private static string BuildRecentAnomalyFocusText(ProcessDashboardRecentAnomalyItem anomaly)
@@ -2465,6 +2531,9 @@ namespace EW_Assistant.Views.Processes
         {
             if (factor == null)
                 return "结合当前看板其它模块继续查看。";
+
+            if (!string.IsNullOrWhiteSpace(factor.BackgroundFirstCheck))
+                return factor.BackgroundFirstCheck;
 
             var name = factor.Factor ?? string.Empty;
             if (TextContains(name, "压力") || TextContains(name, "跳变"))
@@ -3000,6 +3069,7 @@ namespace EW_Assistant.Views.Processes
                 return false;
             }
 
+            ApplyFactorBackgrounds();
             LoadCurrentProcessDataConfig();
             if (_currentDataConfig == null || !_currentDataConfig.HasQueryPath)
             {
@@ -3045,7 +3115,87 @@ namespace EW_Assistant.Views.Processes
         private static string BuildOverallAiInsightTask()
         {
             return "你是现场工艺分析专家。请只基于 PROCESS_DATA_JSON 中的 rule_fact_pack 输出洞察内容，不要输出标题，不要重新判定异常，不要新增缺少数据支持的根因，不要输出置信度，不要写长报告。"
+                + "其中 process_factor_backgrounds 是工艺背景，只用于解释因子含义、异常表现和排查路径，不能当作本轮观测数据或已确认根因。"
                 + "输出 3-5 条短 bullet，总字数控制在 220 字以内。重点说明：最值得先看的异常、可能关联的信号、优先排查路径、还需要补充确认的信息。";
+        }
+
+        private IEnumerable<object> BuildKeyFactorEvidenceForAi(IEnumerable<ProcessFactorItem> factors, bool includeEvidenceItems)
+        {
+            foreach (var factor in factors ?? Enumerable.Empty<ProcessFactorItem>())
+            {
+                if (factor == null)
+                    continue;
+
+                yield return new
+                {
+                    factor = factor.Factor,
+                    focus_level = factor.HeatText,
+                    data_summary = factor.DataSummaryText,
+                    primary_evidence = factor.EvidenceText,
+                    control_standard = factor.ControlStandard,
+                    background = BuildFactorBackgroundForAi(factor),
+                    evidence = includeEvidenceItems
+                        ? factor.EvidenceItems.Select(e => new
+                        {
+                            source = e.Source,
+                            name = e.Name,
+                            value = e.Value,
+                            detail = e.Detail
+                        }).ToList()
+                        : null
+                };
+            }
+        }
+
+        private IEnumerable<object> BuildFactorBackgroundsForAi(IEnumerable<ProcessFactorItem> factors = null)
+        {
+            foreach (var factor in factors ?? KeyFactors)
+            {
+                var background = BuildFactorBackgroundForAi(factor);
+                if (background != null)
+                    yield return background;
+            }
+        }
+
+        private IEnumerable<object> BuildModuleRelatedFactorBackgrounds(string moduleName)
+        {
+            var name = moduleName ?? string.Empty;
+            IEnumerable<ProcessFactorItem> factors = KeyFactors;
+
+            if (TextContains(name, "压力曲线") || TextContains(name, "跳变"))
+            {
+                factors = KeyFactors.Where(x =>
+                    TextContains(x?.Factor, "压力")
+                    || TextContains(x?.Factor, "跳变")
+                    || TextContains(x?.Factor, "模组位置"));
+            }
+            else if (TextContains(name, "关键过程指标"))
+            {
+                factors = KeyFactors.Where(x =>
+                    !TextContains(x?.Factor, "压力曲线")
+                    && !TextContains(x?.Factor, "跳变"));
+            }
+
+            return BuildFactorBackgroundsForAi(factors);
+        }
+
+        private static object BuildFactorBackgroundForAi(ProcessFactorItem factor)
+        {
+            if (factor == null || !factor.HasBackground)
+                return null;
+
+            return new
+            {
+                factor = factor.Factor,
+                source_note = "来自关键因子背景信息采集表，仅作为工艺背景，不代表本轮观测数据或已确认根因。",
+                control_standard_from_table = factor.BackgroundControlStandard,
+                meaning = factor.BackgroundMeaning,
+                importance = factor.BackgroundImportance,
+                normal_reading = factor.BackgroundNormalReading,
+                abnormal_reading = factor.BackgroundAbnormalReading,
+                direction_meaning = factor.BackgroundDirectionMeaning,
+                first_check = factor.BackgroundFirstCheck
+            };
         }
 
         private string BuildOverallAiInsightDataJson(ProcessAnalysisPayload payload)
@@ -3106,13 +3256,8 @@ namespace EW_Assistant.Views.Processes
                         typical_range = x.RangeText,
                         relative_fluctuation = FormatPercent(x.PercentValue)
                     }).ToList()),
-                    ["key_factor_evidence"] = JToken.FromObject(B2BKeyFactorFocusItems.Take(6).Select(x => new
-                    {
-                        factor = x.Factor,
-                        focus_level = x.HeatText,
-                        data_summary = x.DataSummaryText,
-                        primary_evidence = x.EvidenceText
-                    }).ToList())
+                    ["key_factor_evidence"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(6), false).ToList()),
+                    ["process_factor_backgrounds"] = JToken.FromObject(BuildFactorBackgroundsForAi())
                 }
             };
 
@@ -3127,6 +3272,7 @@ namespace EW_Assistant.Views.Processes
         private static string BuildAnomalyDiagnosisTask(ProcessDashboardRecentAnomalyItem anomaly)
         {
             return "你是现场工艺分析专家。请只基于 PROCESS_DATA_JSON 中的 anomaly_fact 输出【AI诊断】，不要新增缺少数据支持的根因，不要把待复核原因写成已确认原因。"
+                + "其中 process_factor_backgrounds 是工艺背景，只用于解释因子含义、异常表现和现场优先查看项，不能替代 anomaly_fact 中的规则数据。"
                 + "输出 300-500 字 Markdown，固定四段：现象判断、关联信号、优先排查、验证方法。"
                 + "诊断对象：" + ((anomaly?.Issue) ?? "近期异常") + "。";
         }
@@ -3209,13 +3355,8 @@ namespace EW_Assistant.Views.Processes
                         typical_range = x.RangeText,
                         relative_fluctuation = FormatPercent(x.PercentValue)
                     }).ToList()),
-                    ["key_factor_evidence"] = JToken.FromObject(B2BKeyFactorFocusItems.Take(6).Select(x => new
-                    {
-                        factor = x.Factor,
-                        focus_level = x.HeatText,
-                        data_summary = x.DataSummaryText,
-                        primary_evidence = x.EvidenceText
-                    }).ToList())
+                    ["key_factor_evidence"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(6), false).ToList()),
+                    ["process_factor_backgrounds"] = JToken.FromObject(BuildFactorBackgroundsForAi())
                 }
             };
 
@@ -3387,21 +3528,7 @@ namespace EW_Assistant.Views.Processes
                     payload,
                     B2BKeyFactorModuleAiInsight,
                     "关键影响因素",
-                    B2BKeyFactorFocusItems.Select(x => new
-                    {
-                        factor = x.Factor,
-                        data_summary = x.DataSummaryText,
-                        primary_evidence = x.EvidenceText,
-                        control_standard = x.ControlStandard,
-                        focus_level = x.HeatText,
-                        evidence = x.EvidenceItems.Select(e => new
-                        {
-                            source = e.Source,
-                            name = e.Name,
-                            value = e.Value,
-                            detail = e.Detail
-                        }).ToList()
-                    }));
+                    BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems, true));
             }
 
             yield return CreateDashboardModuleAiRequest(
@@ -3447,7 +3574,8 @@ namespace EW_Assistant.Views.Processes
                     ["active_dates"] = B2BActiveDateText,
                     ["metric_count"] = B2BMetricCountText
                 },
-                ["chart_items"] = JToken.FromObject((chartItems ?? Enumerable.Empty<object>()).ToList())
+                ["chart_items"] = JToken.FromObject((chartItems ?? Enumerable.Empty<object>()).ToList()),
+                ["related_factor_backgrounds"] = JToken.FromObject(BuildModuleRelatedFactorBackgrounds(moduleName).ToList())
             };
 
             return new DashboardModuleAiRequest
@@ -3463,7 +3591,7 @@ namespace EW_Assistant.Views.Processes
         {
             return "请只基于 PROCESS_DATA_JSON 中的【"
                 + (moduleName ?? "图表模块")
-                + "】模块做短分析，优先使用 module_focus 中的 chart_items。输出一段自然中文，1-2 句，总字数控制在 80 字以内；结论优先，聚焦主要看点或风险判断；涉及区间类数据时统一写“多数样本范围”。";
+                + "】模块做短分析，优先使用 module_focus 中的 chart_items。related_factor_backgrounds 和 chart_items.background 是工艺背景，只用于解释因子含义和排查路径，不能当作本轮观测数据。输出一段自然中文，1-2 句，总字数控制在 100 字以内；结论优先，聚焦主要看点或风险判断；涉及区间类数据时统一写“多数样本范围”。";
         }
 
         private void UpdateAllModuleAiInsights(int runVersion, Action<ProcessDashboardModuleAiInsight> update)
@@ -3559,6 +3687,7 @@ namespace EW_Assistant.Views.Processes
 
             return baseTask
                 + "\n\n本轮报告请把工艺分析放在最前面，优先围绕关键影响因素、压力曲线跳变和关键过程指标波动展开。"
+                + "PROCESS_DATA_JSON 中的 process_factor_backgrounds / key_factor_evidence.background 来自关键因子背景信息采集表，只用于解释因子含义、正常/异常表现和排查路径；本轮异常和趋势必须以规则数据、曲线和指标统计为准。"
                 + "输出顺序固定为：关键影响因素判断、过程信号解读、风险优先级。涉及区间类数据时统一写“多数样本范围”。"
                 + (string.IsNullOrWhiteSpace(factorSummary)
                     ? "\n当前文件未命中可展开分析的关键影响因子数据，关键影响因素判断只基于本次可用过程指标和曲线信号。"
@@ -3568,21 +3697,8 @@ namespace EW_Assistant.Views.Processes
         private string BuildMainProcessDataJson(ProcessAnalysisPayload payload)
         {
             var json = ResolveProcessData(payload)?.DeepClone() as JObject ?? new JObject();
-            json["key_factor_evidence"] = JToken.FromObject(B2BKeyFactorFocusItems.Select(x => new
-            {
-                factor = x.Factor,
-                data_summary = x.DataSummaryText,
-                primary_evidence = x.EvidenceText,
-                control_standard = x.ControlStandard,
-                focus_level = x.HeatText,
-                evidence = x.EvidenceItems.Select(e => new
-                {
-                    source = e.Source,
-                    name = e.Name,
-                    value = e.Value,
-                    detail = e.Detail
-                }).ToList()
-            }).ToList());
+            json["key_factor_evidence"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems, true).ToList());
+            json["process_factor_backgrounds"] = JToken.FromObject(BuildFactorBackgroundsForAi().ToList());
 
             return json.ToString(Formatting.None);
         }
@@ -4019,6 +4135,30 @@ namespace EW_Assistant.Views.Processes
             {
                 if (saved.TryGetValue(item.Factor ?? string.Empty, out var standard))
                     item.ControlStandard = standard;
+            }
+        }
+
+        private void ApplyFactorBackgrounds()
+        {
+            var backgrounds = _factorBackgroundService.LoadDefault();
+            if (backgrounds == null || backgrounds.Count == 0)
+                return;
+
+            foreach (var item in KeyFactors)
+            {
+                if (item == null)
+                    continue;
+
+                if (!backgrounds.TryGetValue(item.Factor ?? string.Empty, out var background) || background == null)
+                    continue;
+
+                item.BackgroundControlStandard = background.ControlStandard;
+                item.BackgroundMeaning = background.Meaning;
+                item.BackgroundImportance = background.Importance;
+                item.BackgroundNormalReading = background.NormalReading;
+                item.BackgroundAbnormalReading = background.AbnormalReading;
+                item.BackgroundDirectionMeaning = background.DirectionMeaning;
+                item.BackgroundFirstCheck = background.FirstCheck;
             }
         }
 
@@ -4571,6 +4711,73 @@ namespace EW_Assistant.Views.Processes
             set => SetProperty(ref _dataSummaryText, value ?? string.Empty, nameof(DataSummaryText));
         }
         private string _dataSummaryText = string.Empty;
+
+        public string BackgroundControlStandard
+        {
+            get => _backgroundControlStandard;
+            set => SetBackgroundProperty(ref _backgroundControlStandard, value ?? string.Empty, nameof(BackgroundControlStandard));
+        }
+        private string _backgroundControlStandard = string.Empty;
+
+        public string BackgroundMeaning
+        {
+            get => _backgroundMeaning;
+            set => SetBackgroundProperty(ref _backgroundMeaning, value ?? string.Empty, nameof(BackgroundMeaning));
+        }
+        private string _backgroundMeaning = string.Empty;
+
+        public string BackgroundImportance
+        {
+            get => _backgroundImportance;
+            set => SetBackgroundProperty(ref _backgroundImportance, value ?? string.Empty, nameof(BackgroundImportance));
+        }
+        private string _backgroundImportance = string.Empty;
+
+        public string BackgroundNormalReading
+        {
+            get => _backgroundNormalReading;
+            set => SetBackgroundProperty(ref _backgroundNormalReading, value ?? string.Empty, nameof(BackgroundNormalReading));
+        }
+        private string _backgroundNormalReading = string.Empty;
+
+        public string BackgroundAbnormalReading
+        {
+            get => _backgroundAbnormalReading;
+            set => SetBackgroundProperty(ref _backgroundAbnormalReading, value ?? string.Empty, nameof(BackgroundAbnormalReading));
+        }
+        private string _backgroundAbnormalReading = string.Empty;
+
+        public string BackgroundDirectionMeaning
+        {
+            get => _backgroundDirectionMeaning;
+            set => SetBackgroundProperty(ref _backgroundDirectionMeaning, value ?? string.Empty, nameof(BackgroundDirectionMeaning));
+        }
+        private string _backgroundDirectionMeaning = string.Empty;
+
+        public string BackgroundFirstCheck
+        {
+            get => _backgroundFirstCheck;
+            set => SetBackgroundProperty(ref _backgroundFirstCheck, value ?? string.Empty, nameof(BackgroundFirstCheck));
+        }
+        private string _backgroundFirstCheck = string.Empty;
+
+        public bool HasBackground =>
+            !string.IsNullOrWhiteSpace(BackgroundMeaning)
+            || !string.IsNullOrWhiteSpace(BackgroundImportance)
+            || !string.IsNullOrWhiteSpace(BackgroundNormalReading)
+            || !string.IsNullOrWhiteSpace(BackgroundAbnormalReading)
+            || !string.IsNullOrWhiteSpace(BackgroundDirectionMeaning)
+            || !string.IsNullOrWhiteSpace(BackgroundFirstCheck);
+
+        private void SetBackgroundProperty(ref string storage, string value, string propertyName)
+        {
+            if (EqualityComparer<string>.Default.Equals(storage, value))
+                return;
+
+            storage = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasBackground)));
+        }
 
         private void SetProperty<T>(ref T storage, T value, string propertyName)
         {
