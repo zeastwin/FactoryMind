@@ -44,6 +44,7 @@ namespace EW_Assistant.Services.Reports
 
         public string Title { get; set; }
         public string Summary { get; set; }
+        public bool IsWide { get; set; }
         public IList<ReportChartDetailItem> Items { get; set; }
     }
 

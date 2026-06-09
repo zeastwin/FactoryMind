@@ -5,9 +5,11 @@ using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Text.RegularExpressions;
 using EW_Assistant.Services.Reports;
 
 namespace EW_Assistant.Views.Reports
@@ -235,7 +237,9 @@ namespace EW_Assistant.Views.Reports
                 EvidenceItems = (safePoint.EvidenceItems ?? new List<ReportChartEvidenceItem>())
                     .Select(x => new ReportChartEvidenceViewItem(x))
                     .ToList();
-                DetailSections = (safePoint.DetailSections ?? new List<ReportChartDetailSection>()).ToList();
+                DetailSections = (safePoint.DetailSections ?? new List<ReportChartDetailSection>())
+                    .Select(x => new ReportChartDetailSectionViewItem(x))
+                    .ToList();
                 DetailTableView = safePoint.DetailTable != null ? safePoint.DetailTable.DefaultView : null;
             }
 
@@ -244,7 +248,7 @@ namespace EW_Assistant.Views.Reports
             public string Summary { get; }
             public IList<ReportChartMetricItem> Metrics { get; }
             public IList<ReportChartEvidenceViewItem> EvidenceItems { get; }
-            public IList<ReportChartDetailSection> DetailSections { get; }
+            public IList<ReportChartDetailSectionViewItem> DetailSections { get; }
             public DataView DetailTableView { get; }
 
             public bool HasSummary => !string.IsNullOrWhiteSpace(Summary);
@@ -252,6 +256,210 @@ namespace EW_Assistant.Views.Reports
             public bool HasEvidenceItems => EvidenceItems != null && EvidenceItems.Count > 0;
             public bool HasDetailSections => DetailSections != null && DetailSections.Count > 0;
             public bool HasDetailTable => DetailTableView != null && DetailTableView.Count > 0;
+        }
+
+        public sealed class ReportChartDetailSectionViewItem
+        {
+            public ReportChartDetailSectionViewItem(ReportChartDetailSection source)
+            {
+                source = source ?? new ReportChartDetailSection();
+                Title = source.Title ?? string.Empty;
+                Summary = source.Summary ?? string.Empty;
+                IsWide = source.IsWide;
+                Items = (source.Items ?? new List<ReportChartDetailItem>())
+                    .Select(x => new ReportChartDetailItemViewItem(x))
+                    .ToList();
+            }
+
+            public string Title { get; }
+            public string Summary { get; }
+            public bool IsWide { get; }
+            public IList<ReportChartDetailItemViewItem> Items { get; }
+            public bool HasItems => Items != null && Items.Count > 0;
+        }
+
+        public sealed class ReportChartDetailItemViewItem
+        {
+            private const double CompactWidth = 258;
+            private const double WideWidth = 534;
+
+            public ReportChartDetailItemViewItem(ReportChartDetailItem source)
+            {
+                source = source ?? new ReportChartDetailItem();
+                Name = source.Name ?? string.Empty;
+                Value = source.Value ?? string.Empty;
+                CategoryText = ResolveCategoryText(Name, Value);
+                IconText = ResolveIconText(Name, Value);
+                AccentBrush = ResolveAccentBrush(Name, Value, source.AccentBrush);
+                AccentSoftBrush = MakeSoftBrush(AccentBrush, 0.11);
+                BorderBrush = MakeSoftBrush(AccentBrush, 0.28);
+                ProgressTrackBrush = MakeSoftBrush(AccentBrush, 0.16);
+                PercentValue = ResolvePercentValue(Value);
+                HasPercentValue = PercentValue.HasValue;
+                IsNarrative = ResolveIsNarrative(Name, Value);
+                ItemWidth = IsNarrative ? WideWidth : CompactWidth;
+                ValueFontSize = IsNarrative ? 13 : 15;
+                MiniBars = BuildMiniBars(Name + "|" + Value, AccentBrush, HasPercentValue).ToList();
+            }
+
+            public string Name { get; }
+            public string Value { get; }
+            public string CategoryText { get; }
+            public string IconText { get; }
+            public Brush AccentBrush { get; }
+            public Brush AccentSoftBrush { get; }
+            public Brush BorderBrush { get; }
+            public Brush ProgressTrackBrush { get; }
+            public double? PercentValue { get; }
+            public bool HasPercentValue { get; }
+            public bool HasMiniBars => !HasPercentValue && MiniBars.Count > 0;
+            public bool IsNarrative { get; }
+            public double ItemWidth { get; }
+            public double ValueFontSize { get; }
+            public IList<ReportChartMiniBar> MiniBars { get; }
+
+            private static string ResolveCategoryText(string name, string value)
+            {
+                var text = (name ?? string.Empty) + " " + (value ?? string.Empty);
+                if (ContainsAny(text, "日期", "时间", "窗口"))
+                    return "时间";
+                if (ContainsAny(text, "率", "占比", "%", "百分"))
+                    return "占比";
+                if (ContainsAny(text, "样本", "数量", "曲线"))
+                    return "样本";
+                if (ContainsAny(text, "基线", "全周期"))
+                    return "基线";
+                if (ContainsAny(text, "风险", "异常", "等级"))
+                    return "风险";
+                if (ContainsAny(text, "建议", "排查", "复核", "下一步", "查看顺序", "优先查看"))
+                    return "行动";
+                if (ContainsAny(text, "工位", "对象", "维度", "类别"))
+                    return "定位";
+                if (ContainsAny(text, "压力", "跳变", "曲线"))
+                    return "曲线";
+
+                return "数据";
+            }
+
+            private static string ResolveIconText(string name, string value)
+            {
+                var text = (name ?? string.Empty) + " " + (value ?? string.Empty);
+                if (ContainsAny(text, "日期", "时间", "窗口"))
+                    return "日";
+                if (ContainsAny(text, "率", "占比", "%", "百分"))
+                    return "%";
+                if (ContainsAny(text, "样本", "数量", "曲线"))
+                    return "样";
+                if (ContainsAny(text, "基线", "全周期"))
+                    return "基";
+                if (ContainsAny(text, "风险", "异常", "等级"))
+                    return "!";
+                if (ContainsAny(text, "建议", "排查", "复核", "下一步", "查看顺序", "优先查看"))
+                    return "查";
+                if (ContainsAny(text, "工位", "对象", "维度", "类别"))
+                    return "位";
+                if (ContainsAny(text, "压力", "跳变", "曲线"))
+                    return "曲";
+                if (ContainsAny(text, "指标", "因子"))
+                    return "因";
+
+                return "值";
+            }
+
+            private static bool ResolveIsNarrative(string name, string value)
+            {
+                var text = (name ?? string.Empty) + " " + (value ?? string.Empty);
+                return (value ?? string.Empty).Length > 42
+                    || ContainsAny(text, "建议", "排查", "复核", "下一步", "查看顺序", "优先查看", "统计依据", "结论", "说明", "为什么重要", "异常表现", "正常表现", "变化含义");
+            }
+
+            private static Brush ResolveAccentBrush(string name, string value, Brush sourceBrush)
+            {
+                var solid = sourceBrush as SolidColorBrush;
+                if (solid != null && solid.Color.A > 0)
+                    return sourceBrush;
+
+                var text = (name ?? string.Empty) + " " + (value ?? string.Empty);
+                if (ContainsAny(text, "异常", "风险", "升高", "高关注", "失败"))
+                    return CreateSolidBrush("#DC2626");
+                if (ContainsAny(text, "建议", "排查", "复核", "下一步", "查看"))
+                    return CreateSolidBrush("#F59E0B");
+                if (ContainsAny(text, "基线", "全周期"))
+                    return CreateSolidBrush("#64748B");
+                if (ContainsAny(text, "压力", "跳变", "曲线"))
+                    return CreateSolidBrush("#14B8A6");
+                if (ContainsAny(text, "样本", "数量", "日期", "窗口"))
+                    return CreateSolidBrush("#2563EB");
+                if (ContainsAny(text, "稳定", "正常"))
+                    return CreateSolidBrush("#10B981");
+
+                return CreateSolidBrush("#6366F1");
+            }
+
+            private static double? ResolvePercentValue(string value)
+            {
+                var match = Regex.Match(value ?? string.Empty, @"(-?\d+(?:\.\d+)?)\s*%");
+                if (!match.Success)
+                    return null;
+
+                if (!double.TryParse(match.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var percent))
+                    return null;
+
+                if (double.IsNaN(percent) || double.IsInfinity(percent))
+                    return null;
+
+                return Math.Max(0, Math.Min(100, percent));
+            }
+
+            private static IEnumerable<ReportChartMiniBar> BuildMiniBars(string seedText, Brush accentBrush, bool skip)
+            {
+                if (skip)
+                    yield break;
+
+                var seed = Math.Abs((seedText ?? string.Empty).GetHashCode());
+                var heights = new[] { 14d, 22d, 18d, 30d, 24d };
+                for (var i = 0; i < heights.Length; i++)
+                {
+                    var offset = ((seed >> (i * 3)) & 7) - 3;
+                    yield return new ReportChartMiniBar
+                    {
+                        Height = Math.Max(10, heights[i] + offset),
+                        Fill = i == heights.Length - 1 ? accentBrush : MakeSoftBrush(accentBrush, 0.34 + i * 0.08)
+                    };
+                }
+            }
+
+            private static bool ContainsAny(string text, params string[] keys)
+            {
+                text = text ?? string.Empty;
+                foreach (var key in keys ?? Array.Empty<string>())
+                {
+                    if (!string.IsNullOrWhiteSpace(key)
+                        && text.IndexOf(key, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return true;
+                }
+
+                return false;
+            }
+
+            private static Brush CreateSolidBrush(string hex)
+            {
+                return (SolidColorBrush)new BrushConverter().ConvertFromString(hex);
+            }
+
+            private static Brush MakeSoftBrush(Brush brush, double opacity)
+            {
+                var solid = brush as SolidColorBrush;
+                var color = solid?.Color ?? Color.FromRgb(99, 102, 241);
+                var alpha = (byte)Math.Max(0, Math.Min(255, opacity * 255));
+                return new SolidColorBrush(Color.FromArgb(alpha, color.R, color.G, color.B));
+            }
+        }
+
+        public sealed class ReportChartMiniBar
+        {
+            public double Height { get; set; }
+            public Brush Fill { get; set; }
         }
 
         public sealed class ReportChartEvidenceViewItem
@@ -375,6 +583,33 @@ namespace EW_Assistant.Views.Reports
                     ? Math.Round(value).ToString("0", CultureInfo.InvariantCulture)
                     : value.ToString("0.###", CultureInfo.InvariantCulture);
             }
+        }
+    }
+
+    public sealed class DetailSectionWidthConverter : IMultiValueConverter
+    {
+        private const double DefaultWidth = 580;
+        private const double ItemRightMargin = 12;
+
+        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+        {
+            var availableWidth = values != null && values.Length > 0 && values[0] is double width
+                ? width
+                : 0;
+            var isWide = values != null && values.Length > 1 && values[1] is bool wide && wide;
+
+            if (!isWide)
+                return DefaultWidth;
+
+            if (availableWidth <= 0)
+                return DefaultWidth;
+
+            return Math.Max(420, availableWidth - ItemRightMargin);
+        }
+
+        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+        {
+            throw new NotSupportedException();
         }
     }
 }

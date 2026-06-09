@@ -104,30 +104,7 @@
             <Border Margin="0,12,0,0"
                     Style="{StaticResource DashboardInsightPanelStyle}">
                 <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="6"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <DockPanel>
-                        <ProgressBar DockPanel.Dock="Right"
-                                     Width="48"
-                                     Height="5"
-                                     Margin="10,0,0,0"
-                                     IsIndeterminate="True"
-                                     Foreground="#2563EB"
-                                     Background="#DBEAFE"
-                                     BorderThickness="0"
-                                     Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}"/>
-                        <TextBlock Text="AI分析"
-                                   Foreground="#1D4ED8"
-                                   FontSize="12"
-                                   FontWeight="SemiBold"/>
-                    </DockPanel>
-
-                    <md:MarkdownScrollViewer Grid.Row="2"
-                                             Markdown="{Binding DisplayText}"
+                    <md:MarkdownScrollViewer Markdown="{Binding DisplayText}"
                                              Background="Transparent"
                                              BorderThickness="0"
                                              Padding="0"
@@ -333,29 +310,44 @@
                                Foreground="#64748B"/>
                     <Border Margin="14,4,0,0"
                             Padding="9,3"
+                            Height="28"
+                            VerticalAlignment="Center"
                             Background="#ECFDF5"
                             CornerRadius="4">
                         <TextBlock Text="{Binding CurrentProcessStatus}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   TextAlignment="Center"
                                    FontSize="12"
                                    Foreground="#047857"/>
                     </Border>
                     <Border Margin="8,4,0,0"
                             Padding="9,3"
+                            Height="28"
+                            VerticalAlignment="Center"
                             Background="#EFF6FF"
                             BorderBrush="#DBEAFE"
                             BorderThickness="1"
                             CornerRadius="4">
                         <TextBlock Text="{Binding CurrentAnalysisModeName}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   TextAlignment="Center"
                                    FontSize="12"
                                    Foreground="#1D4ED8"/>
                     </Border>
                     <Border Margin="8,4,0,0"
                             Padding="9,3"
+                            Height="28"
+                            VerticalAlignment="Center"
                             Background="#F8FAFC"
                             BorderBrush="#E2E8F0"
                             BorderThickness="1"
                             CornerRadius="4">
                         <TextBlock Text="{Binding CurrentAnalysisRangeName}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   TextAlignment="Center"
                                    FontSize="12"
                                    Foreground="#475569"/>
                     </Border>
@@ -432,6 +424,58 @@
                             VerticalAlignment="Center"
                             Style="{StaticResource ActionButtonStyle}"
                             Click="SelectAnalysisTaskButton_Click"/>
+                    <WrapPanel Margin="10,0,0,0"
+                               VerticalAlignment="Center"
+                               Visibility="{Binding IsB2BSingleMachineTaskActive, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Button Content="复制完整报告"
+                                Margin="0,0,8,0"
+                                Style="{StaticResource OutlineActionButtonStyle}"
+                                IsEnabled="{Binding CanExportAiConclusion}"
+                                Click="CopyAiConclusionButton_Click"/>
+                        <Button Content="{Binding FullAiReportButtonText}"
+                                Margin="0,0,8,0"
+                                Style="{StaticResource OutlineActionButtonStyle}"
+                                IsEnabled="{Binding CanGenerateFullAiReport}"
+                                Click="GenerateFullAiReportButton_Click"/>
+                        <Button Content="导出TXT"
+                                Margin="0,0,8,0"
+                                Style="{StaticResource OutlineActionButtonStyle}"
+                                IsEnabled="{Binding CanExportAiConclusion}"
+                                Click="ExportAiConclusionTextButton_Click"/>
+                        <Button Content="导出PDF"
+                                Margin="0,0,8,0"
+                                Style="{StaticResource OutlineActionButtonStyle}"
+                                IsEnabled="{Binding CanExportAiConclusion}"
+                                Click="ExportAiConclusionPdfButton_Click"/>
+                        <Button Content="{Binding GenerateProcessAnalysisButtonText}"
+                                Margin="0,0,8,0"
+                                Style="{StaticResource ActionButtonStyle}"
+                                IsEnabled="{Binding CanGenerateProcessAnalysis}"
+                                Click="GenerateProcessAnalysisButton_Click"/>
+                        <Border Height="34"
+                                Margin="2,0,0,0"
+                                Padding="10,0"
+                                Background="#EFF6FF"
+                                BorderBrush="#BFDBFE"
+                                BorderThickness="1"
+                                CornerRadius="17"
+                                Visibility="{Binding ShowCornerAnalysisActivity, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <ProgressBar Width="54"
+                                             Height="6"
+                                             Margin="0,0,8,0"
+                                             IsIndeterminate="True"
+                                             Foreground="#2563EB"
+                                             Background="#DBEAFE"
+                                             BorderThickness="0"/>
+                                <TextBlock Text="{Binding AnalysisCornerActivityText}"
+                                           VerticalAlignment="Center"
+                                           Foreground="#1D4ED8"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Border>
+                    </WrapPanel>
                 </StackPanel>
 
                 <primitives:Popup x:Name="DateRangePopup"
@@ -1258,7 +1302,7 @@
 		                            <RowDefinition Height="Auto"/>
 		                        </Grid.RowDefinitions>
 
-                        <DockPanel Grid.Row="0">
+                        <DockPanel Grid.Row="0" Visibility="Collapsed">
 	                            <WrapPanel DockPanel.Dock="Right"
 	                                       HorizontalAlignment="Right">
 		                                <Button Content="复制完整报告"
@@ -1496,20 +1540,20 @@
 		                                       VerticalAlignment="Center"/>
 		                        </DockPanel>
 
-		                        <Border Grid.Row="2"
-		                                Margin="0,12,0,0"
-		                                Padding="14"
-		                                Background="#F6F8FB"
-		                                BorderBrush="#DDE5EF"
-		                                BorderThickness="1"
-		                                CornerRadius="8"
+		                        <Border Grid.Row="0"
+		                                Margin="0"
+		                                Padding="0"
+		                                Background="Transparent"
+		                                BorderBrush="Transparent"
+		                                BorderThickness="0"
+		                                CornerRadius="0"
 	                                Visibility="{Binding HasB2BReportDashboard, Converter={StaticResource BoolToVisibilityConverter}}">
 	                            <Border.Effect>
 	                                <DropShadowEffect Color="#0F172A"
 	                                                  BlurRadius="18"
 	                                                  ShadowDepth="2"
 	                                                  Direction="270"
-	                                                  Opacity="0.05"/>
+	                                                  Opacity="0"/>
 	                            </Border.Effect>
 	                            <Grid>
 		                                <Grid.RowDefinitions>
@@ -2161,7 +2205,7 @@
 	                            </Grid>
 	                        </Border>
 
-		                        <TextBlock Grid.Row="3"
+		                        <TextBlock Grid.Row="1"
 		                                   Text="{Binding ProcessAnalysisStatusText}"
 		                                   Margin="0,10,0,0"
 		                                   Foreground="#64748B"

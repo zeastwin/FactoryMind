@@ -17,6 +17,7 @@ namespace EW_Assistant.Services.Processes
     public sealed class ProcessAnalysisWorkflowClient
     {
         private static readonly TimeSpan WorkflowTimeout = TimeSpan.FromMinutes(5);
+        private const int DifyProcessDataJsonHardLimit = 16384;
         private readonly HttpClient _http;
 
         public ProcessAnalysisWorkflowClient(HttpClient http = null)
@@ -59,6 +60,16 @@ namespace EW_Assistant.Services.Processes
             var cfg = ConfigService.Current;
             if (cfg == null || string.IsNullOrWhiteSpace(cfg.URL) || string.IsNullOrWhiteSpace(cfg.ProcessAnalysisKey))
                 throw new InvalidOperationException("LLM 地址或 ProcessAnalysisKey 未配置，请在设置中填写。");
+
+            if (!string.IsNullOrWhiteSpace(processDataJson)
+                && processDataJson.Length >= DifyProcessDataJsonHardLimit)
+            {
+                throw new InvalidOperationException("PROCESS_DATA_JSON 已超过 Dify 字段上限，当前长度 "
+                    + processDataJson.Length
+                    + "，上限 "
+                    + DifyProcessDataJsonHardLimit
+                    + "。请继续缩小工艺分析事实包。");
+            }
 
             var url = cfg.URL.TrimEnd('/') + "/workflows/run";
             var inputs = new Dictionary<string, object>();
