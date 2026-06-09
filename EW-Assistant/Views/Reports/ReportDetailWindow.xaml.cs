@@ -217,7 +217,7 @@ namespace EW_Assistant.Views.Reports
             SyncDetailTableSelection(hit?.DataPoint);
             RestoreOuterScrollOffset(preservedOuterOffset);
             InvalidateCharts();
-            var window = new ReportChartDrilldownWindow(ViewModel.ReportTitle, hit.DataPoint)
+            var window = new ReportChartDrilldownWindow(ViewModel.ReportTitle, hit.DataPoint, ResolveElementScreenBounds(element))
             {
                 Owner = this
             };
@@ -226,6 +226,21 @@ namespace EW_Assistant.Views.Reports
             window.ShowDialog();
             RestoreOuterScrollOffset(preservedOuterOffset);
             e.Handled = true;
+        }
+
+        private static Rect? ResolveElementScreenBounds(FrameworkElement element)
+        {
+            if (element == null)
+                return null;
+
+            var width = element.ActualWidth;
+            var height = element.ActualHeight;
+            if (width <= 0 || height <= 0
+                || double.IsNaN(width) || double.IsInfinity(width)
+                || double.IsNaN(height) || double.IsInfinity(height))
+                return null;
+
+            return new Rect(element.PointToScreen(new Point(0, 0)), new Size(width, height));
         }
 
         private static T FindDescendant<T>(DependencyObject source) where T : DependencyObject

@@ -1880,16 +1880,18 @@ namespace EW_Assistant.Views.Processes
 
         private void OpenB2BDashboardDetail_Click(object sender, MouseButtonEventArgs e)
         {
-            var tag = (sender as FrameworkElement)?.Tag as string;
+            var source = sender as FrameworkElement;
+            var tag = source?.Tag as string;
             var point = BuildB2BDashboardCardDataPoint(tag);
-            ShowB2BDashboardDrilldown(point);
+            ShowB2BDashboardDrilldown(point, ResolveDrilldownOriginBounds(source));
             e.Handled = true;
         }
 
         private void OpenB2BDashboardItemDetail_Click(object sender, MouseButtonEventArgs e)
         {
-            var point = BuildB2BDashboardItemDataPoint((sender as FrameworkElement)?.DataContext);
-            ShowB2BDashboardDrilldown(point);
+            var source = sender as FrameworkElement;
+            var point = BuildB2BDashboardItemDataPoint(source?.DataContext);
+            ShowB2BDashboardDrilldown(point, ResolveDrilldownOriginBounds(source));
             e.Handled = true;
         }
 
@@ -2238,25 +2240,18 @@ namespace EW_Assistant.Views.Processes
             return new List<ReportChartDetailSection>
             {
                 CreateDetailSection(
-                    "指标说明",
+                    "读数口径",
                     BuildProcessMetricMeaning(metric),
-                    CreateDetailItem("指标", metric.Metric, metric.BarBrush),
-                    CreateDetailItem("类别", metric.Category, metric.BarBrush)),
-                CreateDetailSection(
-                    "指标读数",
-                    "展示该指标在当前完整样本中的多数样本范围和相对波动位置。",
                     CreateDetailItem("指标", metric.Metric, metric.BarBrush),
                     CreateDetailItem("类别", metric.Category, metric.BarBrush),
                     CreateDetailItem("多数样本范围", metric.RangeText, metric.BarBrush),
                     CreateDetailItem("中位数", metric.MedianText, metric.BarBrush),
                     CreateDetailItem("波动对比值", FormatPercent(metric.PercentValue), metric.BarBrush)),
                 CreateDetailSection(
-                    "判断方式",
-                    "多数样本范围用于看大部分产品集中在哪个数值段，波动对比值用于排序，不等同管控上下限。",
-                    CreateDetailItem("优先级", metric.PercentValue >= 70 ? "当前看板中波动较突出，适合优先展开。" : "当前波动用于辅助对比，需结合近期异常和工位拆分判断。", metric.BarBrush)),
-                CreateDetailSection(
-                    "下一步查看",
-                    "如果该指标出现在近期异常榜，优先按日期和工位拆分；如果只在这里排名靠前，则用于提示后续观察。",
+                    "下一步",
+                    metric.PercentValue >= 70
+                        ? "当前波动较突出，优先按日期、工位拆分。"
+                        : "作为对比信号，和近期异常一起判断。",
                     CreateDetailItem("建议", BuildMetricReviewHint(metric), metric.BarBrush))
             };
         }
@@ -2436,21 +2431,21 @@ namespace EW_Assistant.Views.Processes
         private static string BuildProcessMetricMeaning(ProcessDashboardMetricItem metric)
         {
             if (metric == null)
-                return "该指标用于观察当前完整样本中的过程读数变化，需结合样本、日期和工位一起判断。";
+                return "过程读数变化，用于辅助判断分布。";
 
             var name = metric.Metric ?? string.Empty;
             var category = metric.Category ?? string.Empty;
 
             if (TextContains(category, "压力") || TextContains(name, "压力") || TextContains(name, "峰值") || TextContains(name, "谷值"))
-                return "这是压力类过程读数，用来观察扣合或贴合过程中的受力水平。它不是产品 OK/NG 结果，应结合压力曲线跳变结构判断受力变化是否伴随曲线形态变化。";
+                return "压力类过程读数，用来看受力变化。";
 
             if (TextContains(category, "高度") || TextContains(name, "高度") || TextContains(name, "水平"))
-                return "这是高度类过程读数，用来观察装配后的空间位置或贴合结果是否出现整体偏移。多数样本范围越集中，说明当前样本分布越稳定。";
+                return "高度类过程读数，用来看位置或贴合偏移。";
 
             if (TextContains(category, "补偿") || TextContains(name, "补偿") || TextContains(name, "offset") || TextContains(name, "角度"))
-                return "这是补偿类过程读数，用来观察定位、对位或动作修正是否出现方向性变化。若近期中位数偏离，适合按工位和批次查看是否存在定位漂移。";
+                return "补偿类过程读数，用来看定位修正变化。";
 
-            return "这是从出站记录中提取的过程读数，用来观察当前完整样本的分布和波动。它是过程信号，不直接等同工艺参数设定值或质量不良率。";
+            return "出站记录中的过程读数，用来看分布和波动。";
         }
 
         private static string BuildInsightReviewHint(ProcessDashboardInsightItem insight)
@@ -2707,17 +2702,32 @@ namespace EW_Assistant.Views.Processes
                 : anomaly.Evidence ?? string.Empty;
         }
 
-        private void ShowB2BDashboardDrilldown(ReportChartDataPoint point)
+        private void ShowB2BDashboardDrilldown(ReportChartDataPoint point, Rect? originScreenBounds)
         {
             if (point == null)
                 return;
 
-            var window = new ReportChartDrilldownWindow("B2B分析看板", point);
+            var window = new ReportChartDrilldownWindow("B2B分析看板", point, originScreenBounds);
             var owner = Window.GetWindow(this);
             if (owner != null)
                 window.Owner = owner;
 
             window.ShowDialog();
+        }
+
+        private static Rect? ResolveDrilldownOriginBounds(FrameworkElement source)
+        {
+            if (source == null)
+                return null;
+
+            var width = source.ActualWidth;
+            var height = source.ActualHeight;
+            if (width <= 0 || height <= 0
+                || double.IsNaN(width) || double.IsInfinity(width)
+                || double.IsNaN(height) || double.IsInfinity(height))
+                return null;
+
+            return new Rect(source.PointToScreen(new Point(0, 0)), new Size(width, height));
         }
 
         private static ReportChartMetricItem CreateMetric(string name, string value, Brush brush, string description = null)
@@ -2739,75 +2749,75 @@ namespace EW_Assistant.Views.Processes
             var text = name ?? string.Empty;
 
             if (TextContains(text, "状态"))
-                return "按最近完整生产日的曲线关注率与全周期基线对比后得到的整体判断，用来快速确认最近生产是否需要关注。";
+                return "近期窗口的总体判断。";
 
             if (TextContains(text, "近期窗口"))
-                return "参与最近状态判断的完整生产日范围，只取出站记录和压力曲线都能对齐的日期。";
+                return "用于判断最近状态的完整生产日。";
 
             if (TextContains(text, "近期关注率") || TextContains(text, "关注率"))
-                return "异常跳变和未出现有效跳变曲线占对齐曲线总数的比例；比例抬升时，说明近期曲线形态更值得复核。";
+                return "关注曲线占完整曲线的比例。";
 
             if (TextContains(text, "全周期基线"))
-                return "整个查询周期内的曲线关注率，用作近期状态判断的对照基准。";
+                return "用于对照近期表现的周期均值。";
 
             if (TextContains(text, "样本"))
-                return "本指标使用的完整对齐样本数量，样本越充分，读数越适合作为趋势判断依据。";
+                return "参与计算的完整对齐样本数。";
 
             if (TextContains(text, "日期"))
-                return "该异常或趋势对应的生产日期，用于回到当天批次、工位和原始记录继续查看。";
+                return "对应的生产日期。";
 
             if (TextContains(text, "维度"))
-                return "说明这条信号来自压力曲线、过程指标或其它分析维度，帮助选择下一步查看方向。";
+                return "说明信号来源类型。";
 
             if (TextContains(text, "等级"))
-                return "按偏离程度、关注率抬升和样本数据计算出的关注优先级，高等级优先复核。";
+                return "按偏离和样本表现排序的关注级别。";
 
             if (TextContains(text, "曲线数"))
-                return "落入当前跳变分类的压力曲线数量，用于判断该类曲线形态在本周期中有多少。";
+                return "落入当前分类的曲线数量。";
 
             if (TextContains(text, "占比"))
-                return "当前分类数量占全部对齐曲线的比例，用于比较正常、异常和未有效跳变的结构变化。";
+                return "当前分类在全部曲线中的比例。";
 
             if (TextContains(text, "正常跳变"))
-                return "曲线呈现预期压力变化特征的数量，可作为当前周期的稳定参考。";
+                return "符合预期压力变化的曲线。";
 
             if (TextContains(text, "异常跳变"))
-                return "曲线上升段、跳变点或平台段出现关注形态的数量，适合按日期和工位回查。";
+                return "曲线形态需要进一步复核。";
 
             if (TextContains(text, "未出现有效跳变"))
-                return "曲线未呈现满足当前规则的有效跳变特征，属于压力曲线形态关注项。";
+                return "未识别到有效压力跳变特征。";
 
             if (TextContains(text, "类别"))
-                return "该指标所属的过程信号类别，例如高度、压力或补偿，用于判断应从哪类工艺现象切入。";
+                return "指标所属的过程信号类型。";
 
             if (TextContains(text, "多数样本范围"))
-                return "大多数完整样本集中所在的数值区间，主要用于看整体分布，不等同工艺管控上下限。";
+                return "多数样本集中的数值区间。";
 
             if (TextContains(text, "波动对比值"))
-                return "用于在多个指标之间排序谁更值得展开，不直接代表合格率或异常率。";
+                return "用于比较不同指标的波动强弱。";
 
             if (TextContains(text, "结论项"))
-                return "当前结论所属主题，用来帮助用户快速定位应该继续查看哪个看板模块。";
+                return "当前结论所属主题。";
 
             if (TextContains(text, "影响因子"))
-                return "工艺库中用于解释过程变化的关注项，表示可能相关的原因方向，不直接等同已确认根因。";
+                return "可能关联的工艺关注点。";
 
             if (TextContains(text, "命中数据"))
-                return "当前文件中与该影响因子匹配到的数据摘要，命中越明确，越适合继续展开验证。";
+                return "当前文件中匹配到的数据摘要。";
 
             if (TextContains(text, "管控标准"))
-                return "该影响因子的关注标准或复核口径，用于指导现场查看重点。";
+                return "现场复核时参考的关注口径。";
 
             if (TextContains(text, "压力") || TextContains(text, "峰值") || TextContains(text, "谷值"))
-                return "压力类过程读数，用于观察扣合或贴合过程中的受力变化，应结合压力曲线形态一起判断。";
+                return "观察扣合或贴合过程的受力变化。";
 
             if (TextContains(text, "高度"))
-                return "高度类过程读数，用于观察装配后的空间位置或贴合结果是否出现整体偏移。";
+                return "观察装配位置或贴合结果的偏移。";
 
             if (TextContains(text, "补偿") || TextContains(text, "offset") || TextContains(text, "角度"))
-                return "补偿类过程读数，用于观察定位、对位或动作修正是否出现方向性变化。";
+                return "观察定位或动作修正的方向变化。";
 
-            return "该项用于辅助理解当前看板的核心信号，请结合下方详细分析中的数据、口径和建议动作一起判断。";
+            return "辅助理解当前看板信号。";
         }
 
         private static ReportChartDetailSection CreateDetailSection(

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Data;
 using System.Globalization;
 using System.Linq;
@@ -16,7 +17,20 @@ namespace EW_Assistant.Views.Reports
     public partial class ReportChartDrilldownWindow : Window
     {
         public ReportChartDrilldownWindow(string reportTitle, ReportChartDataPoint dataPoint)
+            : this(reportTitle, dataPoint, (Rect?)null)
         {
+        }
+
+        public ReportChartDrilldownWindow(string reportTitle, ReportChartDataPoint dataPoint, Point? originScreenPoint)
+            : this(reportTitle, dataPoint, originScreenPoint.HasValue
+                ? new Rect(originScreenPoint.Value, new Size(1, 1))
+                : (Rect?)null)
+        {
+        }
+
+        public ReportChartDrilldownWindow(string reportTitle, ReportChartDataPoint dataPoint, Rect? originScreenBounds)
+        {
+            _originScreenBounds = NormalizeOriginBounds(originScreenBounds);
             InitializeComponent();
             ViewModel = new ReportChartDrilldownViewModel(reportTitle, dataPoint);
             DataContext = ViewModel;
@@ -24,6 +38,10 @@ namespace EW_Assistant.Views.Reports
         }
 
         public ReportChartDrilldownViewModel ViewModel { get; }
+        private readonly Rect? _originScreenBounds;
+        private System.Windows.Media.Effects.Effect _dialogShellEffect;
+        private bool _closeAnimationStarted;
+        private bool _allowClose;
 
         private void ReportChartDrilldownWindow_Loaded(object sender, RoutedEventArgs e)
         {
@@ -42,6 +60,24 @@ namespace EW_Assistant.Views.Reports
         private void CloseWindowButton_Click(object sender, RoutedEventArgs e)
         {
             Close();
+        }
+
+        protected override void OnClosing(CancelEventArgs e)
+        {
+            if (_allowClose)
+            {
+                base.OnClosing(e);
+                return;
+            }
+
+            if (_closeAnimationStarted)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            e.Cancel = true;
+            StartDialogExitAnimation();
         }
 
         private void DialogHeader_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -103,26 +139,156 @@ namespace EW_Assistant.Views.Reports
         {
             var duration = TimeSpan.FromMilliseconds(180);
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            ResolveOriginMotion(out var offset, out var startScale);
 
             if (DialogShell != null)
             {
-                DialogShell.CacheMode = new BitmapCache();
-                DialogShell.Opacity = 0.985;
+                PrepareDialogForMotion();
+                DialogShell.Opacity = 0.96;
                 DialogShell.BeginAnimation(
                     OpacityProperty,
-                    new DoubleAnimation(0.985, 1, duration) { EasingFunction = ease });
+                    new DoubleAnimation(0.96, 1, duration) { EasingFunction = ease });
             }
 
-            var slideAnimation = new DoubleAnimation(10, 0, duration) { EasingFunction = ease };
-            slideAnimation.Completed += (_, __) =>
+            DialogScaleTransform?.BeginAnimation(
+                ScaleTransform.ScaleXProperty,
+                new DoubleAnimation(startScale, 1, duration) { EasingFunction = ease });
+            DialogScaleTransform?.BeginAnimation(
+                ScaleTransform.ScaleYProperty,
+                new DoubleAnimation(startScale, 1, duration) { EasingFunction = ease });
+            DialogTranslateTransform?.BeginAnimation(
+                TranslateTransform.XProperty,
+                new DoubleAnimation(offset.X, 0, duration) { EasingFunction = ease });
+
+            var yAnimation = new DoubleAnimation(offset.Y, 0, duration) { EasingFunction = ease };
+            yAnimation.Completed += (_, __) =>
             {
-                if (DialogShell != null)
-                    DialogShell.CacheMode = null;
+                if (!_closeAnimationStarted)
+                    FinishDialogMotion();
             };
 
             DialogTranslateTransform?.BeginAnimation(
                 TranslateTransform.YProperty,
-                slideAnimation);
+                yAnimation);
+        }
+
+        private void StartDialogExitAnimation()
+        {
+            _closeAnimationStarted = true;
+
+            var duration = TimeSpan.FromMilliseconds(140);
+            var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+            ResolveOriginMotion(out var offset, out var targetScale);
+
+            if (DialogShell == null)
+            {
+                _allowClose = true;
+                Close();
+                return;
+            }
+
+            PrepareDialogForMotion();
+            DialogShell.BeginAnimation(
+                OpacityProperty,
+                new DoubleAnimation(DialogShell.Opacity, 0.96, duration) { EasingFunction = ease });
+            DialogScaleTransform?.BeginAnimation(
+                ScaleTransform.ScaleXProperty,
+                new DoubleAnimation(1, targetScale, duration) { EasingFunction = ease });
+            DialogScaleTransform?.BeginAnimation(
+                ScaleTransform.ScaleYProperty,
+                new DoubleAnimation(1, targetScale, duration) { EasingFunction = ease });
+            DialogTranslateTransform?.BeginAnimation(
+                TranslateTransform.XProperty,
+                new DoubleAnimation(0, offset.X, duration) { EasingFunction = ease });
+
+            var yAnimation = new DoubleAnimation(0, offset.Y, duration) { EasingFunction = ease };
+            yAnimation.Completed += (_, __) =>
+            {
+                if (DialogShell != null)
+                    DialogShell.CacheMode = null;
+
+                _allowClose = true;
+                Close();
+            };
+            DialogTranslateTransform?.BeginAnimation(
+                TranslateTransform.YProperty,
+                yAnimation);
+        }
+
+        private void PrepareDialogForMotion()
+        {
+            if (DialogShell == null)
+                return;
+
+            if (_dialogShellEffect == null && DialogShell.Effect != null)
+                _dialogShellEffect = DialogShell.Effect;
+
+            DialogShell.Effect = null;
+            DialogShell.CacheMode = new BitmapCache();
+            RenderOptions.SetBitmapScalingMode(DialogShell, BitmapScalingMode.LowQuality);
+        }
+
+        private void FinishDialogMotion()
+        {
+            if (DialogShell == null)
+                return;
+
+            DialogShell.CacheMode = null;
+            DialogShell.Effect = _dialogShellEffect;
+            RenderOptions.SetBitmapScalingMode(DialogShell, BitmapScalingMode.HighQuality);
+        }
+
+        private void ResolveOriginMotion(out Vector offset, out double scale)
+        {
+            offset = new Vector(0, 10);
+            scale = 0.98;
+            if (!_originScreenBounds.HasValue || DialogShell == null)
+                return;
+
+            var originBounds = _originScreenBounds.Value;
+            var originCenter = PointFromScreen(new Point(
+                originBounds.Left + originBounds.Width / 2,
+                originBounds.Top + originBounds.Height / 2));
+            var shellWidth = DialogShell.ActualWidth > 0 ? DialogShell.ActualWidth : Math.Max(0, ActualWidth - 32);
+            var shellHeight = DialogShell.ActualHeight > 0 ? DialogShell.ActualHeight : Math.Max(0, ActualHeight - 32);
+            if (shellWidth <= 0 || shellHeight <= 0)
+                return;
+
+            var shellCenter = DialogShell.TranslatePoint(new Point(shellWidth / 2, shellHeight / 2), this);
+            var rawOffset = originCenter - shellCenter;
+
+            var maxX = Math.Max(260, ActualWidth * 0.55);
+            var maxY = Math.Max(200, ActualHeight * 0.55);
+            offset = new Vector(
+                Clamp(rawOffset.X, -maxX, maxX),
+                Clamp(rawOffset.Y, -maxY, maxY));
+
+            var widthRatio = originBounds.Width / shellWidth;
+            var heightRatio = originBounds.Height / shellHeight;
+            scale = Clamp(Math.Sqrt(Math.Max(0.01, widthRatio * heightRatio)), 0.24, 0.74);
+        }
+
+        private static double Clamp(double value, double min, double max)
+        {
+            return Math.Max(min, Math.Min(max, value));
+        }
+
+        private static Rect? NormalizeOriginBounds(Rect? bounds)
+        {
+            if (!bounds.HasValue)
+                return null;
+
+            var rect = bounds.Value;
+            if (!IsFinite(rect.Left) || !IsFinite(rect.Top) || !IsFinite(rect.Width) || !IsFinite(rect.Height)
+                || rect.Width <= 0 || rect.Height <= 0)
+                return null;
+
+            return new Rect(rect.Left, rect.Top, Math.Max(1, rect.Width), Math.Max(1, rect.Height));
+        }
+
+        private static bool IsFinite(double value)
+        {
+            return !double.IsNaN(value) && !double.IsInfinity(value);
         }
 
         private void DetailTable_AutoGeneratingColumn(object sender, DataGridAutoGeneratingColumnEventArgs e)

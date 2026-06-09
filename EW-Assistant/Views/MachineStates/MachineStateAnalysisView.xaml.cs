@@ -299,7 +299,7 @@ namespace EW_Assistant.Views.MachineStates
             InvalidateCharts();
 
             var owner = Window.GetWindow(this);
-            var window = new ReportChartDrilldownWindow("状态分析", hit.DataPoint);
+            var window = new ReportChartDrilldownWindow("状态分析", hit.DataPoint, ResolveElementScreenBounds(element));
             if (owner != null)
             {
                 window.Owner = owner;
@@ -307,6 +307,21 @@ namespace EW_Assistant.Views.MachineStates
 
             window.ShowDialog();
             e.Handled = true;
+        }
+
+        private static Rect? ResolveElementScreenBounds(FrameworkElement element)
+        {
+            if (element == null)
+                return null;
+
+            var width = element.ActualWidth;
+            var height = element.ActualHeight;
+            if (width <= 0 || height <= 0
+                || double.IsNaN(width) || double.IsInfinity(width)
+                || double.IsNaN(height) || double.IsInfinity(height))
+                return null;
+
+            return new Rect(element.PointToScreen(new Point(0, 0)), new Size(width, height));
         }
 
         private void NestedScrollRegion_PreviewMouseWheel(object sender, MouseWheelEventArgs e)

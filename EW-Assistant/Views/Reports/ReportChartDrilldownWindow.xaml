@@ -12,8 +12,10 @@
         ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner"
         Loaded="ReportChartDrilldownWindow_Loaded"
-        AllowsTransparency="False"
-        Background="#FBFCFE"
+        AllowsTransparency="True"
+        Background="Transparent"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
         FontFamily="Microsoft YaHei UI, Microsoft YaHei"
         FontSize="14">
     <shell:WindowChrome.WindowChrome>
@@ -30,9 +32,17 @@
             <Setter Property="Background" Value="#FBFCFE"/>
             <Setter Property="BorderBrush" Value="#FFFFFF"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="CornerRadius" Value="14"/>
             <Setter Property="Padding" Value="18"/>
             <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect Color="#0F172A"
+                                      BlurRadius="20"
+                                      ShadowDepth="0"
+                                      Opacity="0.18"/>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style x:Key="CardBorderStyle" TargetType="Border">
@@ -82,13 +92,16 @@
         </Style>
     </Window.Resources>
 
-    <Grid Margin="0">
+    <Grid Margin="16">
         <Border x:Name="DialogShell"
                 Style="{StaticResource DialogShellStyle}"
                 RenderTransformOrigin="0.5,0.5"
                 MouseLeftButtonDown="DialogSurface_MouseLeftButtonDown">
             <Border.RenderTransform>
-                <TranslateTransform x:Name="DialogTranslateTransform" Y="10"/>
+                <TransformGroup>
+                    <ScaleTransform x:Name="DialogScaleTransform" ScaleX="1" ScaleY="1"/>
+                    <TranslateTransform x:Name="DialogTranslateTransform" Y="0"/>
+                </TransformGroup>
             </Border.RenderTransform>
             <Grid>
                 <Grid.RowDefinitions>
@@ -131,7 +144,7 @@
                         <Border Style="{StaticResource CardBorderStyle}"
                                 Visibility="{Binding HasSummary, Converter={StaticResource BoolToVisibilityConverter}}">
                             <StackPanel>
-                                <TextBlock Text="摘要说明"
+                                <TextBlock Text="概览"
                                            FontSize="16"
                                            FontWeight="SemiBold"
                                            Foreground="#0B1220"/>
@@ -397,7 +410,7 @@
                                 Margin="0,14,0,0"
                                 Visibility="{Binding HasDetailSections, Converter={StaticResource BoolToVisibilityConverter}}">
                             <StackPanel>
-                                <TextBlock Text="详细分析"
+                                <TextBlock Text="数据拆解"
                                            FontSize="16"
                                            FontWeight="SemiBold"
                                            Foreground="#0B1220"/>
