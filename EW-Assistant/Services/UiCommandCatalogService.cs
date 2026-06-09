@@ -535,7 +535,7 @@ namespace EW_Assistant.Services
                 ["selectionRules"] = new JArray
                 {
                     "每轮默认先调用 /runtime/observe，并优先使用 detailLevel=decision_light；只有歧义很大、动作连续失败或需要排障时，才升级到 detailLevel=full。",
-                    "决策时优先读取 observe 返回的 decisionContext、foregroundWindow、candidateBriefs 与 candidates；topWindows 和 OCR 长文本只作为辅助证据。",
+                    "决策时优先读取 observe 返回的 decisionContext、foregroundWindow、candidateBriefs 与 candidates；topWindows 和 OCR 长文本只作为辅助信息。",
                     "当前界面已经存在可稳定命中的目标时，优先使用 execute；任务栏按钮、托盘入口、桌面快捷方式、窗口缩略图等可见入口也属于可直接操作目标，不要在已有入口时退回到重新启动应用。",
                     "execute.args.targetId 必须来自 observe 返回的 candidates[].targetId，禁止编造。",
                     "优先选择 stableTarget=true、visible=true、enabled=true，且 availableActions 明确包含当前 operation 的候选目标。",
@@ -878,7 +878,7 @@ namespace EW_Assistant.Services
                 ["selectionRules"] = new JArray
                 {
                     "默认先 observe(decision_light)，仅在排障或连续失败时升 full。",
-                    "先看 decisionContext、candidateBriefs、candidates；长 OCR 只作辅助证据。",
+                    "先看 decisionContext、candidateBriefs、candidates；长 OCR 只作辅助信息。",
                     "已有稳定候选或可见入口时优先 execute；已知路径/程序/网址且无需视觉定位时才用 shell；shell/window.activate/app/browser/explorer 这类显式打开或切窗命令默认会尽量最大化窗口。",
                     "已知文件系统目标路径时，创建目录、创建文件、重命名、保存优先 file 或 explorer；不要因为屏幕上看得见资源管理器就退化成 execute.click 或 mouse。",
                     "execute.targetId 必须来自 observe.candidates；优先 stableTarget=true 且 availableActions 包含当前 operation。",

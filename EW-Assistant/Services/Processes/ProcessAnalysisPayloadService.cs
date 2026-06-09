@@ -25,7 +25,9 @@ namespace EW_Assistant.Services.Processes
         private const double ZeroValueTolerance = 0.0000000001;
         private const double TinyFloatPlaceholderTolerance = 1E-20;
         private const int MinimumValidPressureCurvePointCount = 20;
-        private const int RecentWindowActiveDateCount = 3;
+        private const int RecentWindowActiveDateCount = 7;
+        private const int MaxAnomalySampleEvidenceCount = 5;
+        private const int MaxPressureCurveEvidencePointCount = 160;
         private const string MissingEffectiveJumpKind = "未出现有效跳变";
 
         private static readonly string[] HeightMetrics =
@@ -116,7 +118,7 @@ namespace EW_Assistant.Services.Processes
                 .Where(x => matchedSnSet.Contains(x.Sn))
                 .ToList();
             foreach (var outboundRecord in alignedOutboundRecords)
-                AddRecordMetricValues(metricValues, outboundRecord.Record, outboundRecord.DateText);
+                AddRecordMetricValues(metricValues, outboundRecord.Record, outboundRecord.DateText, outboundRecord.Sn);
 
             var outboundRecordCountByDate = BuildOutboundCountByDate(alignedOutboundRecords);
             var pressureCurveFileCountByDate = BuildPressureCountByDate(pressureFeatures);
@@ -353,7 +355,8 @@ namespace EW_Assistant.Services.Processes
                     ["missing_effective_jump"] = alignedMissingJump,
                     ["concern_curve_count"] = alignedConcern,
                     ["concern_curve_rate"] = ToNumberToken(RatePercent(alignedConcern, alignedPressure)),
-                    ["top_concern_station"] = BuildTopConcernStationText(alignedDatePressure)
+                    ["top_concern_station"] = BuildTopConcernStationText(alignedDatePressure),
+                    ["sample_evidence"] = BuildPressureConcernSampleEvidenceJson(alignedDatePressure)
                 });
             }
 
@@ -504,7 +507,8 @@ namespace EW_Assistant.Services.Processes
                             + BuildStationSuffix(TokenText(day["top_concern_station"])),
                         Severity = concernRate >= Math.Max(20, baselineConcernRate + 10) ? "高" : "中",
                         SeverityScore = 50 + concernRate + Math.Max(0, concernRate - baselineConcernRate),
-                        ActionHint = "优先按日期和工位复核压力曲线上升段、跳变点和平台段。"
+                        ActionHint = "优先按日期和工位复核压力曲线上升段、跳变点和平台段。",
+                        SampleEvidence = (day["sample_evidence"] as JArray)?.DeepClone() as JArray ?? new JArray()
                     });
                 }
             }
@@ -529,7 +533,8 @@ namespace EW_Assistant.Services.Processes
                     ["sample"] = item.SampleText,
                     ["focus_object"] = item.FocusObjectText,
                     ["evidence"] = item.Evidence,
-                    ["action_hint"] = item.ActionHint
+                    ["action_hint"] = item.ActionHint,
+                    ["sample_evidence"] = item.SampleEvidence == null ? new JArray() : item.SampleEvidence.DeepClone()
                 });
             }
 
@@ -621,10 +626,97 @@ namespace EW_Assistant.Services.Processes
                             + "；当日样本 " + dailyValues.Count.ToString(CultureInfo.InvariantCulture) + " 条。",
                         Severity = severityScore >= 70 ? "高" : "中",
                         SeverityScore = severityScore,
-                        ActionHint = "建议结合该日期批次、工位和现场换型/维护记录确认是否存在过程漂移。"
+                        ActionHint = "建议结合该日期批次、工位和现场换型/维护记录确认是否存在过程漂移。",
+                        SampleEvidence = BuildMetricSampleEvidenceJson(metric, pair.Key, direction, median.Value, p10.Value, p90.Value)
                     });
                 }
             }
+        }
+
+        private static JArray BuildPressureConcernSampleEvidenceJson(IReadOnlyList<PressureCurveFeatureSummary> pressureFeatures)
+        {
+            var result = new JArray();
+            foreach (var feature in (pressureFeatures ?? Array.Empty<PressureCurveFeatureSummary>())
+                .Where(x => IsConcernJumpKind(x.JumpKind))
+                .OrderByDescending(x => string.Equals(x.JumpKind, "异常跳变", StringComparison.Ordinal) ? 1 : 0)
+                .ThenByDescending(x => x.MaxPressure)
+                .Take(MaxAnomalySampleEvidenceCount))
+            {
+                result.Add(new JObject
+                {
+                    ["type"] = "pressure_curve",
+                    ["station"] = string.IsNullOrWhiteSpace(feature.Station) ? "unknown" : feature.Station,
+                    ["signal"] = feature.JumpKind ?? string.Empty,
+                    ["value"] = "最大压力 " + FormatNumberText(feature.MaxPressure),
+                    ["jump_axis"] = ToNumberToken(feature.JumpAxis),
+                    ["jump_pressure"] = ToNumberToken(feature.JumpPressure),
+                    ["curve_points"] = BuildPressureCurvePointEvidenceJson(feature.Points)
+                });
+            }
+
+            return result;
+        }
+
+        private static JArray BuildPressureCurvePointEvidenceJson(IReadOnlyList<PressureCurvePointSummary> points)
+        {
+            var result = new JArray();
+            foreach (var point in points ?? Array.Empty<PressureCurvePointSummary>())
+            {
+                result.Add(new JObject
+                {
+                    ["axis"] = ToNumberToken(point.Axis),
+                    ["pressure"] = ToNumberToken(point.Pressure)
+                });
+            }
+
+            return result;
+        }
+
+        private static JArray BuildMetricSampleEvidenceJson(
+            MetricAccumulator metric,
+            string dateText,
+            string direction,
+            double median,
+            double p10,
+            double p90)
+        {
+            var result = new JArray();
+            if (metric == null || string.IsNullOrWhiteSpace(dateText))
+                return result;
+
+            if (!metric.SamplesByDate.TryGetValue(dateText, out var samples) || samples == null || samples.Count == 0)
+                return result;
+
+            IEnumerable<MetricSampleSummary> orderedSamples = samples
+                .Where(x => !double.IsNaN(x.Value) && !double.IsInfinity(x.Value));
+
+            if (string.Equals(direction, "高于", StringComparison.Ordinal))
+            {
+                orderedSamples = orderedSamples
+                    .Where(x => x.Value >= median)
+                    .OrderByDescending(x => x.Value);
+            }
+            else
+            {
+                orderedSamples = orderedSamples
+                    .Where(x => x.Value <= median)
+                    .OrderBy(x => x.Value);
+            }
+
+            foreach (var sample in orderedSamples.Take(MaxAnomalySampleEvidenceCount))
+            {
+                result.Add(new JObject
+                {
+                    ["type"] = "process_metric",
+                    ["station"] = string.IsNullOrWhiteSpace(sample.Station) ? "unknown" : sample.Station,
+                    ["metric"] = metric.Name ?? string.Empty,
+                    ["signal"] = "样本值" + direction + "全周期多数范围",
+                    ["value"] = FormatNumberText(sample.Value),
+                    ["baseline"] = FormatNumberText(p10) + " ~ " + FormatNumberText(p90)
+                });
+            }
+
+            return result;
         }
 
         private static string BuildTopConcernStationText(IReadOnlyList<PressureCurveFeatureSummary> pressureFeatures)
@@ -1111,7 +1203,11 @@ namespace EW_Assistant.Services.Processes
             return limitations;
         }
 
-        private static void AddRecordMetricValues(IDictionary<string, MetricAccumulator> metrics, IDictionary<string, string> record, string dateText)
+        private static void AddRecordMetricValues(
+            IDictionary<string, MetricAccumulator> metrics,
+            IDictionary<string, string> record,
+            string dateText,
+            string sn)
         {
             if (record == null)
                 return;
@@ -1152,6 +1248,20 @@ namespace EW_Assistant.Services.Processes
                     }
 
                     dateValues.Add(value);
+
+                    if (!metric.SamplesByDate.TryGetValue(dateText, out var sampleValues))
+                    {
+                        sampleValues = new List<MetricSampleSummary>();
+                        metric.SamplesByDate[dateText] = sampleValues;
+                    }
+
+                    sampleValues.Add(new MetricSampleSummary
+                    {
+                        DateText = dateText ?? string.Empty,
+                        Sn = sn ?? string.Empty,
+                        Station = station ?? string.Empty,
+                        Value = value
+                    });
                 }
 
                 if (!string.IsNullOrWhiteSpace(station))
@@ -1289,13 +1399,40 @@ namespace EW_Assistant.Services.Processes
                     Points = points
                 };
                 DetectJump(feature);
-                feature.Points = null;
+                feature.Points = SamplePressureCurvePoints(points, MaxPressureCurveEvidencePointCount);
                 return feature;
             }
             catch
             {
                 return null;
             }
+        }
+
+        private static List<PressureCurvePointSummary> SamplePressureCurvePoints(
+            IReadOnlyList<PressureCurvePointSummary> points,
+            int maxCount)
+        {
+            var source = (points ?? Array.Empty<PressureCurvePointSummary>())
+                .Where(x => x != null && !double.IsNaN(x.Axis) && !double.IsInfinity(x.Axis)
+                    && !double.IsNaN(x.Pressure) && !double.IsInfinity(x.Pressure))
+                .ToList();
+            if (source.Count <= Math.Max(2, maxCount))
+                return source;
+
+            var result = new List<PressureCurvePointSummary>();
+            var lastIndex = source.Count - 1;
+            for (var i = 0; i < maxCount; i++)
+            {
+                var index = (int)Math.Round(i * lastIndex / (double)(maxCount - 1));
+                var point = source[Math.Max(0, Math.Min(lastIndex, index))];
+                result.Add(new PressureCurvePointSummary
+                {
+                    Axis = point.Axis,
+                    Pressure = point.Pressure
+                });
+            }
+
+            return result;
         }
 
         private static void ApplyPressureCurveMetadata(
@@ -1862,6 +1999,16 @@ namespace EW_Assistant.Services.Processes
                 new Dictionary<string, List<double>>(StringComparer.OrdinalIgnoreCase);
             public Dictionary<string, List<double>> ValuesByStation { get; } =
                 new Dictionary<string, List<double>>(StringComparer.OrdinalIgnoreCase);
+            public Dictionary<string, List<MetricSampleSummary>> SamplesByDate { get; } =
+                new Dictionary<string, List<MetricSampleSummary>>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private sealed class MetricSampleSummary
+        {
+            public string DateText { get; set; } = string.Empty;
+            public string Sn { get; set; } = string.Empty;
+            public string Station { get; set; } = string.Empty;
+            public double Value { get; set; }
         }
 
         private sealed class RecentAnomalyCandidate
@@ -1877,6 +2024,7 @@ namespace EW_Assistant.Services.Processes
             public string FocusObjectText { get; set; } = string.Empty;
             public string Evidence { get; set; } = string.Empty;
             public string ActionHint { get; set; } = string.Empty;
+            public JArray SampleEvidence { get; set; } = new JArray();
         }
 
         private sealed class PressureCurveFeatureSummary

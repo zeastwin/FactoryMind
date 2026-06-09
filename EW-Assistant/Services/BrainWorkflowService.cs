@@ -161,9 +161,9 @@ namespace EW_Assistant.Services
             };
 
             if (!normalized["done_when"].Any())
-                normalized["done_when"] = new JArray("屏幕上出现明确的目标完成证据");
+                normalized["done_when"] = new JArray("屏幕上出现明确的目标完成确认信息");
             if (!normalized["not_enough"].Any())
-                normalized["not_enough"] = new JArray("仅推测成功但没有明确完成证据");
+                normalized["not_enough"] = new JArray("仅推测成功但没有明确完成确认信息");
 
             return normalized.ToString(Newtonsoft.Json.Formatting.None);
         }

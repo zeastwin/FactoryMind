@@ -27,33 +27,82 @@
         </Style>
 
         <Style x:Key="DashboardInteractiveCardStyle" TargetType="Border">
-            <Setter Property="Padding" Value="12"/>
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#E2E8F0"/>
+            <Setter Property="Padding" Value="14"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#E6EAF0"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="8"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
-            <Setter Property="RenderTransform">
+            <Setter Property="Effect">
                 <Setter.Value>
-                    <ScaleTransform ScaleX="1" ScaleY="1"/>
+                    <DropShadowEffect Color="#0F172A"
+                                      BlurRadius="16"
+                                      ShadowDepth="2"
+                                      Direction="270"
+                                      Opacity="0.05"/>
                 </Setter.Value>
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#F8FAFC"/>
+                    <Setter Property="Background" Value="#FBFDFF"/>
                     <Setter Property="BorderBrush" Value="#93C5FD"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
+        <Style x:Key="DashboardInsightPanelStyle" TargetType="Border">
+            <Setter Property="Padding" Value="12"/>
+            <Setter Property="Background" Value="#FBFDFF"/>
+            <Setter Property="BorderBrush" Value="#D7E7FF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect Color="#1D4ED8"
+                                      BlurRadius="18"
+                                      ShadowDepth="0"
+                                      Opacity="0.06"/>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DashboardAnomalyCardStyle" TargetType="Border">
+            <Setter Property="Margin" Value="0,0,10,10"/>
+            <Setter Property="Padding" Value="12"/>
+            <Setter Property="Background" Value="#FFFCF5"/>
+            <Setter Property="BorderBrush" Value="#FDE68A"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect Color="#92400E"
+                                      BlurRadius="14"
+                                      ShadowDepth="1"
+                                      Direction="270"
+                                      Opacity="0.06"/>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#FFFFFF"/>
+                    <Setter Property="BorderBrush" Value="#FDBA74"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="DashboardDataChipStyle" TargetType="Border">
+            <Setter Property="Margin" Value="0,8,8,0"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="Background" Value="#F8FAFC"/>
+            <Setter Property="BorderBrush" Value="#E2E8F0"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+        </Style>
+
         <DataTemplate x:Key="ModuleAiInsightTemplate">
             <Border Margin="0,12,0,0"
-                    Padding="10"
-                    Background="#F8FAFC"
-                    BorderBrush="#DBEAFE"
-                    BorderThickness="1"
-                    CornerRadius="8">
+                    Style="{StaticResource DashboardInsightPanelStyle}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -77,11 +126,17 @@
                                    FontWeight="SemiBold"/>
                     </DockPanel>
 
-                    <TextBlock Grid.Row="2"
-                               Text="{Binding DisplayText}"
-                               Foreground="#334155"
-                               FontSize="12"
-                               TextWrapping="Wrap"/>
+                    <md:MarkdownScrollViewer Grid.Row="2"
+                                             Markdown="{Binding DisplayText}"
+                                             Background="Transparent"
+                                             BorderThickness="0"
+                                             Padding="0"
+                                             FontSize="12"
+                                             TextElement.Foreground="#334155"
+                                             IsSelectionEnabled="False"
+                                             IsHitTestVisible="False"
+                                             VerticalScrollBarVisibility="Disabled"
+                                             HorizontalScrollBarVisibility="Disabled"/>
                 </Grid>
             </Border>
         </DataTemplate>
@@ -404,10 +459,14 @@
 
                         <Grid>
                             <Grid.RowDefinitions>
-			                                    <RowDefinition Height="Auto"/>
-			                                    <RowDefinition Height="12"/>
-			                                    <RowDefinition Height="Auto"/>
-			                                </Grid.RowDefinitions>
+		                                            <RowDefinition Height="Auto"/>
+		                                            <RowDefinition Height="12"/>
+		                                            <RowDefinition Height="Auto"/>
+		                                            <RowDefinition Height="12"/>
+		                                            <RowDefinition Height="Auto"/>
+		                                            <RowDefinition Height="12"/>
+		                                            <RowDefinition Height="Auto"/>
+		                                        </Grid.RowDefinitions>
 
                             <DockPanel Grid.Row="0">
                                 <Button Content="收起"
@@ -1202,7 +1261,7 @@
                         <DockPanel Grid.Row="0">
 	                            <WrapPanel DockPanel.Dock="Right"
 	                                       HorizontalAlignment="Right">
-		                                <Button Content="复制回答"
+		                                <Button Content="复制完整报告"
 		                                        Margin="0,0,8,0"
 		                                        Style="{StaticResource OutlineActionButtonStyle}"
 		                                        IsEnabled="{Binding CanExportAiConclusion}"
@@ -1272,7 +1331,7 @@
 
 	                                    <Grid ClipToBounds="False"
 	                                          RenderTransformOrigin="0.5,0.5"
-	                                          Visibility="{Binding HasAiConclusion, Converter={StaticResource BoolToVisibilityConverter}}">
+	                                          Visibility="Collapsed">
 	                                        <Grid.RenderTransform>
 	                                            <ScaleTransform ScaleX="1" ScaleY="1"/>
 	                                        </Grid.RenderTransform>
@@ -1411,6 +1470,11 @@
 	                                        </Canvas>
 	                                    </Grid>
 	                                </Grid>
+	                                <Button Content="{Binding FullAiReportButtonText}"
+	                                        Margin="0,0,8,0"
+	                                        Style="{StaticResource OutlineActionButtonStyle}"
+	                                        IsEnabled="{Binding CanGenerateFullAiReport}"
+	                                        Click="GenerateFullAiReportButton_Click"/>
 	                                <Button Content="导出TXT"
 	                                        Margin="0,0,8,0"
 	                                        Style="{StaticResource OutlineActionButtonStyle}"
@@ -1435,11 +1499,18 @@
 		                        <Border Grid.Row="2"
 		                                Margin="0,12,0,0"
 		                                Padding="14"
-		                                Background="#F8FAFC"
-	                                BorderBrush="#E2E8F0"
-	                                BorderThickness="1"
-	                                CornerRadius="8"
+		                                Background="#F6F8FB"
+		                                BorderBrush="#DDE5EF"
+		                                BorderThickness="1"
+		                                CornerRadius="8"
 	                                Visibility="{Binding HasB2BReportDashboard, Converter={StaticResource BoolToVisibilityConverter}}">
+	                            <Border.Effect>
+	                                <DropShadowEffect Color="#0F172A"
+	                                                  BlurRadius="18"
+	                                                  ShadowDepth="2"
+	                                                  Direction="270"
+	                                                  Opacity="0.05"/>
+	                            </Border.Effect>
 	                            <Grid>
 		                                <Grid.RowDefinitions>
 		                                    <RowDefinition Height="Auto"/>
@@ -1479,13 +1550,15 @@
 	                                        Visibility="{Binding HasB2BRecentTrendItems, Converter={StaticResource BoolToVisibilityConverter}}"
 	                                        MouseLeftButtonUp="OpenB2BDashboardDetail_Click">
 	                                    <Grid>
-	                                        <Grid.RowDefinitions>
-	                                            <RowDefinition Height="Auto"/>
-	                                            <RowDefinition Height="12"/>
-	                                            <RowDefinition Height="Auto"/>
-	                                            <RowDefinition Height="12"/>
-	                                            <RowDefinition Height="Auto"/>
-	                                        </Grid.RowDefinitions>
+		                                        <Grid.RowDefinitions>
+		                                            <RowDefinition Height="Auto"/>
+		                                            <RowDefinition Height="12"/>
+		                                            <RowDefinition Height="Auto"/>
+		                                            <RowDefinition Height="12"/>
+		                                            <RowDefinition Height="Auto"/>
+		                                            <RowDefinition Height="12"/>
+		                                            <RowDefinition Height="Auto"/>
+		                                        </Grid.RowDefinitions>
 
 	                                        <Grid>
 	                                            <Grid.ColumnDefinitions>
@@ -1496,10 +1569,16 @@
 
 	                                            <Border Grid.Column="0"
 	                                                    Padding="14"
-	                                                    Background="#F8FAFC"
-	                                                    BorderBrush="#E2E8F0"
+	                                                    Background="#F7FBFF"
+	                                                    BorderBrush="#BFDBFE"
 	                                                    BorderThickness="1"
 	                                                    CornerRadius="8">
+	                                                <Border.Effect>
+	                                                    <DropShadowEffect Color="#3B82F6"
+	                                                                      BlurRadius="18"
+	                                                                      ShadowDepth="0"
+	                                                                      Opacity="0.08"/>
+	                                                </Border.Effect>
 	                                                <Grid>
 	                                                    <Grid.ColumnDefinitions>
 	                                                        <ColumnDefinition Width="5"/>
@@ -1543,10 +1622,16 @@
 	                                                </Grid.ColumnDefinitions>
 	                                                <Border Grid.Column="0"
 	                                                        Padding="14"
-	                                                        Background="#F8FAFC"
-	                                                        BorderBrush="#E2E8F0"
+	                                                        Background="#F4FEF8"
+	                                                        BorderBrush="#A7F3D0"
 	                                                        BorderThickness="1"
 	                                                        CornerRadius="8">
+	                                                    <Border.Effect>
+	                                                        <DropShadowEffect Color="#10B981"
+	                                                                          BlurRadius="18"
+	                                                                          ShadowDepth="0"
+	                                                                          Opacity="0.09"/>
+	                                                    </Border.Effect>
 	                                                    <StackPanel>
 	                                                        <TextBlock Text="近期完整样本关注率"
 	                                                                   Foreground="#64748B"
@@ -1560,10 +1645,16 @@
 	                                                </Border>
 	                                                <Border Grid.Column="2"
 	                                                        Padding="14"
-	                                                        Background="#F8FAFC"
-	                                                        BorderBrush="#E2E8F0"
+	                                                        Background="#FFF8F1"
+	                                                        BorderBrush="#FED7AA"
 	                                                        BorderThickness="1"
 	                                                        CornerRadius="8">
+	                                                    <Border.Effect>
+	                                                        <DropShadowEffect Color="#F59E0B"
+	                                                                          BlurRadius="18"
+	                                                                          ShadowDepth="0"
+	                                                                          Opacity="0.09"/>
+	                                                    </Border.Effect>
 	                                                    <StackPanel>
 	                                                        <TextBlock Text="全周期基线"
 	                                                                   Foreground="#64748B"
@@ -1627,12 +1718,49 @@
 	                                            </ItemsControl.ItemTemplate>
 	                                        </ItemsControl>
 
-	                                        <ItemsControl Grid.Row="4" ItemsSource="{Binding B2BRecentAnomalyItems}">
+		                                        <Border Grid.Row="4"
+		                                                Style="{StaticResource DashboardInsightPanelStyle}">
+		                                            <Grid>
+		                                                <Grid.RowDefinitions>
+		                                                    <RowDefinition Height="Auto"/>
+		                                                    <RowDefinition Height="8"/>
+		                                                    <RowDefinition Height="Auto"/>
+		                                                </Grid.RowDefinitions>
+		                                                <DockPanel>
+		                                                    <ProgressBar DockPanel.Dock="Right"
+		                                                                 Width="64"
+		                                                                 Height="6"
+		                                                                 Margin="12,0,0,0"
+		                                                                 IsIndeterminate="True"
+		                                                                 Foreground="#2563EB"
+		                                                                 Background="#DBEAFE"
+		                                                                 BorderThickness="0"
+		                                                                 Visibility="{Binding B2BOverallAiInsight.IsBusy, Converter={StaticResource BoolToVisibilityConverter}}"/>
+		                                                    <TextBlock Text="AI洞察"
+		                                                               Foreground="#1D4ED8"
+		                                                               FontSize="15"
+		                                                               FontWeight="SemiBold"/>
+		                                                </DockPanel>
+		                                                <md:MarkdownScrollViewer Grid.Row="2"
+		                                                                         Markdown="{Binding B2BOverallAiInsight.DisplayText}"
+		                                                                         Background="Transparent"
+		                                                                         BorderThickness="0"
+		                                                                         Padding="0"
+		                                                                         FontSize="13"
+		                                                                         TextElement.Foreground="#334155"
+		                                                                         IsSelectionEnabled="False"
+		                                                                         IsHitTestVisible="False"
+		                                                                         VerticalScrollBarVisibility="Disabled"
+		                                                                         HorizontalScrollBarVisibility="Disabled"/>
+		                                            </Grid>
+		                                        </Border>
+
+		                                        <ItemsControl Grid.Row="6" ItemsSource="{Binding B2BTopRecentAnomalyItems}">
 	                                            <ItemsControl.Style>
 	                                                <Style TargetType="ItemsControl">
 	                                                    <Setter Property="Visibility" Value="Visible"/>
 	                                                    <Style.Triggers>
-	                                                        <DataTrigger Binding="{Binding HasB2BRecentAnomalyItems}" Value="False">
+	                                                        <DataTrigger Binding="{Binding HasB2BTopRecentAnomalyItems}" Value="False">
 	                                                            <Setter Property="Visibility" Value="Collapsed"/>
 	                                                        </DataTrigger>
 	                                                    </Style.Triggers>
@@ -1645,15 +1773,17 @@
 	                                            </ItemsControl.ItemsPanel>
 	                                            <ItemsControl.ItemTemplate>
 	                                                <DataTemplate>
-	                                                    <Border Margin="0,0,10,10"
-	                                                            Padding="12"
-	                                                            Background="#FFFBEB"
-	                                                            BorderBrush="#FDE68A"
-	                                                            BorderThickness="1"
-	                                                            CornerRadius="8"
-	                                                            Cursor="Hand"
+	                                                    <Border Style="{StaticResource DashboardAnomalyCardStyle}"
+	                                                            Background="{Binding CardBackgroundBrush}"
+	                                                            BorderBrush="{Binding CardBorderBrush}"
 	                                                            ToolTip="单击查看详情"
 	                                                            MouseLeftButtonUp="OpenB2BDashboardItemDetail_Click">
+	                                                        <Border.Effect>
+	                                                            <DropShadowEffect Color="{Binding CardShadowColor}"
+	                                                                              BlurRadius="20"
+	                                                                              ShadowDepth="0"
+	                                                                              Opacity="0.16"/>
+	                                                        </Border.Effect>
 	                                                        <Grid>
 	                                                            <Grid.ColumnDefinitions>
 	                                                                <ColumnDefinition Width="4"/>
@@ -1674,6 +1804,53 @@
 	                                                                           Foreground="#475569"
 	                                                                           FontSize="12"
 	                                                                           TextWrapping="Wrap"/>
+	                                                                <WrapPanel Margin="0,2,0,0">
+	                                                                    <Border Style="{StaticResource DashboardDataChipStyle}"
+	                                                                            Background="{Binding ChipBackgroundBrush}"
+	                                                                            BorderBrush="{Binding CardBorderBrush}"
+	                                                                            Visibility="{Binding HasCurrentValueText, Converter={StaticResource BoolToVisibilityConverter}}">
+	                                                                        <StackPanel Orientation="Horizontal">
+	                                                                            <TextBlock Text="当前"
+	                                                                                       Foreground="#64748B"
+	                                                                                       FontSize="11"/>
+	                                                                            <TextBlock Text="{Binding CurrentValueText}"
+	                                                                                       Margin="6,0,0,0"
+	                                                                                       Foreground="#0F172A"
+	                                                                                       FontSize="11"
+	                                                                                       FontWeight="SemiBold"/>
+	                                                                        </StackPanel>
+	                                                                    </Border>
+	                                                                    <Border Style="{StaticResource DashboardDataChipStyle}"
+	                                                                            Background="{Binding ChipBackgroundBrush}"
+	                                                                            BorderBrush="{Binding CardBorderBrush}"
+	                                                                            Visibility="{Binding HasBaselineText, Converter={StaticResource BoolToVisibilityConverter}}">
+	                                                                        <StackPanel Orientation="Horizontal">
+	                                                                            <TextBlock Text="基线"
+	                                                                                       Foreground="#64748B"
+	                                                                                       FontSize="11"/>
+	                                                                            <TextBlock Text="{Binding BaselineText}"
+	                                                                                       Margin="6,0,0,0"
+	                                                                                       Foreground="#0F172A"
+	                                                                                       FontSize="11"
+	                                                                                       FontWeight="SemiBold"/>
+	                                                                        </StackPanel>
+	                                                                    </Border>
+	                                                                    <Border Style="{StaticResource DashboardDataChipStyle}"
+	                                                                            Background="{Binding ChipBackgroundBrush}"
+	                                                                            BorderBrush="{Binding CardBorderBrush}"
+	                                                                            Visibility="{Binding HasSampleText, Converter={StaticResource BoolToVisibilityConverter}}">
+	                                                                        <StackPanel Orientation="Horizontal">
+	                                                                            <TextBlock Text="样本"
+	                                                                                       Foreground="#64748B"
+	                                                                                       FontSize="11"/>
+	                                                                            <TextBlock Text="{Binding SampleText}"
+	                                                                                       Margin="6,0,0,0"
+	                                                                                       Foreground="#0F172A"
+	                                                                                       FontSize="11"
+	                                                                                       FontWeight="SemiBold"/>
+	                                                                        </StackPanel>
+	                                                                    </Border>
+	                                                                </WrapPanel>
 	                                                            </StackPanel>
 	                                                            <StackPanel Grid.Column="3"
 	                                                                        Margin="10,0,0,0"
@@ -1681,12 +1858,18 @@
 	                                                                <TextBlock Text="{Binding DateText}"
 	                                                                           Foreground="#64748B"
 	                                                                           FontSize="11"/>
-	                                                                <TextBlock Text="{Binding Severity}"
-	                                                                           Margin="0,4,0,0"
-	                                                                           HorizontalAlignment="Right"
-	                                                                           Foreground="{Binding SeverityBrush}"
-	                                                                           FontSize="12"
-	                                                                           FontWeight="SemiBold"/>
+	                                                                <Border Margin="0,6,0,0"
+	                                                                        Padding="8,3"
+	                                                                        HorizontalAlignment="Right"
+	                                                                        Background="{Binding ChipBackgroundBrush}"
+	                                                                        BorderBrush="{Binding CardBorderBrush}"
+	                                                                        BorderThickness="1"
+	                                                                        CornerRadius="8">
+	                                                                    <TextBlock Text="{Binding Severity}"
+	                                                                               Foreground="{Binding SeverityBrush}"
+	                                                                               FontSize="12"
+	                                                                               FontWeight="SemiBold"/>
+	                                                                </Border>
 	                                                            </StackPanel>
 	                                                        </Grid>
 	                                                    </Border>
@@ -2369,7 +2552,7 @@
 	                                DockPanel.Dock="Right"
 	                                Style="{StaticResource OutlineActionButtonStyle}"
 	                                Click="ToggleAiConclusionButton_Click"/>
-	                        <TextBlock Text="AI报告"
+	                        <TextBlock Text="完整报告"
 	                                   Foreground="#0F172A"
 	                                   FontSize="18"
 	                                   FontWeight="SemiBold"

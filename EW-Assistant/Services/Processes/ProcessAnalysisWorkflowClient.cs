@@ -29,6 +29,30 @@ namespace EW_Assistant.Services.Processes
             string processDataJson,
             CancellationToken token = default(CancellationToken))
         {
+            return await RunWorkflowTextAsync(processTask, processDataJson, token).ConfigureAwait(false);
+        }
+
+        public async Task<string> GenerateInsightTextAsync(
+            string processTask,
+            string processDataJson,
+            CancellationToken token = default(CancellationToken))
+        {
+            return await RunWorkflowTextAsync(processTask, processDataJson, token).ConfigureAwait(false);
+        }
+
+        public async Task<string> GenerateAnomalyDiagnosisAsync(
+            string processTask,
+            string processDataJson,
+            CancellationToken token = default(CancellationToken))
+        {
+            return await RunWorkflowTextAsync(processTask, processDataJson, token).ConfigureAwait(false);
+        }
+
+        private async Task<string> RunWorkflowTextAsync(
+            string processTask,
+            string processDataJson,
+            CancellationToken token)
+        {
             if (string.IsNullOrWhiteSpace(processTask) && string.IsNullOrWhiteSpace(processDataJson))
                 throw new ArgumentNullException(nameof(processTask), "工艺分析参数为空，无法调用 Workflow。");
 

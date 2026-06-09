@@ -203,6 +203,8 @@ namespace EW_Assistant.Views.Processes
                 OnPropertyChanged(nameof(AiConclusionSummary));
                 OnPropertyChanged(nameof(CanExportAiConclusion));
                 OnPropertyChanged(nameof(HasAiConclusion));
+                OnPropertyChanged(nameof(CanGenerateFullAiReport));
+                OnPropertyChanged(nameof(FullAiReportButtonText));
                 if (!HasAiConclusion)
                     CloseAiConclusionOverlay(immediate: true);
             }
@@ -228,7 +230,7 @@ namespace EW_Assistant.Views.Processes
         private bool _isAiConclusionExpanded;
 
         public string AiConclusionButtonText =>
-            IsAiConclusionExpanded ? "收起AI报告" : "查看AI报告";
+            IsAiConclusionExpanded ? "收起完整报告" : "查看完整报告";
 
         public bool IsAiReportOverlayVisible
         {
@@ -339,6 +341,7 @@ namespace EW_Assistant.Views.Processes
                 OnPropertyChanged(nameof(AnalysisCornerActivityText));
                 OnPropertyChanged(nameof(CanGenerateProcessAnalysis));
                 OnPropertyChanged(nameof(GenerateProcessAnalysisButtonText));
+                OnPropertyChanged(nameof(CanGenerateFullAiReport));
             }
         }
         private bool _isGeneratingProcessAnalysis;
@@ -358,6 +361,7 @@ namespace EW_Assistant.Views.Processes
                 OnPropertyChanged(nameof(AnalysisCornerActivityText));
                 OnPropertyChanged(nameof(CanGenerateProcessAnalysis));
                 OnPropertyChanged(nameof(GenerateProcessAnalysisButtonText));
+                OnPropertyChanged(nameof(CanGenerateFullAiReport));
             }
         }
         private bool _isLoadingProcessData;
@@ -369,7 +373,7 @@ namespace EW_Assistant.Views.Processes
             IsLoadingProcessData;
 
         public string AnalysisCornerActivityText =>
-            IsGeneratingProcessAnalysis ? "AI 报告生成中" : string.Empty;
+            IsGeneratingProcessAnalysis ? "AI 生成中" : string.Empty;
 
         public string ProcessModelingStageText
         {
@@ -389,14 +393,23 @@ namespace EW_Assistant.Views.Processes
             IsLoadingProcessData
                 ? "生成看板中..."
                 : IsGeneratingProcessAnalysis
-                    ? "生成报告中..."
+                    ? "AI生成中..."
                     : _currentAnalysisMode == ProcessAnalysisMode.MultiMachineComparison
                         ? "对比模式"
                     : string.IsNullOrWhiteSpace(_currentProcessCode)
                         ? "先选择任务"
                         : !_hasConfirmedAnalysisData
                             ? "先确认配置"
-                            : HasB2BReportDashboard ? "重新分析" : "生成AI分析";
+                            : HasB2BReportDashboard ? "重新生成看板" : "生成看板";
+
+        public bool CanGenerateFullAiReport =>
+            HasB2BReportDashboard
+            && _lastB2BPayload != null
+            && !IsLoadingProcessData
+            && !IsGeneratingProcessAnalysis;
+
+        public string FullAiReportButtonText =>
+            HasAiConclusion ? "查看完整报告" : "生成完整报告";
 
         public ObservableCollection<ProcessDashboardJumpItem> B2BJumpChartItems { get; } =
             new ObservableCollection<ProcessDashboardJumpItem>();
@@ -408,6 +421,9 @@ namespace EW_Assistant.Views.Processes
             new ObservableCollection<ProcessDashboardRecentTrendItem>();
 
         public ObservableCollection<ProcessDashboardRecentAnomalyItem> B2BRecentAnomalyItems { get; } =
+            new ObservableCollection<ProcessDashboardRecentAnomalyItem>();
+
+        public ObservableCollection<ProcessDashboardRecentAnomalyItem> B2BTopRecentAnomalyItems { get; } =
             new ObservableCollection<ProcessDashboardRecentAnomalyItem>();
 
         public ObservableCollection<ProcessDashboardInsightItem> B2BReportInsights { get; } =
@@ -422,8 +438,14 @@ namespace EW_Assistant.Views.Processes
         public bool HasB2BRecentAnomalyItems =>
             B2BRecentAnomalyItems.Count > 0;
 
+        public bool HasB2BTopRecentAnomalyItems =>
+            B2BTopRecentAnomalyItems.Count > 0;
+
         public bool HasB2BRecentTrendItems =>
             B2BRecentTrendItems.Count > 0;
+
+        public ProcessDashboardModuleAiInsight B2BOverallAiInsight { get; } =
+            new ProcessDashboardModuleAiInsight("AI洞察");
 
         public ProcessDashboardModuleAiInsight B2BKeyFactorModuleAiInsight { get; } =
             new ProcessDashboardModuleAiInsight("关键影响因素");
@@ -440,7 +462,10 @@ namespace EW_Assistant.Views.Processes
             private set
             {
                 if (SetProperty(ref _hasB2BReportDashboard, value, nameof(HasB2BReportDashboard)))
+                {
                     OnPropertyChanged(nameof(GenerateProcessAnalysisButtonText));
+                    OnPropertyChanged(nameof(CanGenerateFullAiReport));
+                }
             }
         }
         private bool _hasB2BReportDashboard;
@@ -545,6 +570,7 @@ namespace EW_Assistant.Views.Processes
         private readonly ProcessAnalysisWorkflowClient _processAnalysisWorkflowClient = new ProcessAnalysisWorkflowClient();
         private readonly ProcessAnalysisExportService _processAnalysisExportService = new ProcessAnalysisExportService();
         private ProcessDataSourceConfig _currentDataConfig;
+        private ProcessAnalysisPayload _lastB2BPayload;
         private string _currentProcessCode = string.Empty;
         private ProcessDefinition _currentProcessDefinition;
         private ProcessAnalysisMode _currentAnalysisMode = ProcessAnalysisMode.None;
@@ -1161,6 +1187,7 @@ namespace EW_Assistant.Views.Processes
 
         private void ClearB2BReportDashboard()
         {
+            _lastB2BPayload = null;
             HasB2BReportDashboard = false;
             B2BReportScopeText = "生成后展示 B2B 分析看板";
             B2BReportGeneratedAtText = string.Empty;
@@ -1177,6 +1204,7 @@ namespace EW_Assistant.Views.Processes
             B2BRecentStatusBrush = Brushes.Transparent;
             B2BRecentTrendItems.Clear();
             B2BRecentAnomalyItems.Clear();
+            B2BTopRecentAnomalyItems.Clear();
             B2BJumpChartItems.Clear();
             B2BMetricChartItems.Clear();
             B2BReportInsights.Clear();
@@ -1184,8 +1212,11 @@ namespace EW_Assistant.Views.Processes
             ClearB2BKeyFactorEvidence();
             OnPropertyChanged(nameof(HasB2BKeyFactorFocusItems));
             OnPropertyChanged(nameof(HasB2BRecentAnomalyItems));
+            OnPropertyChanged(nameof(HasB2BTopRecentAnomalyItems));
             OnPropertyChanged(nameof(HasB2BRecentTrendItems));
             ResetB2BDashboardModuleAiInsights(string.Empty);
+            B2BOverallAiInsight.Reset(string.Empty);
+            OnPropertyChanged(nameof(CanGenerateFullAiReport));
         }
 
         private IEnumerable<ProcessDashboardModuleAiInsight> B2BDashboardModuleAiInsights
@@ -1226,6 +1257,9 @@ namespace EW_Assistant.Views.Processes
             var periodSummary = data["period_summary"] as JObject;
             var recentWindow = data["recent_window"] as JObject;
 
+            _lastB2BPayload = payload;
+            OnPropertyChanged(nameof(CanGenerateFullAiReport));
+
             var uniqueSn = GetInt(sample?["aligned_unique_sn"]);
             var activeDates = GetInt(range?["active_date_count"]);
             var requestedDates = GetInt(range?["requested_date_count"]);
@@ -1261,6 +1295,7 @@ namespace EW_Assistant.Views.Processes
             BuildMetricDashboardItems(data["process_metric_statistics"] as JArray);
             BuildB2BReportInsights(payload, activeDates, requestedDates, normalJump, abnormalJump, missingJump, totalJump, recentWindow);
             PrepareB2BDashboardModuleAiInsights();
+            B2BOverallAiInsight.Complete(BuildRuleBasedOverallInsightText());
             HasB2BReportDashboard = true;
         }
 
@@ -1341,10 +1376,11 @@ namespace EW_Assistant.Views.Processes
         private void BuildB2BRecentAnomalyItems(JArray anomalies)
         {
             B2BRecentAnomalyItems.Clear();
+            B2BTopRecentAnomalyItems.Clear();
             foreach (var item in (anomalies ?? new JArray()).OfType<JObject>())
             {
                 var severity = TokenText(item["severity"]);
-                B2BRecentAnomalyItems.Add(new ProcessDashboardRecentAnomalyItem
+                var anomaly = new ProcessDashboardRecentAnomalyItem
                 {
                     DateText = TokenText(item["date"]),
                     Dimension = TokenText(item["dimension"]),
@@ -1357,10 +1393,61 @@ namespace EW_Assistant.Views.Processes
                     Evidence = TokenText(item["evidence"]),
                     ActionHint = TokenText(item["action_hint"]),
                     SeverityBrush = ResolveAnomalySeverityBrush(severity)
-                });
+                };
+
+                ApplyAnomalyCardPalette(anomaly);
+
+                foreach (var sample in BuildAnomalySampleEvidenceItems(item["sample_evidence"] as JArray))
+                    anomaly.SampleEvidenceItems.Add(sample);
+
+                B2BRecentAnomalyItems.Add(anomaly);
             }
 
+            foreach (var item in B2BRecentAnomalyItems.Take(3))
+                B2BTopRecentAnomalyItems.Add(item);
+
             OnPropertyChanged(nameof(HasB2BRecentAnomalyItems));
+            OnPropertyChanged(nameof(HasB2BTopRecentAnomalyItems));
+        }
+
+        private static IEnumerable<ProcessDashboardAnomalySampleEvidenceItem> BuildAnomalySampleEvidenceItems(JArray samples)
+        {
+            foreach (var sample in (samples ?? new JArray()).OfType<JObject>())
+            {
+                var evidence = new ProcessDashboardAnomalySampleEvidenceItem
+                {
+                    SourceType = TokenText(sample["type"]),
+                    Station = TokenText(sample["station"]),
+                    Signal = TokenText(sample["signal"]),
+                    ValueText = TokenText(sample["value"]),
+                    BaselineText = TokenText(sample["baseline"]),
+                    Metric = TokenText(sample["metric"]),
+                    JumpAxisText = TokenText(sample["jump_axis"]),
+                    JumpPressureText = TokenText(sample["jump_pressure"])
+                };
+
+                foreach (var point in (sample["curve_points"] as JArray ?? new JArray()).OfType<JObject>())
+                {
+                    var axis = GetDouble(point["axis"]);
+                    var pressure = GetDouble(point["pressure"]);
+                    if (double.IsNaN(axis) || double.IsInfinity(axis) || double.IsNaN(pressure) || double.IsInfinity(pressure))
+                        continue;
+
+                    evidence.CurvePoints.Add(new ProcessDashboardCurvePoint
+                    {
+                        Axis = axis,
+                        Pressure = pressure
+                    });
+                }
+
+                if (!string.IsNullOrWhiteSpace(evidence.Station)
+                    || !string.IsNullOrWhiteSpace(evidence.Signal)
+                    || !string.IsNullOrWhiteSpace(evidence.ValueText)
+                    || evidence.CurvePoints.Count > 0)
+                {
+                    yield return evidence;
+                }
+            }
         }
 
         private void RefreshB2BKeyFactorFocusItems(JArray metrics, JObject pressure)
@@ -1864,13 +1951,14 @@ namespace EW_Assistant.Views.Processes
                 {
                     Label = B2BReportScopeText,
                     DetailTitle = "近期异常 · " + recentAnomaly.Issue,
-                    Summary = "这条异常来自近期完整对齐样本。优先看证据中的样本量、占比和全周期基线差异。",
+                    Summary = "这条异常来自近期完整对齐样本。优先看数据中的样本量、占比和全周期基线差异。",
                     Metrics = new List<ReportChartMetricItem>
                     {
                         CreateMetric("日期", recentAnomaly.DateText, recentAnomaly.SeverityBrush),
                         CreateMetric("维度", recentAnomaly.Dimension, recentAnomaly.SeverityBrush),
                         CreateMetric("等级", recentAnomaly.Severity, recentAnomaly.SeverityBrush)
                     },
+                    EvidenceItems = BuildRecentAnomalyEvidenceItems(recentAnomaly),
                     DetailSections = BuildRecentAnomalyDetailSections(recentAnomaly, trend)
                 };
             }
@@ -1975,19 +2063,19 @@ namespace EW_Assistant.Views.Processes
             {
                 CreateDetailSection(
                     "异常结论",
-                    "先确认异常对象、发生日期和风险等级，再进入证据拆解。",
+                    "先确认异常对象、发生日期和风险等级，再进入数据拆解。",
                     CreateDetailItem("发生日期", anomaly.DateText, anomaly.SeverityBrush),
                     CreateDetailItem("异常维度", anomaly.Dimension, anomaly.SeverityBrush),
                     CreateDetailItem("异常项", anomaly.Issue, anomaly.SeverityBrush),
                     CreateDetailItem("风险等级", anomaly.Severity, anomaly.SeverityBrush)),
                 CreateDetailSection(
-                    "证据拆解",
-                    "证据来自完整对齐样本的本地统计，重点看样本量、异常占比和全周期基线差异。",
+                    "数据拆解",
+                    "数据来自完整对齐样本的本地统计，重点看样本量、异常占比和全周期基线差异。",
                     CreateDetailItem("当前值", string.IsNullOrWhiteSpace(anomaly.CurrentValueText) ? anomaly.Evidence : anomaly.CurrentValueText, anomaly.SeverityBrush),
                     CreateDetailItem("全周期基线", anomaly.BaselineText, anomaly.SeverityBrush),
                     CreateDetailItem("样本量", anomaly.SampleText, anomaly.SeverityBrush),
                     CreateDetailItem("关注对象", anomaly.FocusObjectText, anomaly.SeverityBrush),
-                    CreateDetailItem("统计证据", anomaly.Evidence, anomaly.SeverityBrush))
+                    CreateDetailItem("统计依据", anomaly.Evidence, anomaly.SeverityBrush))
             };
 
             if (trend != null)
@@ -2007,7 +2095,115 @@ namespace EW_Assistant.Views.Processes
                 CreateDetailItem("建议动作", string.IsNullOrWhiteSpace(anomaly.ActionHint) ? "结合该日期批次、工位和现场记录确认异常是否持续。" : anomaly.ActionHint, anomaly.SeverityBrush),
                 CreateDetailItem("复核顺序", BuildRecentAnomalyReviewOrder(anomaly), anomaly.SeverityBrush)));
 
+            sections.Add(CreateDetailSection(
+                "AI诊断",
+                string.IsNullOrWhiteSpace(anomaly.AiDiagnosisText)
+                    ? "AI诊断正在基于规则数据生成；当前先按上方数据执行复核。"
+                    : anomaly.AiDiagnosisText,
+                CreateDetailItem("AI边界", "AI只解释规则数据和排查路径，不改写异常等级，不新增已确认根因。", anomaly.SeverityBrush)));
+
             return sections;
+        }
+
+        private static IList<ReportChartEvidenceItem> BuildRecentAnomalyEvidenceItems(ProcessDashboardRecentAnomalyItem anomaly)
+        {
+            var result = new List<ReportChartEvidenceItem>();
+            if (anomaly == null || anomaly.SampleEvidenceItems.Count == 0)
+                return result;
+
+            foreach (var sample in anomaly.SampleEvidenceItems
+                .Where(x => string.Equals(x.SourceType, "pressure_curve", StringComparison.OrdinalIgnoreCase)
+                    && x.CurvePoints.Count >= 2)
+                .Take(3))
+            {
+                result.Add(new ReportChartEvidenceItem
+                {
+                    Kind = "pressure_curve",
+                    Title = BuildPressureEvidenceTitle(sample),
+                    Summary = BuildPressureEvidenceSummary(sample),
+                    Signal = sample.Signal,
+                    Station = sample.Station,
+                    ValueText = sample.ValueText,
+                    JumpAxis = TryParseNullableDouble(sample.JumpAxisText),
+                    JumpPressure = TryParseNullableDouble(sample.JumpPressureText),
+                    AccentBrush = anomaly.SeverityBrush,
+                    CurvePoints = sample.CurvePoints
+                        .Select(x => new ReportChartEvidencePoint
+                        {
+                            Axis = x.Axis,
+                            Pressure = x.Pressure
+                        })
+                        .ToList()
+                });
+            }
+
+            var metricSamples = anomaly.SampleEvidenceItems
+                .Where(x => string.Equals(x.SourceType, "process_metric", StringComparison.OrdinalIgnoreCase))
+                .Take(8)
+                .ToList();
+            if (metricSamples.Count > 0)
+            {
+                result.Add(new ReportChartEvidenceItem
+                {
+                    Kind = "metric_samples",
+                    Title = "偏离样本数据",
+                    Summary = "用表格查看哪些样本值偏离全周期多数范围，避免把样本数据读成日志字段。",
+                    Signal = anomaly.Issue,
+                    AccentBrush = anomaly.SeverityBrush,
+                    Rows = metricSamples
+                        .Select((x, index) => new ReportChartEvidenceRow
+                        {
+                            Sample = "样本 " + (index + 1).ToString(CultureInfo.InvariantCulture),
+                            Station = FormatEvidenceStation(x.Station),
+                            Signal = string.IsNullOrWhiteSpace(x.Metric) ? x.Signal : x.Metric,
+                            Value = x.ValueText,
+                            Baseline = x.BaselineText
+                        })
+                        .ToList()
+                });
+            }
+
+            return result;
+        }
+
+        private static string BuildPressureEvidenceTitle(ProcessDashboardAnomalySampleEvidenceItem sample)
+        {
+            var station = FormatEvidenceStation(sample?.Station);
+            return string.IsNullOrWhiteSpace(station)
+                ? "压力曲线数据"
+                : "压力曲线数据 · " + station;
+        }
+
+        private static string BuildPressureEvidenceSummary(ProcessDashboardAnomalySampleEvidenceItem sample)
+        {
+            if (sample == null)
+                return string.Empty;
+
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(sample.Signal))
+                parts.Add(sample.Signal);
+            if (!string.IsNullOrWhiteSpace(sample.ValueText))
+                parts.Add(sample.ValueText);
+            if (!string.IsNullOrWhiteSpace(sample.JumpAxisText) && !string.IsNullOrWhiteSpace(sample.JumpPressureText))
+                parts.Add("跳变点 " + sample.JumpAxisText + " / " + sample.JumpPressureText);
+
+            return parts.Count == 0 ? "曲线形态数据。" : string.Join("，", parts) + "。";
+        }
+
+        private static string FormatEvidenceStation(string station)
+        {
+            var text = (station ?? string.Empty).Trim();
+            return string.IsNullOrWhiteSpace(text) || string.Equals(text, "unknown", StringComparison.OrdinalIgnoreCase)
+                ? string.Empty
+                : "工位 " + text;
+        }
+
+        private static double? TryParseNullableDouble(string text)
+        {
+            double value;
+            return double.TryParse((text ?? string.Empty).Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out value)
+                ? (double?)value
+                : null;
         }
 
         private List<ReportChartDetailSection> BuildJumpItemDetailSections(ProcessDashboardJumpItem jump)
@@ -2093,7 +2289,7 @@ namespace EW_Assistant.Views.Processes
             {
                 CreateDetailSection(
                     "因子定位",
-                    "展示该影响因子在当前文件中命中的数据证据和关注等级。",
+                    "展示该影响因子在当前文件中命中的过程数据和关注等级。",
                     CreateDetailItem("影响因子", factor.Factor, factor.HeatBrush),
                     CreateDetailItem("关注等级", factor.HeatText, factor.HeatBrush),
                     CreateDetailItem("命中数据", factor.DataSummaryText, factor.HeatBrush),
@@ -2103,7 +2299,7 @@ namespace EW_Assistant.Views.Processes
             if (!string.IsNullOrWhiteSpace(factor.EvidenceText))
             {
                 sections.Add(CreateDetailSection(
-                    "主要证据",
+                    "主要数据",
                     factor.EvidenceText,
                     factor.EvidenceItems
                         .Take(6)
@@ -2113,7 +2309,7 @@ namespace EW_Assistant.Views.Processes
 
             sections.Add(CreateDetailSection(
                 "建议动作",
-                "结合该因子的管控标准与当前命中证据，判断是否需要进一步拆日期、工位或样本。",
+                "结合该因子的管控标准与当前命中数据，判断是否需要进一步拆日期、工位或样本。",
                 CreateDetailItem("下一步", BuildFactorReviewHint(factor), factor.HeatBrush)));
 
             return sections;
@@ -2129,7 +2325,7 @@ namespace EW_Assistant.Views.Processes
             sections.Add(new ReportChartDetailSection
             {
                 Title = "命中因子",
-                Summary = "这里只列出当前文件已有证据支撑的影响因子，便于快速判断本轮数据能解释哪些工艺关注点。",
+                Summary = "这里只列出当前文件已有数据支持的影响因子，便于快速判断本轮数据能解释哪些工艺关注点。",
                 Items = focusItems
                     .Select(x => CreateDetailItem(x.Factor, x.DataSummaryText, x.HeatBrush))
                     .ToList()
@@ -2137,8 +2333,8 @@ namespace EW_Assistant.Views.Processes
 
             sections.Add(new ReportChartDetailSection
             {
-                Title = "主要证据",
-                Summary = "优先阅读高关注因子的第一条证据，再进入单个因子详情查看完整拆解。",
+                Title = "主要数据",
+                Summary = "优先阅读高关注因子的第一条数据，再进入单个因子详情查看完整拆解。",
                 Items = focusItems
                     .Where(x => !string.IsNullOrWhiteSpace(x.EvidenceText))
                     .Select(x => CreateDetailItem(x.Factor, x.EvidenceText, x.HeatBrush))
@@ -2175,7 +2371,7 @@ namespace EW_Assistant.Views.Processes
             if (TextContains(dimension, "过程指标"))
                 return "先看该指标当天中位数，再看多数样本范围，最后按工位和批次拆分。";
 
-            return "先看当天趋势，再看异常证据，最后回查相关 SN 样本。";
+            return "先看当天趋势，再看异常数据，最后回查相关 SN 样本。";
         }
 
         private static string ResolveJumpMeaning(string jumpName)
@@ -2261,7 +2457,7 @@ namespace EW_Assistant.Views.Processes
         {
             var title = insight?.Title ?? string.Empty;
             if (TextContains(title, "近期"))
-                return "打开最近生产状态和近期异常榜，查看具体日期、样本量和异常证据。";
+                return "打开最近生产状态和近期异常榜，查看具体日期、样本量和异常数据。";
 
             if (TextContains(title, "曲线"))
                 return "打开压力曲线跳变结构，查看正常跳变、异常跳变和未有效跳变的占比。";
@@ -2287,7 +2483,7 @@ namespace EW_Assistant.Views.Processes
             if (TextContains(name, "高度") || TextContains(name, "水平"))
                 return "优先结合高度类指标范围，查看近期是否出现中位数偏离。";
 
-            return "结合该因子的命中证据，按日期、工位和样本继续拆解。";
+            return "结合该因子的命中数据，按日期、工位和样本继续拆解。";
         }
 
         private ReportChartDataPoint BuildRecentStatusDataPoint()
@@ -2382,7 +2578,7 @@ namespace EW_Assistant.Views.Processes
 
             sections.Add(CreateDetailSection(
                 "建议动作",
-                "先确认最近窗口整体状态，再进入异常项查看证据，最后回到曲线结构或指标波动定位原因。",
+                "先确认最近窗口整体状态，再进入异常项查看数据，最后回到曲线结构或指标波动定位原因。",
                 CreateDetailItem("查看顺序", "最近生产状态 -> 近期异常 -> 压力曲线跳变结构 -> 关键过程指标波动", B2BRecentStatusBrush)));
 
             return sections;
@@ -2461,7 +2657,7 @@ namespace EW_Assistant.Views.Processes
             {
                 CreateDetailSection(
                     "阅读顺序",
-                    "看板按先结论、再证据、再原因的顺序组织，适合快速判断最近生产是否需要关注。",
+                    "看板按先结论、再数据、再原因的顺序组织，适合快速判断最近生产是否需要关注。",
                     CreateDetailItem("1", "最近生产状态：判断近期窗口整体是否稳定。", CreateBrush("#2563EB")),
                     CreateDetailItem("2", "近期异常：查看具体日期、异常维度、当前值和全周期基线。", CreateBrush("#DC2626")),
                     CreateDetailItem("3", "压力曲线跳变结构：解释曲线形态是否出现关注信号。", CreateBrush("#14B8A6")),
@@ -2564,7 +2760,7 @@ namespace EW_Assistant.Views.Processes
                 return "说明这条信号来自压力曲线、过程指标或其它分析维度，帮助选择下一步查看方向。";
 
             if (TextContains(text, "等级"))
-                return "按偏离程度、关注率抬升和样本证据计算出的关注优先级，高等级优先复核。";
+                return "按偏离程度、关注率抬升和样本数据计算出的关注优先级，高等级优先复核。";
 
             if (TextContains(text, "曲线数"))
                 return "落入当前跳变分类的压力曲线数量，用于判断该类曲线形态在本周期中有多少。";
@@ -2597,7 +2793,7 @@ namespace EW_Assistant.Views.Processes
                 return "工艺库中用于解释过程变化的关注项，表示可能相关的原因方向，不直接等同已确认根因。";
 
             if (TextContains(text, "命中数据"))
-                return "当前文件中与该影响因子匹配到的证据摘要，命中越明确，越适合继续展开验证。";
+                return "当前文件中与该影响因子匹配到的数据摘要，命中越明确，越适合继续展开验证。";
 
             if (TextContains(text, "管控标准"))
                 return "该影响因子的关注标准或复核口径，用于指导现场查看重点。";
@@ -2611,7 +2807,7 @@ namespace EW_Assistant.Views.Processes
             if (TextContains(text, "补偿") || TextContains(text, "offset") || TextContains(text, "角度"))
                 return "补偿类过程读数，用于观察定位、对位或动作修正是否出现方向性变化。";
 
-            return "该项用于辅助理解当前看板的核心信号，请结合下方详细分析中的证据、口径和建议动作一起判断。";
+            return "该项用于辅助理解当前看板的核心信号，请结合下方详细分析中的数据、口径和建议动作一起判断。";
         }
 
         private static ReportChartDetailSection CreateDetailSection(
@@ -2760,7 +2956,7 @@ namespace EW_Assistant.Views.Processes
             }
 
             if (payload != null && runVersion == _processAnalysisRunVersion)
-                _ = RunProcessAiReportThenModuleAnalysesAsync(payload, runVersion);
+                _ = RunProcessAiInsightsAsync(payload, runVersion);
         }
 
         private async Task AdvanceProcessModelingStageAsync(int runVersion, int delayMilliseconds, string stageText)
@@ -2826,6 +3022,315 @@ namespace EW_Assistant.Views.Processes
 
             dates = GetQueryDatesForCurrentRange();
             return true;
+        }
+
+        private string BuildRuleBasedOverallInsightText()
+        {
+            var lines = new List<string>();
+            var status = string.IsNullOrWhiteSpace(B2BRecentStatusText) || B2BRecentStatusText == "--"
+                ? "近期状态已由规则完成计算。"
+                : "规则判断：" + B2BRecentStatusText + "，近期关注率 " + B2BRecentConcernRateText + "，全周期基线 " + B2BPeriodConcernRateText + "。";
+            lines.Add(status);
+
+            var top = B2BRecentAnomalyItems.FirstOrDefault();
+            if (top != null)
+            {
+                lines.Add("优先查看：" + top.DateText + " 的 " + top.Issue + "，" + BuildRecentStatusAnomalyValue(top) + "。");
+                lines.Add(string.IsNullOrWhiteSpace(top.ActionHint)
+                    ? "建议先按日期、工位和样本回查数据，再决定是否进入现场复核。"
+                    : top.ActionHint);
+            }
+            else
+            {
+                lines.Add("最近 7 个有效生产日未形成需要置顶的异常卡。");
+                lines.Add("建议继续观察近期关注率是否持续高于全周期基线。");
+            }
+
+            return string.Join(Environment.NewLine, lines.Where(x => !string.IsNullOrWhiteSpace(x)));
+        }
+
+        private static string BuildOverallAiInsightTask()
+        {
+            return "你是现场工艺分析专家。请只基于 PROCESS_DATA_JSON 中的 rule_fact_pack 输出洞察内容，不要输出标题，不要重新判定异常，不要新增缺少数据支持的根因，不要输出置信度，不要写长报告。"
+                + "输出 3-5 条短 bullet，总字数控制在 220 字以内。重点说明：最值得先看的异常、可能关联的信号、优先排查路径、还需要补充确认的信息。";
+        }
+
+        private string BuildOverallAiInsightDataJson(ProcessAnalysisPayload payload)
+        {
+            var data = ResolveProcessData(payload);
+            var json = new JObject
+            {
+                ["rule_fact_pack"] = new JObject
+                {
+                    ["scope"] = B2BReportScopeText,
+                    ["rule_status"] = B2BRecentStatusText,
+                    ["recent_window"] = B2BRecentWindowText,
+                    ["recent_concern_rate"] = B2BRecentConcernRateText,
+                    ["period_baseline"] = B2BPeriodConcernRateText,
+                    ["rule_summary"] = B2BRecentStatusDetailText,
+                    ["top_anomalies"] = JToken.FromObject(B2BRecentAnomalyItems.Take(5).Select(x => new
+                    {
+                        date = x.DateText,
+                        dimension = x.Dimension,
+                        issue = x.Issue,
+                        severity = x.Severity,
+                        current_value = x.CurrentValueText,
+                        baseline = x.BaselineText,
+                        sample = x.SampleText,
+                        focus_object = x.FocusObjectText,
+                        evidence = x.Evidence,
+                        action_hint = x.ActionHint,
+                        sample_evidence = x.SampleEvidenceItems.Take(5).Select(sample => new
+                        {
+	                            type = sample.SourceType,
+	                            station = sample.Station,
+	                            signal = sample.Signal,
+	                            value = sample.ValueText,
+	                            baseline = sample.BaselineText,
+	                            metric = sample.Metric,
+	                            jump_axis = sample.JumpAxisText,
+	                            jump_pressure = sample.JumpPressureText,
+	                            curve_point_count = sample.CurvePoints.Count
+	                        }).ToList()
+                    }).ToList()),
+                    ["recent_trend"] = JToken.FromObject(B2BRecentTrendItems.Select(x => new
+                    {
+                        date = x.DateText,
+                        concern_rate = x.ConcernRateText,
+                        sample = x.SampleText,
+                        in_recent_window = x.IsRecentWindow
+                    }).ToList()),
+                    ["jump_structure"] = JToken.FromObject(B2BJumpChartItems.Select(x => new
+                    {
+                        type = x.Name,
+                        count = x.CountText,
+                        percent = x.PercentText
+                    }).ToList()),
+                    ["metric_volatility"] = JToken.FromObject(B2BMetricChartItems.Take(8).Select(x => new
+                    {
+                        metric = x.Metric,
+                        category = x.Category,
+                        typical_range = x.RangeText,
+                        relative_fluctuation = FormatPercent(x.PercentValue)
+                    }).ToList()),
+                    ["key_factor_evidence"] = JToken.FromObject(B2BKeyFactorFocusItems.Take(6).Select(x => new
+                    {
+                        factor = x.Factor,
+                        focus_level = x.HeatText,
+                        data_summary = x.DataSummaryText,
+                        primary_evidence = x.EvidenceText
+                    }).ToList())
+                }
+            };
+
+            var recentWindow = data?["recent_window"] as JObject;
+            var factPack = json["rule_fact_pack"] as JObject;
+            if (recentWindow != null && factPack != null)
+                factPack["raw_recent_window"] = recentWindow.DeepClone();
+
+            return json.ToString(Formatting.None);
+        }
+
+        private static string BuildAnomalyDiagnosisTask(ProcessDashboardRecentAnomalyItem anomaly)
+        {
+            return "你是现场工艺分析专家。请只基于 PROCESS_DATA_JSON 中的 anomaly_fact 输出【AI诊断】，不要新增缺少数据支持的根因，不要把待复核原因写成已确认原因。"
+                + "输出 300-500 字 Markdown，固定四段：现象判断、关联信号、优先排查、验证方法。"
+                + "诊断对象：" + ((anomaly?.Issue) ?? "近期异常") + "。";
+        }
+
+        private string BuildAnomalyDiagnosisDataJson(ProcessAnalysisPayload payload, ProcessDashboardRecentAnomalyItem anomaly)
+        {
+            var sameDateAnomalies = B2BRecentAnomalyItems
+                .Where(x => anomaly != null && string.Equals(x.DateText, anomaly.DateText, StringComparison.OrdinalIgnoreCase))
+                .Select(x => new
+                {
+                    dimension = x.Dimension,
+                    issue = x.Issue,
+                    current_value = x.CurrentValueText,
+                    baseline = x.BaselineText,
+                    sample = x.SampleText,
+                    focus_object = x.FocusObjectText,
+                    evidence = x.Evidence,
+                    sample_evidence = x.SampleEvidenceItems.Take(5).Select(sample => new
+                    {
+	                        type = sample.SourceType,
+	                        station = sample.Station,
+	                        signal = sample.Signal,
+	                        value = sample.ValueText,
+	                        baseline = sample.BaselineText,
+	                        metric = sample.Metric,
+	                        jump_axis = sample.JumpAxisText,
+	                        jump_pressure = sample.JumpPressureText,
+	                        curve_point_count = sample.CurvePoints.Count
+	                    }).ToList()
+                })
+                .ToList();
+            var sameDateTrend = B2BRecentTrendItems.FirstOrDefault(x =>
+                anomaly != null && string.Equals(x.DateText, anomaly.DateText, StringComparison.OrdinalIgnoreCase));
+
+            var json = new JObject
+            {
+                ["anomaly_fact"] = new JObject
+                {
+                    ["scope"] = B2BReportScopeText,
+                    ["rule_status"] = B2BRecentStatusText,
+                    ["recent_window"] = B2BRecentWindowText,
+                    ["period_baseline"] = B2BPeriodConcernRateText,
+                    ["target_anomaly"] = anomaly == null ? new JObject() : JObject.FromObject(new
+                    {
+                        date = anomaly.DateText,
+                        dimension = anomaly.Dimension,
+                        issue = anomaly.Issue,
+                        severity = anomaly.Severity,
+                        current_value = anomaly.CurrentValueText,
+                        baseline = anomaly.BaselineText,
+                        sample = anomaly.SampleText,
+                        focus_object = anomaly.FocusObjectText,
+                        evidence = anomaly.Evidence,
+                        action_hint = anomaly.ActionHint,
+                        sample_evidence = anomaly.SampleEvidenceItems.Take(5).Select(sample => new
+                        {
+	                            type = sample.SourceType,
+	                            station = sample.Station,
+	                            signal = sample.Signal,
+	                            value = sample.ValueText,
+	                            baseline = sample.BaselineText,
+	                            metric = sample.Metric,
+	                            jump_axis = sample.JumpAxisText,
+	                            jump_pressure = sample.JumpPressureText,
+	                            curve_point_count = sample.CurvePoints.Count
+	                        }).ToList()
+                    }),
+                    ["same_date_related_signals"] = JToken.FromObject(sameDateAnomalies),
+                    ["same_date_trend"] = sameDateTrend == null ? new JObject() : JObject.FromObject(new
+                    {
+                        date = sameDateTrend.DateText,
+                        concern_rate = sameDateTrend.ConcernRateText,
+                        sample = sameDateTrend.SampleText,
+                        in_recent_window = sameDateTrend.IsRecentWindow
+                    }),
+                    ["top_metric_volatility"] = JToken.FromObject(B2BMetricChartItems.Take(6).Select(x => new
+                    {
+                        metric = x.Metric,
+                        category = x.Category,
+                        typical_range = x.RangeText,
+                        relative_fluctuation = FormatPercent(x.PercentValue)
+                    }).ToList()),
+                    ["key_factor_evidence"] = JToken.FromObject(B2BKeyFactorFocusItems.Take(6).Select(x => new
+                    {
+                        factor = x.Factor,
+                        focus_level = x.HeatText,
+                        data_summary = x.DataSummaryText,
+                        primary_evidence = x.EvidenceText
+                    }).ToList())
+                }
+            };
+
+            return json.ToString(Formatting.None);
+        }
+
+        private static string NormalizeOverallAiInsightText(string markdown)
+        {
+            var text = DifyOutputSanitizer.Clean(markdown ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(text))
+                return "AI未生成额外洞察，当前以规则结论为准。";
+
+            return TrimMarkdownPreview(text, 420);
+        }
+
+        private static string NormalizeAnomalyDiagnosisText(string markdown)
+        {
+            var text = DifyOutputSanitizer.Clean(markdown ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(text))
+                return "AI诊断未形成额外解释，请以规则数据为准。";
+
+            return TrimMarkdownPreview(text, 900);
+        }
+
+        private async Task RunProcessAiInsightsAsync(
+            ProcessAnalysisPayload payload,
+            int runVersion)
+        {
+            if (payload == null || runVersion != _processAnalysisRunVersion)
+                return;
+
+            var overallTask = RunB2BOverallAiInsightAsync(payload, runVersion);
+            var moduleTask = RunB2BDashboardModuleAiAnalysesAsync(payload, runVersion);
+            var diagnosisTask = RunB2BRecentAnomalyDiagnosesAsync(payload, runVersion);
+            await Task.WhenAll(overallTask, moduleTask, diagnosisTask);
+            if (runVersion == _processAnalysisRunVersion)
+                MainWindow.PostProgramInfo("B2B 工艺 AI 洞察已完成。", "ok");
+        }
+
+        private async Task RunB2BOverallAiInsightAsync(
+            ProcessAnalysisPayload payload,
+            int runVersion)
+        {
+            if (payload == null || runVersion != _processAnalysisRunVersion)
+                return;
+
+            var cfg = ConfigService.Current;
+            if (cfg == null || string.IsNullOrWhiteSpace(cfg.URL) || string.IsNullOrWhiteSpace(cfg.ProcessAnalysisKey))
+                return;
+
+            UpdateModuleAiInsight(runVersion, B2BOverallAiInsight, x => x.Start());
+            IsGeneratingProcessAnalysis = true;
+            try
+            {
+                var text = await _processAnalysisWorkflowClient.GenerateInsightTextAsync(
+                    BuildOverallAiInsightTask(),
+                    BuildOverallAiInsightDataJson(payload),
+                    CancellationToken.None);
+
+                UpdateModuleAiInsight(runVersion, B2BOverallAiInsight, x => x.Complete(NormalizeOverallAiInsightText(text)));
+                MainWindow.PostProgramInfo("B2B 工艺 AI 洞察已生成。", "ok");
+            }
+            catch (Exception ex)
+            {
+                var fallback = BuildRuleBasedOverallInsightText()
+                    + Environment.NewLine
+                    + "AI洞察暂不可用，已保留规则结论：" + TrimExceptionMessage(ex.Message);
+                UpdateModuleAiInsight(runVersion, B2BOverallAiInsight, x => x.Complete(fallback));
+            }
+            finally
+            {
+                if (runVersion == _processAnalysisRunVersion)
+                    IsGeneratingProcessAnalysis = false;
+            }
+        }
+
+        private async Task RunB2BRecentAnomalyDiagnosesAsync(
+            ProcessAnalysisPayload payload,
+            int runVersion)
+        {
+            if (payload == null || runVersion != _processAnalysisRunVersion || B2BRecentAnomalyItems.Count == 0)
+                return;
+
+            var cfg = ConfigService.Current;
+            if (cfg == null || string.IsNullOrWhiteSpace(cfg.URL) || string.IsNullOrWhiteSpace(cfg.ProcessAnalysisKey))
+                return;
+
+            foreach (var anomaly in B2BRecentAnomalyItems.Take(3))
+                anomaly.AiDiagnosisText = "AI诊断生成中，请稍后重新打开该异常。";
+
+            foreach (var anomaly in B2BRecentAnomalyItems.Take(3).ToList())
+            {
+                if (runVersion != _processAnalysisRunVersion)
+                    return;
+
+                try
+                {
+                    var text = await _processAnalysisWorkflowClient.GenerateAnomalyDiagnosisAsync(
+                        BuildAnomalyDiagnosisTask(anomaly),
+                        BuildAnomalyDiagnosisDataJson(payload, anomaly),
+                        CancellationToken.None);
+                    anomaly.AiDiagnosisText = NormalizeAnomalyDiagnosisText(text);
+                }
+                catch (Exception ex)
+                {
+                    anomaly.AiDiagnosisText = "AI诊断暂不可用：" + TrimExceptionMessage(ex.Message);
+                }
+            }
         }
 
         private async Task RunB2BDashboardModuleAiAnalysesAsync(
@@ -2998,16 +3503,27 @@ namespace EW_Assistant.Views.Processes
 
         private static string NormalizeModuleAiText(string markdown)
         {
-            var text = (markdown ?? string.Empty).Trim();
+            var text = DifyOutputSanitizer.Clean(markdown ?? string.Empty).Trim();
             if (string.IsNullOrWhiteSpace(text))
                 return "AI已完成，当前图表未形成额外风险信号。";
 
-            text = Regex.Replace(text, @"^\s*#+\s*", string.Empty, RegexOptions.Multiline);
-            text = Regex.Replace(text, @"^\s*[-*]\s+", string.Empty, RegexOptions.Multiline);
-            text = text.Replace("\r", " ").Replace("\n", " ");
-            text = Regex.Replace(text, @"\s+", " ").Trim();
-            if (text.Length > 120)
-                text = text.Substring(0, 120).TrimEnd(' ', '，', '。', '；', ';', ',') + "。";
+            return TrimMarkdownPreview(text, 260);
+        }
+
+        private static string TrimMarkdownPreview(string markdown, int maxLength)
+        {
+            var text = (markdown ?? string.Empty).Replace("\r\n", "\n").Replace("\r", "\n").Trim();
+            if (maxLength <= 0 || text.Length <= maxLength)
+                return text;
+
+            text = text.Substring(0, maxLength).TrimEnd(' ', '\n', '\t', '，', '。', '；', ';', ',');
+            if (!text.EndsWith("。", StringComparison.Ordinal)
+                && !text.EndsWith(".", StringComparison.Ordinal)
+                && !text.EndsWith("]", StringComparison.Ordinal)
+                && !text.EndsWith(")", StringComparison.Ordinal))
+            {
+                text += "。";
+            }
 
             return text;
         }
@@ -3019,24 +3535,6 @@ namespace EW_Assistant.Views.Processes
                 text = text.Substring(0, 48).TrimEnd() + "...";
 
             return text;
-        }
-
-        private async Task RunProcessAiReportThenModuleAnalysesAsync(
-            ProcessAnalysisPayload payload,
-            int runVersion)
-        {
-            var reportGenerated = await RunProcessAiAnalysisAsync(payload, runVersion);
-            if (!reportGenerated || runVersion != _processAnalysisRunVersion)
-                return;
-
-            await Task.Delay(450);
-            if (runVersion != _processAnalysisRunVersion)
-                return;
-
-            MainWindow.PostProgramInfo("B2B 工艺 AI 报告已生成，开始补充图表短分析。", "info");
-            await RunB2BDashboardModuleAiAnalysesAsync(payload, runVersion);
-            if (runVersion == _processAnalysisRunVersion)
-                MainWindow.PostProgramInfo("B2B 工艺图表短分析已完成。", "ok");
         }
 
         private async void TriggerAiReportReadyPulse(int runVersion)
@@ -3062,7 +3560,7 @@ namespace EW_Assistant.Views.Processes
                 .Select(x => (x.Factor ?? string.Empty)
                     + "（"
                     + (x.DataSummaryText ?? string.Empty)
-                    + "，证据："
+                    + "，数据："
                     + (x.EvidenceText ?? string.Empty)
                     + "）"));
 
@@ -3154,6 +3652,20 @@ namespace EW_Assistant.Views.Processes
                 return;
 
             await RunProcessDataPreviewAndAutoAiAsync();
+        }
+
+        private async void GenerateFullAiReportButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!CanGenerateFullAiReport)
+                return;
+
+            if (HasAiConclusion)
+            {
+                OpenAiConclusionOverlay();
+                return;
+            }
+
+            await RunProcessAiAnalysisAsync(_lastB2BPayload, _processAnalysisRunVersion);
         }
 
         private void CopyAiConclusionButton_Click(object sender, RoutedEventArgs e)
@@ -3537,6 +4049,11 @@ namespace EW_Assistant.Views.Processes
             return new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
         }
 
+        private static Color CreateColor(string color)
+        {
+            return (Color)ColorConverter.ConvertFromString(color);
+        }
+
         private static Brush ResolveMetricBrush(string category)
         {
             if (string.Equals(category, "组装压力", StringComparison.Ordinal))
@@ -3601,6 +4118,68 @@ namespace EW_Assistant.Views.Processes
                 return CreateBrush("#F59E0B");
 
             return CreateBrush("#2563EB");
+        }
+
+        private static void ApplyAnomalyCardPalette(ProcessDashboardRecentAnomalyItem anomaly)
+        {
+            if (anomaly == null)
+                return;
+
+            var text = string.Join(" ",
+                anomaly.Severity ?? string.Empty,
+                anomaly.Dimension ?? string.Empty,
+                anomaly.Issue ?? string.Empty);
+
+            var background = "#F0F9FF";
+            var border = "#7DD3FC";
+            var chip = "#E0F2FE";
+            var shadow = "#0284C7";
+
+            if (text.IndexOf("高", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("异常升高", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                background = "#FFF5F5";
+                border = "#FCA5A5";
+                chip = "#FEF2F2";
+                shadow = "#EF4444";
+            }
+            else if (text.IndexOf("压力", StringComparison.OrdinalIgnoreCase) >= 0
+                     || text.IndexOf("跳变", StringComparison.OrdinalIgnoreCase) >= 0
+                     || text.IndexOf("曲线", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                background = "#FFF7ED";
+                border = "#FDBA74";
+                chip = "#FFEDD5";
+                shadow = "#F97316";
+            }
+            else if (text.IndexOf("高度", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                background = "#F0FDFA";
+                border = "#5EEAD4";
+                chip = "#CCFBF1";
+                shadow = "#14B8A6";
+            }
+            else if (text.IndexOf("补偿", StringComparison.OrdinalIgnoreCase) >= 0
+                     || text.IndexOf("对位", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                background = "#F5F3FF";
+                border = "#C4B5FD";
+                chip = "#EDE9FE";
+                shadow = "#8B5CF6";
+            }
+            else if (text.IndexOf("工位", StringComparison.OrdinalIgnoreCase) >= 0
+                     || text.IndexOf("集中", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                background = "#ECFDF5";
+                border = "#86EFAC";
+                chip = "#DCFCE7";
+                shadow = "#22C55E";
+            }
+
+            anomaly.CardBackgroundBrush = CreateBrush(background);
+            anomaly.CardBorderBrush = CreateBrush(border);
+            anomaly.ChipBackgroundBrush = CreateBrush(chip);
+            anomaly.CardShadowColor = CreateColor(shadow);
         }
 
         private static string FormatRecentWindowText(string start, string end, int count)
@@ -4081,10 +4660,40 @@ namespace EW_Assistant.Views.Processes
         public string CurrentValueText { get; set; } = string.Empty;
         public string BaselineText { get; set; } = string.Empty;
         public string SampleText { get; set; } = string.Empty;
+        public bool HasCurrentValueText => !string.IsNullOrWhiteSpace(CurrentValueText);
+        public bool HasBaselineText => !string.IsNullOrWhiteSpace(BaselineText);
+        public bool HasSampleText => !string.IsNullOrWhiteSpace(SampleText);
         public string FocusObjectText { get; set; } = string.Empty;
         public string Evidence { get; set; } = string.Empty;
         public string ActionHint { get; set; } = string.Empty;
+        public string AiDiagnosisText { get; set; } = string.Empty;
+        public List<ProcessDashboardAnomalySampleEvidenceItem> SampleEvidenceItems { get; } =
+            new List<ProcessDashboardAnomalySampleEvidenceItem>();
         public Brush SeverityBrush { get; set; } = Brushes.Transparent;
+        public Brush CardBackgroundBrush { get; set; } = new SolidColorBrush(Color.FromRgb(240, 249, 255));
+        public Brush CardBorderBrush { get; set; } = new SolidColorBrush(Color.FromRgb(125, 211, 252));
+        public Brush ChipBackgroundBrush { get; set; } = new SolidColorBrush(Color.FromRgb(224, 242, 254));
+        public Color CardShadowColor { get; set; } = Color.FromRgb(2, 132, 199);
+    }
+
+    public sealed class ProcessDashboardAnomalySampleEvidenceItem
+    {
+        public string SourceType { get; set; } = string.Empty;
+        public string Station { get; set; } = string.Empty;
+        public string Signal { get; set; } = string.Empty;
+        public string ValueText { get; set; } = string.Empty;
+        public string BaselineText { get; set; } = string.Empty;
+        public string Metric { get; set; } = string.Empty;
+        public string JumpAxisText { get; set; } = string.Empty;
+        public string JumpPressureText { get; set; } = string.Empty;
+        public List<ProcessDashboardCurvePoint> CurvePoints { get; } =
+            new List<ProcessDashboardCurvePoint>();
+    }
+
+    public sealed class ProcessDashboardCurvePoint
+    {
+        public double Axis { get; set; }
+        public double Pressure { get; set; }
     }
 
     public sealed class ProcessDashboardInsightItem
@@ -4153,7 +4762,36 @@ namespace EW_Assistant.Views.Processes
         public void Complete(string text)
         {
             IsBusy = false;
-            DisplayText = string.IsNullOrWhiteSpace(text) ? "AI已完成，当前图表未形成额外风险信号。" : text.Trim();
+            var displayText = StripRedundantInsightTitle(text);
+            DisplayText = string.IsNullOrWhiteSpace(displayText) ? "AI已完成，当前图表未形成额外风险信号。" : displayText;
+        }
+
+        private static string StripRedundantInsightTitle(string text)
+        {
+            var value = (text ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(value))
+                return string.Empty;
+
+            for (var i = 0; i < 3; i++)
+            {
+                var updated = Regex.Replace(
+                    value,
+                    @"^\s*(?:#{1,6}\s*)?(?:\*\*)?\s*(?:【\s*AI\s*洞察\s*】|AI\s*洞察)(?:\*\*)?\s*[:：]?\s*(?:\r?\n)+",
+                    string.Empty,
+                    RegexOptions.IgnoreCase);
+                updated = updated.Trim();
+                if (updated == value)
+                    break;
+
+                value = updated;
+            }
+
+            return Regex.IsMatch(
+                    value,
+                    @"^\s*(?:#{1,6}\s*)?(?:\*\*)?\s*(?:【\s*AI\s*洞察\s*】|AI\s*洞察)(?:\*\*)?\s*[:：]?\s*$",
+                    RegexOptions.IgnoreCase)
+                ? string.Empty
+                : value;
         }
 
         public void Fail(string text)
