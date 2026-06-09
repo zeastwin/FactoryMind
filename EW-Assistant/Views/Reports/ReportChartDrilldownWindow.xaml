@@ -95,14 +95,7 @@
     <Grid Margin="16">
         <Border x:Name="DialogShell"
                 Style="{StaticResource DialogShellStyle}"
-                RenderTransformOrigin="0.5,0.5"
                 MouseLeftButtonDown="DialogSurface_MouseLeftButtonDown">
-            <Border.RenderTransform>
-                <TransformGroup>
-                    <ScaleTransform x:Name="DialogScaleTransform" ScaleX="1" ScaleY="1"/>
-                    <TranslateTransform x:Name="DialogTranslateTransform" Y="0"/>
-                </TransformGroup>
-            </Border.RenderTransform>
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>

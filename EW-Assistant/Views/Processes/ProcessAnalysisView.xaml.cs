@@ -1880,18 +1880,16 @@ namespace EW_Assistant.Views.Processes
 
         private void OpenB2BDashboardDetail_Click(object sender, MouseButtonEventArgs e)
         {
-            var source = sender as FrameworkElement;
-            var tag = source?.Tag as string;
+            var tag = (sender as FrameworkElement)?.Tag as string;
             var point = BuildB2BDashboardCardDataPoint(tag);
-            ShowB2BDashboardDrilldown(point, ResolveDrilldownOriginBounds(source));
+            ShowB2BDashboardDrilldown(point);
             e.Handled = true;
         }
 
         private void OpenB2BDashboardItemDetail_Click(object sender, MouseButtonEventArgs e)
         {
-            var source = sender as FrameworkElement;
-            var point = BuildB2BDashboardItemDataPoint(source?.DataContext);
-            ShowB2BDashboardDrilldown(point, ResolveDrilldownOriginBounds(source));
+            var point = BuildB2BDashboardItemDataPoint((sender as FrameworkElement)?.DataContext);
+            ShowB2BDashboardDrilldown(point);
             e.Handled = true;
         }
 
@@ -2702,32 +2700,17 @@ namespace EW_Assistant.Views.Processes
                 : anomaly.Evidence ?? string.Empty;
         }
 
-        private void ShowB2BDashboardDrilldown(ReportChartDataPoint point, Rect? originScreenBounds)
+        private void ShowB2BDashboardDrilldown(ReportChartDataPoint point)
         {
             if (point == null)
                 return;
 
-            var window = new ReportChartDrilldownWindow("B2B分析看板", point, originScreenBounds);
+            var window = new ReportChartDrilldownWindow("B2B分析看板", point);
             var owner = Window.GetWindow(this);
             if (owner != null)
                 window.Owner = owner;
 
             window.ShowDialog();
-        }
-
-        private static Rect? ResolveDrilldownOriginBounds(FrameworkElement source)
-        {
-            if (source == null)
-                return null;
-
-            var width = source.ActualWidth;
-            var height = source.ActualHeight;
-            if (width <= 0 || height <= 0
-                || double.IsNaN(width) || double.IsInfinity(width)
-                || double.IsNaN(height) || double.IsInfinity(height))
-                return null;
-
-            return new Rect(source.PointToScreen(new Point(0, 0)), new Size(width, height));
         }
 
         private static ReportChartMetricItem CreateMetric(string name, string value, Brush brush, string description = null)
