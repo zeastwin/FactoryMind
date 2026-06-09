@@ -2348,7 +2348,7 @@
                                    Style="{StaticResource SectionTitleStyle}"/>
 
                         <TextBlock Grid.Row="1"
-                                   Text="按 LG / SM 分开统计出站记录、压力曲线、零值特征和固定参考数据，查看当前观测分布。"
+                                   Text="按 LG / SM 分开统计有效样本、过程指标、曲线特征和固定参考数据，查看当前观测分布。"
                                    Margin="0,8,0,0"
                                    Foreground="#64748B"
                                    FontSize="12"

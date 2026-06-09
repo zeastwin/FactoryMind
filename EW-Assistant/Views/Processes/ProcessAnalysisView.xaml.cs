@@ -342,9 +342,30 @@ namespace EW_Assistant.Views.Processes
                 OnPropertyChanged(nameof(CanGenerateProcessAnalysis));
                 OnPropertyChanged(nameof(GenerateProcessAnalysisButtonText));
                 OnPropertyChanged(nameof(CanGenerateFullAiReport));
+                OnPropertyChanged(nameof(FullAiReportButtonText));
             }
         }
         private bool _isGeneratingProcessAnalysis;
+
+        public bool IsGeneratingSmallAiConclusions
+        {
+            get => _isGeneratingSmallAiConclusions;
+            private set
+            {
+                if (_isGeneratingSmallAiConclusions == value)
+                    return;
+
+                _isGeneratingSmallAiConclusions = value;
+                OnPropertyChanged(nameof(IsGeneratingSmallAiConclusions));
+                OnPropertyChanged(nameof(ShowCornerAnalysisActivity));
+                OnPropertyChanged(nameof(AnalysisCornerActivityText));
+                OnPropertyChanged(nameof(CanGenerateProcessAnalysis));
+                OnPropertyChanged(nameof(GenerateProcessAnalysisButtonText));
+                OnPropertyChanged(nameof(CanGenerateFullAiReport));
+                OnPropertyChanged(nameof(FullAiReportButtonText));
+            }
+        }
+        private bool _isGeneratingSmallAiConclusions;
 
         public bool IsLoadingProcessData
         {
@@ -367,13 +388,17 @@ namespace EW_Assistant.Views.Processes
         private bool _isLoadingProcessData;
 
         public bool ShowCornerAnalysisActivity =>
-            IsGeneratingProcessAnalysis;
+            IsGeneratingProcessAnalysis || IsGeneratingSmallAiConclusions;
 
         public bool ShowCentralAnalysisActivity =>
             IsLoadingProcessData;
 
         public string AnalysisCornerActivityText =>
-            IsGeneratingProcessAnalysis ? "AI 生成中" : string.Empty;
+            IsGeneratingProcessAnalysis
+                ? "AI 生成中"
+                : IsGeneratingSmallAiConclusions
+                    ? "小结论生成中"
+                    : string.Empty;
 
         public string ProcessModelingStageText
         {
@@ -385,6 +410,7 @@ namespace EW_Assistant.Views.Processes
         public bool CanGenerateProcessAnalysis =>
             !IsLoadingProcessData
             && !IsGeneratingProcessAnalysis
+            && !IsGeneratingSmallAiConclusions
             && string.Equals(_currentProcessCode, "B2B", StringComparison.OrdinalIgnoreCase)
             && _currentAnalysisMode == ProcessAnalysisMode.SingleMachine
             && _hasConfirmedAnalysisData;
@@ -394,22 +420,29 @@ namespace EW_Assistant.Views.Processes
                 ? "生成看板中..."
                 : IsGeneratingProcessAnalysis
                     ? "AI生成中..."
-                    : _currentAnalysisMode == ProcessAnalysisMode.MultiMachineComparison
-                        ? "对比模式"
-                    : string.IsNullOrWhiteSpace(_currentProcessCode)
-                        ? "先选择任务"
-                        : !_hasConfirmedAnalysisData
-                            ? "先确认配置"
-                            : HasB2BReportDashboard ? "重新生成看板" : "生成看板";
+                    : IsGeneratingSmallAiConclusions
+                        ? "小结论生成中..."
+                        : _currentAnalysisMode == ProcessAnalysisMode.MultiMachineComparison
+                            ? "对比模式"
+                        : string.IsNullOrWhiteSpace(_currentProcessCode)
+                            ? "先选择任务"
+                            : !_hasConfirmedAnalysisData
+                                ? "先确认配置"
+                                : HasB2BReportDashboard ? "重新生成看板" : "生成看板";
 
         public bool CanGenerateFullAiReport =>
             HasB2BReportDashboard
             && _lastB2BPayload != null
             && !IsLoadingProcessData
-            && !IsGeneratingProcessAnalysis;
+            && !IsGeneratingProcessAnalysis
+            && !IsGeneratingSmallAiConclusions;
 
         public string FullAiReportButtonText =>
-            HasAiConclusion ? "查看完整报告" : "生成完整报告";
+            IsGeneratingSmallAiConclusions
+                ? "小结论生成中"
+                : IsGeneratingProcessAnalysis
+                    ? "报告生成中..."
+                    : HasAiConclusion ? "查看完整报告" : "生成完整报告";
 
         public ObservableCollection<ProcessDashboardJumpItem> B2BJumpChartItems { get; } =
             new ObservableCollection<ProcessDashboardJumpItem>();
@@ -1295,7 +1328,7 @@ namespace EW_Assistant.Views.Processes
             AddJumpDashboardItem("未出现有效跳变", missingJump, totalJump, "#DC2626");
 
             BuildMetricDashboardItems(data["process_metric_statistics"] as JArray);
-            BuildB2BReportInsights(payload, activeDates, requestedDates, normalJump, abnormalJump, missingJump, totalJump, recentWindow);
+            BuildB2BReportInsights(payload, uniqueSn, activeDates, requestedDates, normalJump, abnormalJump, missingJump, totalJump, recentWindow);
             PrepareB2BDashboardModuleAiInsights();
             B2BOverallAiInsight.Complete(BuildRuleBasedOverallInsightText());
             HasB2BReportDashboard = true;
@@ -1357,8 +1390,7 @@ namespace EW_Assistant.Views.Processes
             foreach (var item in items)
             {
                 var dateText = TokenText(item["date"]);
-                var pressure = GetInt(item["pressure_curve_files"]);
-                var outbound = GetInt(item["outbound_records"]);
+                var effectiveSamples = GetInt(item["matched_unique_sn"]);
                 var concernRate = GetDouble(item["concern_curve_rate"]);
 
                 B2BRecentTrendItems.Add(new ProcessDashboardRecentTrendItem
@@ -1366,7 +1398,7 @@ namespace EW_Assistant.Views.Processes
                     DateText = dateText,
                     ConcernRateText = FormatPercent(concernRate),
                     ConcernPercentValue = Math.Max(0, Math.Min(100, concernRate)),
-                    SampleText = "曲线 " + FormatCount(pressure) + " / 出站 " + FormatCount(outbound),
+                    SampleText = "有效样本 " + FormatCount(effectiveSamples),
                     IsRecentWindow = IsDateInTextRange(dateText, recentStart, recentEnd),
                     BarBrush = ResolveRecentTrendBrush(concernRate)
                 });
@@ -1824,6 +1856,7 @@ namespace EW_Assistant.Views.Processes
 
         private void BuildB2BReportInsights(
             ProcessAnalysisPayload payload,
+            int uniqueSn,
             int activeDates,
             int requestedDates,
             int normalJump,
@@ -1846,12 +1879,12 @@ namespace EW_Assistant.Views.Processes
 
             B2BReportInsights.Add(new ProcessDashboardInsightItem
             {
-                Title = "样本覆盖",
-                Detail = payload.OutboundRecordCount <= 0
+                Title = "有效样本",
+                Detail = uniqueSn <= 0
                     ? "当前日期范围未形成有效样本，先补齐出站数据与压力曲线。"
-                    : "已对齐 " + FormatCount(payload.OutboundRecordCount) + " 条出站记录、"
-                        + FormatCount(payload.PressureCurveFileCount) + " 条压力曲线，覆盖 "
-                        + FormatDateCoverage(activeDates, requestedDates) + "。",
+                    : "本次使用 " + FormatCount(uniqueSn) + " 个有效样本，覆盖 "
+                        + FormatDateCoverage(activeDates, requestedDates)
+                        + "。有效样本指同时具备出站记录和压力曲线的 SN。",
                 AccentBrush = CreateBrush("#2563EB")
             });
 
@@ -2941,6 +2974,7 @@ namespace EW_Assistant.Views.Processes
             var runVersion = ++_processAnalysisRunVersion;
             IsLoadingProcessData = false;
             IsGeneratingProcessAnalysis = false;
+            IsGeneratingSmallAiConclusions = false;
 
             IReadOnlyList<DateTime> dates;
             string variantCode;
@@ -2982,7 +3016,7 @@ namespace EW_Assistant.Views.Processes
                         processName,
                         rangeText));
 
-                await AdvanceProcessModelingStageAsync(runVersion, 650, "正在对齐出站记录、压力曲线与 SN 交集");
+                await AdvanceProcessModelingStageAsync(runVersion, 650, "正在对齐有效样本与压力曲线特征");
                 await AdvanceProcessModelingStageAsync(runVersion, 760, "正在计算跳变结构与过程指标波动");
                 payload = await payloadTask;
 
@@ -2995,11 +3029,11 @@ namespace EW_Assistant.Views.Processes
                     return;
 
                 ApplyB2BReportDashboard(payload, variantCode);
-                ProcessAnalysisStatusText = "图表已生成：出站 "
-                    + payload.OutboundRecordCount
-                    + " 条，曲线 "
-                    + payload.PressureCurveFileCount
-                    + " 条。";
+                ProcessAnalysisStatusText = "图表已生成：有效样本 "
+                    + B2BUniqueSnText
+                    + " 个，覆盖 "
+                    + B2BActiveDateText
+                    + "。";
                 MainWindow.PostProgramInfo("B2B 工艺图表已生成。", "ok");
             }
             catch (Exception ex)
@@ -3018,7 +3052,7 @@ namespace EW_Assistant.Views.Processes
             }
 
             if (payload != null && runVersion == _processAnalysisRunVersion)
-                _ = RunProcessAiInsightsAsync(payload, runVersion);
+                _ = RunProcessAiInsightsThenFullReportAsync(payload, runVersion);
         }
 
         private async Task AdvanceProcessModelingStageAsync(int runVersion, int delayMilliseconds, string stageText)
@@ -3388,12 +3422,37 @@ namespace EW_Assistant.Views.Processes
             if (payload == null || runVersion != _processAnalysisRunVersion)
                 return;
 
-            var overallTask = RunB2BOverallAiInsightAsync(payload, runVersion);
-            var moduleTask = RunB2BDashboardModuleAiAnalysesAsync(payload, runVersion);
-            var diagnosisTask = RunB2BRecentAnomalyDiagnosesAsync(payload, runVersion);
-            await Task.WhenAll(overallTask, moduleTask, diagnosisTask);
-            if (runVersion == _processAnalysisRunVersion)
-                MainWindow.PostProgramInfo("B2B 工艺 AI 洞察已完成。", "ok");
+            IsGeneratingSmallAiConclusions = true;
+            try
+            {
+                var overallTask = RunB2BOverallAiInsightAsync(payload, runVersion);
+                var moduleTask = RunB2BDashboardModuleAiAnalysesAsync(payload, runVersion);
+                var diagnosisTask = RunB2BRecentAnomalyDiagnosesAsync(payload, runVersion);
+                await Task.WhenAll(overallTask, moduleTask, diagnosisTask);
+                if (runVersion == _processAnalysisRunVersion)
+                    MainWindow.PostProgramInfo("B2B 工艺 AI 小结论已完成。", "ok");
+            }
+            finally
+            {
+                if (runVersion == _processAnalysisRunVersion)
+                    IsGeneratingSmallAiConclusions = false;
+            }
+        }
+
+        private async Task RunProcessAiInsightsThenFullReportAsync(
+            ProcessAnalysisPayload payload,
+            int runVersion)
+        {
+            await RunProcessAiInsightsAsync(payload, runVersion);
+
+            if (payload == null || runVersion != _processAnalysisRunVersion || HasAiConclusion)
+                return;
+
+            await RunProcessAiAnalysisAsync(
+                payload,
+                runVersion,
+                openOverlayWhenReady: false,
+                autoGenerated: true);
         }
 
         private async Task RunB2BOverallAiInsightAsync(
@@ -3568,11 +3627,15 @@ namespace EW_Assistant.Views.Processes
                 ["scope"] = B2BReportScopeText ?? string.Empty,
                 ["overview"] = new JObject
                 {
-                    ["aligned_sn"] = B2BUniqueSnText,
-                    ["outbound_records"] = B2BOutboundRecordText,
-                    ["pressure_curves"] = B2BPressureCurveText,
+                    ["effective_samples"] = B2BUniqueSnText,
                     ["active_dates"] = B2BActiveDateText,
-                    ["metric_count"] = B2BMetricCountText
+                    ["metric_count"] = B2BMetricCountText,
+                    ["sample_definition"] = "有效样本指同时具备出站记录和压力曲线的 SN。",
+                    ["source_breakdown"] = new JObject
+                    {
+                        ["aligned_outbound_records"] = B2BOutboundRecordText,
+                        ["aligned_pressure_curve_files"] = B2BPressureCurveText
+                    }
                 },
                 ["chart_items"] = JToken.FromObject((chartItems ?? Enumerable.Empty<object>()).ToList()),
                 ["related_factor_backgrounds"] = JToken.FromObject(BuildModuleRelatedFactorBackgrounds(moduleName).ToList())
@@ -3591,7 +3654,7 @@ namespace EW_Assistant.Views.Processes
         {
             return "请只基于 PROCESS_DATA_JSON 中的【"
                 + (moduleName ?? "图表模块")
-                + "】模块做短分析，优先使用 module_focus 中的 chart_items。related_factor_backgrounds 和 chart_items.background 是工艺背景，只用于解释因子含义和排查路径，不能当作本轮观测数据。输出一段自然中文，1-2 句，总字数控制在 100 字以内；结论优先，聚焦主要看点或风险判断；涉及区间类数据时统一写“多数样本范围”。";
+                + "】模块做短分析，优先使用 module_focus 中的 chart_items。样本规模优先使用 overview.effective_samples 和 overview.active_dates，不主动复述 source_breakdown 中的出站记录数或曲线文件数。related_factor_backgrounds 和 chart_items.background 是工艺背景，只用于解释因子含义和排查路径，不能当作本轮观测数据。输出一段自然中文，1-2 句，总字数控制在 100 字以内；结论优先，聚焦主要看点或风险判断；涉及区间类数据时统一写“多数样本范围”。";
         }
 
         private void UpdateAllModuleAiInsights(int runVersion, Action<ProcessDashboardModuleAiInsight> update)
@@ -3688,6 +3751,7 @@ namespace EW_Assistant.Views.Processes
             return baseTask
                 + "\n\n本轮报告请把工艺分析放在最前面，优先围绕关键影响因素、压力曲线跳变和关键过程指标波动展开。"
                 + "PROCESS_DATA_JSON 中的 process_factor_backgrounds / key_factor_evidence.background 来自关键因子背景信息采集表，只用于解释因子含义、正常/异常表现和排查路径；本轮异常和趋势必须以规则数据、曲线和指标统计为准。"
+                + "样本规模优先使用 display_sample_summary.effective_samples 和 display_sample_summary.active_dates，不主动罗列出站记录数和曲线文件数。"
                 + "输出顺序固定为：关键影响因素判断、过程信号解读、风险优先级。涉及区间类数据时统一写“多数样本范围”。"
                 + (string.IsNullOrWhiteSpace(factorSummary)
                     ? "\n当前文件未命中可展开分析的关键影响因子数据，关键影响因素判断只基于本次可用过程指标和曲线信号。"
@@ -3697,6 +3761,17 @@ namespace EW_Assistant.Views.Processes
         private string BuildMainProcessDataJson(ProcessAnalysisPayload payload)
         {
             var json = ResolveProcessData(payload)?.DeepClone() as JObject ?? new JObject();
+            json["display_sample_summary"] = new JObject
+            {
+                ["effective_samples"] = B2BUniqueSnText,
+                ["active_dates"] = B2BActiveDateText,
+                ["sample_definition"] = "有效样本指同时具备出站记录和压力曲线的 SN。",
+                ["source_breakdown"] = new JObject
+                {
+                    ["aligned_outbound_records"] = B2BOutboundRecordText,
+                    ["aligned_pressure_curve_files"] = B2BPressureCurveText
+                }
+            };
             json["key_factor_evidence"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems, true).ToList());
             json["process_factor_backgrounds"] = JToken.FromObject(BuildFactorBackgroundsForAi().ToList());
 
@@ -3705,7 +3780,9 @@ namespace EW_Assistant.Views.Processes
 
         private async Task<bool> RunProcessAiAnalysisAsync(
             ProcessAnalysisPayload payload,
-            int runVersion)
+            int runVersion,
+            bool openOverlayWhenReady = true,
+            bool autoGenerated = false)
         {
             if (payload == null || runVersion != _processAnalysisRunVersion)
                 return false;
@@ -3718,7 +3795,7 @@ namespace EW_Assistant.Views.Processes
             }
 
             IsGeneratingProcessAnalysis = true;
-            MainWindow.PostProgramInfo("B2B 工艺 AI 分析开始。", "info");
+            MainWindow.PostProgramInfo(autoGenerated ? "B2B 工艺完整 AI 报告排队生成中。" : "B2B 工艺 AI 分析开始。", "info");
 
             try
             {
@@ -3734,9 +3811,13 @@ namespace EW_Assistant.Views.Processes
                     ? "Workflow 已返回，但未解析到 Markdown 文本。"
                     : markdown.Trim();
                 IsGeneratingProcessAnalysis = false;
-                OpenAiConclusionOverlay();
+                if (openOverlayWhenReady)
+                    OpenAiConclusionOverlay();
+                ProcessAnalysisStatusText = autoGenerated
+                    ? "小结论已优先生成；完整 AI 报告已在后台生成，可点击查看。"
+                    : "完整 AI 报告已生成。";
                 TriggerAiReportReadyPulse(runVersion);
-                MainWindow.PostProgramInfo("B2B 工艺 AI 分析已生成。", "ok");
+                MainWindow.PostProgramInfo(autoGenerated ? "B2B 工艺完整 AI 报告已生成。" : "B2B 工艺 AI 分析已生成。", "ok");
                 return true;
             }
             catch (Exception ex)
@@ -3757,7 +3838,7 @@ namespace EW_Assistant.Views.Processes
 
         private async void GenerateProcessAnalysisButton_Click(object sender, RoutedEventArgs e)
         {
-            if (IsLoadingProcessData || IsGeneratingProcessAnalysis)
+            if (IsLoadingProcessData || IsGeneratingProcessAnalysis || IsGeneratingSmallAiConclusions)
                 return;
 
             await RunProcessDataPreviewAndAutoAiAsync();

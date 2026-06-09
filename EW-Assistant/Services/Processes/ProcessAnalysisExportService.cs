@@ -169,10 +169,10 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
 
             var kpis = new[]
             {
-                new { Label = "对齐 SN", Value = snapshot.UniqueSnText, Hint = "进入核心统计", Color = "#2563EB" },
-                new { Label = "出站记录", Value = snapshot.OutboundRecordText, Hint = "有效出站样本", Color = "#0F766E" },
-                new { Label = "压力曲线", Value = snapshot.PressureCurveText, Hint = "有效曲线样本", Color = "#14B8A6" },
-                new { Label = "有效日期", Value = snapshot.ActiveDateText, Hint = "数据覆盖", Color = "#F59E0B" },
+                new { Label = "有效样本", Value = snapshot.UniqueSnText, Hint = "出站与曲线均完整", Color = "#2563EB" },
+                new { Label = "有效生产日", Value = snapshot.ActiveDateText, Hint = "数据覆盖", Color = "#F59E0B" },
+                new { Label = "出站记录", Value = snapshot.OutboundRecordText, Hint = "数据源拆解", Color = "#0F766E" },
+                new { Label = "曲线文件", Value = snapshot.PressureCurveText, Hint = "数据源拆解", Color = "#14B8A6" },
                 new { Label = "过程指标", Value = snapshot.MetricCountText, Hint = "可分析字段", Color = "#64748B" }
             }.Where(x => !string.IsNullOrWhiteSpace(x.Value) && !string.Equals(x.Value.Trim(), "--", StringComparison.Ordinal)).ToList();
 
