@@ -1495,8 +1495,10 @@ namespace EW_Assistant.Views.Processes
                 {
                     DateText = dateText,
                     ConcernRateText = FormatPercent(concernRate),
+                    ConcernRateValue = concernRate,
                     ConcernPercentValue = Math.Max(0, Math.Min(100, concernRate)),
                     SampleText = "有效样本 " + FormatCount(effectiveSamples),
+                    SampleCount = effectiveSamples,
                     IsRecentWindow = IsDateInTextRange(dateText, recentStart, recentEnd),
                     BarBrush = ResolveRecentTrendBrush(concernRate)
                 });
@@ -1885,6 +1887,7 @@ namespace EW_Assistant.Views.Processes
             B2BJumpChartItems.Add(new ProcessDashboardJumpItem
             {
                 Name = name,
+                Count = Math.Max(0, count),
                 CountText = FormatCount(count),
                 PercentText = FormatPercent(percent),
                 PercentValue = percent,
@@ -2037,13 +2040,15 @@ namespace EW_Assistant.Views.Processes
 
             var concernCount = abnormalJump + missingJump;
             var anomalyCount = B2BRecentAnomalyItems.Count;
-            var status = string.IsNullOrWhiteSpace(B2BRecentStatusText) || B2BRecentStatusText == "--"
+            var rawStatus = string.IsNullOrWhiteSpace(B2BRecentStatusText) || B2BRecentStatusText == "--"
                 ? "已完成"
                 : B2BRecentStatusText;
             var topAnomaly = B2BRecentAnomalyItems.FirstOrDefault();
             var topFactor = B2BKeyFactorFocusItems.FirstOrDefault();
-            var statusBrush = B2BRecentStatusBrush ?? CreateBrush("#64748B");
             var hasPriorityRisk = anomalyCount > 0 || concernCount > 0;
+            var status = ResolveBossJudgementText(rawStatus, anomalyCount, concernCount);
+            var statusBrush = ResolveBossJudgementBrush(B2BRecentStatusBrush, topAnomaly, concernCount);
+            var statusDetail = BuildBossJudgementDetail(rawStatus, anomalyCount, concernCount);
 
             if (anomalyCount > 0)
             {
@@ -2066,7 +2071,7 @@ namespace EW_Assistant.Views.Processes
             }
             else
             {
-                B2BBossHeadlineText = TextContains(status, "平稳") || TextContains(status, "稳定")
+                B2BBossHeadlineText = TextContains(rawStatus, "平稳") || TextContains(rawStatus, "稳定")
                     ? "当前工艺状态整体平稳"
                     : "AI 已完成本轮工艺判断";
                 B2BBossSubHeadlineText = FirstNonEmpty(
@@ -2079,8 +2084,8 @@ namespace EW_Assistant.Views.Processes
             {
                 Title = "AI 判断",
                 Value = status,
-                Detail = FirstNonEmpty(B2BRecentStatusDetailText, "聚合近期完整生产日后形成的总体判断。"),
-                DetailTag = "recent_status",
+                Detail = statusDetail,
+                DetailTag = "ai_judgement",
                 AccentBrush = statusBrush,
                 BackgroundBrush = CreateBrush(hasPriorityRisk ? "#FFF7ED" : "#F0FDF4"),
                 BorderBrush = CreateBrush(hasPriorityRisk ? "#FDBA74" : "#86EFAC")
@@ -2093,7 +2098,7 @@ namespace EW_Assistant.Views.Processes
                 Detail = anomalyCount > 0
                     ? FirstNonEmpty(topAnomaly?.Issue, topAnomaly?.Evidence, "近期存在可展开复核的风险项。")
                     : "近期完整样本未形成高优先级异常榜。",
-                DetailTag = "recent_status",
+                DetailTag = "risk_focus",
                 AccentBrush = anomalyCount > 0 ? topAnomaly.SeverityBrush : CreateBrush("#10B981"),
                 BackgroundBrush = CreateBrush(anomalyCount > 0 ? "#FEF2F2" : "#ECFDF5"),
                 BorderBrush = CreateBrush(anomalyCount > 0 ? "#FCA5A5" : "#A7F3D0")
@@ -2104,7 +2109,7 @@ namespace EW_Assistant.Views.Processes
                 Title = "可信样本",
                 Value = FormatCount(uniqueSn),
                 Detail = "覆盖 " + FormatDateCoverage(activeDates, requestedDates) + "，只统计出站记录和压力曲线均可对齐的 SN。",
-                DetailTag = "recent_status",
+                DetailTag = "sample_coverage",
                 AccentBrush = CreateBrush("#2563EB"),
                 BackgroundBrush = CreateBrush("#EFF6FF"),
                 BorderBrush = CreateBrush("#BFDBFE")
@@ -2198,6 +2203,12 @@ namespace EW_Assistant.Views.Processes
         {
             switch (tag ?? string.Empty)
             {
+                case "ai_judgement":
+                    return BuildAiJudgementDataPoint();
+                case "risk_focus":
+                    return BuildRiskFocusDataPoint();
+                case "sample_coverage":
+                    return BuildSampleCoverageDataPoint();
                 case "recent_status":
                     return BuildRecentStatusDataPoint();
                 case "jump_structure":
@@ -2352,13 +2363,17 @@ namespace EW_Assistant.Views.Processes
             return new ReportChartDataPoint
             {
                 Label = B2BReportScopeText,
-                DetailTitle = "AI 关键判断",
-                Summary = "这里汇总当前文件已形成的关注项，便于判断风险优先级和复核顺序。",
+                DetailTitle = "关键因子关注项",
+                Summary = B2BKeyFactorFocusItems.Count > 0
+                    ? "本轮共形成 "
+                        + FormatCount(B2BKeyFactorFocusItems.Count)
+                        + " 个关键因子关注项，下面列出每个关注项、数据证据和优先检查动作。"
+                    : "当前未形成可展开的关键因子关注项，仍可从曲线结构和过程指标复盘。",
                 Metrics = B2BKeyFactorFocusItems
-                    .Take(6)
                     .Select(x => CreateMetric(x.Factor, x.DataSummaryText, x.HeatBrush))
                     .ToList(),
-                DetailSections = BuildKeyFactorsDetailSections()
+                DetailSections = BuildKeyFactorsDetailSections(),
+                DetailTable = BuildKeyFactorDetailTable()
             };
         }
 
@@ -2625,7 +2640,7 @@ namespace EW_Assistant.Views.Processes
         private List<ReportChartDetailSection> BuildKeyFactorsDetailSections()
         {
             var sections = new List<ReportChartDetailSection>();
-            var focusItems = B2BKeyFactorFocusItems.Take(8).ToList();
+            var focusItems = B2BKeyFactorFocusItems.ToList();
             if (focusItems.Count == 0)
                 return sections;
 
@@ -2819,6 +2834,427 @@ namespace EW_Assistant.Views.Processes
                 return review;
 
             return "证据：" + evidence + "；复核：" + review;
+        }
+
+        private static string ResolveBossJudgementText(string rawStatus, int anomalyCount, int concernCount)
+        {
+            if (anomalyCount > 0)
+                return "需复核";
+
+            if (concernCount > 0)
+                return "曲线关注";
+
+            return string.IsNullOrWhiteSpace(rawStatus) ? "已完成" : rawStatus;
+        }
+
+        private static Brush ResolveBossJudgementBrush(
+            Brush recentStatusBrush,
+            ProcessDashboardRecentAnomalyItem topAnomaly,
+            int concernCount)
+        {
+            if (topAnomaly != null)
+                return topAnomaly.SeverityBrush ?? CreateBrush("#DC2626");
+
+            if (concernCount > 0)
+                return CreateBrush("#F59E0B");
+
+            return recentStatusBrush ?? CreateBrush("#10B981");
+        }
+
+        private static string BuildBossJudgementDetail(
+            string rawStatus,
+            int anomalyCount,
+            int concernCount)
+        {
+            if (anomalyCount > 0)
+            {
+                return "近期异常榜已形成 "
+                    + FormatCount(anomalyCount)
+                    + " 项，优先按风险清单复核；原始近期窗口状态为“"
+                    + FirstNonEmpty(rawStatus, "已完成")
+                    + "”。";
+            }
+
+            if (concernCount > 0)
+            {
+                return "压力曲线中存在 "
+                    + FormatCount(concernCount)
+                    + " 条关注曲线，优先查看跳变结构和样本分布。";
+            }
+
+            return "聚合近期完整生产日后形成的总体判断，可继续打开样本覆盖查看稳定依据。";
+        }
+
+        private ReportChartDataPoint BuildAiJudgementDataPoint()
+        {
+            var anomalyCount = B2BRecentAnomalyItems.Count;
+            var curveConcernCount = GetB2BCurveConcernCount();
+            var topAnomaly = B2BRecentAnomalyItems.FirstOrDefault();
+            var rawStatus = string.IsNullOrWhiteSpace(B2BRecentStatusText) ? "已完成" : B2BRecentStatusText;
+            var judgement = ResolveBossJudgementText(rawStatus, anomalyCount, curveConcernCount);
+            var brush = ResolveBossJudgementBrush(B2BRecentStatusBrush, topAnomaly, curveConcernCount);
+
+            return new ReportChartDataPoint
+            {
+                Label = B2BReportScopeText,
+                DetailTitle = "AI 判断",
+                Summary = BuildBossJudgementDetail(rawStatus, anomalyCount, curveConcernCount),
+                Metrics = new List<ReportChartMetricItem>
+                {
+                    CreateMetric("当前判断", judgement, brush),
+                    CreateMetric("近期窗口", B2BRecentWindowText, brush),
+                    CreateMetric("风险关注", anomalyCount > 0 ? FormatCount(anomalyCount) + " 项" : "未突出", anomalyCount > 0 ? topAnomaly.SeverityBrush : CreateBrush("#10B981")),
+                    CreateMetric("近期关注率", B2BRecentConcernRateText, B2BRecentStatusBrush),
+                    CreateMetric("全周期基线", B2BPeriodConcernRateText, CreateBrush("#64748B"))
+                },
+                DetailSections = BuildAiJudgementDetailSections(judgement, brush, anomalyCount, curveConcernCount),
+                DetailTable = anomalyCount > 0 ? BuildRiskFocusDetailTable() : BuildSampleCoverageDetailTable()
+            };
+        }
+
+        private List<ReportChartDetailSection> BuildAiJudgementDetailSections(
+            string judgement,
+            Brush brush,
+            int anomalyCount,
+            int curveConcernCount)
+        {
+            var sections = new List<ReportChartDetailSection>
+            {
+                CreateDetailSection(
+                    "判断口径",
+                    "右侧 AI 判断优先对齐风险优先级：有异常清单时先提示复核，没有异常清单时再展示近期稳定。",
+                    CreateDetailItem("显示判断", judgement, brush),
+                    CreateDetailItem("近期窗口状态", B2BRecentStatusText, B2BRecentStatusBrush),
+                    CreateDetailItem("近期关注率 / 全周期基线", B2BRecentConcernRateText + " / " + B2BPeriodConcernRateText, brush))
+            };
+
+            if (anomalyCount > 0)
+            {
+                sections.Add(new ReportChartDetailSection
+                {
+                    Title = "风险优先级",
+                    Summary = "左侧结论提到近期异常时，右侧不再单独显示“近期稳定”，而是进入风险复核视角。",
+                    Items = B2BRecentAnomalyItems
+                        .Select((x, index) => CreateDetailItem(
+                            FormatListIndex(index) + " " + x.Issue,
+                            x.DateText + " · " + x.Severity + " · " + BuildRecentStatusAnomalyValue(x),
+                            x.SeverityBrush))
+                        .ToList()
+                });
+            }
+            else
+            {
+                sections.Add(CreateDetailSection(
+                    "稳定依据",
+                    "近期稳定需要同时看关注率、全周期基线和有效样本覆盖。",
+                    CreateDetailItem("近期关注率", B2BRecentConcernRateText, B2BRecentStatusBrush),
+                    CreateDetailItem("全周期基线", B2BPeriodConcernRateText, CreateBrush("#64748B")),
+                    CreateDetailItem("有效趋势日期", FormatCount(B2BRecentTrendItems.Count), CreateBrush("#2563EB"))));
+            }
+
+            sections.Add(CreateDetailSection(
+                "下一步",
+                curveConcernCount > 0 || anomalyCount > 0
+                    ? "先打开风险关注清单，再按样本覆盖和证据链确认异常是否集中。"
+                    : "先打开样本覆盖确认近期趋势，再把当前周期作为后续异常对照基线。",
+                CreateDetailItem("查看顺序", anomalyCount > 0
+                    ? "风险关注 -> 可信样本 -> 关键因子 -> 证据链"
+                    : "可信样本 -> 证据链 -> 关键因子", brush)));
+
+            return sections;
+        }
+
+        private ReportChartDataPoint BuildRiskFocusDataPoint()
+        {
+            var anomalyCount = B2BRecentAnomalyItems.Count;
+            var highCount = B2BRecentAnomalyItems.Count(x => TextContains(x.Severity, "高"));
+            var topAnomaly = B2BRecentAnomalyItems.FirstOrDefault();
+            var brush = anomalyCount > 0 ? topAnomaly.SeverityBrush : CreateBrush("#10B981");
+
+            return new ReportChartDataPoint
+            {
+                Label = B2BReportScopeText,
+                DetailTitle = "风险关注",
+                Summary = anomalyCount > 0
+                    ? "本轮共识别 "
+                        + FormatCount(anomalyCount)
+                        + " 项风险关注，下面列出完整清单，优先按日期、维度、样本和建议动作复核。"
+                    : "近期完整样本未形成高优先级风险项，可继续查看样本覆盖和趋势稳定性。",
+                Metrics = new List<ReportChartMetricItem>
+                {
+                    CreateMetric("风险关注", anomalyCount > 0 ? FormatCount(anomalyCount) + " 项" : "未突出", brush),
+                    CreateMetric("高优先级", FormatCount(highCount) + " 项", highCount > 0 ? CreateBrush("#DC2626") : CreateBrush("#10B981")),
+                    CreateMetric("近期窗口", B2BRecentWindowText, B2BRecentStatusBrush),
+                    CreateMetric("最高关注项", topAnomaly == null ? "无" : topAnomaly.Issue, brush)
+                },
+                DetailSections = BuildRiskFocusDetailSections(),
+                DetailTable = BuildRiskFocusDetailTable()
+            };
+        }
+
+        private List<ReportChartDetailSection> BuildRiskFocusDetailSections()
+        {
+            var sections = new List<ReportChartDetailSection>();
+            if (B2BRecentAnomalyItems.Count == 0)
+            {
+                sections.Add(CreateDetailSection(
+                    "风险结论",
+                    "近期完整样本未形成高优先级异常榜，右侧风险关注卡展示为未突出。",
+                    CreateDetailItem("近期关注率", B2BRecentConcernRateText, B2BRecentStatusBrush),
+                    CreateDetailItem("全周期基线", B2BPeriodConcernRateText, CreateBrush("#64748B")),
+                    CreateDetailItem("样本覆盖", B2BUniqueSnText + " 个可信样本", CreateBrush("#2563EB"))));
+                return sections;
+            }
+
+            sections.Add(new ReportChartDetailSection
+            {
+                Title = "风险项清单",
+                Summary = "完整列出右侧“风险关注”数量对应的每一项，避免只看到数量而不知道是哪几项。",
+                Items = B2BRecentAnomalyItems
+                    .Select((x, index) => CreateDetailItem(
+                        FormatListIndex(index) + " " + x.Issue,
+                        x.DateText + " · " + x.Dimension + " · " + x.Severity + " · " + BuildRecentStatusAnomalyValue(x),
+                        x.SeverityBrush))
+                    .ToList()
+            });
+
+            sections.Add(new ReportChartDetailSection
+            {
+                Title = "建议动作",
+                Summary = "按风险项逐条复核，优先确认是否集中在相同日期、工位、指标或曲线形态。",
+                Items = B2BRecentAnomalyItems
+                    .Select((x, index) => CreateDetailItem(
+                        FormatListIndex(index) + " " + FirstNonEmpty(x.FocusObjectText, x.Dimension),
+                        FirstNonEmpty(x.ActionHint, BuildRecentAnomalyFocusText(x), x.Evidence),
+                        x.SeverityBrush))
+                    .ToList()
+            });
+
+            return sections;
+        }
+
+        private ReportChartDataPoint BuildSampleCoverageDataPoint()
+        {
+            var trendCount = B2BRecentTrendItems.Count;
+            var totalTrendSamples = B2BRecentTrendItems.Sum(x => Math.Max(0, x.SampleCount));
+
+            return new ReportChartDataPoint
+            {
+                Label = B2BReportScopeText,
+                DetailTitle = "可信样本",
+                Summary = "可信样本只统计出站记录和压力曲线均可对齐的 SN。这里用近期关注率趋势和样本数趋势解释为什么可以说稳定，或者为什么还需要继续观察。",
+                Metrics = new List<ReportChartMetricItem>
+                {
+                    CreateMetric("可信样本", B2BUniqueSnText, CreateBrush("#2563EB")),
+                    CreateMetric("趋势日期", FormatCount(trendCount) + " 天", CreateBrush("#2563EB")),
+                    CreateMetric("趋势样本合计", FormatCount(totalTrendSamples), CreateBrush("#0F766E")),
+                    CreateMetric("近期关注率", B2BRecentConcernRateText, B2BRecentStatusBrush),
+                    CreateMetric("全周期基线", B2BPeriodConcernRateText, CreateBrush("#64748B"))
+                },
+                DetailSections = BuildSampleCoverageDetailSections(),
+                EvidenceItems = BuildSampleCoverageEvidenceItems(),
+                DetailTable = BuildSampleCoverageDetailTable()
+            };
+        }
+
+        private List<ReportChartDetailSection> BuildSampleCoverageDetailSections()
+        {
+            var sections = new List<ReportChartDetailSection>
+            {
+                CreateDetailSection(
+                    "样本口径",
+                    "只统计同时具备出站记录和压力曲线的 SN，避免用无法对齐的数据支撑稳定或异常判断。",
+                    CreateDetailItem("可信样本", B2BUniqueSnText, CreateBrush("#2563EB")),
+                    CreateDetailItem("近期窗口", B2BRecentWindowText, B2BRecentStatusBrush),
+                    CreateDetailItem("近期关注率 / 全周期基线", B2BRecentConcernRateText + " / " + B2BPeriodConcernRateText, B2BRecentStatusBrush))
+            };
+
+            if (B2BRecentTrendItems.Count > 0)
+            {
+                sections.Add(new ReportChartDetailSection
+                {
+                    Title = "每日趋势",
+                    Summary = "按有效生产日列出关注率和样本数，近期窗口内的数据是判断“近期稳定”的直接依据。",
+                    Items = B2BRecentTrendItems
+                        .Select(x => CreateDetailItem(
+                            x.DateText,
+                            x.SampleText + " · 关注率 " + x.ConcernRateText + " · " + (x.IsRecentWindow ? "近期窗口" : "历史对照"),
+                            x.BarBrush))
+                        .ToList()
+                });
+            }
+
+            sections.Add(CreateDetailSection(
+                "阅读方式",
+                "如果风险关注清单为空，且近期关注率没有高于全周期基线，才把右侧 AI 判断理解为近期稳定。",
+                CreateDetailItem("稳定判断", B2BRecentAnomalyItems.Count == 0 ? "未形成风险关注清单" : "仍需先处理风险关注清单", B2BRecentAnomalyItems.Count == 0 ? CreateBrush("#10B981") : CreateBrush("#DC2626")),
+                CreateDetailItem("复核动作", "样本少或趋势波动明显时，继续补齐数据或按日期回查曲线样本。", CreateBrush("#F59E0B"))));
+
+            return sections;
+        }
+
+        private IList<ReportChartEvidenceItem> BuildSampleCoverageEvidenceItems()
+        {
+            var trends = B2BRecentTrendItems.ToList();
+            var result = new List<ReportChartEvidenceItem>();
+            if (trends.Count < 2)
+                return result;
+
+            result.Add(BuildTrendEvidenceItem(
+                "近期关注率趋势",
+                "折线展示最近有效生产日的压力曲线关注率；数值越低、越接近或低于全周期基线，越能支撑近期稳定判断。",
+                "关注率",
+                trends,
+                x => x.ConcernRateValue,
+                x => x.ConcernRateText,
+                B2BRecentStatusBrush,
+                "全周期基线 " + B2BPeriodConcernRateText));
+
+            result.Add(BuildTrendEvidenceItem(
+                "有效样本数量趋势",
+                "折线展示每天可用于判断的完整对齐样本数；样本越连续，近期判断越可靠。",
+                "样本数",
+                trends,
+                x => x.SampleCount,
+                x => FormatCount(x.SampleCount),
+                CreateBrush("#2563EB"),
+                "可信样本 " + B2BUniqueSnText));
+
+            return result;
+        }
+
+        private static ReportChartEvidenceItem BuildTrendEvidenceItem(
+            string title,
+            string summary,
+            string signal,
+            IList<ProcessDashboardRecentTrendItem> trends,
+            Func<ProcessDashboardRecentTrendItem, double> valueSelector,
+            Func<ProcessDashboardRecentTrendItem, string> valueTextSelector,
+            Brush brush,
+            string baselineText)
+        {
+            var safeTrends = trends ?? new List<ProcessDashboardRecentTrendItem>();
+            var last = safeTrends.LastOrDefault();
+            return new ReportChartEvidenceItem
+            {
+                Kind = "trend",
+                Title = title ?? string.Empty,
+                Summary = summary ?? string.Empty,
+                Signal = signal ?? string.Empty,
+                ValueText = last == null ? string.Empty : valueTextSelector(last),
+                BaselineText = baselineText ?? string.Empty,
+                AccentBrush = brush ?? Brushes.Transparent,
+                CurvePoints = safeTrends
+                    .Select((x, index) => new ReportChartEvidencePoint
+                    {
+                        Axis = index + 1,
+                        Pressure = Math.Max(0, valueSelector(x))
+                    })
+                    .ToList(),
+                Rows = safeTrends
+                    .Select(x => new ReportChartEvidenceRow
+                    {
+                        Sample = x.DateText,
+                        Station = x.IsRecentWindow ? "近期窗口" : "历史对照",
+                        Signal = signal ?? string.Empty,
+                        Value = valueTextSelector(x),
+                        Baseline = x.SampleText
+                    })
+                    .ToList()
+            };
+        }
+
+        private DataTable BuildRiskFocusDetailTable()
+        {
+            var table = CreateDetailTable("序号", "日期", "等级", "维度", "风险项", "当前值", "基线", "样本", "关注对象", "统计依据", "建议动作");
+            foreach (var item in B2BRecentAnomalyItems.Select((x, index) => new { Item = x, Index = index }))
+            {
+                table.Rows.Add(
+                    (item.Index + 1).ToString(CultureInfo.InvariantCulture),
+                    item.Item.DateText,
+                    item.Item.Severity,
+                    item.Item.Dimension,
+                    item.Item.Issue,
+                    item.Item.CurrentValueText,
+                    item.Item.BaselineText,
+                    item.Item.SampleText,
+                    item.Item.FocusObjectText,
+                    item.Item.Evidence,
+                    FirstNonEmpty(item.Item.ActionHint, BuildRecentAnomalyFocusText(item.Item)));
+            }
+
+            return table;
+        }
+
+        private DataTable BuildSampleCoverageDetailTable()
+        {
+            var table = CreateDetailTable("日期", "样本数", "关注率", "窗口属性");
+            foreach (var item in B2BRecentTrendItems)
+            {
+                table.Rows.Add(
+                    item.DateText,
+                    FormatCount(item.SampleCount),
+                    item.ConcernRateText,
+                    item.IsRecentWindow ? "近期窗口" : "历史对照");
+            }
+
+            return table;
+        }
+
+        private DataTable BuildKeyFactorDetailTable()
+        {
+            var table = CreateDetailTable("序号", "关注项", "关注等级", "数据摘要", "主要证据", "证据明细", "优先检查");
+            foreach (var item in B2BKeyFactorFocusItems.Select((x, index) => new { Item = x, Index = index }))
+            {
+                table.Rows.Add(
+                    (item.Index + 1).ToString(CultureInfo.InvariantCulture),
+                    item.Item.Factor,
+                    item.Item.HeatText,
+                    item.Item.DataSummaryText,
+                    item.Item.EvidenceText,
+                    BuildFactorEvidenceListText(item.Item),
+                    BuildFactorReviewHint(item.Item));
+            }
+
+            return table;
+        }
+
+        private static DataTable CreateDetailTable(params string[] columns)
+        {
+            var table = new DataTable();
+            foreach (var column in columns ?? Array.Empty<string>())
+                table.Columns.Add(column ?? string.Empty);
+
+            return table;
+        }
+
+        private static string BuildFactorEvidenceListText(ProcessFactorItem factor)
+        {
+            if (factor == null || factor.EvidenceItems.Count == 0)
+                return string.Empty;
+
+            return string.Join("；", factor.EvidenceItems
+                .Take(6)
+                .Select(x => string.Join("，", new[]
+                {
+                    x.Source,
+                    x.Name,
+                    x.Value,
+                    x.Detail
+                }.Where(y => !string.IsNullOrWhiteSpace(y))))
+                .Where(x => !string.IsNullOrWhiteSpace(x)));
+        }
+
+        private static string FormatListIndex(int zeroBasedIndex)
+        {
+            return (zeroBasedIndex + 1).ToString("00", CultureInfo.InvariantCulture) + ".";
+        }
+
+        private int GetB2BCurveConcernCount()
+        {
+            return B2BJumpChartItems
+                .Where(x => !TextContains(x.Name, "正常"))
+                .Sum(x => Math.Max(0, x.Count));
         }
 
         private ReportChartDataPoint BuildRecentStatusDataPoint()
@@ -6271,6 +6707,7 @@ namespace EW_Assistant.Views.Processes
     public sealed class ProcessDashboardJumpItem
     {
         public string Name { get; set; } = string.Empty;
+        public int Count { get; set; }
         public string CountText { get; set; } = string.Empty;
         public string PercentText { get; set; } = string.Empty;
         public double PercentValue { get; set; }
@@ -6291,8 +6728,10 @@ namespace EW_Assistant.Views.Processes
     {
         public string DateText { get; set; } = string.Empty;
         public string ConcernRateText { get; set; } = string.Empty;
+        public double ConcernRateValue { get; set; }
         public double ConcernPercentValue { get; set; }
         public string SampleText { get; set; } = string.Empty;
+        public int SampleCount { get; set; }
         public bool IsRecentWindow { get; set; }
         public Brush BarBrush { get; set; } = Brushes.Transparent;
     }

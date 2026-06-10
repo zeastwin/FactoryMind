@@ -518,8 +518,7 @@ namespace EW_Assistant.Services.Processes
             var result = new JArray();
             foreach (var item in candidates
                 .OrderByDescending(x => x.SeverityScore)
-                .ThenByDescending(x => x.DateText, StringComparer.OrdinalIgnoreCase)
-                .Take(12))
+                .ThenByDescending(x => x.DateText, StringComparer.OrdinalIgnoreCase))
             {
                 result.Add(new JObject
                 {
