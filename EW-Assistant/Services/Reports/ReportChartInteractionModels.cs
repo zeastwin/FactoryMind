@@ -28,6 +28,7 @@ namespace EW_Assistant.Services.Reports
         public IList<ReportChartDetailSection> DetailSections { get; set; }
         public IList<ReportChartEvidenceItem> EvidenceItems { get; set; }
         public DataTable DetailTable { get; set; }
+        public bool SuppressCoreJudgement { get; set; }
 
         public bool HasMetrics => Metrics != null && Metrics.Count > 0;
         public bool HasDetailSections => DetailSections != null && DetailSections.Count > 0;
@@ -60,6 +61,7 @@ namespace EW_Assistant.Services.Reports
         public ReportChartEvidenceItem()
         {
             CurvePoints = new List<ReportChartEvidencePoint>();
+            Bars = new List<ReportChartEvidenceBar>();
             Rows = new List<ReportChartEvidenceRow>();
         }
 
@@ -74,13 +76,27 @@ namespace EW_Assistant.Services.Reports
         public double? JumpPressure { get; set; }
         public Brush AccentBrush { get; set; }
         public IList<ReportChartEvidencePoint> CurvePoints { get; set; }
+        public IList<ReportChartEvidenceBar> Bars { get; set; }
         public IList<ReportChartEvidenceRow> Rows { get; set; }
+        public bool PreferChartOnly { get; set; }
+        public double? ReferenceValue { get; set; }
+        public string ReferenceText { get; set; }
     }
 
     public class ReportChartEvidencePoint
     {
         public double Axis { get; set; }
         public double Pressure { get; set; }
+    }
+
+    public class ReportChartEvidenceBar
+    {
+        public string Label { get; set; }
+        public double Value { get; set; }
+        public string ValueText { get; set; }
+        public string MetaText { get; set; }
+        public string BadgeText { get; set; }
+        public Brush Fill { get; set; }
     }
 
     public class ReportChartEvidenceRow

@@ -166,6 +166,7 @@ namespace EW_Assistant.Views.Processes
                 ? safePoint.Label ?? string.Empty
                 : reportTitle + (string.IsNullOrWhiteSpace(safePoint.Label) ? string.Empty : " · " + safePoint.Label);
             Summary = safePoint.Summary ?? string.Empty;
+            SuppressCoreJudgement = safePoint.SuppressCoreJudgement;
             Metrics = (safePoint.Metrics ?? new List<ReportChartMetricItem>())
                 .Select(x => new ProcessAnalysisMetricViewItem(x))
                 .ToList();
@@ -183,6 +184,7 @@ namespace EW_Assistant.Views.Processes
         public string WindowTitle { get; }
         public string Subtitle { get; }
         public string Summary { get; }
+        public bool SuppressCoreJudgement { get; }
         public IList<ProcessAnalysisMetricViewItem> Metrics { get; }
         public IList<ProcessAnalysisDetailSectionViewItem> DetailSections { get; }
         public IList<ProcessAnalysisEvidenceViewItem> EvidenceItems { get; }
@@ -190,6 +192,7 @@ namespace EW_Assistant.Views.Processes
 
         public bool HasSummary => !string.IsNullOrWhiteSpace(Summary);
         public bool HasMetrics => Metrics != null && Metrics.Count > 0;
+        public bool ShowCoreJudgementSection => !SuppressCoreJudgement && !ShowAiAnalysisSection && (HasSummary || HasMetrics);
         public bool HasDetailSections => DetailSections != null && DetailSections.Count > 0;
         public bool HasEvidenceItems => EvidenceItems != null && EvidenceItems.Count > 0;
         public bool HasDetailTable => DetailTableView != null && DetailTableView.Count > 0;
@@ -232,6 +235,7 @@ namespace EW_Assistant.Views.Processes
             OnPropertyChanged(nameof(HasAiAnalysisText));
             OnPropertyChanged(nameof(HasAiAnalysisStatus));
             OnPropertyChanged(nameof(ShowAiAnalysisSection));
+            OnPropertyChanged(nameof(ShowCoreJudgementSection));
         }
 
         private void OnPropertyChanged(string propertyName)
@@ -513,6 +517,9 @@ namespace EW_Assistant.Views.Processes
         private const double PlotTop = 24;
         private const double PlotRight = 500;
         private const double PlotBottom = 178;
+        private const double BarPlotTop = 52;
+        private const double BarPlotBottom = 242;
+        private const double BarMaxHeight = 190;
 
         public ProcessAnalysisEvidenceViewItem(ReportChartEvidenceItem source)
         {
@@ -523,6 +530,11 @@ namespace EW_Assistant.Views.Processes
             ValueText = source.ValueText ?? string.Empty;
             BaselineText = source.BaselineText ?? string.Empty;
             AccentBrush = source.AccentBrush ?? ProcessAnalysisDetailBrushes.Resolve(Title + " " + Summary);
+            PreferChartOnly = source.PreferChartOnly;
+            Bars = BuildBars(source, out var barAxisMax);
+            BarAxisMaxLabel = FormatBarAxisLabel(barAxisMax, IsPercentBarSet(source));
+            BarAxisMidLabel = FormatBarAxisLabel(barAxisMax / 2.0, IsPercentBarSet(source));
+            ConfigureBarReference(source, barAxisMax);
             Rows = (source.Rows ?? new List<ReportChartEvidenceRow>()).ToList();
             BuildCurve(source);
         }
@@ -533,24 +545,113 @@ namespace EW_Assistant.Views.Processes
         public string ValueText { get; }
         public string BaselineText { get; }
         public Brush AccentBrush { get; }
+        public bool PreferChartOnly { get; }
+        public IList<ProcessAnalysisEvidenceBarViewItem> Bars { get; }
         public IList<ReportChartEvidenceRow> Rows { get; }
         public PointCollection CurvePointCollection { get; private set; } = new PointCollection();
         public bool HasCurve => CurvePointCollection != null && CurvePointCollection.Count >= 2;
-        public bool HasRows => Rows != null && Rows.Count > 0;
+        public bool HasBars => Bars != null && Bars.Count > 0;
+        public bool HasRows => !PreferChartOnly && Rows != null && Rows.Count > 0;
         public bool HasSignal => !string.IsNullOrWhiteSpace(Signal);
         public bool HasValueText => !string.IsNullOrWhiteSpace(ValueText);
         public bool HasJumpText => !string.IsNullOrWhiteSpace(JumpText);
+        public bool HasBaselineText => !string.IsNullOrWhiteSpace(BaselineText);
+        public bool HasBarReference { get; private set; }
         public bool HasMaxMarker { get; private set; }
         public bool HasJumpMarker { get; private set; }
+        public double BarReferenceY { get; private set; }
+        public double BarReferenceLabelTop { get; private set; }
         public double MaxMarkerLeft { get; private set; }
         public double MaxMarkerTop { get; private set; }
         public double JumpMarkerLeft { get; private set; }
         public double JumpMarkerTop { get; private set; }
+        public string BarAxisMaxLabel { get; private set; } = string.Empty;
+        public string BarAxisMidLabel { get; private set; } = string.Empty;
+        public string BarReferenceText { get; private set; } = string.Empty;
         public string AxisMinLabel { get; private set; } = string.Empty;
         public string AxisMaxLabel { get; private set; } = string.Empty;
         public string PressureMinLabel { get; private set; } = string.Empty;
         public string PressureMaxLabel { get; private set; } = string.Empty;
         public string JumpText { get; private set; } = string.Empty;
+
+        private static IList<ProcessAnalysisEvidenceBarViewItem> BuildBars(
+            ReportChartEvidenceItem source,
+            out double axisMax)
+        {
+            var bars = (source?.Bars ?? new List<ReportChartEvidenceBar>())
+                .Where(x => x != null && IsFinite(x.Value))
+                .ToList();
+            if (bars.Count == 0)
+            {
+                axisMax = 1;
+                return new List<ProcessAnalysisEvidenceBarViewItem>();
+            }
+
+            axisMax = ResolveBarAxisMax(source, bars);
+            var resolvedAxisMax = axisMax;
+
+            return bars
+                .Select(x => new ProcessAnalysisEvidenceBarViewItem(
+                    x.Label,
+                    x.ValueText,
+                    x.MetaText,
+                    x.BadgeText,
+                    Math.Max(12, Math.Min(BarMaxHeight, Math.Max(0, x.Value) / resolvedAxisMax * BarMaxHeight)),
+                    x.Fill ?? source.AccentBrush ?? ProcessAnalysisDetailBrushes.Resolve(source.Title + " " + x.Label)))
+                .ToList();
+        }
+
+        private void ConfigureBarReference(ReportChartEvidenceItem source, double axisMax)
+        {
+            if (!source.ReferenceValue.HasValue || !IsFinite(source.ReferenceValue.Value) || axisMax <= 0)
+                return;
+
+            HasBarReference = true;
+            var ratio = Math.Max(0, Math.Min(1, source.ReferenceValue.Value / axisMax));
+            BarReferenceY = BarPlotBottom - ratio * (BarPlotBottom - BarPlotTop);
+            BarReferenceLabelTop = Math.Max(8, BarReferenceY - 17);
+            BarReferenceText = string.IsNullOrWhiteSpace(source.ReferenceText)
+                ? BaselineText
+                : source.ReferenceText;
+        }
+
+        private static double ResolveBarAxisMax(ReportChartEvidenceItem source, IList<ReportChartEvidenceBar> bars)
+        {
+            var max = bars.Max(x => Math.Max(0, x.Value));
+            if (source?.ReferenceValue.HasValue == true && IsFinite(source.ReferenceValue.Value))
+                max = Math.Max(max, Math.Max(0, source.ReferenceValue.Value));
+            if (max <= 0)
+                max = 1;
+
+            if (IsPercentBarSet(source) && max <= 100)
+            {
+                if (max > 75)
+                    return 100;
+
+                return Math.Max(10, Math.Ceiling(max / 10.0) * 10.0);
+            }
+
+            var magnitude = Math.Pow(10, Math.Max(0, Math.Floor(Math.Log10(max))));
+            return Math.Ceiling(max / magnitude * 1.12) * magnitude;
+        }
+
+        private static bool IsPercentBarSet(ReportChartEvidenceItem source)
+        {
+            var text = (source?.Signal ?? string.Empty) + " " + (source?.Title ?? string.Empty) + " " + (source?.ValueText ?? string.Empty);
+            if (text.IndexOf("%", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("率", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("占比", StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+
+            return (source?.Bars ?? new List<ReportChartEvidenceBar>())
+                .Any(x => (x?.ValueText ?? string.Empty).IndexOf("%", StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        private static string FormatBarAxisLabel(double value, bool isPercent)
+        {
+            var text = FormatChartNumber(value);
+            return isPercent ? text + "%" : text;
+        }
 
         private void BuildCurve(ReportChartEvidenceItem source)
         {
@@ -624,6 +725,34 @@ namespace EW_Assistant.Views.Processes
                 ? Math.Round(value).ToString("0", CultureInfo.InvariantCulture)
                 : value.ToString("0.###", CultureInfo.InvariantCulture);
         }
+    }
+
+    public sealed class ProcessAnalysisEvidenceBarViewItem
+    {
+        public ProcessAnalysisEvidenceBarViewItem(
+            string label,
+            string valueText,
+            string metaText,
+            string badgeText,
+            double height,
+            Brush fill)
+        {
+            Label = label ?? string.Empty;
+            ValueText = valueText ?? string.Empty;
+            MetaText = metaText ?? string.Empty;
+            BadgeText = badgeText ?? string.Empty;
+            Height = height;
+            Fill = fill ?? Brushes.Transparent;
+        }
+
+        public string Label { get; }
+        public string ValueText { get; }
+        public string MetaText { get; }
+        public string BadgeText { get; }
+        public double Height { get; }
+        public Brush Fill { get; }
+        public bool HasMetaText => !string.IsNullOrWhiteSpace(MetaText);
+        public bool HasBadgeText => !string.IsNullOrWhiteSpace(BadgeText);
     }
 
     internal static class ProcessAnalysisDetailBrushes

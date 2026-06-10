@@ -3264,6 +3264,7 @@ namespace EW_Assistant.Views.Processes
                 Label = B2BReportScopeText,
                 DetailTitle = "最近生产状态",
                 Summary = B2BRecentStatusDetailText,
+                SuppressCoreJudgement = true,
                 Metrics = new List<ReportChartMetricItem>
                 {
                     CreateMetric("状态", B2BRecentStatusText, B2BRecentStatusBrush),
@@ -3271,7 +3272,8 @@ namespace EW_Assistant.Views.Processes
                     CreateMetric("近期关注率", B2BRecentConcernRateText, B2BRecentStatusBrush),
                     CreateMetric("全周期基线", B2BPeriodConcernRateText, B2BRecentStatusBrush)
                 },
-                DetailSections = BuildRecentStatusDetailSections()
+                DetailSections = BuildRecentStatusDetailSections(),
+                EvidenceItems = BuildRecentStatusEvidenceItems()
             };
         }
 
@@ -3338,7 +3340,6 @@ namespace EW_Assistant.Views.Processes
                     Title = "近期异常",
                     Summary = "这些异常只来自完整对齐样本中的不对劲读数，优先按日期和维度展开。",
                     Items = B2BRecentAnomalyItems
-                        .Take(5)
                         .Select(x => CreateDetailItem(
                             x.DateText + " · " + x.Issue,
                             BuildRecentStatusAnomalyValue(x),
@@ -3347,12 +3348,116 @@ namespace EW_Assistant.Views.Processes
                 });
             }
 
-            sections.Add(CreateDetailSection(
-                "建议动作",
-                "先确认最近窗口整体状态，再进入异常项查看数据，最后回到曲线结构或指标波动定位原因。",
-                CreateDetailItem("查看顺序", "最近生产状态 -> 近期异常 -> 压力曲线跳变结构 -> 关键过程指标波动", B2BRecentStatusBrush)));
-
             return sections;
+        }
+
+        private IList<ReportChartEvidenceItem> BuildRecentStatusEvidenceItems()
+        {
+            var result = new List<ReportChartEvidenceItem>();
+            if (B2BRecentAnomalyItems.Count == 0)
+                return result;
+
+            var hasJumpSignal = B2BRecentAnomalyItems.Any(x =>
+                TextContains(x.Dimension, "压力")
+                || TextContains(x.Dimension, "曲线")
+                || TextContains(x.Issue, "跳变")
+                || TextContains(x.Issue, "未有效跳变"));
+            if (hasJumpSignal && B2BRecentTrendItems.Count >= 2)
+            {
+                result.Add(BuildRecentConcernRateBarEvidenceItem());
+                return result;
+            }
+
+            result.Add(BuildRecentAnomalyDistributionBarEvidenceItem());
+            return result;
+        }
+
+        private ReportChartEvidenceItem BuildRecentConcernRateBarEvidenceItem()
+        {
+            var trends = B2BRecentTrendItems.ToList();
+            var last = trends.LastOrDefault();
+            return new ReportChartEvidenceItem
+            {
+                Kind = "recent_anomaly_rate_bar",
+                Title = "异常跳变占比趋势",
+                Summary = "按有效生产日展示压力曲线关注率；柱越高，说明当天异常跳变或未有效跳变占比越高。",
+                Signal = "压力曲线关注率",
+                ValueText = last == null ? B2BRecentConcernRateText : last.ConcernRateText,
+                BaselineText = "全周期基线 " + B2BPeriodConcernRateText,
+                AccentBrush = B2BRecentStatusBrush,
+                PreferChartOnly = true,
+                ReferenceValue = ParsePercentValue(B2BPeriodConcernRateText),
+                ReferenceText = "全周期基线 " + B2BPeriodConcernRateText,
+                Bars = trends
+                    .Select(x => new ReportChartEvidenceBar
+                    {
+                        Label = FormatShortDateLabel(x.DateText),
+                        Value = Math.Max(0, x.ConcernRateValue),
+                        ValueText = x.ConcernRateText,
+                        MetaText = "样本 " + FormatCount(x.SampleCount),
+                        BadgeText = x.IsRecentWindow ? "近期" : "历史",
+                        Fill = x.BarBrush
+                    })
+                    .ToList(),
+                Rows = trends
+                    .Select(x => new ReportChartEvidenceRow
+                    {
+                        Sample = x.DateText,
+                        Station = x.IsRecentWindow ? "近期窗口" : "历史对照",
+                        Signal = "压力曲线关注率",
+                        Value = x.ConcernRateText,
+                        Baseline = x.SampleText
+                    })
+                    .ToList()
+            };
+        }
+
+        private ReportChartEvidenceItem BuildRecentAnomalyDistributionBarEvidenceItem()
+        {
+            var groups = B2BRecentAnomalyItems
+                .GroupBy(x => string.IsNullOrWhiteSpace(x.Dimension) ? "未分类" : x.Dimension)
+                .Select(x => new
+                {
+                    Dimension = x.Key,
+                    Count = x.Count(),
+                    Brush = x.Select(item => item.SeverityBrush).FirstOrDefault() ?? B2BRecentStatusBrush
+                })
+                .OrderByDescending(x => x.Count)
+                .ThenBy(x => x.Dimension, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            return new ReportChartEvidenceItem
+            {
+                Kind = "recent_anomaly_distribution_bar",
+                Title = "近期异常数量分布",
+                Summary = "按异常维度统计实际命中的关注项数量；柱越高，说明该维度在近期异常中越集中。",
+                Signal = "异常项数量",
+                ValueText = FormatCount(B2BRecentAnomalyItems.Count) + " 项",
+                BaselineText = "按实际数据命中项统计",
+                AccentBrush = B2BRecentStatusBrush,
+                PreferChartOnly = true,
+                Bars = groups
+                    .Select(x => new ReportChartEvidenceBar
+                    {
+                        Label = TrimBarLabel(x.Dimension),
+                        Value = x.Count,
+                        ValueText = FormatCount(x.Count) + "项",
+                        MetaText = x.Dimension,
+                        BadgeText = "异常维度",
+                        Fill = x.Brush
+                    })
+                    .ToList(),
+                Rows = B2BRecentAnomalyItems
+                    .Select(x => new ReportChartEvidenceRow
+                    {
+                        Sample = x.DateText,
+                        Station = x.Dimension,
+                        Signal = x.Issue,
+                        Value = BuildRecentStatusAnomalyValue(x),
+                        Baseline = x.SampleText
+                    })
+                    .ToList()
+            };
         }
 
         private List<ReportChartDetailSection> BuildJumpStructureDetailSections()
@@ -3848,6 +3953,14 @@ namespace EW_Assistant.Views.Processes
                 value = TrimForAi(evidence.ValueText, 90),
                 baseline = TrimForAi(evidence.BaselineText, 120),
                 curve = BuildDetailCurveSummaryForAi(evidence),
+                bars = (evidence.Bars ?? new List<ReportChartEvidenceBar>())
+                    .Select(bar => new
+                    {
+                        label = TrimForAi(bar?.Label, 40),
+                        value = bar == null ? string.Empty : FormatAiNumber(bar.Value),
+                        value_text = TrimForAi(bar?.ValueText, 60)
+                    })
+                    .ToList(),
                 rows = (evidence.Rows ?? new List<ReportChartEvidenceRow>())
                     .Take(6)
                     .Select(row => new
@@ -6266,6 +6379,28 @@ namespace EW_Assistant.Views.Processes
                 return FormatCount(activeDates) + " 天";
 
             return FormatCount(activeDates) + " / " + FormatCount(requestedDates) + " 天";
+        }
+
+        private static string FormatShortDateLabel(string dateText)
+        {
+            if (DateTime.TryParse(dateText, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+                return date.ToString("MM-dd", CultureInfo.InvariantCulture);
+
+            return TrimBarLabel(dateText);
+        }
+
+        private static string TrimBarLabel(string text)
+        {
+            text = text ?? string.Empty;
+            return text.Length <= 8 ? text : text.Substring(0, 8);
+        }
+
+        private static double? ParsePercentValue(string text)
+        {
+            double value;
+            return double.TryParse((text ?? string.Empty).Replace("%", string.Empty).Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out value)
+                ? (double?)value
+                : null;
         }
 
         private static string FormatPercent(double value)
