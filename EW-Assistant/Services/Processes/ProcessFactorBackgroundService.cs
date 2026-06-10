@@ -8,10 +8,14 @@ namespace EW_Assistant.Services.Processes
 {
     public sealed class ProcessFactorBackgroundService
     {
-        private static readonly string[] DefaultFilePaths =
+        private const string DefaultFileName = "B2B工艺关键因子背景信息采集表.xlsx";
+        private const string DefaultDirectoryName = "docs";
+        private static readonly object DefaultCacheLock = new object();
+        private static IReadOnlyDictionary<string, ProcessFactorBackgroundItem> _defaultCache;
+
+        private static readonly string[] DefaultRelativeFilePaths =
         {
-            @"C:\EW-FactoryMind\Doc\关键因子背景信息采集表.xlsx",
-            @"C:\EW-FactoryMind\Doc\关键因子背景信息采集表_程序匹配版.xlsx"
+            Path.Combine(DefaultDirectoryName, DefaultFileName)
         };
 
         private static readonly string[] RequiredHeaders =
@@ -22,13 +26,41 @@ namespace EW_Assistant.Services.Processes
 
         public IReadOnlyDictionary<string, ProcessFactorBackgroundItem> LoadDefault()
         {
-            foreach (var path in DefaultFilePaths)
-            {
-                if (File.Exists(path))
-                    return Load(path);
-            }
+            return LoadDefaultRequired();
+        }
 
-            return new Dictionary<string, ProcessFactorBackgroundItem>(StringComparer.OrdinalIgnoreCase);
+        public IReadOnlyDictionary<string, ProcessFactorBackgroundItem> LoadDefaultRequired()
+        {
+            lock (DefaultCacheLock)
+            {
+                if (_defaultCache != null)
+                    return _defaultCache;
+
+                var searchedPaths = new List<string>();
+                foreach (var path in ResolveDefaultFileCandidates())
+                {
+                    searchedPaths.Add(path);
+                    if (File.Exists(path))
+                    {
+                        var result = Load(path);
+                        if (result.Count == 0)
+                            throw new InvalidDataException("B2B工艺关键因子背景信息采集表未读取到有效关键因子背景行。请检查工作表、表头和行内容。");
+
+                        _defaultCache = result;
+                        return _defaultCache;
+                    }
+                }
+
+                throw new FileNotFoundException(
+                    "未找到必需的 B2B 工艺关键因子背景信息采集表。请将文件放在相对路径 "
+                    + Path.Combine(DefaultDirectoryName, DefaultFileName)
+                    + " 下。已检查路径：" + string.Join("；", searchedPaths));
+            }
+        }
+
+        public IReadOnlyDictionary<string, ProcessFactorBackgroundItem> WarmUpDefault()
+        {
+            return LoadDefaultRequired();
         }
 
         public IReadOnlyDictionary<string, ProcessFactorBackgroundItem> Load(string filePath)
@@ -88,6 +120,42 @@ namespace EW_Assistant.Services.Processes
             catch
             {
                 return new Dictionary<string, ProcessFactorBackgroundItem>(StringComparer.OrdinalIgnoreCase);
+            }
+        }
+
+        private static IEnumerable<string> ResolveDefaultFileCandidates()
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var relativePath in DefaultRelativeFilePaths)
+            {
+                foreach (var baseDirectory in ResolveSearchBaseDirectories())
+                {
+                    var candidate = Path.GetFullPath(Path.Combine(baseDirectory, relativePath));
+                    if (seen.Add(candidate))
+                        yield return candidate;
+                }
+            }
+        }
+
+        private static IEnumerable<string> ResolveSearchBaseDirectories()
+        {
+            foreach (var directory in WalkUp(AppDomain.CurrentDomain.BaseDirectory))
+                yield return directory;
+
+            foreach (var directory in WalkUp(Environment.CurrentDirectory))
+                yield return directory;
+        }
+
+        private static IEnumerable<string> WalkUp(string startDirectory)
+        {
+            if (string.IsNullOrWhiteSpace(startDirectory))
+                yield break;
+
+            var current = new DirectoryInfo(startDirectory);
+            while (current != null)
+            {
+                yield return current.FullName;
+                current = current.Parent;
             }
         }
 

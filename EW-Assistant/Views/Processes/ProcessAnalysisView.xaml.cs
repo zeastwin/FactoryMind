@@ -613,6 +613,7 @@ namespace EW_Assistant.Views.Processes
         private ProcessAnalysisRangeMode _currentRangeMode = ProcessAnalysisRangeMode.DateRange;
         private bool _hasConfirmedAnalysisData;
         private int _processAnalysisRunVersion;
+        private bool _requiredFactorBackgroundAlertShown;
 
         private bool IsCurrentProcessB2B =>
             string.Equals(_currentProcessCode, "B2B", StringComparison.OrdinalIgnoreCase);
@@ -968,10 +969,10 @@ namespace EW_Assistant.Views.Processes
             AddFactor("BTB 来料尺寸", "长宽尺寸", "待确认", "#F59E0B");
             AddFactor("CT", "单工艺 CT", "待确认", "#F59E0B");
             ApplySavedFactorStandards();
-            ApplyFactorBackgrounds();
+            var hasRequiredBackgrounds = ApplyFactorBackgrounds();
 
             DataSourceStatusText = "待接入";
-            RuleStatusText = "待确认";
+            RuleStatusText = hasRequiredBackgrounds ? "待确认" : "背景表缺失";
 
             LoadB2BAiConclusion();
         }
@@ -3153,7 +3154,12 @@ namespace EW_Assistant.Views.Processes
                 return false;
             }
 
-            ApplyFactorBackgrounds();
+            if (!ApplyFactorBackgrounds())
+            {
+                ProcessAnalysisStatusText = "B2B 工艺关键因子背景信息采集表缺失或无有效匹配，已停止本次分析。";
+                return false;
+            }
+
             LoadCurrentProcessDataConfig();
             if (_currentDataConfig == null || !_currentDataConfig.HasQueryPath)
             {
@@ -3233,12 +3239,53 @@ namespace EW_Assistant.Views.Processes
 
         private IEnumerable<object> BuildFactorBackgroundsForAi(IEnumerable<ProcessFactorItem> factors = null)
         {
-            foreach (var factor in factors ?? KeyFactors)
+            var selectedFactors = ResolveFactorBackgroundCandidates(factors);
+            foreach (var factor in selectedFactors)
             {
                 var background = BuildFactorBackgroundForAi(factor);
                 if (background != null)
                     yield return background;
             }
+        }
+
+        private IReadOnlyList<ProcessFactorItem> ResolveFactorBackgroundCandidates(IEnumerable<ProcessFactorItem> factors)
+        {
+            return CollectFactorBackgroundCandidates(factors ?? KeyFactors);
+        }
+
+        private static List<ProcessFactorItem> CollectFactorBackgroundCandidates(IEnumerable<ProcessFactorItem> factors)
+        {
+            var selected = new List<ProcessFactorItem>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var factor in factors ?? Enumerable.Empty<ProcessFactorItem>())
+            {
+                if (factor == null || !factor.HasBackground)
+                    continue;
+
+                var key = factor.Factor ?? string.Empty;
+                if (!seen.Add(key))
+                    continue;
+
+                selected.Add(factor);
+            }
+
+            return selected;
+        }
+
+        private string BuildFactorBackgroundPromptGuide(int maxCount)
+        {
+            var factors = CollectFactorBackgroundCandidates(KeyFactors)
+                .Take(Math.Max(0, maxCount))
+                .Select(x => x.Factor)
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .ToList();
+
+            if (factors.Count == 0)
+                return "\n关键因子背景信息采集表是 B2B 必需输入；若未读取到有效背景内容，应停止分析并提示维护表格。";
+
+            return "\n关键因子背景信息采集表已加载，回答涉及这些因子时优先参考表内含义、正常/异常表现和现场优先查看项："
+                + string.Join("、", factors)
+                + "。";
         }
 
         private IEnumerable<object> BuildModuleRelatedFactorBackgrounds(string moduleName)
@@ -3559,7 +3606,7 @@ namespace EW_Assistant.Views.Processes
                     ["jump_structure"] = JToken.FromObject(BuildJumpStructureForAi().ToList()),
                     ["metric_volatility"] = JToken.FromObject(BuildMetricVolatilityForAi(6).ToList()),
                     ["key_factor_evidence"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(4), false).ToList()),
-                    ["process_factor_backgrounds"] = JToken.FromObject(BuildFactorBackgroundsForAi(B2BKeyFactorFocusItems.Take(6)).ToList())
+                    ["process_factor_backgrounds"] = JToken.FromObject(BuildFactorBackgroundsForAi(KeyFactors.Take(10)).ToList())
                 }
             };
 
@@ -3600,7 +3647,7 @@ namespace EW_Assistant.Views.Processes
                     }),
                     ["top_metric_volatility"] = JToken.FromObject(BuildMetricVolatilityForAi(5).ToList()),
                     ["key_factor_evidence"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(4), false).ToList()),
-                    ["process_factor_backgrounds"] = JToken.FromObject(BuildFactorBackgroundsForAi(B2BKeyFactorFocusItems.Take(6)).ToList())
+                    ["process_factor_backgrounds"] = JToken.FromObject(BuildFactorBackgroundsForAi(KeyFactors.Take(10)).ToList())
                 }
             };
 
@@ -4020,6 +4067,7 @@ namespace EW_Assistant.Views.Processes
             return baseTask
                 + "\n\n本轮报告请把工艺分析放在最前面，优先围绕关键影响因素、压力曲线跳变和关键过程指标波动展开。"
                 + "PROCESS_DATA_JSON 中的 process_factor_backgrounds / key_factor_evidence.background 来自关键因子背景信息采集表，只用于解释因子含义、正常/异常表现和排查路径；本轮异常和趋势必须以规则数据、曲线和指标统计为准。"
+                + BuildFactorBackgroundPromptGuide(8)
                 + "样本规模优先使用 display_sample_summary.effective_samples 和 display_sample_summary.active_dates，不主动罗列出站记录数和曲线文件数。"
                 + "输出顺序固定为：关键影响因素判断、过程信号解读、风险优先级。涉及区间类数据时统一写“多数样本范围”。"
                 + (string.IsNullOrWhiteSpace(factorSummary)
@@ -4040,7 +4088,7 @@ namespace EW_Assistant.Views.Processes
                 ["jump_structure"] = JToken.FromObject(BuildJumpStructureForAi().ToList()),
                 ["metric_volatility"] = JToken.FromObject(BuildMetricVolatilityForAi(10).ToList()),
                 ["key_factor_evidence"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(8), true).ToList()),
-                ["process_factor_backgrounds"] = JToken.FromObject(BuildFactorBackgroundsForAi(B2BKeyFactorFocusItems.Take(10)).ToList())
+                ["process_factor_backgrounds"] = JToken.FromObject(BuildFactorBackgroundsForAi(KeyFactors.Take(10)).ToList())
             };
 
             var inputNotes = data?["input_notes"];
@@ -4496,12 +4544,20 @@ namespace EW_Assistant.Views.Processes
             }
         }
 
-        private void ApplyFactorBackgrounds()
+        private bool ApplyFactorBackgrounds()
         {
-            var backgrounds = _factorBackgroundService.LoadDefault();
-            if (backgrounds == null || backgrounds.Count == 0)
-                return;
+            IReadOnlyDictionary<string, ProcessFactorBackgroundItem> backgrounds;
+            try
+            {
+                backgrounds = _factorBackgroundService.LoadDefaultRequired();
+            }
+            catch (Exception ex)
+            {
+                ShowRequiredFactorBackgroundAlert(ex.Message);
+                return false;
+            }
 
+            var appliedCount = 0;
             foreach (var item in KeyFactors)
             {
                 if (item == null)
@@ -4517,7 +4573,32 @@ namespace EW_Assistant.Views.Processes
                 item.BackgroundAbnormalReading = background.AbnormalReading;
                 item.BackgroundDirectionMeaning = background.DirectionMeaning;
                 item.BackgroundFirstCheck = background.FirstCheck;
+                appliedCount++;
             }
+
+            if (appliedCount == 0)
+            {
+                ShowRequiredFactorBackgroundAlert("已读取到 B2B 工艺关键因子背景信息采集表，但没有任何行匹配当前 B2B 关键因子名称。请检查“关键因子”列是否与程序内置因子名称一致。");
+                return false;
+            }
+
+            return true;
+        }
+
+        private void ShowRequiredFactorBackgroundAlert(string detail)
+        {
+            var message = "B2B工艺关键因子背景信息采集表是必需文件。请确认相对路径 docs\\B2B工艺关键因子背景信息采集表.xlsx 已存在、表头正确，并且“关键因子”列能匹配当前 B2B 因子。\n\n" + (detail ?? string.Empty);
+            MainWindow.PostProgramInfo("B2B关键因子背景信息不可用：" + (detail ?? string.Empty), "warn");
+
+            if (_requiredFactorBackgroundAlertShown)
+                return;
+
+            _requiredFactorBackgroundAlertShown = true;
+            var owner = Window.GetWindow(this);
+            if (owner != null)
+                MessageBox.Show(owner, message, "关键因子背景信息缺失", MessageBoxButton.OK, MessageBoxImage.Warning);
+            else
+                MessageBox.Show(message, "关键因子背景信息缺失", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
         private void CommitKeyFactorsEdit()

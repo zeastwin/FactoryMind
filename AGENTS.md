@@ -161,7 +161,7 @@
   - 工艺适配配置：`ProcessConfigs\`，用于按工艺维护字段映射、关键因子库、规则版本与数据源定义；该目录独立于共享 `D:\AppConfig.json`，工艺模块不得把适配配置写入共享 AppConfig。
   - 工艺数据源配置：`ProcessConfigs\process-data-sources.json`，按工艺独立保存 `DataRootPath`（历史兼容字段，不参与 SN 读取）、`LgDataRootPath`、`SmDataRootPath`、`DateDirectoryPattern`、`OutputDataRelativePath`、`PressureCurveDataRelativePath`、`FixedParameterLgFilePath`、`FixedParameterSmFilePath`、`FixedParameterLgRecheckFilePath`、`FixedParameterSmRecheckFilePath`、`FixedParameterLgImprintImagePath`、`FixedParameterSmImprintImagePath`、`FixedParameterPromptExcludedKeys`；当前 B2B 按 LG / SM 两套日期结构根目录、日期目录模板与固定相对路径读取出站数据、压力曲线原始 CSV，不再提供直接路径配置；当看起来像视觉数据目录的 LG / SM 根目录指向视觉数据根目录时，会读取当前目录和一级工站子目录中的 `.xlsx/.xls` 视觉表与图片。
   - 工艺关键影响因素管控标准：`ProcessConfigs\process-factor-standards.json`，按工艺保存用户在“关键影响因素”弹窗中手动修改的 `Factor -> ControlStandard` 覆盖值；默认因子清单、热度等级与颜色仍由代码内置工艺库提供，保存文件只覆盖管控标准文本。
-  - 工艺关键因子背景表：`C:\EW-FactoryMind\Doc\关键因子背景信息采集表.xlsx`，当前由 `ProcessFactorBackgroundService` 读取，用于给关键影响因素详情页和 Dify 工艺分析输入补充因子含义、重要性、正常/异常表现、变化含义与现场优先查看项；首选工作表 `关键因子填写表`，自动跳过 `示例` 或标注 `不读取` 的行，若主文件不存在则兼容读取 `关键因子背景信息采集表_程序匹配版.xlsx`。
+  - 工艺关键因子背景表：相对路径 `docs\B2B工艺关键因子背景信息采集表.xlsx`，当前由 `ProcessFactorBackgroundService` 在程序启动时预读取，并用于给关键影响因素详情页和 Dify 工艺分析输入补充因子含义、重要性、正常/异常表现、变化含义与现场优先查看项；该文件是 B2B 工艺必需文件，由用户手动维护，不复制到输出目录；首选工作表 `关键因子填写表`，自动跳过 `示例` 或标注 `不读取` 的行，缺失、无有效行或无法匹配当前 B2B 关键因子时弹框报警并停止 B2B AI 分析。
   - AUTO 清除报警状态：
     - 最新快照：`auto_clear_alarm_state.json`
     - 分 trace 状态目录：`auto_clear_alarm_states\{traceId}.json`

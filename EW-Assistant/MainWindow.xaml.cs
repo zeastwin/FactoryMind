@@ -28,6 +28,7 @@ using EW_Assistant.Warnings;
 using System.Windows.Threading;
 using EW_Assistant.Diagnostics;
 using EW_Assistant.Services;
+using EW_Assistant.Services.Processes;
 using EW_Assistant.Services.Warnings;
 
 namespace EW_Assistant
@@ -441,6 +442,7 @@ namespace EW_Assistant
             DataContext = this;
             InitializeAutoDemoCard();
             InitializeStatusLogBar();
+            WarmUpProcessFactorBackgrounds();
             var currentConfig = Services.ConfigService.Current ?? Services.ConfigService.Load();
             _activeUiLanguage = UiLanguageService.Chinese;
             SafeNotifyPropertyChanged(nameof(CurrentPageTitleFontSize));
@@ -475,6 +477,22 @@ namespace EW_Assistant
             }
             NavigateByContent(ProcessAnalysisPageLabel);
             Loaded += MainWindow_Loaded;
+        }
+
+        private void WarmUpProcessFactorBackgrounds()
+        {
+            try
+            {
+                var backgrounds = new ProcessFactorBackgroundService().WarmUpDefault();
+                if (backgrounds.Count > 0)
+                    PostProgramInfo("关键因子背景信息已读取：" + backgrounds.Count + " 项。", "ok");
+            }
+            catch (Exception ex)
+            {
+                var message = "B2B工艺关键因子背景信息采集表是必需文件。请确认相对路径 docs\\B2B工艺关键因子背景信息采集表.xlsx 已存在且内容有效。\n\n" + ex.Message;
+                PostProgramInfo("读取关键因子背景信息失败：" + ex.Message, "warn");
+                MessageBox.Show(this, message, "关键因子背景信息缺失", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
