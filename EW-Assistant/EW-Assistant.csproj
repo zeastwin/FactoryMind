@@ -220,6 +220,7 @@
     <Compile Include="Services\Processes\ProcessFactorStandardService.cs" />
     <Compile Include="Services\Processes\ProcessAnalysisExportService.cs" />
     <Compile Include="Services\Processes\ProcessAnalysisPayloadService.cs" />
+    <Compile Include="Services\Processes\ProcessAnalysisQaLogService.cs" />
     <Compile Include="Services\Processes\ProcessAnalysisWorkflowClient.cs" />
     <!-- LLM Workflow 客户端 -->
     <Compile Include="Services\Reports\LlmWorkflowClient.cs" />

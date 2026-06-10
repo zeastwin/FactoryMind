@@ -29,6 +29,9 @@ namespace EW_Assistant.Views.Processes
         private const int MinimumDashboardBuildMilliseconds = 2800;
         private const int DifyProcessDataInputSoftLimit = 15000;
         private const int AiTextFieldSoftLimit = 180;
+        private const int KeyFactorModuleAiTextLimit = 620;
+        private const string DataBoundaryPromptClause =
+            "所有判断必须区分【数据已显示】和【待复核假设】；补偿算法、润滑、材料硬度、影像/声学检测、DOE 等不能写成已确认原因，只有在数据直接支持或作为待复核动作时才能提及。";
 
         public ObservableCollection<ProcessDefinition> ProcessOptions { get; } =
             new ObservableCollection<ProcessDefinition>();
@@ -626,6 +629,7 @@ namespace EW_Assistant.Views.Processes
         private readonly ProcessFactorBackgroundService _factorBackgroundService = new ProcessFactorBackgroundService();
         private readonly ProcessAnalysisPayloadService _processAnalysisPayloadService = new ProcessAnalysisPayloadService();
         private readonly ProcessAnalysisWorkflowClient _processAnalysisWorkflowClient = new ProcessAnalysisWorkflowClient();
+        private readonly ProcessAnalysisQaLogService _processAnalysisQaLogService = new ProcessAnalysisQaLogService();
         private readonly ProcessAnalysisExportService _processAnalysisExportService = new ProcessAnalysisExportService();
         private readonly Dictionary<string, ProcessAnalysisDetailAiState> _b2BDetailAiStates =
             new Dictionary<string, ProcessAnalysisDetailAiState>(StringComparer.OrdinalIgnoreCase);
@@ -2043,8 +2047,11 @@ namespace EW_Assistant.Views.Processes
 
             if (anomalyCount > 0)
             {
-                B2BBossHeadlineText = "已识别需优先复核的工艺信号";
+                B2BBossHeadlineText = topFactor == null
+                    ? "已识别需优先复核的工艺信号"
+                    : "先看 " + topFactor.Factor + " 与近期异常";
                 B2BBossSubHeadlineText = FirstNonEmpty(
+                    BuildBossFactorHeadlineDetail(topFactor),
                     topAnomaly?.Evidence,
                     topAnomaly?.ActionHint,
                     B2BRecentStatusDetailText,
@@ -2063,6 +2070,7 @@ namespace EW_Assistant.Views.Processes
                     ? "当前工艺状态整体平稳"
                     : "AI 已完成本轮工艺判断";
                 B2BBossSubHeadlineText = FirstNonEmpty(
+                    BuildBossFactorHeadlineDetail(topFactor),
                     B2BRecentStatusDetailText,
                     "本轮已完成有效样本、压力曲线、过程指标和关键因子的联合分析。");
             }
@@ -2104,13 +2112,13 @@ namespace EW_Assistant.Views.Processes
 
             B2BBossSignalItems.Add(new ProcessBossSignalItem
             {
-                Title = "证据链",
+                Title = "关键因子",
                 Value = B2BKeyFactorFocusItems.Count > 0
-                    ? FormatCount(B2BKeyFactorFocusItems.Count) + " 个抓手"
+                    ? FormatCount(B2BKeyFactorFocusItems.Count) + " 个关注项"
                     : "待展开",
                 Detail = topFactor == null
-                    ? "当前未形成可展开的关键抓手，仍可从曲线结构和过程指标复盘。"
-                    : topFactor.Factor + " · " + FirstNonEmpty(topFactor.DataSummaryText, topFactor.EvidenceText),
+                    ? "当前未形成可展开的关键因子证据，仍可从曲线结构和过程指标复盘。"
+                    : topFactor.Factor + " · " + FirstNonEmpty(topFactor.EvidenceText, topFactor.DataSummaryText),
                 DetailTag = "key_factors",
                 AccentBrush = topFactor?.HeatBrush ?? CreateBrush("#0F766E"),
                 BackgroundBrush = CreateBrush("#F0FDFA"),
@@ -2142,8 +2150,8 @@ namespace EW_Assistant.Views.Processes
                 B2BBossActionItems.Add(new ProcessBossActionItem
                 {
                     StepText = step.ToString(CultureInfo.InvariantCulture),
-                    Title = "复核 " + factor.Factor,
-                    Detail = BuildFactorReviewHint(factor),
+                    Title = factor.Factor,
+                    Detail = BuildFactorBossActionDetail(factor),
                     MetaText = FirstNonEmpty(factor.DataSummaryText, factor.HeatText),
                     AccentBrush = factor.HeatBrush,
                     BackgroundBrush = CreateBrush("#F8FAFC"),
@@ -2788,6 +2796,31 @@ namespace EW_Assistant.Views.Processes
             return "结合该因子的命中数据，按日期、工位和样本继续拆解。";
         }
 
+        private static string BuildBossFactorHeadlineDetail(ProcessFactorItem factor)
+        {
+            if (factor == null)
+                return string.Empty;
+
+            var evidence = FirstNonEmpty(factor.EvidenceText, factor.DataSummaryText);
+            if (string.IsNullOrWhiteSpace(evidence))
+                return string.Empty;
+
+            return factor.Factor + " 已形成本轮关注证据：" + evidence;
+        }
+
+        private static string BuildFactorBossActionDetail(ProcessFactorItem factor)
+        {
+            if (factor == null)
+                return "结合当前看板其它模块继续查看。";
+
+            var evidence = FirstNonEmpty(factor.EvidenceText, factor.DataSummaryText);
+            var review = BuildFactorReviewHint(factor);
+            if (string.IsNullOrWhiteSpace(evidence))
+                return review;
+
+            return "证据：" + evidence + "；复核：" + review;
+        }
+
         private ReportChartDataPoint BuildRecentStatusDataPoint()
         {
             return new ReportChartDataPoint
@@ -3256,23 +3289,44 @@ namespace EW_Assistant.Views.Processes
             if (cfg == null || string.IsNullOrWhiteSpace(cfg.URL) || string.IsNullOrWhiteSpace(cfg.ProcessAnalysisKey))
                 return "AI 判断待配置：请先在设置页填写 API URL 与 ProcessAnalysis Key。";
 
-            var markdown = await _processAnalysisWorkflowClient.GenerateInsightTextAsync(
-                BuildB2BDetailAiAnalysisTask(point),
-                BuildB2BDetailAiAnalysisDataJson(point),
-                token);
+            var processTask = BuildB2BDetailAiAnalysisTask(point);
+            var processDataJson = BuildB2BDetailAiAnalysisDataJson(point);
+            var trace = _processAnalysisQaLogService.Start(
+                "detail",
+                string.IsNullOrWhiteSpace(point.DetailTitle) ? point.Label : point.DetailTitle,
+                runVersion,
+                processTask,
+                processDataJson);
+
+            string markdown;
+            try
+            {
+                markdown = await _processAnalysisWorkflowClient.GenerateInsightTextAsync(
+                    processTask,
+                    processDataJson,
+                    token);
+            }
+            catch (Exception ex)
+            {
+                trace.Fail(ex);
+                throw;
+            }
 
             if (runVersion != _processAnalysisRunVersion)
                 return "当前看板数据已刷新，请重新打开详情后再查看 AI 判断。";
 
-            return NormalizeDetailAiAnalysisText(markdown);
+            var cleaned = NormalizeDetailAiAnalysisText(markdown);
+            trace.Complete(markdown, cleaned);
+            return cleaned;
         }
 
         private string BuildB2BDetailAiAnalysisTask(ReportChartDataPoint point)
         {
             var title = string.IsNullOrWhiteSpace(point?.DetailTitle) ? "当前详情" : point.DetailTitle.Trim();
             return "你是现场工艺分析专家。请只基于 PROCESS_DATA_JSON.detail_focus 对当前详情块做 AI 判断，不要写完整报告，不要复述所有字段，不要输出置信度，不要新增缺少数据支持的根因。"
-                + "context、related_signals 只用于理解本轮周期背景；factor_context_pack 仅作为内部工艺判断口径，不能替代 detail_focus 中的数据证据。最终不要提及输入来源、配置来源或内部上下文来源。"
-                + "输出 Markdown，使用 3 条短 bullet，总字数控制在 180-300 字：第一条给结论，第二条说明关联信号，第三条给建议复核动作。"
+                + "factor_decision_matrix 用于识别当前详情可能关联的 B2B 关键因子，但不能替代 detail_focus 中的数据证据。context、related_signals 只用于理解本轮周期背景；factor_context_pack 仅作为内部工艺判断口径。"
+                + DataBoundaryPromptClause
+                + "最终不要提及输入来源、配置来源或内部上下文来源。输出 Markdown，使用 3 条短 bullet，总字数控制在 180-300 字：第一条给结论，第二条说明关联的 B2B 关键因子和本轮证据，第三条给建议复核动作。"
                 + "涉及区间类数据时统一写“多数样本范围”；诊断对象：" + title + "。";
         }
 
@@ -3290,8 +3344,9 @@ namespace EW_Assistant.Views.Processes
                     ["jump_structure"] = JToken.FromObject(BuildJumpStructureForAi().ToList()),
                     ["metric_volatility"] = JToken.FromObject(BuildMetricVolatilityForAi(5).ToList())
                 },
-                ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(5), false).ToList()),
-                ["factor_context_pack"] = JToken.FromObject(BuildB2BDetailRelatedFactorContextPack(point).Take(6).ToList())
+                ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(10), false).ToList()),
+                ["factor_context_pack"] = JToken.FromObject(BuildB2BDetailRelatedFactorContextPack(point).Take(8).ToList()),
+                ["factor_decision_matrix"] = JToken.FromObject(BuildB2BFactorDecisionMatrixForAi(KeyFactors.Take(10), false).ToList())
             };
 
             return ToDifyInputJson(json);
@@ -3785,8 +3840,10 @@ namespace EW_Assistant.Views.Processes
         private static string BuildOverallAiInsightTask()
         {
             return "你是现场工艺分析专家。请只基于 PROCESS_DATA_JSON 中的 rule_fact_pack 输出洞察内容，不要输出标题，不要重新判定异常，不要新增缺少数据支持的根因，不要输出置信度，不要写长报告。"
-                + "factor_context_pack 仅作为内部工艺判断口径，factor_evidence_pack 是本轮数据证据；最终只输出判断、关联信号和建议，不提及任何输入来源、配置来源或内部上下文来源。"
-                + "输出 3-5 条短 bullet，总字数控制在 220 字以内。重点说明：最值得先看的异常、可能关联的信号、优先排查路径、还需要补充确认的信息。";
+                + "factor_decision_matrix 是 10 个 B2B 关键因子的本轮关注矩阵；factor_context_pack 仅作为内部工艺判断口径，factor_evidence_pack 是本轮数据证据。"
+                + "输出必须结论优先，至少点名 1-2 个 B2B 关键因子原名，并说明 AI 关注项、本轮证据和建议复核；不要写“组装水平度/组装压力/对位精度”等泛化分组来替代具体关键因子。"
+                + DataBoundaryPromptClause
+                + "最终只输出判断、关联信号和建议，不提及任何输入来源、配置来源或内部上下文来源。输出 3-5 条短 bullet，总字数控制在 260 字以内。";
         }
 
         private IEnumerable<object> BuildKeyFactorEvidenceForAi(IEnumerable<ProcessFactorItem> factors, bool includeEvidenceItems)
@@ -3800,8 +3857,13 @@ namespace EW_Assistant.Views.Processes
                 {
                     factor = factor.Factor,
                     focus_level = factor.HeatText,
+                    ai_attention_item = BuildFactorAttentionItem(factor),
+                    why_attention = BuildFactorConcernReason(factor),
                     data_summary = TrimForAi(factor.DataSummaryText, 140),
                     primary_evidence = TrimForAi(factor.EvidenceText, 140),
+                    current_evidence = BuildFactorCurrentEvidenceText(factor, 220),
+                    review_action = TrimForAi(BuildFactorReviewHint(factor), 180),
+                    evidence_boundary = BuildFactorEvidenceBoundaryText(factor),
                     control_standard = TrimForAi(factor.ControlStandard, 120),
                     factor_context = BuildFactorContextForAi(factor),
                     evidence = includeEvidenceItems
@@ -3815,6 +3877,107 @@ namespace EW_Assistant.Views.Processes
                         : null
                 };
             }
+        }
+
+        private IEnumerable<object> BuildB2BFactorDecisionMatrixForAi(IEnumerable<ProcessFactorItem> factors, bool includeEvidenceItems)
+        {
+            foreach (var factor in factors ?? Enumerable.Empty<ProcessFactorItem>())
+            {
+                if (factor == null)
+                    continue;
+
+                var hasEvidence = factor.EvidenceItems.Count > 0
+                    || !string.IsNullOrWhiteSpace(factor.EvidenceText)
+                    || !string.IsNullOrWhiteSpace(factor.DataSummaryText);
+
+                yield return new
+                {
+                    factor = factor.Factor,
+                    focus_level = factor.HeatText,
+                    has_current_evidence = hasEvidence,
+                    ai_attention_item = BuildFactorAttentionItem(factor),
+                    why_attention = BuildFactorConcernReason(factor),
+                    current_evidence = BuildFactorCurrentEvidenceText(factor, 240),
+                    review_action = TrimForAi(BuildFactorReviewHint(factor), 180),
+                    evidence_boundary = BuildFactorEvidenceBoundaryText(factor),
+                    factor_context = BuildFactorContextForAi(factor),
+                    evidence_items = includeEvidenceItems
+                        ? factor.EvidenceItems.Take(4).Select(e => new
+                        {
+                            source = TrimForAi(e.Source, 40),
+                            name = TrimForAi(e.Name, 60),
+                            value = TrimForAi(e.Value, 80),
+                            detail = TrimForAi(e.Detail, 120)
+                        }).ToList()
+                        : null
+                };
+            }
+        }
+
+        private static string BuildFactorAttentionItem(ProcessFactorItem factor)
+        {
+            if (factor == null)
+                return string.Empty;
+
+            var evidence = FirstNonEmpty(factor.EvidenceText, factor.DataSummaryText);
+            if (!string.IsNullOrWhiteSpace(evidence))
+                return factor.Factor + " 出现本轮可复核信号";
+
+            return factor.Factor + " 本轮未形成高优先证据";
+        }
+
+        private static string BuildFactorConcernReason(ProcessFactorItem factor)
+        {
+            if (factor == null)
+                return string.Empty;
+
+            return TrimForAi(FirstNonEmpty(
+                factor.BackgroundImportance,
+                factor.BackgroundAbnormalReading,
+                factor.BackgroundDirectionMeaning,
+                factor.ControlStandard,
+                factor.HeatText), 220);
+        }
+
+        private static string BuildFactorCurrentEvidenceText(ProcessFactorItem factor, int maxLength)
+        {
+            if (factor == null)
+                return string.Empty;
+
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(factor.EvidenceText))
+                parts.Add(factor.EvidenceText.Trim());
+            if (!string.IsNullOrWhiteSpace(factor.DataSummaryText))
+                parts.Add(factor.DataSummaryText.Trim());
+
+            foreach (var evidence in factor.EvidenceItems.Take(3))
+            {
+                var text = string.Join("，", new[]
+                    {
+                        evidence.Name,
+                        evidence.Value,
+                        evidence.Detail
+                    }
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Select(x => x.Trim()));
+                if (!string.IsNullOrWhiteSpace(text))
+                    parts.Add(text);
+            }
+
+            return TrimForAi(string.Join("；", parts.Distinct(StringComparer.OrdinalIgnoreCase)), maxLength);
+        }
+
+        private static string BuildFactorEvidenceBoundaryText(ProcessFactorItem factor)
+        {
+            if (factor == null)
+                return "只能作为待复核方向，不能写成已确认原因。";
+
+            var hasEvidence = factor.EvidenceItems.Count > 0
+                || !string.IsNullOrWhiteSpace(factor.EvidenceText)
+                || !string.IsNullOrWhiteSpace(factor.DataSummaryText);
+            return hasEvidence
+                ? "本轮证据只能说明该因子相关信号值得关注，不能直接推出设备、材料或算法根因。"
+                : "本轮未形成直接证据，不应写成异常，只能作为后续观察项。";
         }
 
         private IEnumerable<object> BuildFactorContextPackForAi(IEnumerable<ProcessFactorItem> factors = null)
@@ -4239,8 +4402,9 @@ namespace EW_Assistant.Views.Processes
                     ["recent_trend"] = JToken.FromObject(BuildRecentTrendForAi(7).ToList()),
                     ["jump_structure"] = JToken.FromObject(BuildJumpStructureForAi().ToList()),
                     ["metric_volatility"] = JToken.FromObject(BuildMetricVolatilityForAi(6).ToList()),
-                    ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(4), false).ToList()),
-                    ["factor_context_pack"] = JToken.FromObject(BuildFactorContextPackForAi(KeyFactors.Take(10)).ToList())
+                    ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(10), false).ToList()),
+                    ["factor_context_pack"] = JToken.FromObject(BuildFactorContextPackForAi(KeyFactors.Take(10)).ToList()),
+                    ["factor_decision_matrix"] = JToken.FromObject(BuildB2BFactorDecisionMatrixForAi(KeyFactors.Take(10), false).ToList())
                 }
             };
 
@@ -4250,8 +4414,9 @@ namespace EW_Assistant.Views.Processes
         private static string BuildAnomalyDiagnosisTask(ProcessDashboardRecentAnomalyItem anomaly)
         {
             return "你是现场工艺分析专家。请只基于 PROCESS_DATA_JSON 中的 anomaly_fact 输出【AI诊断】，不要新增缺少数据支持的根因，不要把待复核原因写成已确认原因。"
-                + "factor_context_pack 仅作为内部工艺判断口径，不能替代 anomaly_fact 中的规则数据；最终不要提及输入来源、配置来源或内部上下文来源。"
-                + "输出 300-500 字 Markdown，固定四段：现象判断、关联信号、优先排查、验证方法。"
+                + "factor_decision_matrix 是 10 个 B2B 关键因子的本轮关注矩阵；factor_context_pack 仅作为内部工艺判断口径，不能替代 anomaly_fact 中的规则数据。诊断要优先点名相关 B2B 关键因子原名，并说明本轮证据。"
+                + DataBoundaryPromptClause
+                + "最终不要提及输入来源、配置来源或内部上下文来源。输出 300-500 字 Markdown，固定四段：现象判断、关联关键因子、优先排查、待复核假设。"
                 + "诊断对象：" + ((anomaly?.Issue) ?? "近期异常") + "。";
         }
 
@@ -4280,8 +4445,9 @@ namespace EW_Assistant.Views.Processes
                         in_recent_window = sameDateTrend.IsRecentWindow
                     }),
                     ["top_metric_volatility"] = JToken.FromObject(BuildMetricVolatilityForAi(5).ToList()),
-                    ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(4), false).ToList()),
-                    ["factor_context_pack"] = JToken.FromObject(BuildFactorContextPackForAi(KeyFactors.Take(10)).ToList())
+                    ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(10), false).ToList()),
+                    ["factor_context_pack"] = JToken.FromObject(BuildFactorContextPackForAi(KeyFactors.Take(10)).ToList()),
+                    ["factor_decision_matrix"] = JToken.FromObject(BuildB2BFactorDecisionMatrixForAi(KeyFactors.Take(10), false).ToList())
                 }
             };
 
@@ -4318,6 +4484,11 @@ namespace EW_Assistant.Views.Processes
 
             value = Regex.Replace(value, @"根据\s*(?:关键因子)?(?:背景信息|表格|资料)\s*[，,：:\s]*", string.Empty);
             value = Regex.Replace(value, @"(?:来自|来源于)\s*.{0,16}?(?:背景|表格|采集)\s*[，,：:\s]*", string.Empty);
+            value = Regex.Replace(value, @"补偿算法(?:已|已经)?有效吸收偏差", "补偿策略对偏差的吸收情况待复核");
+            value = Regex.Replace(value, @"导向柱润滑状态(?:发生)?变化", "导向柱润滑状态待复核");
+            value = Regex.Replace(value, @"材料硬度波动", "材料硬度状态待复核");
+            value = Regex.Replace(value, @"高速影像或声学检测", "必要时补充现场检测");
+            value = Regex.Replace(value, @"DOE\s*验证", "小范围验证");
 
             var replacements = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -4411,12 +4582,32 @@ namespace EW_Assistant.Views.Processes
             IsGeneratingProcessAnalysis = true;
             try
             {
-                var text = await _processAnalysisWorkflowClient.GenerateInsightTextAsync(
-                    BuildOverallAiInsightTask(),
-                    BuildOverallAiInsightDataJson(payload),
-                    CancellationToken.None);
+                var processTask = BuildOverallAiInsightTask();
+                var processDataJson = BuildOverallAiInsightDataJson(payload);
+                var trace = _processAnalysisQaLogService.Start(
+                    "overall_insight",
+                    "总体洞察",
+                    runVersion,
+                    processTask,
+                    processDataJson);
 
-                UpdateModuleAiInsight(runVersion, B2BOverallAiInsight, x => x.Complete(NormalizeOverallAiInsightText(text)));
+                string text;
+                try
+                {
+                    text = await _processAnalysisWorkflowClient.GenerateInsightTextAsync(
+                        processTask,
+                        processDataJson,
+                        CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    trace.Fail(ex);
+                    throw;
+                }
+
+                var cleaned = NormalizeOverallAiInsightText(text);
+                trace.Complete(text, cleaned);
+                UpdateModuleAiInsight(runVersion, B2BOverallAiInsight, x => x.Complete(cleaned));
                 MainWindow.PostProgramInfo("B2B 工艺 AI 洞察已生成。", "ok");
             }
             catch (Exception ex)
@@ -4454,11 +4645,32 @@ namespace EW_Assistant.Views.Processes
 
                 try
                 {
-                    var text = await _processAnalysisWorkflowClient.GenerateAnomalyDiagnosisAsync(
-                        BuildAnomalyDiagnosisTask(anomaly),
-                        BuildAnomalyDiagnosisDataJson(payload, anomaly),
-                        CancellationToken.None);
-                    anomaly.AiDiagnosisText = NormalizeAnomalyDiagnosisText(text);
+                    var processTask = BuildAnomalyDiagnosisTask(anomaly);
+                    var processDataJson = BuildAnomalyDiagnosisDataJson(payload, anomaly);
+                    var trace = _processAnalysisQaLogService.Start(
+                        "recent_anomaly",
+                        anomaly?.Issue ?? "近期异常",
+                        runVersion,
+                        processTask,
+                        processDataJson);
+
+                    string text;
+                    try
+                    {
+                        text = await _processAnalysisWorkflowClient.GenerateAnomalyDiagnosisAsync(
+                            processTask,
+                            processDataJson,
+                            CancellationToken.None);
+                    }
+                    catch (Exception ex)
+                    {
+                        trace.Fail(ex);
+                        throw;
+                    }
+
+                    var cleaned = NormalizeAnomalyDiagnosisText(text);
+                    trace.Complete(text, cleaned);
+                    anomaly.AiDiagnosisText = cleaned;
                 }
                 catch (Exception ex)
                 {
@@ -4532,12 +4744,29 @@ namespace EW_Assistant.Views.Processes
                 if (runVersion != _processAnalysisRunVersion)
                     return;
 
-                var markdown = await _processAnalysisWorkflowClient.GenerateMarkdownAsync(
+                var trace = _processAnalysisQaLogService.Start(
+                    "dashboard_module",
+                    request.ModuleName,
+                    runVersion,
                     request.ProcessTask,
-                    request.ProcessDataJson,
-                    CancellationToken.None);
+                    request.ProcessDataJson);
 
-                var text = NormalizeModuleAiText(markdown);
+                string markdown;
+                try
+                {
+                    markdown = await _processAnalysisWorkflowClient.GenerateMarkdownAsync(
+                        request.ProcessTask,
+                        request.ProcessDataJson,
+                        CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    trace.Fail(ex);
+                    throw;
+                }
+
+                var text = NormalizeModuleAiText(markdown, request.OutputMaxLength);
+                trace.Complete(markdown, text);
                 UpdateModuleAiInsight(runVersion, request.Target, x => x.Complete(text));
             }
             catch (Exception ex)
@@ -4554,7 +4783,8 @@ namespace EW_Assistant.Views.Processes
 	                    payload,
 	                    B2BKeyFactorModuleAiInsight,
 	                    "AI关键判断",
-	                    BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(8), true));
+	                    BuildB2BFactorDecisionMatrixForAi(B2BKeyFactorFocusItems.Take(10), true),
+                        KeyFactorModuleAiTextLimit);
             }
 
             yield return CreateDashboardModuleAiRequest(
@@ -4585,8 +4815,11 @@ namespace EW_Assistant.Views.Processes
             ProcessAnalysisPayload payload,
             ProcessDashboardModuleAiInsight target,
             string moduleName,
-            IEnumerable<object> chartItems)
+            IEnumerable<object> chartItems,
+            int outputMaxLength = 260)
         {
+            var isKeyFactorModule = IsKeyFactorModuleName(moduleName);
+            var chartItemLimit = isKeyFactorModule ? 10 : 8;
             var json = new JObject
             {
                 ["schema_version"] = "b2b_dashboard_module_ai_v1",
@@ -4597,8 +4830,9 @@ namespace EW_Assistant.Views.Processes
                 {
                     ["module"] = moduleName ?? string.Empty,
                     ["overview"] = BuildDisplaySampleSummaryForAi(),
-                    ["chart_items"] = JToken.FromObject((chartItems ?? Enumerable.Empty<object>()).Take(8).ToList()),
-                    ["related_factor_context_pack"] = JToken.FromObject(BuildModuleRelatedFactorContextPack(moduleName).Take(6).ToList())
+                    ["chart_items"] = JToken.FromObject((chartItems ?? Enumerable.Empty<object>()).Take(chartItemLimit).ToList()),
+                    ["related_factor_context_pack"] = JToken.FromObject(BuildModuleRelatedFactorContextPack(moduleName).Take(isKeyFactorModule ? 10 : 6).ToList()),
+                    ["factor_decision_matrix"] = JToken.FromObject(BuildB2BFactorDecisionMatrixForAi(KeyFactors.Take(10), isKeyFactorModule).ToList())
                 }
             };
 
@@ -4607,15 +4841,34 @@ namespace EW_Assistant.Views.Processes
                 Target = target,
                 ModuleName = moduleName ?? string.Empty,
                 ProcessTask = BuildDashboardModuleAiTask(moduleName),
-                ProcessDataJson = ToDifyInputJson(json)
+                ProcessDataJson = ToDifyInputJson(json),
+                OutputMaxLength = outputMaxLength
             };
         }
 
         private static string BuildDashboardModuleAiTask(string moduleName)
         {
+            if (IsKeyFactorModuleName(moduleName))
+            {
+                return "请只基于 PROCESS_DATA_JSON 中的【AI关键判断】模块做短分析。module_focus.factor_decision_matrix 包含 10 个 B2B 关键因子的关注项、关注原因、本轮证据和复核动作，module_focus.chart_items 是本轮已命中的优先因子。"
+                    + "输出 2-3 条 Markdown bullet，每条必须使用格式：**关键因子原名**：关注项；证据；复核。"
+                    + "优先写 has_current_evidence=true 的因子；没有本轮证据的因子不能写成异常。不要把 10 个关键因子合并成“组装水平度、组装对位精度、组装压力与曲线极值”这类泛化分组。"
+                    + DataBoundaryPromptClause
+                    + "最终不要提及输入来源、配置来源或内部上下文来源，总字数控制在 360 字以内。";
+            }
+
             return "请只基于 PROCESS_DATA_JSON 中的【"
                 + (moduleName ?? "图表模块")
-                + "】模块做短分析，优先使用 module_focus 中的 chart_items。样本规模优先使用 overview.effective_samples 和 overview.active_dates，不主动复述 source_breakdown 中的出站记录数或曲线文件数。related_factor_context_pack 仅作为内部工艺判断口径，不能当作本轮观测数据；最终不要提及输入来源、配置来源或内部上下文来源。输出一段自然中文，1-2 句，总字数控制在 100 字以内；结论优先，聚焦主要看点或风险判断；涉及区间类数据时统一写“多数样本范围”。";
+                + "】模块做短分析，优先使用 module_focus 中的 chart_items。样本规模优先使用 overview.effective_samples 和 overview.active_dates，不主动复述 source_breakdown 中的出站记录数或曲线文件数。related_factor_context_pack 仅作为内部工艺判断口径，不能当作本轮观测数据；"
+                + DataBoundaryPromptClause
+                + "最终不要提及输入来源、配置来源或内部上下文来源。输出一段自然中文，1-2 句，总字数控制在 100 字以内；结论优先，聚焦主要看点或风险判断；涉及区间类数据时统一写“多数样本范围”。";
+        }
+
+        private static bool IsKeyFactorModuleName(string moduleName)
+        {
+            return TextContains(moduleName, "关键判断")
+                || TextContains(moduleName, "关键因子")
+                || TextContains(moduleName, "关键影响");
         }
 
         private void UpdateAllModuleAiInsights(int runVersion, Action<ProcessDashboardModuleAiInsight> update)
@@ -4646,7 +4899,7 @@ namespace EW_Assistant.Views.Processes
             });
         }
 
-        private static string NormalizeModuleAiText(string markdown)
+        private static string NormalizeModuleAiText(string markdown, int maxLength = 260)
         {
             var text = DifyOutputSanitizer.Clean(markdown ?? string.Empty).Trim();
             text = RemoveLeadingAiMarkdownTitles(text);
@@ -4654,7 +4907,7 @@ namespace EW_Assistant.Views.Processes
             if (string.IsNullOrWhiteSpace(text))
                 return "AI已完成，当前图表未形成额外风险信号。";
 
-            return TrimMarkdownPreview(text, 260);
+            return TrimMarkdownPreview(text, maxLength > 0 ? maxLength : 260);
         }
 
         private static string RemoveLeadingAiMarkdownTitles(string markdown)
@@ -4773,12 +5026,15 @@ namespace EW_Assistant.Views.Processes
                     + TrimForAi(x.EvidenceText, 100)
                     + "）"));
 
-	            return baseTask
-	                + "\n\n本轮报告请把工艺分析放在最前面，优先围绕关键影响因素、压力曲线跳变和关键过程指标波动展开。"
-	                + "PROCESS_DATA_JSON 中的 factor_context_pack 仅作为内部工艺判断口径，factor_evidence_pack 是本轮数据证据；本轮异常和趋势必须以规则数据、曲线和指标统计为准。最终不要提及输入来源、配置来源或内部上下文来源。"
-	                + BuildFactorBackgroundPromptGuide(8)
-	                + "样本规模优先使用 display_sample_summary.effective_samples 和 display_sample_summary.active_dates，不主动罗列出站记录数和曲线文件数。"
-	                + "输出顺序固定为：关键影响因素判断、过程信号解读、风险优先级。涉及区间类数据时统一写“多数样本范围”。"
+            return baseTask
+                + "\n\n本轮报告请把面向决策的工艺判断放在最前面：先写最值得关注的 2-3 个 B2B 关键因子，再写为什么关注、本轮证据和复核动作。"
+                + "PROCESS_DATA_JSON 中的 factor_decision_matrix 是 10 个 B2B 关键因子的本轮关注矩阵；factor_context_pack 仅作为内部工艺判断口径，factor_evidence_pack 是本轮数据证据；本轮异常和趋势必须以规则数据、曲线和指标统计为准。"
+                + "不要用“组装水平度、组装对位精度、组装压力与曲线极值”这类泛化分组替代具体关键因子名称。"
+                + DataBoundaryPromptClause
+                + "最终不要提及输入来源、配置来源或内部上下文来源。"
+                + BuildFactorBackgroundPromptGuide(10)
+                + "样本规模优先使用 display_sample_summary.effective_samples 和 display_sample_summary.active_dates，不主动罗列出站记录数和曲线文件数。"
+                + "输出顺序固定为：AI关键判断、风险优先级、数据证据、建议复核。AI关键判断中每条按“关注项 -> 本轮证据 -> 复核动作”组织；涉及区间类数据时统一写“多数样本范围”。"
                 + (string.IsNullOrWhiteSpace(factorSummary)
                     ? "\n当前文件未命中可展开分析的关键影响因子数据，关键影响因素判断只基于本次可用过程指标和曲线信号。"
                     : "\n当前文件命中的关键影响因素：" + factorSummary);
@@ -4795,9 +5051,10 @@ namespace EW_Assistant.Views.Processes
                 ["top_anomalies"] = JToken.FromObject(BuildRecentAnomaliesForAi(6, true).ToList()),
                 ["recent_trend"] = JToken.FromObject(BuildRecentTrendForAi(9).ToList()),
                 ["jump_structure"] = JToken.FromObject(BuildJumpStructureForAi().ToList()),
-                ["metric_volatility"] = JToken.FromObject(BuildMetricVolatilityForAi(10).ToList()),
-	                ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(8), true).ToList()),
-	                ["factor_context_pack"] = JToken.FromObject(BuildFactorContextPackForAi(KeyFactors.Take(10)).ToList())
+	                ["metric_volatility"] = JToken.FromObject(BuildMetricVolatilityForAi(10).ToList()),
+		            ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(10), true).ToList()),
+		            ["factor_context_pack"] = JToken.FromObject(BuildFactorContextPackForAi(KeyFactors.Take(10)).ToList()),
+                    ["factor_decision_matrix"] = JToken.FromObject(BuildB2BFactorDecisionMatrixForAi(KeyFactors.Take(10), true).ToList())
 	            };
 
             var inputNotes = data?["input_notes"];
@@ -4832,15 +5089,34 @@ namespace EW_Assistant.Views.Processes
 
             try
             {
-                var markdown = await _processAnalysisWorkflowClient.GenerateMarkdownAsync(
-                    BuildMainProcessAiTask(payload),
-                    BuildMainProcessDataJson(payload),
-                    CancellationToken.None);
+                var processTask = BuildMainProcessAiTask(payload);
+                var processDataJson = BuildMainProcessDataJson(payload);
+                var trace = _processAnalysisQaLogService.Start(
+                    "full_report",
+                    autoGenerated ? "后台完整报告" : "手动完整报告",
+                    runVersion,
+                    processTask,
+                    processDataJson);
+
+                string markdown;
+                try
+                {
+                    markdown = await _processAnalysisWorkflowClient.GenerateMarkdownAsync(
+                        processTask,
+                        processDataJson,
+                        CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    trace.Fail(ex);
+                    throw;
+                }
 
                 if (runVersion != _processAnalysisRunVersion)
                     return false;
 
                 var cleanedMarkdown = SanitizeCustomerVisibleAiText(RemoveLeadingAiMarkdownTitles(markdown));
+                trace.Complete(markdown, cleanedMarkdown);
                 AiConclusionSummary = string.IsNullOrWhiteSpace(cleanedMarkdown)
                     ? "Workflow 已返回，但未解析到 Markdown 文本。"
                     : cleanedMarkdown.Trim();
@@ -6190,6 +6466,7 @@ namespace EW_Assistant.Views.Processes
         public string ModuleName { get; set; } = string.Empty;
         public string ProcessTask { get; set; } = string.Empty;
         public string ProcessDataJson { get; set; } = string.Empty;
+        public int OutputMaxLength { get; set; } = 260;
     }
 
     internal sealed class B2BDetailAiRequest
