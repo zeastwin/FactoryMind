@@ -1540,57 +1540,22 @@
 		                                       VerticalAlignment="Center"/>
 		                        </DockPanel>
 
-		                        <Border Grid.Row="0"
-		                                Margin="0"
-		                                Padding="0"
-		                                Background="Transparent"
-		                                BorderBrush="Transparent"
-		                                BorderThickness="0"
-		                                CornerRadius="0"
-	                                Visibility="{Binding HasB2BReportDashboard, Converter={StaticResource BoolToVisibilityConverter}}">
-	                            <Border.Effect>
-	                                <DropShadowEffect Color="#0F172A"
-	                                                  BlurRadius="18"
-	                                                  ShadowDepth="2"
-	                                                  Direction="270"
-	                                                  Opacity="0"/>
-	                            </Border.Effect>
-	                            <Grid>
-		                                <Grid.RowDefinitions>
-		                                    <RowDefinition Height="Auto"/>
-		                                    <RowDefinition Height="12"/>
-		                                    <RowDefinition Height="Auto"/>
-		                                    <RowDefinition Height="12"/>
-		                                    <RowDefinition Height="Auto"/>
-		                                    <RowDefinition Height="12"/>
-			                                    <RowDefinition Height="Auto"/>
-			                                    <RowDefinition Height="12"/>
-			                                    <RowDefinition Height="Auto"/>
-			                                </Grid.RowDefinitions>
+			                        <Grid Grid.Row="0"
+			                              Visibility="{Binding HasB2BReportDashboard, Converter={StaticResource BoolToVisibilityConverter}}">
+			                            <Grid.RowDefinitions>
+			                                <RowDefinition Height="Auto"/>
+			                                <RowDefinition Height="12"/>
+			                                <RowDefinition Height="Auto"/>
+			                                <RowDefinition Height="12"/>
+			                                <RowDefinition Height="Auto"/>
+			                                <RowDefinition Height="12"/>
+			                                <RowDefinition Height="Auto"/>
+			                            </Grid.RowDefinitions>
 
-	                                <DockPanel Grid.Row="0">
-	                                    <TextBlock Text="{Binding B2BReportGeneratedAtText}"
-	                                               DockPanel.Dock="Right"
-	                                               Margin="16,2,0,0"
-	                                               Foreground="#64748B"
-	                                               FontSize="12"/>
-	                                    <StackPanel>
-		                                        <TextBlock Text="关键结论"
-	                                                   Foreground="#0F172A"
-	                                                   FontSize="16"
-	                                                   FontWeight="SemiBold"/>
-	                                        <TextBlock Text="{Binding B2BReportScopeText}"
-	                                                   Margin="0,4,0,0"
-	                                                   Foreground="#64748B"
-	                                                   FontSize="12"
-	                                                   TextWrapping="Wrap"/>
-	                                    </StackPanel>
-	                                </DockPanel>
-
-	                                <Border Grid.Row="2"
-	                                        Style="{StaticResource DashboardInteractiveCardStyle}"
-	                                        Tag="recent_status"
-	                                        ToolTip="单击查看说明"
+		                                <Border Grid.Row="0"
+		                                        Style="{StaticResource DashboardInteractiveCardStyle}"
+		                                        Tag="recent_status"
+		                                        ToolTip="单击查看说明"
 	                                        Visibility="{Binding HasB2BRecentTrendItems, Converter={StaticResource BoolToVisibilityConverter}}"
 	                                        MouseLeftButtonUp="OpenB2BDashboardDetail_Click">
 	                                    <Grid>
@@ -1923,10 +1888,10 @@
 	                                    </Grid>
 	                                </Border>
 
-	                                <Border Grid.Row="4"
-	                                        Style="{StaticResource DashboardInteractiveCardStyle}"
-	                                        Tag="key_factors"
-	                                        ToolTip="单击查看说明"
+		                                <Border Grid.Row="2"
+		                                        Style="{StaticResource DashboardInteractiveCardStyle}"
+		                                        Tag="key_factors"
+		                                        ToolTip="单击查看说明"
 	                                        MouseLeftButtonUp="OpenB2BDashboardDetail_Click">
 	                                    <Grid>
 	                                        <Grid.RowDefinitions>
@@ -2047,7 +2012,7 @@
 	                                    </Grid>
 	                                </Border>
 
-			                                <Grid Grid.Row="6">
+				                                <Grid Grid.Row="4">
 		                                    <Grid.ColumnDefinitions>
 		                                        <ColumnDefinition Width="*"/>
 		                                        <ColumnDefinition Width="12"/>
@@ -2162,7 +2127,7 @@
 		                                    </Border>
 	                                </Grid>
 
-				                                <ItemsControl Grid.Row="8" ItemsSource="{Binding B2BReportInsights}">
+					                                <ItemsControl Grid.Row="6" ItemsSource="{Binding B2BReportInsights}">
 	                                    <ItemsControl.ItemsPanel>
 	                                        <ItemsPanelTemplate>
 	                                            <primitives:UniformGrid Columns="3"/>
@@ -2197,7 +2162,6 @@
 	                                    </ItemsControl.ItemTemplate>
 	                                </ItemsControl>
 	                            </Grid>
-	                        </Border>
 
 		                        <TextBlock Grid.Row="1"
 		                                   Text="{Binding ProcessAnalysisStatusText}"
