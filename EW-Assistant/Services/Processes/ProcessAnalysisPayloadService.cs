@@ -489,8 +489,9 @@ namespace EW_Assistant.Services.Processes
                 var pressure = GetJsonInt(day["pressure_curve_files"]);
                 var concern = GetJsonInt(day["concern_curve_count"]);
                 var concernRate = GetJsonDouble(day["concern_curve_rate"]);
+                var rateElevated = concernRate >= Math.Max(10, baselineConcernRate + 5);
 
-                if (pressure >= 5 && concern > 0 && (concernRate >= Math.Max(10, baselineConcernRate + 5) || concern >= 5))
+                if (pressure >= 5 && concern > 0 && rateElevated)
                 {
                     candidates.Add(new RecentAnomalyCandidate
                     {

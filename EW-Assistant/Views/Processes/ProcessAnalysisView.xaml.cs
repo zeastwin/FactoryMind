@@ -1489,6 +1489,8 @@ namespace EW_Assistant.Views.Processes
             {
                 var dateText = TokenText(item["date"]);
                 var effectiveSamples = GetInt(item["matched_unique_sn"]);
+                var pressureCurveCount = GetInt(item["pressure_curve_files"]);
+                var concernCurveCount = GetInt(item["concern_curve_count"]);
                 var concernRate = GetDouble(item["concern_curve_rate"]);
 
                 B2BRecentTrendItems.Add(new ProcessDashboardRecentTrendItem
@@ -1499,6 +1501,8 @@ namespace EW_Assistant.Views.Processes
                     ConcernPercentValue = Math.Max(0, Math.Min(100, concernRate)),
                     SampleText = "有效样本 " + FormatCount(effectiveSamples),
                     SampleCount = effectiveSamples,
+                    PressureCurveCount = pressureCurveCount,
+                    ConcernCurveCount = concernCurveCount,
                     IsRecentWindow = IsDateInTextRange(dateText, recentStart, recentEnd),
                     BarBrush = ResolveRecentTrendBrush(concernRate)
                 });
@@ -3395,7 +3399,7 @@ namespace EW_Assistant.Views.Processes
                         Label = FormatShortDateLabel(x.DateText),
                         Value = Math.Max(0, x.ConcernRateValue),
                         ValueText = x.ConcernRateText,
-                        MetaText = "样本 " + FormatCount(x.SampleCount),
+                        MetaText = "关注曲线 " + FormatCount(x.ConcernCurveCount) + "/" + FormatCount(x.PressureCurveCount),
                         BadgeText = x.IsRecentWindow ? "近期" : "历史",
                         Fill = x.BarBrush
                     })
@@ -6866,6 +6870,8 @@ namespace EW_Assistant.Views.Processes
         public double ConcernPercentValue { get; set; }
         public string SampleText { get; set; } = string.Empty;
         public int SampleCount { get; set; }
+        public int PressureCurveCount { get; set; }
+        public int ConcernCurveCount { get; set; }
         public bool IsRecentWindow { get; set; }
         public Brush BarBrush { get; set; } = Brushes.Transparent;
     }
