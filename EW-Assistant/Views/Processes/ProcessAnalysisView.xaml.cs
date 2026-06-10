@@ -2130,7 +2130,7 @@ namespace EW_Assistant.Views.Processes
                 BorderBrush = CreateBrush("#99F6E4")
             });
 
-            foreach (var factor in B2BKeyFactorFocusItems.Take(6))
+            foreach (var factor in B2BKeyFactorFocusItems)
                 B2BBossFocusFactors.Add(factor);
 
             var step = 1;
@@ -3451,7 +3451,6 @@ namespace EW_Assistant.Views.Processes
                     Title = "AI 关键判断",
                     Summary = "这里用于解释当前数据可能关联的工艺关注点，适合在确认异常后回看。",
                     Items = B2BKeyFactorFocusItems
-                        .Take(6)
                         .Select(x => CreateDetailItem(x.Factor, x.DataSummaryText, x.HeatBrush))
                         .ToList()
                 });
@@ -3564,7 +3563,7 @@ namespace EW_Assistant.Views.Processes
             foreach (var insight in B2BReportInsights.ToList())
                 yield return BuildB2BDashboardItemDataPoint(insight);
 
-            foreach (var factor in B2BKeyFactorFocusItems.Take(8).ToList())
+            foreach (var factor in B2BKeyFactorFocusItems.ToList())
                 yield return BuildB2BDashboardItemDataPoint(factor);
         }
 
@@ -3780,7 +3779,7 @@ namespace EW_Assistant.Views.Processes
                     ["jump_structure"] = JToken.FromObject(BuildJumpStructureForAi().ToList()),
                     ["metric_volatility"] = JToken.FromObject(BuildMetricVolatilityForAi(5).ToList())
                 },
-                ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(10), false).ToList()),
+                ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems, false).ToList()),
                 ["factor_context_pack"] = JToken.FromObject(BuildB2BDetailRelatedFactorContextPack(point).Take(8).ToList()),
                 ["factor_decision_matrix"] = JToken.FromObject(BuildB2BFactorDecisionMatrixForAi(KeyFactors.Take(10), false).ToList())
             };
@@ -4838,7 +4837,7 @@ namespace EW_Assistant.Views.Processes
                     ["recent_trend"] = JToken.FromObject(BuildRecentTrendForAi(7).ToList()),
                     ["jump_structure"] = JToken.FromObject(BuildJumpStructureForAi().ToList()),
                     ["metric_volatility"] = JToken.FromObject(BuildMetricVolatilityForAi(6).ToList()),
-                    ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(10), false).ToList()),
+                    ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems, false).ToList()),
                     ["factor_context_pack"] = JToken.FromObject(BuildFactorContextPackForAi(KeyFactors.Take(10)).ToList()),
                     ["factor_decision_matrix"] = JToken.FromObject(BuildB2BFactorDecisionMatrixForAi(KeyFactors.Take(10), false).ToList())
                 }
@@ -4881,7 +4880,7 @@ namespace EW_Assistant.Views.Processes
                         in_recent_window = sameDateTrend.IsRecentWindow
                     }),
                     ["top_metric_volatility"] = JToken.FromObject(BuildMetricVolatilityForAi(5).ToList()),
-                    ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(10), false).ToList()),
+                    ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems, false).ToList()),
                     ["factor_context_pack"] = JToken.FromObject(BuildFactorContextPackForAi(KeyFactors.Take(10)).ToList()),
                     ["factor_decision_matrix"] = JToken.FromObject(BuildB2BFactorDecisionMatrixForAi(KeyFactors.Take(10), false).ToList())
                 }
@@ -5219,7 +5218,7 @@ namespace EW_Assistant.Views.Processes
 	                    payload,
 	                    B2BKeyFactorModuleAiInsight,
 	                    "AI关键判断",
-	                    BuildB2BFactorDecisionMatrixForAi(B2BKeyFactorFocusItems.Take(10), true),
+		                    BuildB2BFactorDecisionMatrixForAi(B2BKeyFactorFocusItems, true),
                         KeyFactorModuleAiTextLimit);
             }
 
@@ -5255,7 +5254,7 @@ namespace EW_Assistant.Views.Processes
             int outputMaxLength = 260)
         {
             var isKeyFactorModule = IsKeyFactorModuleName(moduleName);
-            var chartItemLimit = isKeyFactorModule ? 10 : 8;
+            var chartItemLimit = isKeyFactorModule ? int.MaxValue : 8;
             var json = new JObject
             {
                 ["schema_version"] = "b2b_dashboard_module_ai_v1",
@@ -5454,7 +5453,6 @@ namespace EW_Assistant.Views.Processes
         {
             var baseTask = payload?.ProcessTask ?? string.Empty;
             var factorSummary = string.Join("；", B2BKeyFactorFocusItems
-                .Take(8)
                 .Select(x => (x.Factor ?? string.Empty)
                     + "（"
                     + TrimForAi(x.DataSummaryText, 80)
@@ -5488,7 +5486,7 @@ namespace EW_Assistant.Views.Processes
                 ["recent_trend"] = JToken.FromObject(BuildRecentTrendForAi(9).ToList()),
                 ["jump_structure"] = JToken.FromObject(BuildJumpStructureForAi().ToList()),
 	                ["metric_volatility"] = JToken.FromObject(BuildMetricVolatilityForAi(10).ToList()),
-		            ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(10), true).ToList()),
+			            ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems, true).ToList()),
 		            ["factor_context_pack"] = JToken.FromObject(BuildFactorContextPackForAi(KeyFactors.Take(10)).ToList()),
                     ["factor_decision_matrix"] = JToken.FromObject(BuildB2BFactorDecisionMatrixForAi(KeyFactors.Take(10), true).ToList())
 	            };

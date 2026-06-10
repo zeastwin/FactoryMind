@@ -1552,67 +1552,68 @@
 			                                <RowDefinition Height="Auto"/>
 			                            </Grid.RowDefinitions>
 
-			                            <Border Grid.Row="0"
-			                                    Style="{StaticResource DashboardInteractiveCardStyle}"
-			                                    Tag="recent_status"
-			                                    MouseLeftButtonUp="OpenB2BDashboardDetail_Click">
-			                                <Grid>
-			                                    <Grid.ColumnDefinitions>
-			                                        <ColumnDefinition Width="1.22*"/>
-			                                        <ColumnDefinition Width="18"/>
-			                                        <ColumnDefinition Width="1.08*"/>
-			                                    </Grid.ColumnDefinitions>
+				                            <Border Grid.Row="0"
+				                                    Style="{StaticResource DashboardInteractiveCardStyle}"
+				                                    Tag="recent_status"
+				                                    MouseLeftButtonUp="OpenB2BDashboardDetail_Click">
+				                                <Grid>
+				                                    <Grid.RowDefinitions>
+				                                        <RowDefinition Height="Auto"/>
+				                                        <RowDefinition Height="16"/>
+				                                        <RowDefinition Height="Auto"/>
+				                                    </Grid.RowDefinitions>
 
-			                                    <Grid Grid.Column="0">
-			                                        <Grid.RowDefinitions>
-			                                            <RowDefinition Height="Auto"/>
-			                                            <RowDefinition Height="Auto"/>
-			                                            <RowDefinition Height="Auto"/>
-			                                            <RowDefinition Height="Auto"/>
-			                                        </Grid.RowDefinitions>
+				                                    <Grid MinHeight="260">
+				                                        <Grid.RowDefinitions>
+				                                            <RowDefinition Height="Auto"/>
+				                                            <RowDefinition Height="Auto"/>
+				                                            <RowDefinition Height="Auto"/>
+				                                            <RowDefinition Height="*"/>
+				                                        </Grid.RowDefinitions>
 
-			                                        <DockPanel>
-			                                            <Border DockPanel.Dock="Right"
-			                                                    Margin="14,0,0,0"
+				                                        <DockPanel>
+				                                            <Border DockPanel.Dock="Right"
+				                                                    Margin="14,0,0,0"
 			                                                    Padding="10,4"
 			                                                    Background="#F8FAFC"
 			                                                    BorderBrush="#E2E8F0"
 			                                                    BorderThickness="1"
 			                                                    CornerRadius="8">
-			                                                <TextBlock Text="{Binding B2BRecentWindowText}"
-			                                                           Foreground="#64748B"
-			                                                           FontSize="12"/>
-			                                            </Border>
-				                                            <TextBlock Text="AI 工艺分析"
-			                                                       Foreground="#0F172A"
-			                                                       FontSize="17"
-			                                                       FontWeight="SemiBold"/>
-			                                        </DockPanel>
+				                                            <TextBlock Text="{Binding B2BRecentWindowText}"
+				                                                           Foreground="#64748B"
+				                                                           FontSize="12"/>
+				                                            </Border>
+					                                            <TextBlock Text="AI 工艺分析"
+				                                                       Foreground="#0F172A"
+				                                                       FontSize="18"
+				                                                       FontWeight="SemiBold"/>
+				                                        </DockPanel>
 
-			                                        <TextBlock Grid.Row="1"
-			                                                   Text="{Binding B2BBossHeadlineText}"
-			                                                   Margin="0,14,0,0"
-			                                                   Foreground="{Binding B2BRecentStatusBrush}"
-			                                                   FontSize="30"
-			                                                   FontWeight="Bold"
-			                                                   TextWrapping="Wrap"/>
-			                                        <TextBlock Grid.Row="2"
-			                                                   Text="{Binding B2BBossSubHeadlineText}"
-			                                                   Margin="0,8,0,0"
-			                                                   Foreground="#334155"
-			                                                   FontSize="13"
-			                                                   LineHeight="20"
-			                                                   TextWrapping="Wrap"/>
+				                                        <TextBlock Grid.Row="1"
+				                                                   Text="{Binding B2BBossHeadlineText}"
+				                                                   Margin="0,18,0,0"
+				                                                   Foreground="{Binding B2BRecentStatusBrush}"
+				                                                   FontSize="32"
+				                                                   LineHeight="40"
+				                                                   FontWeight="Bold"
+				                                                   TextWrapping="Wrap"/>
+				                                        <TextBlock Grid.Row="2"
+				                                                   Text="{Binding B2BBossSubHeadlineText}"
+				                                                   Margin="0,10,0,0"
+				                                                   Foreground="#334155"
+				                                                   FontSize="14"
+				                                                   LineHeight="22"
+				                                                   TextWrapping="Wrap"/>
 
-			                                        <Border Grid.Row="3"
-			                                                Margin="0,16,0,0"
-			                                                Style="{StaticResource DashboardInsightPanelStyle}">
-			                                            <Grid>
-			                                                <Grid.RowDefinitions>
-			                                                    <RowDefinition Height="Auto"/>
-			                                                    <RowDefinition Height="8"/>
-			                                                    <RowDefinition Height="Auto"/>
-			                                                </Grid.RowDefinitions>
+				                                        <Border Grid.Row="3"
+				                                                Margin="0,20,0,0"
+				                                                Style="{StaticResource DashboardInsightPanelStyle}">
+				                                            <Grid>
+				                                                <Grid.RowDefinitions>
+				                                                    <RowDefinition Height="Auto"/>
+				                                                    <RowDefinition Height="12"/>
+				                                                    <RowDefinition Height="Auto"/>
+				                                                </Grid.RowDefinitions>
 			                                                <DockPanel>
 			                                                    <ProgressBar DockPanel.Dock="Right"
 			                                                                 Width="64"
@@ -1623,42 +1624,42 @@
 			                                                                 Background="#DBEAFE"
 			                                                                 BorderThickness="0"
 			                                                                 Visibility="{Binding B2BOverallAiInsight.IsBusy, Converter={StaticResource BoolToVisibilityConverter}}"/>
-			                                                    <TextBlock Text="AI 总体洞察"
-			                                                               Foreground="#1D4ED8"
-			                                                               FontSize="14"
-			                                                               FontWeight="SemiBold"/>
-			                                                </DockPanel>
-			                                                <md:MarkdownScrollViewer Grid.Row="2"
-			                                                                         Markdown="{Binding B2BOverallAiInsight.DisplayText}"
-			                                                                         Background="Transparent"
-			                                                                         BorderThickness="0"
-			                                                                         Padding="0"
-			                                                                         FontSize="13"
-			                                                                         TextElement.Foreground="#334155"
-			                                                                         IsSelectionEnabled="False"
-			                                                                         IsHitTestVisible="False"
-			                                                                         VerticalScrollBarVisibility="Disabled"
-			                                                                         HorizontalScrollBarVisibility="Disabled"/>
+				                                                    <TextBlock Text="AI 总体洞察"
+				                                                               Foreground="#1D4ED8"
+				                                                               FontSize="15"
+				                                                               FontWeight="SemiBold"/>
+				                                                </DockPanel>
+				                                                <md:MarkdownScrollViewer Grid.Row="2"
+				                                                                         Markdown="{Binding B2BOverallAiInsight.DisplayText}"
+				                                                                         Background="Transparent"
+				                                                                         BorderThickness="0"
+				                                                                         Padding="0"
+				                                                                         FontSize="14"
+				                                                                         TextElement.Foreground="#334155"
+				                                                                         IsSelectionEnabled="False"
+				                                                                         IsHitTestVisible="False"
+				                                                                         VerticalScrollBarVisibility="Disabled"
+				                                                                         HorizontalScrollBarVisibility="Disabled"/>
 			                                            </Grid>
 			                                        </Border>
-			                                    </Grid>
+				                                    </Grid>
 
-			                                    <ItemsControl Grid.Column="2"
-			                                                  ItemsSource="{Binding B2BBossSignalItems}">
-			                                        <ItemsControl.ItemsPanel>
-			                                            <ItemsPanelTemplate>
-			                                                <primitives:UniformGrid Columns="2"/>
-			                                            </ItemsPanelTemplate>
-			                                        </ItemsControl.ItemsPanel>
-			                                        <ItemsControl.ItemTemplate>
-			                                            <DataTemplate>
-			                                                <Border Margin="0,0,10,10"
-			                                                        Padding="14"
-			                                                        Background="{Binding BackgroundBrush}"
-			                                                        BorderBrush="{Binding BorderBrush}"
-			                                                        BorderThickness="1"
-			                                                        CornerRadius="8"
-			                                                        Cursor="Hand"
+				                                    <ItemsControl Grid.Row="2"
+				                                                  ItemsSource="{Binding B2BBossSignalItems}">
+				                                        <ItemsControl.ItemsPanel>
+				                                            <ItemsPanelTemplate>
+				                                                <primitives:UniformGrid Columns="4"/>
+				                                            </ItemsPanelTemplate>
+				                                        </ItemsControl.ItemsPanel>
+				                                        <ItemsControl.ItemTemplate>
+				                                            <DataTemplate>
+				                                                <Border Margin="0,0,10,10"
+				                                                        Padding="16"
+				                                                        Background="{Binding BackgroundBrush}"
+				                                                        BorderBrush="{Binding BorderBrush}"
+				                                                        BorderThickness="1"
+				                                                        CornerRadius="8"
+				                                                        Cursor="Hand"
 			                                                        Tag="{Binding DetailTag}"
 			                                                        MouseLeftButtonUp="OpenB2BDashboardDetail_Click">
 			                                                    <Grid>
@@ -1671,19 +1672,19 @@
 			                                                        <TextBlock Text="{Binding Title}"
 			                                                                   Foreground="#64748B"
 			                                                                   FontSize="12"/>
-			                                                        <TextBlock Grid.Row="2"
-			                                                                   Text="{Binding Value}"
-			                                                                   Foreground="{Binding AccentBrush}"
-			                                                                   FontSize="22"
-			                                                                   FontWeight="Bold"
-			                                                                   TextWrapping="Wrap"/>
-			                                                        <TextBlock Grid.Row="3"
-			                                                                   Text="{Binding Detail}"
-			                                                                   Margin="0,6,0,0"
-			                                                                   Foreground="#334155"
-			                                                                   FontSize="12"
-			                                                                   LineHeight="18"
-			                                                                   TextWrapping="Wrap"/>
+				                                                        <TextBlock Grid.Row="2"
+				                                                                   Text="{Binding Value}"
+				                                                                   Foreground="{Binding AccentBrush}"
+				                                                                   FontSize="23"
+				                                                                   FontWeight="Bold"
+				                                                                   TextWrapping="Wrap"/>
+				                                                        <TextBlock Grid.Row="3"
+				                                                                   Text="{Binding Detail}"
+				                                                                   Margin="0,8,0,0"
+				                                                                   Foreground="#334155"
+				                                                                   FontSize="12"
+				                                                                   LineHeight="19"
+				                                                                   TextWrapping="Wrap"/>
 			                                                    </Grid>
 			                                                </Border>
 			                                            </DataTemplate>

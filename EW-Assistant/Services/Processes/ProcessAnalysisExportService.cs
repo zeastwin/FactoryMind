@@ -307,7 +307,6 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
         {
             var factors = snapshot?.KeyFactors?
                 .Where(x => x != null && !string.IsNullOrWhiteSpace(x.Factor))
-                .Take(6)
                 .ToList();
             if (factors == null || factors.Count == 0)
                 return;
