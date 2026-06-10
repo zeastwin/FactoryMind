@@ -444,10 +444,6 @@ namespace EW_Assistant.Views.Processes
             Value = source.Value ?? string.Empty;
             AccentBrush = ResolveAccentBrush(Name, Value, source.AccentBrush);
             SoftBrush = ProcessAnalysisDetailBrushes.MakeSoftBrush(AccentBrush, 0.10);
-            TrackBrush = ProcessAnalysisDetailBrushes.MakeSoftBrush(AccentBrush, 0.16);
-            CategoryText = ResolveCategoryText(Name, Value);
-            PercentValue = ResolvePercentValue(Value);
-            HasPercentValue = PercentValue.HasValue;
             ValueFontSize = Value.Length > 46 ? 13 : 15;
         }
 
@@ -455,10 +451,6 @@ namespace EW_Assistant.Views.Processes
         public string Value { get; }
         public Brush AccentBrush { get; }
         public Brush SoftBrush { get; }
-        public Brush TrackBrush { get; }
-        public string CategoryText { get; }
-        public double? PercentValue { get; }
-        public bool HasPercentValue { get; }
         public double ValueFontSize { get; }
 
         private static Brush ResolveAccentBrush(string name, string value, Brush sourceBrush)
@@ -468,44 +460,6 @@ namespace EW_Assistant.Views.Processes
                 return sourceBrush;
 
             return ProcessAnalysisDetailBrushes.Resolve(name + " " + value);
-        }
-
-        private static string ResolveCategoryText(string name, string value)
-        {
-            var text = (name ?? string.Empty) + " " + (value ?? string.Empty);
-            if (ContainsAny(text, "建议", "排查", "复核", "下一步", "查看顺序", "优先"))
-                return "动作";
-            if (ContainsAny(text, "异常", "风险", "等级"))
-                return "风险";
-            if (ContainsAny(text, "日期", "时间", "窗口"))
-                return "时间";
-            if (ContainsAny(text, "率", "占比", "%"))
-                return "占比";
-            if (ContainsAny(text, "样本", "数量", "曲线"))
-                return "样本";
-            if (ContainsAny(text, "基线", "全周期"))
-                return "基线";
-            if (ContainsAny(text, "压力", "跳变"))
-                return "曲线";
-            if (ContainsAny(text, "工位", "对象", "维度", "类别"))
-                return "定位";
-
-            return "数据";
-        }
-
-        private static double? ResolvePercentValue(string value)
-        {
-            var match = Regex.Match(value ?? string.Empty, @"(-?\d+(?:\.\d+)?)\s*%");
-            if (!match.Success)
-                return null;
-
-            if (!double.TryParse(match.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var percent))
-                return null;
-
-            if (double.IsNaN(percent) || double.IsInfinity(percent))
-                return null;
-
-            return Math.Max(0, Math.Min(100, percent));
         }
 
         private static bool ContainsAny(string text, params string[] keys)

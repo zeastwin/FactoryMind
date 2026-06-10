@@ -236,14 +236,9 @@
                             </StackPanel>
                         </Border>
 
-                        <Border Margin="0,12,0,0"
-                                Style="{StaticResource PanelStyle}"
-                                Visibility="{Binding HasDetailSections, Converter={StaticResource BoolToVisibilityConverter}}">
-                            <StackPanel>
-                                <TextBlock Text="证据与动作"
-                                           Style="{StaticResource SectionTitleStyle}"/>
-                                <ItemsControl ItemsSource="{Binding DetailSections}"
-                                              Margin="0,10,0,-8">
+                        <ItemsControl ItemsSource="{Binding DetailSections}"
+                                      Margin="0,12,0,-8"
+                                      Visibility="{Binding HasDetailSections, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Grid>
@@ -365,16 +360,6 @@
                                                                             CornerRadius="8">
                                                                         <StackPanel>
                                                                             <DockPanel LastChildFill="True">
-                                                                                <Border DockPanel.Dock="Right"
-                                                                                        Margin="8,0,0,0"
-                                                                                        Padding="7,2"
-                                                                                        Background="#FFFFFF"
-                                                                                        CornerRadius="7">
-                                                                                    <TextBlock Text="{Binding CategoryText}"
-                                                                                               Foreground="#475569"
-                                                                                               FontSize="10"
-                                                                                               FontWeight="SemiBold"/>
-                                                                                </Border>
                                                                                 <TextBlock Text="{Binding Name}"
                                                                                            Foreground="#0F172A"
                                                                                            FontSize="13"
@@ -388,16 +373,6 @@
                                                                                        FontSize="12"
                                                                                        LineHeight="18"
                                                                                        TextWrapping="Wrap"/>
-                                                                            <Grid Margin="0,10,0,0"
-                                                                                  Height="6"
-                                                                                  Visibility="{Binding HasPercentValue, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                                                <Border Background="{Binding TrackBrush}"
-                                                                                        CornerRadius="3"/>
-                                                                                <Border Width="{Binding PercentValue}"
-                                                                                        HorizontalAlignment="Left"
-                                                                                        Background="{Binding AccentBrush}"
-                                                                                        CornerRadius="3"/>
-                                                                            </Grid>
                                                                         </StackPanel>
                                                                     </Border>
                                                                 </DataTemplate>
@@ -408,18 +383,11 @@
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Border>
+                        </ItemsControl>
 
-                        <Border Margin="0,12,0,0"
-                                Style="{StaticResource PanelStyle}"
-                                Visibility="{Binding HasEvidenceItems, Converter={StaticResource BoolToVisibilityConverter}}">
-                            <StackPanel>
-                                <TextBlock Text="数据证据"
-                                           Style="{StaticResource SectionTitleStyle}"/>
-                                <ItemsControl ItemsSource="{Binding EvidenceItems}"
-                                              Margin="0,12,0,0">
+                        <ItemsControl ItemsSource="{Binding EvidenceItems}"
+                                      Margin="0,12,0,0"
+                                      Visibility="{Binding HasEvidenceItems, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Border Margin="0,0,0,12"
@@ -622,9 +590,7 @@
                                             </Border>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Border>
+                        </ItemsControl>
 
                         <Border Margin="0,12,0,12"
                                 Style="{StaticResource PanelStyle}"

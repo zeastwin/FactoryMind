@@ -3338,7 +3338,7 @@ namespace EW_Assistant.Views.Processes
                 sections.Add(new ReportChartDetailSection
                 {
                     Title = "近期异常",
-                    Summary = "这些异常只来自完整对齐样本中的不对劲读数，优先按日期和维度展开。",
+                    Summary = "这些异常只来自完整对齐样本中的不对劲读数。异常跳变表示识别到跳变但形态或位置不符合正常规则；未有效跳变表示该曲线没有识别到满足规则的有效跳变。",
                     IsWide = true,
                     Items = B2BRecentAnomalyItems
                         .Select(x => CreateDetailItem(
