@@ -280,9 +280,6 @@ namespace EW_Assistant.Views.Reports
 
         public sealed class ReportChartDetailItemViewItem
         {
-            private const double CompactWidth = 258;
-            private const double WideWidth = 534;
-
             public ReportChartDetailItemViewItem(ReportChartDetailItem source)
             {
                 source = source ?? new ReportChartDetailItem();
@@ -297,7 +294,6 @@ namespace EW_Assistant.Views.Reports
                 PercentValue = ResolvePercentValue(Value);
                 HasPercentValue = PercentValue.HasValue;
                 IsNarrative = ResolveIsNarrative(Name, Value);
-                ItemWidth = IsNarrative ? WideWidth : CompactWidth;
                 ValueFontSize = IsNarrative ? 13 : 15;
                 MiniBars = BuildMiniBars(Name + "|" + Value, AccentBrush, HasPercentValue).ToList();
             }
@@ -314,7 +310,6 @@ namespace EW_Assistant.Views.Reports
             public bool HasPercentValue { get; }
             public bool HasMiniBars => !HasPercentValue && MiniBars.Count > 0;
             public bool IsNarrative { get; }
-            public double ItemWidth { get; }
             public double ValueFontSize { get; }
             public IList<ReportChartMiniBar> MiniBars { get; }
 
@@ -589,7 +584,9 @@ namespace EW_Assistant.Views.Reports
     public sealed class DetailSectionWidthConverter : IMultiValueConverter
     {
         private const double DefaultWidth = 580;
+        private const double MinWidth = 420;
         private const double ItemRightMargin = 12;
+        private const int PreferredColumnCount = 2;
 
         public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
         {
@@ -598,13 +595,53 @@ namespace EW_Assistant.Views.Reports
                 : 0;
             var isWide = values != null && values.Length > 1 && values[1] is bool wide && wide;
 
-            if (!isWide)
-                return DefaultWidth;
-
             if (availableWidth <= 0)
                 return DefaultWidth;
 
-            return Math.Max(420, availableWidth - ItemRightMargin);
+            var singleColumnWidth = Math.Max(MinWidth, availableWidth - ItemRightMargin);
+            if (isWide)
+                return singleColumnWidth;
+
+            var twoColumnWidth = (availableWidth - ItemRightMargin * PreferredColumnCount) / PreferredColumnCount;
+            if (twoColumnWidth >= MinWidth)
+                return Math.Min(DefaultWidth, twoColumnWidth);
+
+            return Math.Min(DefaultWidth, singleColumnWidth);
+        }
+
+        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+        {
+            throw new NotSupportedException();
+        }
+    }
+
+    public sealed class DetailItemWidthConverter : IMultiValueConverter
+    {
+        private const double CompactWidth = 258;
+        private const double WideWidth = 534;
+        private const double MinCompactWidth = 180;
+        private const double MinWideWidth = 260;
+        private const double ItemRightMargin = 10;
+
+        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+        {
+            var availableWidth = values != null && values.Length > 0 && values[0] is double width
+                ? width
+                : 0;
+            var isNarrative = values != null && values.Length > 1 && values[1] is bool narrative && narrative;
+
+            if (availableWidth <= 0)
+                return isNarrative ? WideWidth : CompactWidth;
+
+            var singleColumnWidth = Math.Max(isNarrative ? MinWideWidth : MinCompactWidth, availableWidth - ItemRightMargin);
+            if (isNarrative)
+                return Math.Min(WideWidth, singleColumnWidth);
+
+            var twoColumnWidth = (availableWidth - ItemRightMargin * 2) / 2;
+            if (twoColumnWidth >= MinCompactWidth)
+                return Math.Min(CompactWidth, twoColumnWidth);
+
+            return Math.Min(CompactWidth, singleColumnWidth);
         }
 
         public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)

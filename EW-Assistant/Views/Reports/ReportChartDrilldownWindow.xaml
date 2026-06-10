@@ -29,6 +29,7 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
         <local:DetailSectionWidthConverter x:Key="DetailSectionWidthConverter"/>
+        <local:DetailItemWidthConverter x:Key="DetailItemWidthConverter"/>
 
         <Style x:Key="DialogShellStyle" TargetType="Border">
             <Setter Property="Background" Value="#FBFCFE"/>
@@ -60,6 +61,7 @@
             <Setter Property="MinWidth" Value="220"/>
             <Setter Property="MaxWidth" Value="380"/>
             <Setter Property="Padding" Value="14"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="BorderBrush" Value="#BFDBFE"/>
@@ -72,6 +74,7 @@
             <Setter Property="Margin" Value="0,0,12,12"/>
             <Setter Property="Padding" Value="14"/>
             <Setter Property="Width" Value="580"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
             <Setter Property="Background" Value="#F8FAFC"/>
             <Setter Property="BorderBrush" Value="#E2E8F0"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -132,6 +135,7 @@
 
                 <ScrollViewer x:Name="DetailScrollViewer"
                               Grid.Row="1"
+                              ClipToBounds="True"
                               VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled"
                               PreviewMouseWheel="DetailScrollViewer_PreviewMouseWheel">
@@ -431,6 +435,7 @@
                                             <Border Margin="0,0,12,12"
                                                     Padding="14"
                                                     MinWidth="420"
+                                                    VerticalAlignment="Top"
                                                     Background="#F8FAFC"
                                                     BorderBrush="#E2E8F0"
                                                     BorderThickness="1"
@@ -480,13 +485,19 @@
                                                             <DataTemplate>
                                                                 <Border Margin="0,0,10,10"
                                                                         Padding="12"
-                                                                        Width="{Binding ItemWidth}"
                                                                         MinHeight="128"
+                                                                        VerticalAlignment="Top"
                                                                         Background="{Binding AccentSoftBrush}"
                                                                         BorderBrush="{Binding BorderBrush}"
                                                                         BorderThickness="1"
                                                                         CornerRadius="10"
                                                                         ClipToBounds="True">
+                                                                    <Border.Width>
+                                                                        <MultiBinding Converter="{StaticResource DetailItemWidthConverter}">
+                                                                            <Binding RelativeSource="{RelativeSource AncestorType=ItemsControl}" Path="ActualWidth"/>
+                                                                            <Binding Path="IsNarrative"/>
+                                                                        </MultiBinding>
+                                                                    </Border.Width>
                                                                     <Grid>
                                                                         <Ellipse Width="76"
                                                                                  Height="76"
