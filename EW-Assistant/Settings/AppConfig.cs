@@ -10,6 +10,9 @@ namespace EW_Assistant.Settings
 {
     public class AppConfig : INotifyPropertyChanged
     {
+        public const string ProcessSmallAiRequestModeParallel = "parallel";
+        public const string ProcessSmallAiRequestModeQueued = "queued";
+
         [JsonExtensionData]
         public IDictionary<string, JToken> ExtensionData { get; set; } = new Dictionary<string, JToken>();
 
@@ -153,6 +156,23 @@ namespace EW_Assistant.Settings
             set { if (_processAnalysisKey != value) { _processAnalysisKey = value; OnPropertyChanged(); } }
         }
 
+        private string _processSmallAiRequestMode = ProcessSmallAiRequestModeParallel;
+        public string ProcessSmallAiRequestMode
+        {
+            get => _processSmallAiRequestMode;
+            set
+            {
+                var normalized = string.IsNullOrWhiteSpace(value)
+                    ? ProcessSmallAiRequestModeParallel
+                    : value.Trim();
+                if (_processSmallAiRequestMode != normalized)
+                {
+                    _processSmallAiRequestMode = normalized;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
         private string _earlyWarningKey = string.Empty;
         public string EarlyWarningKey
         {
@@ -292,6 +312,7 @@ namespace EW_Assistant.Settings
             ReportKey = source.ReportKey;
             MachineStateKey = source.MachineStateKey;
             ProcessAnalysisKey = source.ProcessAnalysisKey;
+            ProcessSmallAiRequestMode = source.ProcessSmallAiRequestMode;
             EarlyWarningKey = source.EarlyWarningKey;
             PerformanceKey = source.PerformanceKey;
             EnablePerformanceMonitor = source.EnablePerformanceMonitor;

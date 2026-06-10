@@ -170,6 +170,7 @@ namespace EW_Assistant.Views.Processes
                 .Select(x => new ProcessAnalysisMetricViewItem(x))
                 .ToList();
             DetailSections = (safePoint.DetailSections ?? new List<ReportChartDetailSection>())
+                .Where(x => !ShouldHideRepeatedSection(x))
                 .Select(x => new ProcessAnalysisDetailSectionViewItem(x))
                 .ToList();
             EvidenceItems = (safePoint.EvidenceItems ?? new List<ReportChartEvidenceItem>())
@@ -200,6 +201,28 @@ namespace EW_Assistant.Views.Processes
         public string AiAnalysisStatusText => _aiAnalysisState?.StatusText ?? string.Empty;
 
         public event PropertyChangedEventHandler PropertyChanged;
+
+        private static bool ShouldHideRepeatedSection(ReportChartDetailSection section)
+        {
+            var title = section?.Title ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(title))
+                return false;
+
+            return ContainsAny(title, "状态结论", "关注率对比", "异常结论", "分类读数", "读数口径", "结论说明", "AI诊断", "AI 诊断");
+        }
+
+        private static bool ContainsAny(string text, params string[] keys)
+        {
+            text = text ?? string.Empty;
+            foreach (var key in keys ?? Array.Empty<string>())
+            {
+                if (!string.IsNullOrWhiteSpace(key)
+                    && text.IndexOf(key, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+
+            return false;
+        }
 
         private void OnAiAnalysisStateChanged(object sender, PropertyChangedEventArgs e)
         {
@@ -304,7 +327,7 @@ namespace EW_Assistant.Views.Processes
             IsVisible = true;
             IsBusy = true;
             DisplayText = string.Empty;
-            StatusText = "AI 正在结合本块结论、关键数据和证据生成判断...";
+            StatusText = "AI 正在结合本块结论、关键事实和证据生成判断...";
         }
 
         public void Complete(string text)

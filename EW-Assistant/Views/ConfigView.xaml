@@ -531,6 +531,32 @@
                                      Height="30" FontSize="13" Padding="8,4"
                                      Text="{Binding ProcessAnalysisKey, UpdateSourceTrigger=PropertyChanged}"/>
                         </Grid>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="140"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       VerticalAlignment="Center"
+                                       Foreground="#6B7280"
+                                       Text="小结论请求"/>
+                            <StackPanel Grid.Column="1" Orientation="Vertical">
+                                <ComboBox Width="180"
+                                          HorizontalAlignment="Left"
+                                          Height="30"
+                                          FontSize="13"
+                                          Padding="8,3"
+                                          SelectedValuePath="Tag"
+                                          SelectedValue="{Binding ProcessSmallAiRequestMode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                                    <ComboBoxItem Content="并行请求" Tag="parallel"/>
+                                    <ComboBoxItem Content="排队请求" Tag="queued"/>
+                                </ComboBox>
+                                <TextBlock Margin="0,6,0,0"
+                                           Foreground="#6B7280"
+                                           FontSize="12"
+                                           Text="并行请求生成更快；排队请求会逐个调用，适合需要降低瞬时并发的环境。"/>
+                            </StackPanel>
+                        </Grid>
                         <TextBlock Margin="0,6,0,0"
                                    Foreground="#6B7280"
                                    FontSize="12"

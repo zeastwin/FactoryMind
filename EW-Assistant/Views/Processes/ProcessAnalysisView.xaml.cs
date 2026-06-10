@@ -3015,7 +3015,7 @@ namespace EW_Assistant.Views.Processes
                 return;
 
             var window = new ProcessAnalysisDetailWindow(
-                "B2B分析看板",
+                string.Empty,
                 point,
                 GetOrCreateB2BDetailAiState(point));
             var owner = Window.GetWindow(this);
@@ -3115,6 +3115,19 @@ namespace EW_Assistant.Views.Processes
                 return;
             }
 
+            if (!ConfigService.ShouldRunProcessSmallAiRequestsInParallel(cfg))
+            {
+                foreach (var request in requests)
+                {
+                    if (token.IsCancellationRequested || runVersion != _processAnalysisRunVersion)
+                        return;
+
+                    await RunB2BDetailAiPreGenerationRequestAsync(request, runVersion, token).ConfigureAwait(false);
+                }
+
+                return;
+            }
+
             using (var gate = new SemaphoreSlim(2))
             {
                 var tasks = requests.Select(async request =>
@@ -3130,22 +3143,7 @@ namespace EW_Assistant.Views.Processes
 
                     try
                     {
-                        if (token.IsCancellationRequested || runVersion != _processAnalysisRunVersion)
-                            return;
-
-                        UpdateB2BDetailAiState(runVersion, request.State, x => x.Start());
-                        var text = await GenerateB2BDetailAiAnalysisAsync(request.DataPoint, runVersion, token).ConfigureAwait(false);
-                        if (token.IsCancellationRequested || runVersion != _processAnalysisRunVersion)
-                            return;
-
-                        UpdateB2BDetailAiState(runVersion, request.State, x => x.Complete(text));
-                    }
-                    catch (OperationCanceledException)
-                    {
-                    }
-                    catch (Exception ex)
-                    {
-                        UpdateB2BDetailAiState(runVersion, request.State, x => x.Fail(ex.Message));
+                        await RunB2BDetailAiPreGenerationRequestAsync(request, runVersion, token).ConfigureAwait(false);
                     }
                     finally
                     {
@@ -3154,6 +3152,35 @@ namespace EW_Assistant.Views.Processes
                 }).ToList();
 
                 await Task.WhenAll(tasks).ConfigureAwait(false);
+            }
+        }
+
+        private async Task RunB2BDetailAiPreGenerationRequestAsync(
+            B2BDetailAiRequest request,
+            int runVersion,
+            CancellationToken token)
+        {
+            if (request == null)
+                return;
+
+            try
+            {
+                if (token.IsCancellationRequested || runVersion != _processAnalysisRunVersion)
+                    return;
+
+                UpdateB2BDetailAiState(runVersion, request.State, x => x.Start());
+                var text = await GenerateB2BDetailAiAnalysisAsync(request.DataPoint, runVersion, token).ConfigureAwait(false);
+                if (token.IsCancellationRequested || runVersion != _processAnalysisRunVersion)
+                    return;
+
+                UpdateB2BDetailAiState(runVersion, request.State, x => x.Complete(text));
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                UpdateB2BDetailAiState(runVersion, request.State, x => x.Fail(ex.Message));
             }
         }
 
@@ -4323,10 +4350,26 @@ namespace EW_Assistant.Views.Processes
             IsGeneratingSmallAiConclusions = true;
             try
             {
-                var overallTask = RunB2BOverallAiInsightAsync(payload, runVersion);
-                var moduleTask = RunB2BDashboardModuleAiAnalysesAsync(payload, runVersion);
-                var diagnosisTask = RunB2BRecentAnomalyDiagnosesAsync(payload, runVersion);
-                await Task.WhenAll(overallTask, moduleTask, diagnosisTask);
+                if (ConfigService.ShouldRunProcessSmallAiRequestsInParallel())
+                {
+                    var overallTask = RunB2BOverallAiInsightAsync(payload, runVersion);
+                    var moduleTask = RunB2BDashboardModuleAiAnalysesAsync(payload, runVersion);
+                    var diagnosisTask = RunB2BRecentAnomalyDiagnosesAsync(payload, runVersion);
+                    await Task.WhenAll(overallTask, moduleTask, diagnosisTask);
+                }
+                else
+                {
+                    await RunB2BOverallAiInsightAsync(payload, runVersion);
+                    if (runVersion != _processAnalysisRunVersion)
+                        return;
+
+                    await RunB2BDashboardModuleAiAnalysesAsync(payload, runVersion);
+                    if (runVersion != _processAnalysisRunVersion)
+                        return;
+
+                    await RunB2BRecentAnomalyDiagnosesAsync(payload, runVersion);
+                }
+
                 if (runVersion == _processAnalysisRunVersion)
                     MainWindow.PostProgramInfo("B2B 工艺 AI 小结论已完成。", "ok");
             }
@@ -4445,6 +4488,19 @@ namespace EW_Assistant.Views.Processes
             foreach (var request in requests)
                 UpdateModuleAiInsight(runVersion, request.Target, x => x.Start());
 
+            if (!ConfigService.ShouldRunProcessSmallAiRequestsInParallel(cfg))
+            {
+                foreach (var request in requests)
+                {
+                    if (runVersion != _processAnalysisRunVersion)
+                        return;
+
+                    await RunB2BDashboardModuleAiRequestAsync(request, runVersion);
+                }
+
+                return;
+            }
+
             using (var gate = new SemaphoreSlim(2))
             {
                 var tasks = requests.Select(async request =>
@@ -4452,20 +4508,7 @@ namespace EW_Assistant.Views.Processes
                     await gate.WaitAsync();
                     try
                     {
-                        if (runVersion != _processAnalysisRunVersion)
-                            return;
-
-                        var markdown = await _processAnalysisWorkflowClient.GenerateMarkdownAsync(
-                            request.ProcessTask,
-                            request.ProcessDataJson,
-                            CancellationToken.None);
-
-                        var text = NormalizeModuleAiText(markdown);
-                        UpdateModuleAiInsight(runVersion, request.Target, x => x.Complete(text));
-                    }
-                    catch (Exception ex)
-                    {
-                        UpdateModuleAiInsight(runVersion, request.Target, x => x.Fail("AI分析失败：" + TrimExceptionMessage(ex.Message)));
+                        await RunB2BDashboardModuleAiRequestAsync(request, runVersion);
                     }
                     finally
                     {
@@ -4474,6 +4517,32 @@ namespace EW_Assistant.Views.Processes
                 }).ToList();
 
                 await Task.WhenAll(tasks);
+            }
+        }
+
+        private async Task RunB2BDashboardModuleAiRequestAsync(
+            DashboardModuleAiRequest request,
+            int runVersion)
+        {
+            if (request == null)
+                return;
+
+            try
+            {
+                if (runVersion != _processAnalysisRunVersion)
+                    return;
+
+                var markdown = await _processAnalysisWorkflowClient.GenerateMarkdownAsync(
+                    request.ProcessTask,
+                    request.ProcessDataJson,
+                    CancellationToken.None);
+
+                var text = NormalizeModuleAiText(markdown);
+                UpdateModuleAiInsight(runVersion, request.Target, x => x.Complete(text));
+            }
+            catch (Exception ex)
+            {
+                UpdateModuleAiInsight(runVersion, request.Target, x => x.Fail("AI分析失败：" + TrimExceptionMessage(ex.Message)));
             }
         }
 
@@ -5006,7 +5075,7 @@ namespace EW_Assistant.Views.Processes
 
             var text = insight.DisplayText.Trim();
             return !string.Equals(text, "AI分析排队中", StringComparison.Ordinal)
-                && !string.Equals(text, "AI正在分析这张图表", StringComparison.Ordinal)
+                && !string.Equals(text, "AI分析中", StringComparison.Ordinal)
                 && !string.Equals(text, "AI分析失败", StringComparison.Ordinal);
         }
 
@@ -6057,7 +6126,7 @@ namespace EW_Assistant.Views.Processes
         public void Start()
         {
             IsBusy = true;
-            DisplayText = "AI正在分析这张图表";
+            DisplayText = "AI分析中";
         }
 
         public void Complete(string text)

@@ -1583,7 +1583,7 @@
 			                                                           Foreground="#64748B"
 			                                                           FontSize="12"/>
 			                                            </Border>
-			                                            <TextBlock Text="AI 工艺分析驾驶舱"
+				                                            <TextBlock Text="AI 工艺分析"
 			                                                       Foreground="#0F172A"
 			                                                       FontSize="17"
 			                                                       FontWeight="SemiBold"/>

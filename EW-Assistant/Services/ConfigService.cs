@@ -165,6 +165,7 @@ namespace EW_Assistant.Services
                 cfg.MachineStateKey = string.Empty;
             if (cfg.ProcessAnalysisKey == null)
                 cfg.ProcessAnalysisKey = string.Empty;
+            cfg.ProcessSmallAiRequestMode = NormalizeProcessSmallAiRequestMode(cfg.ProcessSmallAiRequestMode);
             if (cfg.BrainKey == null)
                 cfg.BrainKey = string.Empty;
             if (cfg.ExecutorKey == null)
@@ -244,6 +245,32 @@ namespace EW_Assistant.Services
                 current = Load();
 
             return current?.EnableAutoWindowsNotification ?? true;
+        }
+
+        public static string NormalizeProcessSmallAiRequestMode(string rawValue)
+        {
+            var value = (rawValue ?? string.Empty).Trim();
+            if (string.Equals(value, AppConfig.ProcessSmallAiRequestModeQueued, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "queue", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "serial", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "sequential", StringComparison.OrdinalIgnoreCase))
+            {
+                return AppConfig.ProcessSmallAiRequestModeQueued;
+            }
+
+            return AppConfig.ProcessSmallAiRequestModeParallel;
+        }
+
+        public static bool ShouldRunProcessSmallAiRequestsInParallel(AppConfig cfg = null)
+        {
+            var current = cfg ?? _current;
+            if (current == null)
+                current = Load();
+
+            return string.Equals(
+                NormalizeProcessSmallAiRequestMode(current?.ProcessSmallAiRequestMode),
+                AppConfig.ProcessSmallAiRequestModeParallel,
+                StringComparison.OrdinalIgnoreCase);
         }
 
         public static bool IsEnglishUi(AppConfig cfg = null)
