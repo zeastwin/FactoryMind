@@ -485,14 +485,30 @@ namespace EW_Assistant
             {
                 var backgrounds = new ProcessFactorBackgroundService().WarmUpDefault();
                 if (backgrounds.Count > 0)
-                    PostProgramInfo("关键因子背景信息已读取：" + backgrounds.Count + " 项。", "ok");
+                    PostProgramInfo("B2B 工艺知识已初始化：" + backgrounds.Count + " 项。", "ok");
             }
             catch (Exception ex)
             {
-                var message = "B2B工艺关键因子背景信息采集表是必需文件。请确认相对路径 docs\\B2B工艺关键因子背景信息采集表.xlsx 已存在且内容有效。\n\n" + ex.Message;
-                PostProgramInfo("读取关键因子背景信息失败：" + ex.Message, "warn");
-                MessageBox.Show(this, message, "关键因子背景信息缺失", MessageBoxButton.OK, MessageBoxImage.Warning);
+                var detail = SanitizeProcessKnowledgeMessage(ex.Message);
+                var message = "B2B 内部工艺知识配置不可用。请确认内置配置文件已存在且内容有效。\n\n" + detail;
+                PostProgramInfo("B2B 工艺知识初始化失败：" + detail, "warn");
+                MessageBox.Show(this, message, "内部工艺配置缺失", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+        }
+
+        private static string SanitizeProcessKnowledgeMessage(string text)
+        {
+            var value = (text ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(value))
+                return string.Empty;
+
+            value = value.Replace("B2B工艺关键因子背景信息采集表", "B2B 内部工艺知识配置");
+            value = value.Replace("B2B 工艺关键因子背景信息采集表", "B2B 内部工艺知识配置");
+            value = value.Replace("关键因子背景信息采集表", "内部工艺知识配置");
+            value = value.Replace("背景信息采集表", "内部工艺知识配置");
+            value = value.Replace("采集表", "配置文件");
+            value = value.Replace("背景表", "配置文件");
+            return value;
         }
 
         private async void MainWindow_Loaded(object sender, RoutedEventArgs e)

@@ -1937,22 +1937,16 @@
 	                                            <RowDefinition Height="Auto"/>
 	                                        </Grid.RowDefinitions>
 
-	                                        <DockPanel>
-	                                            <Button Content="编辑标准"
-	                                                    DockPanel.Dock="Right"
-	                                                    Style="{StaticResource DateRangeQuickButtonStyle}"
-	                                                    Click="OpenKeyFactorsPopupButton_Click"/>
-	                                            <StackPanel>
-	                                                <TextBlock Text="关键影响因素"
-	                                                           Foreground="#0F172A"
-	                                                           FontSize="18"
-	                                                           FontWeight="SemiBold"/>
-	                                                <TextBlock Text="当前文件命中的因子数据"
-	                                                           Margin="0,4,0,0"
-	                                                           Foreground="#64748B"
-	                                                           FontSize="12"/>
-	                                            </StackPanel>
-	                                        </DockPanel>
+		                                        <StackPanel>
+		                                            <TextBlock Text="AI 关键判断"
+		                                                       Foreground="#0F172A"
+		                                                       FontSize="18"
+		                                                       FontWeight="SemiBold"/>
+		                                            <TextBlock Text="当前文件形成的关注项与证据摘要"
+		                                                       Margin="0,4,0,0"
+		                                                       Foreground="#64748B"
+		                                                       FontSize="12"/>
+		                                        </StackPanel>
 
 	                                        <ItemsControl Grid.Row="2" ItemsSource="{Binding B2BKeyFactorFocusItems}">
 	                                            <ItemsControl.Style>
@@ -2042,9 +2036,9 @@
 	                                                    </Style.Triggers>
 	                                                </Style>
 	                                            </Border.Style>
-	                                            <TextBlock Text="当前文件未命中可展开分析的关键影响因子数据"
-	                                                       Foreground="#64748B"
-	                                                       FontSize="12"/>
+		                                            <TextBlock Text="当前文件暂未形成可展开的 AI 关注项"
+		                                                       Foreground="#64748B"
+		                                                       FontSize="12"/>
 	                                        </Border>
 
 	                                        <ContentControl Grid.Row="4"
@@ -2229,100 +2223,11 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <Button x:Name="KeyFactorsPopupAnchor"
-                        Grid.Row="0"
-                        Content="关键影响因素"
-                        HorizontalAlignment="Stretch"
-                        Style="{StaticResource OutlineActionButtonStyle}"
-                        Click="OpenKeyFactorsPopupButton_Click"/>
-
-                <primitives:Popup x:Name="KeyFactorsPopup"
-                                  PlacementTarget="{Binding ElementName=KeyFactorsPopupAnchor}"
-                                  Placement="Left"
-                                  HorizontalOffset="-8"
-                                  AllowsTransparency="True"
-                                  PopupAnimation="Fade"
-                                  StaysOpen="False">
-	                    <Border Width="620"
-	                            MaxHeight="460"
-	                            Padding="14"
-	                            Background="White"
-	                            BorderBrush="Transparent"
-	                            BorderThickness="0"
-	                            CornerRadius="10">
-                        <Border.Effect>
-                            <DropShadowEffect Color="#33000000" BlurRadius="18" ShadowDepth="0" Opacity="0.28"/>
-                        </Border.Effect>
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
-                            </Grid.RowDefinitions>
-
-                            <DockPanel>
-                                <StackPanel DockPanel.Dock="Right"
-                                            Orientation="Horizontal">
-	                                    <Button Content="保存标准"
-	                                            Margin="0,0,8,0"
-	                                            Style="{StaticResource DateRangeQuickButtonStyle}"
-	                                            Click="SaveKeyFactorStandardsButton_Click"/>
-	                                    <Button Content="×"
-	                                            Style="{StaticResource BorderlessCloseButtonStyle}"
-	                                            Click="CloseKeyFactorsPopup_Click"/>
-	                                </StackPanel>
-                                <TextBlock Text="关键影响因素"
-                                           Style="{StaticResource SectionTitleStyle}"
-                                           VerticalAlignment="Center"/>
-                            </DockPanel>
-
-                            <DataGrid x:Name="KeyFactorsDataGrid"
-                                      Grid.Row="1"
-                                      Margin="0,12,0,0"
-                                      MaxHeight="390"
-                                      ItemsSource="{Binding KeyFactors}"
-                                      AutoGenerateColumns="False"
-                                      CanUserAddRows="False"
-                                      CanUserDeleteRows="False"
-                                      CanUserResizeRows="False"
-                                      IsReadOnly="False"
-                                      HeadersVisibility="Column"
-                                      GridLinesVisibility="Horizontal"
-                                      BorderBrush="#E5E7EB"
-                                      RowHeaderWidth="0"
-                                      Background="White"
-                                      AlternatingRowBackground="#F8FAFC">
-                                <DataGrid.Columns>
-                                    <DataGridTemplateColumn Header="影响因子"
-                                                            IsReadOnly="True"
-                                                            Width="1.05*">
-                                        <DataGridTemplateColumn.CellTemplate>
-                                            <DataTemplate>
-                                                <Grid Margin="0,2">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="4"/>
-                                                        <ColumnDefinition Width="8"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <Border Grid.Column="0"
-                                                            Background="{Binding HeatBrush}"
-                                                            CornerRadius="2"
-                                                            ToolTip="{Binding HeatText}"/>
-                                                    <TextBlock Grid.Column="2"
-                                                               Text="{Binding Factor}"
-                                                               VerticalAlignment="Center"
-                                                               Foreground="#111827"/>
-                                                </Grid>
-                                            </DataTemplate>
-                                        </DataGridTemplateColumn.CellTemplate>
-                                    </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="管控标准 / 参数"
-                                                        Width="1.7*"
-                                                        Binding="{Binding ControlStandard, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                        </Grid>
-                    </Border>
-                </primitives:Popup>
+	                <Button Grid.Row="0"
+	                        Content="AI 关键判断"
+	                        HorizontalAlignment="Stretch"
+	                        Style="{StaticResource OutlineActionButtonStyle}"
+	                        Click="OpenKeyFactorsDashboardButton_Click"/>
 
                 <Border Grid.Row="2" Style="{StaticResource PanelBorderStyle}">
                     <Grid>

@@ -313,17 +313,21 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
                 return;
 
             sb.AppendLine("<section class=\"card\">");
-            sb.AppendLine("<h2 class=\"section-title\">关键影响因素</h2>");
-            sb.AppendLine("<p class=\"section-sub\">仅列出当前数据已命中的因素，未命中的工艺库项不写入本报告。</p>");
+            sb.AppendLine("<h2 class=\"section-title\">AI 关键判断</h2>");
+            sb.AppendLine("<p class=\"section-sub\">展示当前数据形成的关注项、证据摘要和建议动作。</p>");
             sb.AppendLine("<div class=\"grid factor-grid\">");
             foreach (var factor in factors)
             {
                 sb.AppendLine("<article class=\"factor\" style=\"--accent:" + Encode(SafeColor(factor.ColorHex, "#64748B")) + "\">");
                 sb.AppendLine("<div class=\"factor-name\">" + Encode(factor.Factor) + "</div>");
+                if (!string.IsNullOrWhiteSpace(factor.FocusLevel))
+                    sb.AppendLine("<div class=\"factor-meta\">关注等级：" + Encode(factor.FocusLevel) + "</div>");
                 if (!string.IsNullOrWhiteSpace(factor.DataSummaryText))
                     sb.AppendLine("<div class=\"factor-meta\">" + Encode(factor.DataSummaryText) + "</div>");
                 if (!string.IsNullOrWhiteSpace(factor.EvidenceText))
                     sb.AppendLine("<div class=\"factor-evidence\">" + Encode(factor.EvidenceText) + "</div>");
+                if (!string.IsNullOrWhiteSpace(factor.ActionHint))
+                    sb.AppendLine("<div class=\"factor-evidence\">建议动作：" + Encode(factor.ActionHint) + "</div>");
                 sb.AppendLine("</article>");
             }
 
@@ -598,8 +602,10 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
     public sealed class ProcessAnalysisPdfKeyFactorItem
     {
         public string Factor { get; set; }
+        public string FocusLevel { get; set; }
         public string DataSummaryText { get; set; }
         public string EvidenceText { get; set; }
+        public string ActionHint { get; set; }
         public string ColorHex { get; set; }
     }
 

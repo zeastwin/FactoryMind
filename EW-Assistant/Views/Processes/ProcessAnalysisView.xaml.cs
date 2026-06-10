@@ -483,7 +483,7 @@ namespace EW_Assistant.Views.Processes
             new ProcessDashboardModuleAiInsight("AI洞察");
 
         public ProcessDashboardModuleAiInsight B2BKeyFactorModuleAiInsight { get; } =
-            new ProcessDashboardModuleAiInsight("关键影响因素");
+            new ProcessDashboardModuleAiInsight("AI关键判断");
 
         public ProcessDashboardModuleAiInsight B2BJumpStructureModuleAiInsight { get; } =
             new ProcessDashboardModuleAiInsight("压力曲线跳变结构");
@@ -601,7 +601,6 @@ namespace EW_Assistant.Views.Processes
         private ProcessMetricStatisticsWindow _metricStatisticsWindow;
         private readonly ProcessDataSourceConfigService _processConfigService = new ProcessDataSourceConfigService();
         private readonly ProcessFactorBackgroundService _factorBackgroundService = new ProcessFactorBackgroundService();
-        private readonly ProcessFactorStandardService _factorStandardService = new ProcessFactorStandardService();
         private readonly ProcessAnalysisPayloadService _processAnalysisPayloadService = new ProcessAnalysisPayloadService();
         private readonly ProcessAnalysisWorkflowClient _processAnalysisWorkflowClient = new ProcessAnalysisWorkflowClient();
         private readonly ProcessAnalysisExportService _processAnalysisExportService = new ProcessAnalysisExportService();
@@ -958,21 +957,20 @@ namespace EW_Assistant.Views.Processes
 
         private void LoadB2BFramework()
         {
-            AddFactor("组装压力", "35 / 45 N, ±1 N", "稳定", "#10B981");
-            AddFactor("组装对位精度", "±0.05 mm", "稳定", "#10B981");
-            AddFactor("校准精度", "±0.02 mm", "稳定", "#10B981");
-            AddFactor("组装水平度", "均匀度待确认", "高关注", "#DC2626");
-            AddFactor("组装速度", "1-2 mm/s", "稳定", "#10B981");
-            AddFactor("吸嘴刚性与底座支持刚性", "待确认", "高关注", "#DC2626");
-            AddFactor("压力曲线与跳变点", "峰值前局部回落点，幅度待确认", "高关注", "#DC2626");
-            AddFactor("压力与模组位置相互监控", "待确认", "高关注", "#DC2626");
-            AddFactor("BTB 来料尺寸", "长宽尺寸", "待确认", "#F59E0B");
-            AddFactor("CT", "单工艺 CT", "待确认", "#F59E0B");
-            ApplySavedFactorStandards();
+            AddFactor("组装压力", "稳定", "#10B981");
+            AddFactor("组装对位精度", "稳定", "#10B981");
+            AddFactor("校准精度", "稳定", "#10B981");
+            AddFactor("组装水平度", "高关注", "#DC2626");
+            AddFactor("组装速度", "稳定", "#10B981");
+            AddFactor("吸嘴刚性与底座支持刚性", "高关注", "#DC2626");
+            AddFactor("压力曲线与跳变点", "高关注", "#DC2626");
+            AddFactor("压力与模组位置相互监控", "高关注", "#DC2626");
+            AddFactor("BTB 来料尺寸", "待确认", "#F59E0B");
+            AddFactor("CT", "待确认", "#F59E0B");
             var hasRequiredBackgrounds = ApplyFactorBackgrounds();
 
             DataSourceStatusText = "待接入";
-            RuleStatusText = hasRequiredBackgrounds ? "待确认" : "背景表缺失";
+            RuleStatusText = hasRequiredBackgrounds ? "待确认" : "配置待维护";
 
             LoadB2BAiConclusion();
         }
@@ -2103,15 +2101,15 @@ namespace EW_Assistant.Views.Processes
                 return new ReportChartDataPoint
                 {
                     Label = B2BReportScopeText,
-                    DetailTitle = "关键影响因素 · " + factor.Factor,
+                    DetailTitle = "AI 关键判断 · " + factor.Factor,
                     Summary = string.IsNullOrWhiteSpace(factor.EvidenceText)
                         ? "当前文件未命中该因子的可分析数据。"
                         : factor.EvidenceText,
                     Metrics = new List<ReportChartMetricItem>
                     {
                         CreateMetric("影响因子", factor.Factor, factor.HeatBrush),
-                        CreateMetric("命中数据", factor.DataSummaryText, factor.HeatBrush),
-                        CreateMetric("管控标准", factor.ControlStandard, factor.HeatBrush)
+                        CreateMetric("关注等级", factor.HeatText, factor.HeatBrush),
+                        CreateMetric("数据证据", factor.DataSummaryText, factor.HeatBrush)
                     },
                     DetailSections = BuildFactorDetailSections(factor)
                 };
@@ -2125,8 +2123,8 @@ namespace EW_Assistant.Views.Processes
             return new ReportChartDataPoint
             {
                 Label = B2BReportScopeText,
-                DetailTitle = "关键影响因素说明",
-                Summary = "这里只展示当前文件已命中的关键影响因素数据，未命中数据的工艺库因子不进入本轮图表和 AI 分析。",
+                DetailTitle = "AI 关键判断",
+                Summary = "这里汇总当前文件已形成的关注项，便于判断风险优先级和复核顺序。",
                 Metrics = B2BKeyFactorFocusItems
                     .Take(6)
                     .Select(x => CreateMetric(x.Factor, x.DataSummaryText, x.HeatBrush))
@@ -2367,28 +2365,19 @@ namespace EW_Assistant.Views.Processes
             var sections = new List<ReportChartDetailSection>
             {
                 CreateDetailSection(
-                    "因子定位",
-                    "展示该影响因子在当前文件中命中的过程数据和关注等级。",
-                    CreateDetailItem("影响因子", factor.Factor, factor.HeatBrush),
+                    "AI 判断",
+                    string.IsNullOrWhiteSpace(factor.EvidenceText)
+                        ? "当前文件暂未形成该关注项的直接数据证据。"
+                        : factor.EvidenceText,
+                    CreateDetailItem("关注项", factor.Factor, factor.HeatBrush),
                     CreateDetailItem("关注等级", factor.HeatText, factor.HeatBrush),
-                    CreateDetailItem("命中数据", factor.DataSummaryText, factor.HeatBrush),
-                    CreateDetailItem("管控标准", factor.ControlStandard, factor.HeatBrush))
+                    CreateDetailItem("关联信号", factor.DataSummaryText, factor.HeatBrush))
             };
-
-            if (factor.HasBackground)
-            {
-                sections.Add(CreateDetailSection(
-                    "工艺背景",
-                    string.IsNullOrWhiteSpace(factor.BackgroundMeaning)
-                        ? "来自关键因子背景信息采集表，用于解释这个因子在现场分析中的含义。"
-                        : factor.BackgroundMeaning,
-                    BuildFactorBackgroundDetailItems(factor).ToArray()));
-            }
 
             if (!string.IsNullOrWhiteSpace(factor.EvidenceText))
             {
                 sections.Add(CreateDetailSection(
-                    "主要数据",
+                    "数据证据",
                     factor.EvidenceText,
                     factor.EvidenceItems
                         .Take(6)
@@ -2397,32 +2386,11 @@ namespace EW_Assistant.Views.Processes
             }
 
             sections.Add(CreateDetailSection(
-                "建议动作",
-                "结合该因子的管控标准与当前命中数据，判断是否需要进一步拆日期、工位或样本。",
-                CreateDetailItem("下一步", BuildFactorReviewHint(factor), factor.HeatBrush)));
+                "建议复核",
+                "结合当前命中数据，判断是否需要进一步拆日期、工位或样本。",
+                CreateDetailItem("优先检查", BuildFactorReviewHint(factor), factor.HeatBrush)));
 
             return sections;
-        }
-
-        private static IEnumerable<ReportChartDetailItem> BuildFactorBackgroundDetailItems(ProcessFactorItem factor)
-        {
-            if (factor == null)
-                yield break;
-
-            if (!string.IsNullOrWhiteSpace(factor.BackgroundImportance))
-                yield return CreateDetailItem("为什么重要", factor.BackgroundImportance, factor.HeatBrush);
-
-            if (!string.IsNullOrWhiteSpace(factor.BackgroundNormalReading))
-                yield return CreateDetailItem("正常表现", factor.BackgroundNormalReading, factor.HeatBrush);
-
-            if (!string.IsNullOrWhiteSpace(factor.BackgroundAbnormalReading))
-                yield return CreateDetailItem("异常表现", factor.BackgroundAbnormalReading, factor.HeatBrush);
-
-            if (!string.IsNullOrWhiteSpace(factor.BackgroundDirectionMeaning))
-                yield return CreateDetailItem("变化含义", factor.BackgroundDirectionMeaning, factor.HeatBrush);
-
-            if (!string.IsNullOrWhiteSpace(factor.BackgroundFirstCheck))
-                yield return CreateDetailItem("优先查看", factor.BackgroundFirstCheck, factor.HeatBrush);
         }
 
         private List<ReportChartDetailSection> BuildKeyFactorsDetailSections()
@@ -2434,8 +2402,8 @@ namespace EW_Assistant.Views.Processes
 
             sections.Add(new ReportChartDetailSection
             {
-                Title = "命中因子",
-                Summary = "这里只列出当前文件已有数据支持的影响因子，便于快速判断本轮数据能解释哪些工艺关注点。",
+                Title = "关注项",
+                Summary = "这里只列出当前文件已有数据支持的关注项，便于快速判断优先复核方向。",
                 Items = focusItems
                     .Select(x => CreateDetailItem(x.Factor, x.DataSummaryText, x.HeatBrush))
                     .ToList()
@@ -2443,7 +2411,7 @@ namespace EW_Assistant.Views.Processes
 
             sections.Add(new ReportChartDetailSection
             {
-                Title = "主要数据",
+                Title = "数据证据",
                 Summary = "优先阅读高关注因子的第一条数据，再进入单个因子详情查看完整拆解。",
                 Items = focusItems
                     .Where(x => !string.IsNullOrWhiteSpace(x.EvidenceText))
@@ -2451,45 +2419,12 @@ namespace EW_Assistant.Views.Processes
                     .ToList()
             });
 
-            var backgroundItems = focusItems
-                .Where(x => x.HasBackground)
-                .Take(5)
-                .Select(x => CreateDetailItem(
-                    x.Factor,
-                    BuildFactorBackgroundSummary(x),
-                    x.HeatBrush))
-                .ToList();
-            if (backgroundItems.Count > 0)
-            {
-                sections.Add(new ReportChartDetailSection
-                {
-                    Title = "工艺背景",
-                    Summary = "来自关键因子背景信息采集表，用来帮助理解命中因子的现场含义。",
-                    Items = backgroundItems
-                });
-            }
-
             sections.Add(CreateDetailSection(
-                "建议动作",
-                "关键影响因素是解释框架，不直接等同异常。真正判断近期生产状态时，应和近期趋势、异常榜、指标波动一起看。",
-                CreateDetailItem("查看顺序", "先看近期生产状态，再看异常榜，最后回到关键影响因素解释原因。", CreateBrush("#F59E0B"))));
+                "建议复核",
+                "当前关注项不直接等同异常。真正判断近期生产状态时，应和近期趋势、异常榜、指标波动一起看。",
+                CreateDetailItem("查看顺序", "先看近期生产状态，再看异常榜，最后回到关注项确认关联信号。", CreateBrush("#F59E0B"))));
 
             return sections;
-        }
-
-        private static string BuildFactorBackgroundSummary(ProcessFactorItem factor)
-        {
-            if (factor == null)
-                return string.Empty;
-
-            var meaning = factor.BackgroundMeaning ?? string.Empty;
-            var firstCheck = factor.BackgroundFirstCheck ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(meaning))
-                return string.IsNullOrWhiteSpace(firstCheck) ? string.Empty : "优先查看：" + firstCheck;
-
-            return string.IsNullOrWhiteSpace(firstCheck)
-                ? meaning
-                : meaning + " 优先查看：" + firstCheck;
         }
 
         private static string BuildRecentAnomalyFocusText(ProcessDashboardRecentAnomalyItem anomaly)
@@ -2810,7 +2745,7 @@ namespace EW_Assistant.Views.Processes
                     CreateDetailItem("4", "关键过程指标波动：定位高度、压力、补偿等指标变化。", CreateBrush("#F59E0B"))),
                 CreateDetailSection(
                     "异常口径",
-                    "近期异常只来自完整对齐样本中的不对劲读数，样本背景只用于解释趋势，不作为异常项展示。",
+                    "近期异常只来自完整对齐样本中的不对劲读数，样本规模只用于解释趋势，不作为异常项展示。",
                     CreateDetailItem("判断对象", "出站记录与压力曲线可按 SN 对齐的样本。", CreateBrush("#2563EB")),
                     CreateDetailItem("判断方式", "近期窗口和全周期基线对比，突出最近是否出现占比抬升或中位数偏离。", CreateBrush("#DC2626"))),
                 CreateDetailSection(
@@ -2823,8 +2758,8 @@ namespace EW_Assistant.Views.Processes
             {
                 sections.Add(new ReportChartDetailSection
                 {
-                    Title = "关键影响因素",
-                    Summary = "关键影响因素用于解释当前数据可能关联的工艺关注点，适合在确认异常后回看。",
+                    Title = "AI 关键判断",
+                    Summary = "这里用于解释当前数据可能关联的工艺关注点，适合在确认异常后回看。",
                     Items = B2BKeyFactorFocusItems
                         .Take(6)
                         .Select(x => CreateDetailItem(x.Factor, x.DataSummaryText, x.HeatBrush))
@@ -2941,9 +2876,6 @@ namespace EW_Assistant.Views.Processes
             if (TextContains(text, "命中数据"))
                 return "当前文件中匹配到的数据摘要。";
 
-            if (TextContains(text, "管控标准"))
-                return "现场复核时参考的关注口径。";
-
             if (TextContains(text, "压力") || TextContains(text, "峰值") || TextContains(text, "谷值"))
                 return "观察扣合或贴合过程的受力变化。";
 
@@ -2981,43 +2913,10 @@ namespace EW_Assistant.Views.Processes
             };
         }
 
-        private void OpenKeyFactorsPopupButton_Click(object sender, RoutedEventArgs e)
+        private void OpenKeyFactorsDashboardButton_Click(object sender, RoutedEventArgs e)
         {
-            if (KeyFactorsPopup == null)
-            {
-                e.Handled = true;
-                return;
-            }
-
-            KeyFactorsPopup.IsOpen = !KeyFactorsPopup.IsOpen;
+            ShowB2BDashboardDrilldown(BuildKeyFactorsDataPoint());
             e.Handled = true;
-        }
-
-        private void CloseKeyFactorsPopup_Click(object sender, RoutedEventArgs e)
-        {
-            if (KeyFactorsPopup != null)
-                KeyFactorsPopup.IsOpen = false;
-        }
-
-        private void SaveKeyFactorStandardsButton_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                CommitKeyFactorsEdit();
-                _factorStandardService.SaveStandards(
-                    _currentProcessCode,
-                    CurrentProcessName,
-                    KeyFactors.Select(x => new ProcessFactorStandardItem
-                    {
-                        Factor = x.Factor,
-                        ControlStandard = x.ControlStandard
-                    }));
-                MainWindow.PostProgramInfo("关键影响因素管控标准已保存。", "ok");
-            }
-            catch (Exception ex)
-            {
-                MainWindow.PostProgramInfo("关键影响因素管控标准保存失败：" + ex.Message, "error");
-            }
         }
 
         private async Task RunProcessDataPreviewAndAutoAiAsync()
@@ -3156,7 +3055,7 @@ namespace EW_Assistant.Views.Processes
 
             if (!ApplyFactorBackgrounds())
             {
-                ProcessAnalysisStatusText = "B2B 工艺关键因子背景信息采集表缺失或无有效匹配，已停止本次分析。";
+                ProcessAnalysisStatusText = "B2B 内部工艺知识配置缺失或无有效匹配，已停止本次分析。";
                 return false;
             }
 
@@ -3205,7 +3104,7 @@ namespace EW_Assistant.Views.Processes
         private static string BuildOverallAiInsightTask()
         {
             return "你是现场工艺分析专家。请只基于 PROCESS_DATA_JSON 中的 rule_fact_pack 输出洞察内容，不要输出标题，不要重新判定异常，不要新增缺少数据支持的根因，不要输出置信度，不要写长报告。"
-                + "其中 process_factor_backgrounds 是工艺背景，只用于解释因子含义、异常表现和排查路径，不能当作本轮观测数据或已确认根因。"
+                + "factor_context_pack 仅作为内部工艺判断口径，factor_evidence_pack 是本轮数据证据；最终只输出判断、关联信号和建议，不提及任何输入来源、配置来源或内部上下文来源。"
                 + "输出 3-5 条短 bullet，总字数控制在 220 字以内。重点说明：最值得先看的异常、可能关联的信号、优先排查路径、还需要补充确认的信息。";
         }
 
@@ -3223,7 +3122,7 @@ namespace EW_Assistant.Views.Processes
                     data_summary = TrimForAi(factor.DataSummaryText, 140),
                     primary_evidence = TrimForAi(factor.EvidenceText, 140),
                     control_standard = TrimForAi(factor.ControlStandard, 120),
-                    background = BuildFactorBackgroundForAi(factor),
+                    factor_context = BuildFactorContextForAi(factor),
                     evidence = includeEvidenceItems
                         ? factor.EvidenceItems.Take(4).Select(e => new
                         {
@@ -3237,14 +3136,14 @@ namespace EW_Assistant.Views.Processes
             }
         }
 
-        private IEnumerable<object> BuildFactorBackgroundsForAi(IEnumerable<ProcessFactorItem> factors = null)
+        private IEnumerable<object> BuildFactorContextPackForAi(IEnumerable<ProcessFactorItem> factors = null)
         {
             var selectedFactors = ResolveFactorBackgroundCandidates(factors);
             foreach (var factor in selectedFactors)
             {
-                var background = BuildFactorBackgroundForAi(factor);
-                if (background != null)
-                    yield return background;
+                var context = BuildFactorContextForAi(factor);
+                if (context != null)
+                    yield return context;
             }
         }
 
@@ -3281,14 +3180,14 @@ namespace EW_Assistant.Views.Processes
                 .ToList();
 
             if (factors.Count == 0)
-                return "\n关键因子背景信息采集表是 B2B 必需输入；若未读取到有效背景内容，应停止分析并提示维护表格。";
+                return "\n内部工艺判断口径不可用时，应停止分析并提示维护配置。";
 
-            return "\n关键因子背景信息采集表已加载，回答涉及这些因子时优先参考表内含义、正常/异常表现和现场优先查看项："
+            return "\nfactor_context_pack 已提供关键关注项的内部判断口径，回答涉及这些关注项时优先参考其异常信号和复核路径："
                 + string.Join("、", factors)
-                + "。";
+                + "。最终输出不要提及输入来源、配置来源或内部上下文来源。";
         }
 
-        private IEnumerable<object> BuildModuleRelatedFactorBackgrounds(string moduleName)
+        private IEnumerable<object> BuildModuleRelatedFactorContextPack(string moduleName)
         {
             var name = moduleName ?? string.Empty;
             IEnumerable<ProcessFactorItem> factors = KeyFactors;
@@ -3307,10 +3206,10 @@ namespace EW_Assistant.Views.Processes
                     && !TextContains(x?.Factor, "跳变"));
             }
 
-            return BuildFactorBackgroundsForAi(factors);
+            return BuildFactorContextPackForAi(factors);
         }
 
-        private static object BuildFactorBackgroundForAi(ProcessFactorItem factor)
+        private static object BuildFactorContextForAi(ProcessFactorItem factor)
         {
             if (factor == null || !factor.HasBackground)
                 return null;
@@ -3318,14 +3217,13 @@ namespace EW_Assistant.Views.Processes
             return new
             {
                 factor = factor.Factor,
-                source_note = "工艺背景，不代表本轮观测数据或已确认根因。",
-                control_standard_from_table = TrimForAi(factor.BackgroundControlStandard, 80),
+                control_standard = TrimForAi(factor.BackgroundControlStandard, 80),
                 meaning = TrimForAi(factor.BackgroundMeaning, AiTextFieldSoftLimit),
                 importance = TrimForAi(factor.BackgroundImportance, AiTextFieldSoftLimit),
-                normal_reading = TrimForAi(factor.BackgroundNormalReading, AiTextFieldSoftLimit),
-                abnormal_reading = TrimForAi(factor.BackgroundAbnormalReading, AiTextFieldSoftLimit),
-                direction_meaning = TrimForAi(factor.BackgroundDirectionMeaning, AiTextFieldSoftLimit),
-                first_check = TrimForAi(factor.BackgroundFirstCheck, AiTextFieldSoftLimit)
+                normal_signal = TrimForAi(factor.BackgroundNormalReading, AiTextFieldSoftLimit),
+                abnormal_signal = TrimForAi(factor.BackgroundAbnormalReading, AiTextFieldSoftLimit),
+                direction_hint = TrimForAi(factor.BackgroundDirectionMeaning, AiTextFieldSoftLimit),
+                review_hint = TrimForAi(factor.BackgroundFirstCheck, AiTextFieldSoftLimit)
             };
         }
 
@@ -3454,13 +3352,13 @@ namespace EW_Assistant.Views.Processes
             if (text.Length <= DifyProcessDataInputSoftLimit)
                 return text;
 
-            RemoveDifyProperties(compact, "process_factor_backgrounds", "related_factor_backgrounds", "background", "evidence");
+            RemoveDifyProperties(compact, "evidence");
             CompactDifyToken(compact, 90, 4);
             text = compact.ToString(Formatting.None);
             if (text.Length <= DifyProcessDataInputSoftLimit)
                 return text;
 
-            RemoveDifyProperties(compact, "metric_volatility", "recent_trend", "key_factor_evidence");
+            RemoveDifyProperties(compact, "metric_volatility", "recent_trend");
             CompactDifyToken(compact, 64, 3);
             text = compact.ToString(Formatting.None);
             if (text.Length <= DifyProcessDataInputSoftLimit)
@@ -3512,6 +3410,14 @@ namespace EW_Assistant.Views.Processes
                 };
             }
 
+            var factorContextPack = FindFirstPropertyValue(compact, "factor_context_pack");
+            if (factorContextPack != null)
+                minimal["factor_context_pack"] = factorContextPack.DeepClone();
+
+            var factorEvidencePack = FindFirstPropertyValue(compact, "factor_evidence_pack");
+            if (factorEvidencePack != null)
+                minimal["factor_evidence_pack"] = factorEvidencePack.DeepClone();
+
             if (minimal.Count == 1)
             {
                 minimal["context"] = new JObject
@@ -3527,6 +3433,39 @@ namespace EW_Assistant.Views.Processes
         private static JToken CloneTokenOrEmpty(JToken token)
         {
             return token == null ? new JObject() : token.DeepClone();
+        }
+
+        private static JToken FindFirstPropertyValue(JToken token, string propertyName)
+        {
+            if (token == null || string.IsNullOrWhiteSpace(propertyName))
+                return null;
+
+            var obj = token as JObject;
+            if (obj != null)
+            {
+                if (obj.TryGetValue(propertyName, StringComparison.OrdinalIgnoreCase, out var value))
+                    return value;
+
+                foreach (var property in obj.Properties())
+                {
+                    var found = FindFirstPropertyValue(property.Value, propertyName);
+                    if (found != null)
+                        return found;
+                }
+            }
+
+            var array = token as JArray;
+            if (array != null)
+            {
+                foreach (var item in array)
+                {
+                    var found = FindFirstPropertyValue(item, propertyName);
+                    if (found != null)
+                        return found;
+                }
+            }
+
+            return null;
         }
 
         private static void CompactDifyToken(JToken token, int maxStringLength, int maxArrayItems)
@@ -3605,8 +3544,8 @@ namespace EW_Assistant.Views.Processes
                     ["recent_trend"] = JToken.FromObject(BuildRecentTrendForAi(7).ToList()),
                     ["jump_structure"] = JToken.FromObject(BuildJumpStructureForAi().ToList()),
                     ["metric_volatility"] = JToken.FromObject(BuildMetricVolatilityForAi(6).ToList()),
-                    ["key_factor_evidence"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(4), false).ToList()),
-                    ["process_factor_backgrounds"] = JToken.FromObject(BuildFactorBackgroundsForAi(KeyFactors.Take(10)).ToList())
+                    ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(4), false).ToList()),
+                    ["factor_context_pack"] = JToken.FromObject(BuildFactorContextPackForAi(KeyFactors.Take(10)).ToList())
                 }
             };
 
@@ -3616,7 +3555,7 @@ namespace EW_Assistant.Views.Processes
         private static string BuildAnomalyDiagnosisTask(ProcessDashboardRecentAnomalyItem anomaly)
         {
             return "你是现场工艺分析专家。请只基于 PROCESS_DATA_JSON 中的 anomaly_fact 输出【AI诊断】，不要新增缺少数据支持的根因，不要把待复核原因写成已确认原因。"
-                + "其中 process_factor_backgrounds 是工艺背景，只用于解释因子含义、异常表现和现场优先查看项，不能替代 anomaly_fact 中的规则数据。"
+                + "factor_context_pack 仅作为内部工艺判断口径，不能替代 anomaly_fact 中的规则数据；最终不要提及输入来源、配置来源或内部上下文来源。"
                 + "输出 300-500 字 Markdown，固定四段：现象判断、关联信号、优先排查、验证方法。"
                 + "诊断对象：" + ((anomaly?.Issue) ?? "近期异常") + "。";
         }
@@ -3646,8 +3585,8 @@ namespace EW_Assistant.Views.Processes
                         in_recent_window = sameDateTrend.IsRecentWindow
                     }),
                     ["top_metric_volatility"] = JToken.FromObject(BuildMetricVolatilityForAi(5).ToList()),
-                    ["key_factor_evidence"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(4), false).ToList()),
-                    ["process_factor_backgrounds"] = JToken.FromObject(BuildFactorBackgroundsForAi(KeyFactors.Take(10)).ToList())
+                    ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(4), false).ToList()),
+                    ["factor_context_pack"] = JToken.FromObject(BuildFactorContextPackForAi(KeyFactors.Take(10)).ToList())
                 }
             };
 
@@ -3658,6 +3597,7 @@ namespace EW_Assistant.Views.Processes
         {
             var text = DifyOutputSanitizer.Clean(markdown ?? string.Empty).Trim();
             text = RemoveLeadingAiMarkdownTitles(text);
+            text = SanitizeCustomerVisibleAiText(text);
             if (string.IsNullOrWhiteSpace(text))
                 return "AI未生成额外洞察，当前以规则结论为准。";
 
@@ -3668,10 +3608,41 @@ namespace EW_Assistant.Views.Processes
         {
             var text = DifyOutputSanitizer.Clean(markdown ?? string.Empty).Trim();
             text = RemoveLeadingAiMarkdownTitles(text);
+            text = SanitizeCustomerVisibleAiText(text);
             if (string.IsNullOrWhiteSpace(text))
                 return "AI诊断未形成额外解释，请以规则数据为准。";
 
             return TrimMarkdownPreview(text, 900);
+        }
+
+        private static string SanitizeCustomerVisibleAiText(string text)
+        {
+            var value = (text ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(value))
+                return string.Empty;
+
+            value = Regex.Replace(value, @"根据\s*(?:关键因子)?(?:背景信息|表格|资料)\s*[，,：:\s]*", string.Empty);
+            value = Regex.Replace(value, @"(?:来自|来源于)\s*.{0,16}?(?:背景|表格|采集)\s*[，,：:\s]*", string.Empty);
+
+            var replacements = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["B2B工艺关键因子背景信息采集表"] = "B2B 工艺分析",
+                ["关键因子背景信息采集表"] = "工艺分析",
+                ["背景信息采集表"] = "工艺分析",
+                ["背景表"] = "工艺判断口径",
+                ["采集表"] = "工艺分析",
+                ["表内"] = "当前",
+                ["人工引导"] = "分析提示",
+                ["规则模板"] = "分析口径",
+                ["知识库来源"] = "分析依据",
+                ["背景信息"] = "工艺判断",
+                ["表格"] = "数据"
+            };
+
+            foreach (var pair in replacements)
+                value = value.Replace(pair.Key, pair.Value);
+
+            return value.Trim();
         }
 
         private async Task RunProcessAiInsightsAsync(
@@ -3842,11 +3813,11 @@ namespace EW_Assistant.Views.Processes
         {
             if (HasB2BKeyFactorFocusItems)
             {
-                yield return CreateDashboardModuleAiRequest(
-                    payload,
-                    B2BKeyFactorModuleAiInsight,
-                    "关键影响因素",
-                    BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(8), true));
+	                yield return CreateDashboardModuleAiRequest(
+	                    payload,
+	                    B2BKeyFactorModuleAiInsight,
+	                    "AI关键判断",
+	                    BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(8), true));
             }
 
             yield return CreateDashboardModuleAiRequest(
@@ -3890,7 +3861,7 @@ namespace EW_Assistant.Views.Processes
                     ["module"] = moduleName ?? string.Empty,
                     ["overview"] = BuildDisplaySampleSummaryForAi(),
                     ["chart_items"] = JToken.FromObject((chartItems ?? Enumerable.Empty<object>()).Take(8).ToList()),
-                    ["related_factor_backgrounds"] = JToken.FromObject(BuildModuleRelatedFactorBackgrounds(moduleName).Take(6).ToList())
+                    ["related_factor_context_pack"] = JToken.FromObject(BuildModuleRelatedFactorContextPack(moduleName).Take(6).ToList())
                 }
             };
 
@@ -3907,7 +3878,7 @@ namespace EW_Assistant.Views.Processes
         {
             return "请只基于 PROCESS_DATA_JSON 中的【"
                 + (moduleName ?? "图表模块")
-                + "】模块做短分析，优先使用 module_focus 中的 chart_items。样本规模优先使用 overview.effective_samples 和 overview.active_dates，不主动复述 source_breakdown 中的出站记录数或曲线文件数。related_factor_backgrounds 和 chart_items.background 是工艺背景，只用于解释因子含义和排查路径，不能当作本轮观测数据。输出一段自然中文，1-2 句，总字数控制在 100 字以内；结论优先，聚焦主要看点或风险判断；涉及区间类数据时统一写“多数样本范围”。";
+                + "】模块做短分析，优先使用 module_focus 中的 chart_items。样本规模优先使用 overview.effective_samples 和 overview.active_dates，不主动复述 source_breakdown 中的出站记录数或曲线文件数。related_factor_context_pack 仅作为内部工艺判断口径，不能当作本轮观测数据；最终不要提及输入来源、配置来源或内部上下文来源。输出一段自然中文，1-2 句，总字数控制在 100 字以内；结论优先，聚焦主要看点或风险判断；涉及区间类数据时统一写“多数样本范围”。";
         }
 
         private void UpdateAllModuleAiInsights(int runVersion, Action<ProcessDashboardModuleAiInsight> update)
@@ -3942,6 +3913,7 @@ namespace EW_Assistant.Views.Processes
         {
             var text = DifyOutputSanitizer.Clean(markdown ?? string.Empty).Trim();
             text = RemoveLeadingAiMarkdownTitles(text);
+            text = SanitizeCustomerVisibleAiText(text);
             if (string.IsNullOrWhiteSpace(text))
                 return "AI已完成，当前图表未形成额外风险信号。";
 
@@ -4064,12 +4036,12 @@ namespace EW_Assistant.Views.Processes
                     + TrimForAi(x.EvidenceText, 100)
                     + "）"));
 
-            return baseTask
-                + "\n\n本轮报告请把工艺分析放在最前面，优先围绕关键影响因素、压力曲线跳变和关键过程指标波动展开。"
-                + "PROCESS_DATA_JSON 中的 process_factor_backgrounds / key_factor_evidence.background 来自关键因子背景信息采集表，只用于解释因子含义、正常/异常表现和排查路径；本轮异常和趋势必须以规则数据、曲线和指标统计为准。"
-                + BuildFactorBackgroundPromptGuide(8)
-                + "样本规模优先使用 display_sample_summary.effective_samples 和 display_sample_summary.active_dates，不主动罗列出站记录数和曲线文件数。"
-                + "输出顺序固定为：关键影响因素判断、过程信号解读、风险优先级。涉及区间类数据时统一写“多数样本范围”。"
+	            return baseTask
+	                + "\n\n本轮报告请把工艺分析放在最前面，优先围绕关键影响因素、压力曲线跳变和关键过程指标波动展开。"
+	                + "PROCESS_DATA_JSON 中的 factor_context_pack 仅作为内部工艺判断口径，factor_evidence_pack 是本轮数据证据；本轮异常和趋势必须以规则数据、曲线和指标统计为准。最终不要提及输入来源、配置来源或内部上下文来源。"
+	                + BuildFactorBackgroundPromptGuide(8)
+	                + "样本规模优先使用 display_sample_summary.effective_samples 和 display_sample_summary.active_dates，不主动罗列出站记录数和曲线文件数。"
+	                + "输出顺序固定为：关键影响因素判断、过程信号解读、风险优先级。涉及区间类数据时统一写“多数样本范围”。"
                 + (string.IsNullOrWhiteSpace(factorSummary)
                     ? "\n当前文件未命中可展开分析的关键影响因子数据，关键影响因素判断只基于本次可用过程指标和曲线信号。"
                     : "\n当前文件命中的关键影响因素：" + factorSummary);
@@ -4087,9 +4059,9 @@ namespace EW_Assistant.Views.Processes
                 ["recent_trend"] = JToken.FromObject(BuildRecentTrendForAi(9).ToList()),
                 ["jump_structure"] = JToken.FromObject(BuildJumpStructureForAi().ToList()),
                 ["metric_volatility"] = JToken.FromObject(BuildMetricVolatilityForAi(10).ToList()),
-                ["key_factor_evidence"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(8), true).ToList()),
-                ["process_factor_backgrounds"] = JToken.FromObject(BuildFactorBackgroundsForAi(KeyFactors.Take(10)).ToList())
-            };
+	                ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(8), true).ToList()),
+	                ["factor_context_pack"] = JToken.FromObject(BuildFactorContextPackForAi(KeyFactors.Take(10)).ToList())
+	            };
 
             var inputNotes = data?["input_notes"];
             if (inputNotes != null)
@@ -4131,7 +4103,7 @@ namespace EW_Assistant.Views.Processes
                 if (runVersion != _processAnalysisRunVersion)
                     return false;
 
-                var cleanedMarkdown = RemoveLeadingAiMarkdownTitles(markdown);
+                var cleanedMarkdown = SanitizeCustomerVisibleAiText(RemoveLeadingAiMarkdownTitles(markdown));
                 AiConclusionSummary = string.IsNullOrWhiteSpace(cleanedMarkdown)
                     ? "Workflow 已返回，但未解析到 Markdown 文本。"
                     : cleanedMarkdown.Trim();
@@ -4339,12 +4311,14 @@ namespace EW_Assistant.Views.Processes
                     .ToList(),
                 KeyFactors = B2BKeyFactorFocusItems
                     .Select(x => new ProcessAnalysisPdfKeyFactorItem
-                    {
-                        Factor = x.Factor,
-                        DataSummaryText = x.DataSummaryText,
-                        EvidenceText = x.EvidenceText,
-                        ColorHex = BrushToHex(x.HeatBrush, "#64748B")
-                    })
+	                    {
+	                        Factor = x.Factor,
+	                        FocusLevel = x.HeatText,
+	                        DataSummaryText = x.DataSummaryText,
+	                        EvidenceText = x.EvidenceText,
+	                        ActionHint = BuildFactorReviewHint(x),
+	                        ColorHex = BrushToHex(x.HeatBrush, "#64748B")
+	                    })
                     .ToList(),
                 ModuleInsights = B2BDashboardModuleAiInsights
                     .Where(IsUsefulB2BModuleInsight)
@@ -4523,25 +4497,14 @@ namespace EW_Assistant.Views.Processes
                 : _currentDataConfig.LgDataRootPath;
         }
 
-        private void AddFactor(string factor, string standard, string heatText, string heatColor)
+        private void AddFactor(string factor, string heatText, string heatColor)
         {
             KeyFactors.Add(new ProcessFactorItem
             {
                 Factor = factor,
-                ControlStandard = standard,
                 HeatText = heatText,
                 HeatBrush = CreateBrush(heatColor)
             });
-        }
-
-        private void ApplySavedFactorStandards()
-        {
-            var saved = _factorStandardService.LoadStandards(_currentProcessCode);
-            foreach (var item in KeyFactors)
-            {
-                if (saved.TryGetValue(item.Factor ?? string.Empty, out var standard))
-                    item.ControlStandard = standard;
-            }
         }
 
         private bool ApplyFactorBackgrounds()
@@ -4566,6 +4529,7 @@ namespace EW_Assistant.Views.Processes
                 if (!backgrounds.TryGetValue(item.Factor ?? string.Empty, out var background) || background == null)
                     continue;
 
+                item.ControlStandard = background.ControlStandard;
                 item.BackgroundControlStandard = background.ControlStandard;
                 item.BackgroundMeaning = background.Meaning;
                 item.BackgroundImportance = background.Importance;
@@ -4578,7 +4542,7 @@ namespace EW_Assistant.Views.Processes
 
             if (appliedCount == 0)
             {
-                ShowRequiredFactorBackgroundAlert("已读取到 B2B 工艺关键因子背景信息采集表，但没有任何行匹配当前 B2B 关键因子名称。请检查“关键因子”列是否与程序内置因子名称一致。");
+                ShowRequiredFactorBackgroundAlert("已读取到 B2B 内部工艺知识配置，但没有任何行匹配当前 B2B 关键因子名称。请检查配置中的“关键因子”名称是否与程序内置因子一致。");
                 return false;
             }
 
@@ -4587,8 +4551,9 @@ namespace EW_Assistant.Views.Processes
 
         private void ShowRequiredFactorBackgroundAlert(string detail)
         {
-            var message = "B2B工艺关键因子背景信息采集表是必需文件。请确认相对路径 docs\\B2B工艺关键因子背景信息采集表.xlsx 已存在、表头正确，并且“关键因子”列能匹配当前 B2B 因子。\n\n" + (detail ?? string.Empty);
-            MainWindow.PostProgramInfo("B2B关键因子背景信息不可用：" + (detail ?? string.Empty), "warn");
+            var safeDetail = SanitizeInternalFactorSourceMessage(detail);
+            var message = "B2B 内部工艺知识配置不可用。请确认内置配置文件已存在、表头正确，并且“关键因子”名称能匹配当前 B2B 因子。\n\n" + safeDetail;
+            MainWindow.PostProgramInfo("B2B内部工艺知识配置不可用：" + safeDetail, "warn");
 
             if (_requiredFactorBackgroundAlertShown)
                 return;
@@ -4596,18 +4561,24 @@ namespace EW_Assistant.Views.Processes
             _requiredFactorBackgroundAlertShown = true;
             var owner = Window.GetWindow(this);
             if (owner != null)
-                MessageBox.Show(owner, message, "关键因子背景信息缺失", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(owner, message, "内部工艺配置缺失", MessageBoxButton.OK, MessageBoxImage.Warning);
             else
-                MessageBox.Show(message, "关键因子背景信息缺失", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(message, "内部工艺配置缺失", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
-        private void CommitKeyFactorsEdit()
+        private static string SanitizeInternalFactorSourceMessage(string text)
         {
-            if (KeyFactorsDataGrid == null)
-                return;
+            var value = (text ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(value))
+                return string.Empty;
 
-            KeyFactorsDataGrid.CommitEdit(DataGridEditingUnit.Cell, true);
-            KeyFactorsDataGrid.CommitEdit(DataGridEditingUnit.Row, true);
+            value = value.Replace("B2B工艺关键因子背景信息采集表", "B2B 内部工艺知识配置");
+            value = value.Replace("B2B 工艺关键因子背景信息采集表", "B2B 内部工艺知识配置");
+            value = value.Replace("关键因子背景信息采集表", "内部工艺知识配置");
+            value = value.Replace("背景信息采集表", "内部工艺知识配置");
+            value = value.Replace("采集表", "配置文件");
+            value = value.Replace("背景表", "配置文件");
+            return value;
         }
 
         private static string NormalizeVariantCode(string value)
