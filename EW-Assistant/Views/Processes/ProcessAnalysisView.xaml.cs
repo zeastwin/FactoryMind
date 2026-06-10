@@ -464,6 +464,15 @@ namespace EW_Assistant.Views.Processes
         public ObservableCollection<ProcessDashboardInsightItem> B2BReportInsights { get; } =
             new ObservableCollection<ProcessDashboardInsightItem>();
 
+        public ObservableCollection<ProcessBossSignalItem> B2BBossSignalItems { get; } =
+            new ObservableCollection<ProcessBossSignalItem>();
+
+        public ObservableCollection<ProcessBossActionItem> B2BBossActionItems { get; } =
+            new ObservableCollection<ProcessBossActionItem>();
+
+        public ObservableCollection<ProcessFactorItem> B2BBossFocusFactors { get; } =
+            new ObservableCollection<ProcessFactorItem>();
+
         public ObservableCollection<ProcessFactorItem> B2BKeyFactorFocusItems { get; } =
             new ObservableCollection<ProcessFactorItem>();
 
@@ -478,6 +487,20 @@ namespace EW_Assistant.Views.Processes
 
         public bool HasB2BRecentTrendItems =>
             B2BRecentTrendItems.Count > 0;
+
+        public string B2BBossHeadlineText
+        {
+            get => _b2BBossHeadlineText;
+            private set => SetProperty(ref _b2BBossHeadlineText, value ?? string.Empty, nameof(B2BBossHeadlineText));
+        }
+        private string _b2BBossHeadlineText = "--";
+
+        public string B2BBossSubHeadlineText
+        {
+            get => _b2BBossSubHeadlineText;
+            private set => SetProperty(ref _b2BBossSubHeadlineText, value ?? string.Empty, nameof(B2BBossSubHeadlineText));
+        }
+        private string _b2BBossSubHeadlineText = string.Empty;
 
         public ProcessDashboardModuleAiInsight B2BOverallAiInsight { get; } =
             new ProcessDashboardModuleAiInsight("AI洞察");
@@ -1283,12 +1306,17 @@ namespace EW_Assistant.Views.Processes
             B2BRecentConcernRateText = "--";
             B2BPeriodConcernRateText = "--";
             B2BRecentStatusBrush = Brushes.Transparent;
+            B2BBossHeadlineText = "--";
+            B2BBossSubHeadlineText = string.Empty;
             B2BRecentTrendItems.Clear();
             B2BRecentAnomalyItems.Clear();
             B2BTopRecentAnomalyItems.Clear();
             B2BJumpChartItems.Clear();
             B2BMetricChartItems.Clear();
             B2BReportInsights.Clear();
+            B2BBossSignalItems.Clear();
+            B2BBossActionItems.Clear();
+            B2BBossFocusFactors.Clear();
             B2BKeyFactorFocusItems.Clear();
             ClearB2BKeyFactorEvidence();
             OnPropertyChanged(nameof(HasB2BKeyFactorFocusItems));
@@ -1375,6 +1403,7 @@ namespace EW_Assistant.Views.Processes
 
             BuildMetricDashboardItems(data["process_metric_statistics"] as JArray);
             BuildB2BReportInsights(payload, uniqueSn, activeDates, requestedDates, normalJump, abnormalJump, missingJump, totalJump, recentWindow);
+            BuildB2BBossDashboardItems(uniqueSn, activeDates, requestedDates, normalJump, abnormalJump, missingJump, totalJump);
             PrepareB2BDashboardModuleAiInsights();
             B2BOverallAiInsight.Complete(BuildRuleBasedOverallInsightText());
             HasB2BReportDashboard = true;
@@ -1798,6 +1827,17 @@ namespace EW_Assistant.Views.Processes
                 && text.IndexOf(value, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
+        private static string FirstNonEmpty(params string[] values)
+        {
+            foreach (var value in values ?? Array.Empty<string>())
+            {
+                if (!string.IsNullOrWhiteSpace(value))
+                    return value.Trim();
+            }
+
+            return string.Empty;
+        }
+
         private static JObject ResolveProcessData(ProcessAnalysisPayload payload)
         {
             if (payload?.ProcessData != null)
@@ -1959,6 +1999,159 @@ namespace EW_Assistant.Views.Processes
             });
         }
 
+        private void BuildB2BBossDashboardItems(
+            int uniqueSn,
+            int activeDates,
+            int requestedDates,
+            int normalJump,
+            int abnormalJump,
+            int missingJump,
+            int totalJump)
+        {
+            B2BBossSignalItems.Clear();
+            B2BBossActionItems.Clear();
+            B2BBossFocusFactors.Clear();
+
+            var concernCount = abnormalJump + missingJump;
+            var anomalyCount = B2BRecentAnomalyItems.Count;
+            var status = string.IsNullOrWhiteSpace(B2BRecentStatusText) || B2BRecentStatusText == "--"
+                ? "已完成"
+                : B2BRecentStatusText;
+            var topAnomaly = B2BRecentAnomalyItems.FirstOrDefault();
+            var topFactor = B2BKeyFactorFocusItems.FirstOrDefault();
+            var statusBrush = B2BRecentStatusBrush ?? CreateBrush("#64748B");
+            var hasPriorityRisk = anomalyCount > 0 || concernCount > 0;
+
+            if (anomalyCount > 0)
+            {
+                B2BBossHeadlineText = "已识别需优先复核的工艺信号";
+                B2BBossSubHeadlineText = FirstNonEmpty(
+                    topAnomaly?.Evidence,
+                    topAnomaly?.ActionHint,
+                    B2BRecentStatusDetailText,
+                    "AI 已从近期完整样本中聚合出风险优先级和复核路径。");
+            }
+            else if (concernCount > 0)
+            {
+                B2BBossHeadlineText = "压力曲线存在关注信号";
+                B2BBossSubHeadlineText = "异常跳变和未出现有效跳变共 "
+                    + FormatCount(concernCount)
+                    + " 条，建议按日期、工位和曲线样本继续复核。";
+            }
+            else
+            {
+                B2BBossHeadlineText = TextContains(status, "平稳") || TextContains(status, "稳定")
+                    ? "当前工艺状态整体平稳"
+                    : "AI 已完成本轮工艺判断";
+                B2BBossSubHeadlineText = FirstNonEmpty(
+                    B2BRecentStatusDetailText,
+                    "本轮已完成有效样本、压力曲线、过程指标和关键因子的联合分析。");
+            }
+
+            B2BBossSignalItems.Add(new ProcessBossSignalItem
+            {
+                Title = "AI 判断",
+                Value = status,
+                Detail = FirstNonEmpty(B2BRecentStatusDetailText, "聚合近期完整生产日后形成的总体判断。"),
+                DetailTag = "recent_status",
+                AccentBrush = statusBrush,
+                BackgroundBrush = CreateBrush(hasPriorityRisk ? "#FFF7ED" : "#F0FDF4"),
+                BorderBrush = CreateBrush(hasPriorityRisk ? "#FDBA74" : "#86EFAC")
+            });
+
+            B2BBossSignalItems.Add(new ProcessBossSignalItem
+            {
+                Title = "风险关注",
+                Value = anomalyCount > 0 ? FormatCount(anomalyCount) + " 项" : "未突出",
+                Detail = anomalyCount > 0
+                    ? FirstNonEmpty(topAnomaly?.Issue, topAnomaly?.Evidence, "近期存在可展开复核的风险项。")
+                    : "近期完整样本未形成高优先级异常榜。",
+                DetailTag = "recent_status",
+                AccentBrush = anomalyCount > 0 ? topAnomaly.SeverityBrush : CreateBrush("#10B981"),
+                BackgroundBrush = CreateBrush(anomalyCount > 0 ? "#FEF2F2" : "#ECFDF5"),
+                BorderBrush = CreateBrush(anomalyCount > 0 ? "#FCA5A5" : "#A7F3D0")
+            });
+
+            B2BBossSignalItems.Add(new ProcessBossSignalItem
+            {
+                Title = "可信样本",
+                Value = FormatCount(uniqueSn),
+                Detail = "覆盖 " + FormatDateCoverage(activeDates, requestedDates) + "，只统计出站记录和压力曲线均可对齐的 SN。",
+                DetailTag = "recent_status",
+                AccentBrush = CreateBrush("#2563EB"),
+                BackgroundBrush = CreateBrush("#EFF6FF"),
+                BorderBrush = CreateBrush("#BFDBFE")
+            });
+
+            B2BBossSignalItems.Add(new ProcessBossSignalItem
+            {
+                Title = "证据链",
+                Value = B2BKeyFactorFocusItems.Count > 0
+                    ? FormatCount(B2BKeyFactorFocusItems.Count) + " 个抓手"
+                    : "待展开",
+                Detail = topFactor == null
+                    ? "当前未形成可展开的关键抓手，仍可从曲线结构和过程指标复盘。"
+                    : topFactor.Factor + " · " + FirstNonEmpty(topFactor.DataSummaryText, topFactor.EvidenceText),
+                DetailTag = "key_factors",
+                AccentBrush = topFactor?.HeatBrush ?? CreateBrush("#0F766E"),
+                BackgroundBrush = CreateBrush("#F0FDFA"),
+                BorderBrush = CreateBrush("#99F6E4")
+            });
+
+            foreach (var factor in B2BKeyFactorFocusItems.Take(6))
+                B2BBossFocusFactors.Add(factor);
+
+            var step = 1;
+            foreach (var anomaly in B2BTopRecentAnomalyItems.Take(3))
+            {
+                B2BBossActionItems.Add(new ProcessBossActionItem
+                {
+                    StepText = step.ToString(CultureInfo.InvariantCulture),
+                    Title = anomaly.Issue,
+                    Detail = FirstNonEmpty(anomaly.ActionHint, BuildRecentAnomalyFocusText(anomaly), anomaly.Evidence),
+                    MetaText = anomaly.DateText + " · " + anomaly.Severity,
+                    AccentBrush = anomaly.SeverityBrush,
+                    BackgroundBrush = anomaly.CardBackgroundBrush,
+                    BorderBrush = anomaly.CardBorderBrush,
+                    SourceItem = anomaly
+                });
+                step++;
+            }
+
+            foreach (var factor in B2BKeyFactorFocusItems.Take(Math.Max(0, 3 - B2BBossActionItems.Count)))
+            {
+                B2BBossActionItems.Add(new ProcessBossActionItem
+                {
+                    StepText = step.ToString(CultureInfo.InvariantCulture),
+                    Title = "复核 " + factor.Factor,
+                    Detail = BuildFactorReviewHint(factor),
+                    MetaText = FirstNonEmpty(factor.DataSummaryText, factor.HeatText),
+                    AccentBrush = factor.HeatBrush,
+                    BackgroundBrush = CreateBrush("#F8FAFC"),
+                    BorderBrush = CreateBrush("#CBD5E1"),
+                    SourceItem = factor
+                });
+                step++;
+            }
+
+            if (B2BBossActionItems.Count == 0)
+            {
+                B2BBossActionItems.Add(new ProcessBossActionItem
+                {
+                    StepText = "1",
+                    Title = "保持当前稳定基线",
+                    Detail = "本轮未形成高优先风险项，可把当前周期作为后续异常对比基线。",
+                    MetaText = totalJump > 0
+                        ? "正常跳变 " + FormatPercent(normalJump * 100.0 / totalJump)
+                        : "等待更多曲线样本",
+                    AccentBrush = CreateBrush("#10B981"),
+                    BackgroundBrush = CreateBrush("#F0FDF4"),
+                    BorderBrush = CreateBrush("#86EFAC"),
+                    SourceItem = null
+                });
+            }
+        }
+
         private void OpenB2BDashboardDetail_Click(object sender, MouseButtonEventArgs e)
         {
             var tag = (sender as FrameworkElement)?.Tag as string;
@@ -1993,6 +2186,15 @@ namespace EW_Assistant.Views.Processes
 
         private ReportChartDataPoint BuildB2BDashboardItemDataPoint(object item)
         {
+            var bossAction = item as ProcessBossActionItem;
+            if (bossAction != null)
+            {
+                if (bossAction.SourceItem != null && !ReferenceEquals(bossAction.SourceItem, bossAction))
+                    return BuildB2BDashboardItemDataPoint(bossAction.SourceItem);
+
+                return BuildDashboardOverviewDataPoint();
+            }
+
             var recentTrend = item as ProcessDashboardRecentTrendItem;
             if (recentTrend != null)
             {
@@ -5230,6 +5432,29 @@ namespace EW_Assistant.Views.Processes
     {
         DateRange = 0,
         FullRange = 1
+    }
+
+    public sealed class ProcessBossSignalItem
+    {
+        public string Title { get; set; } = string.Empty;
+        public string Value { get; set; } = string.Empty;
+        public string Detail { get; set; } = string.Empty;
+        public string DetailTag { get; set; } = string.Empty;
+        public Brush AccentBrush { get; set; } = Brushes.Transparent;
+        public Brush BackgroundBrush { get; set; } = Brushes.White;
+        public Brush BorderBrush { get; set; } = Brushes.Transparent;
+    }
+
+    public sealed class ProcessBossActionItem
+    {
+        public string StepText { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public string Detail { get; set; } = string.Empty;
+        public string MetaText { get; set; } = string.Empty;
+        public Brush AccentBrush { get; set; } = Brushes.Transparent;
+        public Brush BackgroundBrush { get; set; } = Brushes.White;
+        public Brush BorderBrush { get; set; } = Brushes.Transparent;
+        public object SourceItem { get; set; }
     }
 
     public sealed class ProcessDashboardJumpItem
