@@ -357,7 +357,10 @@
                                                                             Background="{Binding SoftBrush}"
                                                                             BorderBrush="#E2E8F0"
                                                                             BorderThickness="1"
-                                                                            CornerRadius="8">
+                                                                            CornerRadius="8"
+                                                                            Cursor="{Binding CardCursor}"
+                                                                            ToolTip="查看异常明细"
+                                                                            MouseLeftButtonUp="DetailItemCard_MouseLeftButtonUp">
                                                                         <StackPanel>
                                                                             <DockPanel LastChildFill="True">
                                                                                 <TextBlock Text="{Binding Name}"
@@ -566,9 +569,12 @@
                                                     </WrapPanel>
                                                     <DataGrid Margin="0,12,0,0"
                                                               ItemsSource="{Binding Rows}"
+                                                              SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
                                                               AutoGenerateColumns="False"
                                                               IsReadOnly="True"
                                                               CanUserAddRows="False"
+                                                              SelectionMode="Single"
+                                                              SelectionUnit="FullRow"
                                                               HeadersVisibility="Column"
                                                               BorderBrush="#E5EAF1"
                                                               BorderThickness="1"
@@ -579,6 +585,22 @@
                                                               RowHeight="32"
                                                               Visibility="{Binding HasRows, Converter={StaticResource BoolToVisibilityConverter}}">
                                                         <DataGrid.Columns>
+                                                            <DataGridTemplateColumn Header="标记" Width="112">
+                                                                <DataGridTemplateColumn.CellTemplate>
+                                                                    <DataTemplate>
+                                                                        <Border Padding="7,2"
+                                                                                HorizontalAlignment="Left"
+                                                                                Background="{Binding MarkerBrush}"
+                                                                                CornerRadius="7"
+                                                                                Visibility="{Binding HasMarkerText, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                                            <TextBlock Text="{Binding MarkerText}"
+                                                                                       Foreground="White"
+                                                                                       FontSize="11"
+                                                                                       FontWeight="SemiBold"/>
+                                                                        </Border>
+                                                                    </DataTemplate>
+                                                                </DataGridTemplateColumn.CellTemplate>
+                                                            </DataGridTemplateColumn>
                                                             <DataGridTextColumn Header="样本" Binding="{Binding Sample}" Width="84"/>
                                                             <DataGridTextColumn Header="工位" Binding="{Binding Station}" Width="86"/>
                                                             <DataGridTextColumn Header="信号" Binding="{Binding Signal}" Width="*"/>
@@ -586,6 +608,83 @@
                                                             <DataGridTextColumn Header="基线" Binding="{Binding Baseline}" Width="150"/>
                                                         </DataGrid.Columns>
                                                     </DataGrid>
+                                                    <Border Margin="0,12,0,0"
+                                                            Padding="10"
+                                                            Background="#FAFBFD"
+                                                            BorderBrush="#E5EAF1"
+                                                            BorderThickness="1"
+                                                            CornerRadius="8"
+                                                            Visibility="{Binding HasSelectedRowCurve, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <StackPanel>
+                                                            <DockPanel>
+                                                                <Border DockPanel.Dock="Left"
+                                                                        Width="4"
+                                                                        Margin="0,1,10,1"
+                                                                        Background="{Binding AccentBrush}"
+                                                                        CornerRadius="2"/>
+                                                                <StackPanel>
+                                                                    <TextBlock Text="{Binding SelectedCurveTitle}"
+                                                                               Foreground="#0F172A"
+                                                                               FontSize="14"
+                                                                               FontWeight="SemiBold"/>
+                                                                    <TextBlock Text="{Binding SelectedCurveSummary}"
+                                                                               Margin="0,4,0,0"
+                                                                               Foreground="#64748B"
+                                                                               FontSize="11"
+                                                                               TextWrapping="Wrap"/>
+                                                                </StackPanel>
+                                                            </DockPanel>
+                                                            <Canvas Width="520"
+                                                                    Height="230"
+                                                                    Margin="0,10,0,0"
+                                                                    ClipToBounds="True">
+                                                                <Rectangle Width="520"
+                                                                           Height="230"
+                                                                           Fill="#FFFFFF"
+                                                                           RadiusX="6"
+                                                                           RadiusY="6"/>
+                                                                <Line X1="54" Y1="24" X2="54" Y2="178" Stroke="#94A3B8" StrokeThickness="1"/>
+                                                                <Line X1="54" Y1="178" X2="500" Y2="178" Stroke="#94A3B8" StrokeThickness="1"/>
+                                                                <Line X1="54" Y1="126" X2="500" Y2="126" Stroke="#E2E8F0" StrokeThickness="1" StrokeDashArray="2,3"/>
+                                                                <Line X1="54" Y1="75" X2="500" Y2="75" Stroke="#E2E8F0" StrokeThickness="1" StrokeDashArray="2,3"/>
+                                                                <Polyline Points="{Binding SelectedCurvePointCollection}"
+                                                                          Stroke="{Binding AccentBrush}"
+                                                                          StrokeThickness="2.2"
+                                                                          StrokeLineJoin="Round"/>
+                                                                <Ellipse Width="10"
+                                                                         Height="10"
+                                                                         Fill="#DC2626"
+                                                                         Stroke="White"
+                                                                         StrokeThickness="1.5"
+                                                                         Canvas.Left="{Binding SelectedMaxMarkerLeft}"
+                                                                         Canvas.Top="{Binding SelectedMaxMarkerTop}"
+                                                                         Visibility="{Binding HasSelectedMaxMarker, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                                                <Ellipse Width="10"
+                                                                         Height="10"
+                                                                         Fill="#F59E0B"
+                                                                         Stroke="White"
+                                                                         StrokeThickness="1.5"
+                                                                         Canvas.Left="{Binding SelectedJumpMarkerLeft}"
+                                                                         Canvas.Top="{Binding SelectedJumpMarkerTop}"
+                                                                         Visibility="{Binding HasSelectedJumpMarker, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                                                <TextBlock Text="{Binding SelectedPressureMaxLabel}" Canvas.Left="4" Canvas.Top="16" Width="46" TextAlignment="Right" Foreground="#64748B" FontSize="11"/>
+                                                                <TextBlock Text="{Binding SelectedPressureMinLabel}" Canvas.Left="4" Canvas.Top="168" Width="46" TextAlignment="Right" Foreground="#64748B" FontSize="11"/>
+                                                                <TextBlock Text="{Binding SelectedAxisMinLabel}" Canvas.Left="48" Canvas.Top="188" Foreground="#64748B" FontSize="11"/>
+                                                                <TextBlock Text="{Binding SelectedAxisMaxLabel}" Canvas.Left="466" Canvas.Top="188" Foreground="#64748B" FontSize="11"/>
+                                                            </Canvas>
+                                                            <Border Margin="0,8,0,0"
+                                                                    Padding="8,4"
+                                                                    HorizontalAlignment="Left"
+                                                                    Background="#F8FAFC"
+                                                                    CornerRadius="8"
+                                                                    Visibility="{Binding HasSelectedJumpText, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                                <TextBlock Text="{Binding SelectedJumpText}"
+                                                                           Foreground="#334155"
+                                                                           FontSize="12"
+                                                                           FontWeight="SemiBold"/>
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </Border>
                                                 </StackPanel>
                                             </Border>
                                         </DataTemplate>

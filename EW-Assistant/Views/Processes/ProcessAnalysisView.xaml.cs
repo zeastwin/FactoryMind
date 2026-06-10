@@ -2270,21 +2270,15 @@ namespace EW_Assistant.Views.Processes
             var recentAnomaly = item as ProcessDashboardRecentAnomalyItem;
             if (recentAnomaly != null)
             {
-                var trend = B2BRecentTrendItems
-                    .FirstOrDefault(x => string.Equals(x.DateText, recentAnomaly.DateText, StringComparison.OrdinalIgnoreCase));
                 return new ReportChartDataPoint
                 {
                     Label = B2BReportScopeText,
                     DetailTitle = "近期异常 · " + recentAnomaly.Issue,
-                    Summary = "这条异常来自近期完整对齐样本。优先看数据中的样本量、占比和全周期基线差异。",
-                    Metrics = new List<ReportChartMetricItem>
-                    {
-                        CreateMetric("日期", recentAnomaly.DateText, recentAnomaly.SeverityBrush),
-                        CreateMetric("维度", recentAnomaly.Dimension, recentAnomaly.SeverityBrush),
-                        CreateMetric("等级", recentAnomaly.Severity, recentAnomaly.SeverityBrush)
-                    },
+                    Summary = string.Empty,
+                    SuppressCoreJudgement = true,
+                    SuppressAiAnalysis = true,
                     EvidenceItems = BuildRecentAnomalyEvidenceItems(recentAnomaly),
-                    DetailSections = BuildRecentAnomalyDetailSections(recentAnomaly, trend)
+                    DetailSections = BuildRecentAnomalyDetailSections(recentAnomaly)
                 };
             }
 
@@ -2381,9 +2375,7 @@ namespace EW_Assistant.Views.Processes
             };
         }
 
-        private List<ReportChartDetailSection> BuildRecentAnomalyDetailSections(
-            ProcessDashboardRecentAnomalyItem anomaly,
-            ProcessDashboardRecentTrendItem trend)
+        private List<ReportChartDetailSection> BuildRecentAnomalyDetailSections(ProcessDashboardRecentAnomalyItem anomaly)
         {
             if (anomaly == null)
                 return new List<ReportChartDetailSection>();
@@ -2391,48 +2383,18 @@ namespace EW_Assistant.Views.Processes
             var sections = new List<ReportChartDetailSection>
             {
                 CreateDetailSection(
-                    "异常结论",
-                    "先确认异常对象、发生日期和风险等级，再进入数据拆解。",
+                    "数据拆解",
+                    "这张小卡片来自完整对齐样本的本地统计，重点看发生日期、异常对象、当前值、样本量和全周期基线差异。",
                     CreateDetailItem("发生日期", anomaly.DateText, anomaly.SeverityBrush),
                     CreateDetailItem("异常维度", anomaly.Dimension, anomaly.SeverityBrush),
                     CreateDetailItem("异常项", anomaly.Issue, anomaly.SeverityBrush),
-                    CreateDetailItem("风险等级", anomaly.Severity, anomaly.SeverityBrush)),
-                CreateDetailSection(
-                    "数据拆解",
-                    "数据来自完整对齐样本的本地统计，重点看样本量、异常占比和全周期基线差异。",
+                    CreateDetailItem("风险等级", anomaly.Severity, anomaly.SeverityBrush),
                     CreateDetailItem("当前值", string.IsNullOrWhiteSpace(anomaly.CurrentValueText) ? anomaly.Evidence : anomaly.CurrentValueText, anomaly.SeverityBrush),
                     CreateDetailItem("全周期基线", anomaly.BaselineText, anomaly.SeverityBrush),
                     CreateDetailItem("样本量", anomaly.SampleText, anomaly.SeverityBrush),
                     CreateDetailItem("关注对象", anomaly.FocusObjectText, anomaly.SeverityBrush),
                     CreateDetailItem("统计依据", anomaly.Evidence, anomaly.SeverityBrush))
             };
-
-            if (trend != null)
-            {
-                sections.Add(CreateDetailSection(
-                    "当天趋势位置",
-                    "用于把这条异常放回当天趋势中理解。",
-                    CreateDetailItem("当天关注率", trend.ConcernRateText, trend.BarBrush),
-                    CreateDetailItem("当天样本", trend.SampleText, trend.BarBrush),
-                    CreateDetailItem("近期窗口", trend.IsRecentWindow ? "属于最近完整生产日窗口" : "不属于最近窗口", trend.BarBrush)));
-            }
-
-            sections.Add(CreateDetailSection(
-                "建议动作",
-                "建议先做定向复核，再决定是否进入现场排查或工艺复盘。",
-                CreateDetailItem("优先排查", BuildRecentAnomalyFocusText(anomaly), anomaly.SeverityBrush),
-                CreateDetailItem("建议动作", string.IsNullOrWhiteSpace(anomaly.ActionHint) ? "结合该日期批次、工位和现场记录确认异常是否持续。" : anomaly.ActionHint, anomaly.SeverityBrush),
-                CreateDetailItem("复核顺序", BuildRecentAnomalyReviewOrder(anomaly), anomaly.SeverityBrush)));
-
-            sections.Add(new ReportChartDetailSection
-            {
-                Title = "AI诊断",
-                Summary = string.IsNullOrWhiteSpace(anomaly.AiDiagnosisText)
-                    ? "AI诊断正在基于规则数据生成；当前先按上方数据执行复核。"
-                    : anomaly.AiDiagnosisText,
-                IsWide = true,
-                Items = new List<ReportChartDetailItem>()
-            });
 
             return sections;
         }
@@ -2443,27 +2405,37 @@ namespace EW_Assistant.Views.Processes
             if (anomaly == null || anomaly.SampleEvidenceItems.Count == 0)
                 return result;
 
-            foreach (var sample in anomaly.SampleEvidenceItems
-                .Where(x => string.Equals(x.SourceType, "pressure_curve", StringComparison.OrdinalIgnoreCase)
-                    && x.CurvePoints.Count >= 2)
-                .Take(3))
+            var pressureSamples = anomaly.SampleEvidenceItems
+                .Where(x => string.Equals(x.SourceType, "pressure_curve", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (pressureSamples.Count > 0)
             {
                 result.Add(new ReportChartEvidenceItem
                 {
-                    Kind = "pressure_curve",
-                    Title = BuildPressureEvidenceTitle(sample),
-                    Summary = BuildPressureEvidenceSummary(sample),
-                    Signal = sample.Signal,
-                    Station = sample.Station,
-                    ValueText = sample.ValueText,
-                    JumpAxis = TryParseNullableDouble(sample.JumpAxisText),
-                    JumpPressure = TryParseNullableDouble(sample.JumpPressureText),
+                    Kind = "pressure_anomaly_samples",
+                    Title = "异常样本清单",
+                    Summary = "列出本异常命中的全部压力曲线样本；标记列用于区分异常跳变和未出现有效跳变。",
+                    Signal = anomaly.Issue,
                     AccentBrush = anomaly.SeverityBrush,
-                    CurvePoints = sample.CurvePoints
-                        .Select(x => new ReportChartEvidencePoint
+                    Rows = pressureSamples
+                        .Select((x, index) => new ReportChartEvidenceRow
                         {
-                            Axis = x.Axis,
-                            Pressure = x.Pressure
+                            Sample = "样本 " + (index + 1).ToString(CultureInfo.InvariantCulture),
+                            Station = FormatEvidenceStation(x.Station),
+                            Signal = x.Signal,
+                            Value = BuildPressureSampleValueText(x),
+                            Baseline = BuildPressureSampleBaselineText(x),
+                            MarkerText = string.IsNullOrWhiteSpace(x.Signal) ? "异常样本" : x.Signal,
+                            MarkerBrush = anomaly.SeverityBrush,
+                            JumpAxis = TryParseNullableDouble(x.JumpAxisText),
+                            JumpPressure = TryParseNullableDouble(x.JumpPressureText),
+                            CurvePoints = x.CurvePoints
+                                .Select(p => new ReportChartEvidencePoint
+                                {
+                                    Axis = p.Axis,
+                                    Pressure = p.Pressure
+                                })
+                                .ToList()
                         })
                         .ToList()
                 });
@@ -2471,7 +2443,6 @@ namespace EW_Assistant.Views.Processes
 
             var metricSamples = anomaly.SampleEvidenceItems
                 .Where(x => string.Equals(x.SourceType, "process_metric", StringComparison.OrdinalIgnoreCase))
-                .Take(8)
                 .ToList();
             if (metricSamples.Count > 0)
             {
@@ -2479,7 +2450,7 @@ namespace EW_Assistant.Views.Processes
                 {
                     Kind = "metric_samples",
                     Title = "偏离样本数据",
-                    Summary = "用表格查看哪些样本值偏离全周期多数范围，避免把样本数据读成日志字段。",
+                    Summary = "列出本异常命中的全部偏离样本，避免把样本数据读成日志字段。",
                     Signal = anomaly.Issue,
                     AccentBrush = anomaly.SeverityBrush,
                     Rows = metricSamples
@@ -2489,7 +2460,9 @@ namespace EW_Assistant.Views.Processes
                             Station = FormatEvidenceStation(x.Station),
                             Signal = string.IsNullOrWhiteSpace(x.Metric) ? x.Signal : x.Metric,
                             Value = x.ValueText,
-                            Baseline = x.BaselineText
+                            Baseline = x.BaselineText,
+                            MarkerText = "异常偏离",
+                            MarkerBrush = anomaly.SeverityBrush
                         })
                         .ToList()
                 });
@@ -2498,28 +2471,31 @@ namespace EW_Assistant.Views.Processes
             return result;
         }
 
-        private static string BuildPressureEvidenceTitle(ProcessDashboardAnomalySampleEvidenceItem sample)
-        {
-            var station = FormatEvidenceStation(sample?.Station);
-            return string.IsNullOrWhiteSpace(station)
-                ? "压力曲线数据"
-                : "压力曲线数据 · " + station;
-        }
-
-        private static string BuildPressureEvidenceSummary(ProcessDashboardAnomalySampleEvidenceItem sample)
+        private static string BuildPressureSampleValueText(ProcessDashboardAnomalySampleEvidenceItem sample)
         {
             if (sample == null)
                 return string.Empty;
 
             var parts = new List<string>();
-            if (!string.IsNullOrWhiteSpace(sample.Signal))
-                parts.Add(sample.Signal);
             if (!string.IsNullOrWhiteSpace(sample.ValueText))
                 parts.Add(sample.ValueText);
             if (!string.IsNullOrWhiteSpace(sample.JumpAxisText) && !string.IsNullOrWhiteSpace(sample.JumpPressureText))
                 parts.Add("跳变点 " + sample.JumpAxisText + " / " + sample.JumpPressureText);
 
-            return parts.Count == 0 ? "曲线形态数据。" : string.Join("，", parts) + "。";
+            return string.Join("；", parts.Where(x => !string.IsNullOrWhiteSpace(x)));
+        }
+
+        private static string BuildPressureSampleBaselineText(ProcessDashboardAnomalySampleEvidenceItem sample)
+        {
+            if (sample == null)
+                return string.Empty;
+
+            if (TextContains(sample.Signal, "未出现有效跳变"))
+                return "未识别到有效跳变点";
+
+            return string.IsNullOrWhiteSpace(sample.BaselineText)
+                ? "按跳变规则标记"
+                : sample.BaselineText;
         }
 
         private static string FormatEvidenceStation(string station)
@@ -3345,10 +3321,15 @@ namespace EW_Assistant.Views.Processes
                     Summary = "这些异常只来自完整对齐样本中的不对劲读数。异常跳变表示识别到跳变但形态或位置不符合正常规则；未有效跳变表示该曲线没有识别到满足规则的有效跳变。",
                     IsWide = true,
                     Items = B2BRecentAnomalyItems
-                        .Select(x => CreateDetailItem(
-                            x.DateText + " · " + x.Issue,
-                            BuildRecentStatusAnomalyValue(x),
-                            x.SeverityBrush))
+                        .Select(x =>
+                        {
+                            var item = CreateDetailItem(
+                                x.DateText + " · " + x.Issue,
+                                BuildRecentStatusAnomalyValue(x),
+                                x.SeverityBrush);
+                            item.DrilldownDataPoint = BuildB2BDashboardItemDataPoint(x);
+                            return item;
+                        })
                         .ToList()
                 });
             }
@@ -3786,6 +3767,9 @@ namespace EW_Assistant.Views.Processes
 
         private ProcessAnalysisDetailAiState GetOrCreateB2BDetailAiState(ReportChartDataPoint point)
         {
+            if (point?.SuppressAiAnalysis == true)
+                return ProcessAnalysisDetailAiState.Hidden();
+
             var key = BuildB2BDetailAiKey(point);
             if (string.IsNullOrWhiteSpace(key))
                 key = Guid.NewGuid().ToString("N");
@@ -3801,7 +3785,7 @@ namespace EW_Assistant.Views.Processes
 
         private static string BuildB2BDetailAiKey(ReportChartDataPoint point)
         {
-            if (point == null)
+            if (point == null || point.SuppressAiAnalysis)
                 return string.Empty;
 
             var parts = new List<string>
@@ -3974,7 +3958,8 @@ namespace EW_Assistant.Views.Processes
                         station = TrimForAi(row?.Station, 60),
                         signal = TrimForAi(row?.Signal, 120),
                         value = TrimForAi(row?.Value, 80),
-                        baseline = TrimForAi(row?.Baseline, 100)
+                        baseline = TrimForAi(row?.Baseline, 100),
+                        marker = TrimForAi(row?.MarkerText, 60)
                     })
                     .ToList()
             };

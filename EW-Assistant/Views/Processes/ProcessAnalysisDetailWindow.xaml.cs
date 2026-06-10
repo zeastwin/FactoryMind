@@ -84,6 +84,20 @@ namespace EW_Assistant.Views.Processes
             e.Handled = true;
         }
 
+        private void DetailItemCard_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            var item = (sender as FrameworkElement)?.DataContext as ProcessAnalysisDetailItemViewItem;
+            if (item?.DrilldownDataPoint == null)
+                return;
+
+            var window = new ProcessAnalysisDetailWindow(Title, item.DrilldownDataPoint)
+            {
+                Owner = this
+            };
+            window.Show();
+            e.Handled = true;
+        }
+
         private static bool CanScrollDataGrid(DataGrid dataGrid, int wheelDelta)
         {
             var innerScrollViewer = FindDescendant<ScrollViewer>(dataGrid);
@@ -442,6 +456,7 @@ namespace EW_Assistant.Views.Processes
             source = source ?? new ReportChartDetailItem();
             Name = source.Name ?? string.Empty;
             Value = source.Value ?? string.Empty;
+            DrilldownDataPoint = source.DrilldownDataPoint;
             AccentBrush = ResolveAccentBrush(Name, Value, source.AccentBrush);
             SoftBrush = ProcessAnalysisDetailBrushes.MakeSoftBrush(AccentBrush, 0.10);
             ValueFontSize = Value.Length > 46 ? 13 : 15;
@@ -449,9 +464,12 @@ namespace EW_Assistant.Views.Processes
 
         public string Name { get; }
         public string Value { get; }
+        public ReportChartDataPoint DrilldownDataPoint { get; }
         public Brush AccentBrush { get; }
         public Brush SoftBrush { get; }
         public double ValueFontSize { get; }
+        public bool HasDrilldown => DrilldownDataPoint != null;
+        public Cursor CardCursor => HasDrilldown ? Cursors.Hand : Cursors.Arrow;
 
         private static Brush ResolveAccentBrush(string name, string value, Brush sourceBrush)
         {
@@ -468,7 +486,7 @@ namespace EW_Assistant.Views.Processes
         }
     }
 
-    public sealed class ProcessAnalysisEvidenceViewItem
+    public sealed class ProcessAnalysisEvidenceViewItem : INotifyPropertyChanged
     {
         private const double PlotLeft = 54;
         private const double PlotTop = 24;
@@ -477,6 +495,7 @@ namespace EW_Assistant.Views.Processes
         private const double BarPlotTop = 52;
         private const double BarPlotBottom = 242;
         private const double BarMaxHeight = 190;
+        private ProcessAnalysisEvidenceRowViewItem _selectedRow;
 
         public ProcessAnalysisEvidenceViewItem(ReportChartEvidenceItem source)
         {
@@ -492,7 +511,9 @@ namespace EW_Assistant.Views.Processes
             BarAxisMaxLabel = FormatBarAxisLabel(barAxisMax, IsPercentBarSet(source));
             BarAxisMidLabel = FormatBarAxisLabel(barAxisMax / 2.0, IsPercentBarSet(source));
             ConfigureBarReference(source, barAxisMax);
-            Rows = (source.Rows ?? new List<ReportChartEvidenceRow>()).ToList();
+            Rows = (source.Rows ?? new List<ReportChartEvidenceRow>())
+                .Select(x => new ProcessAnalysisEvidenceRowViewItem(x, AccentBrush))
+                .ToList();
             BuildCurve(source);
         }
 
@@ -504,11 +525,14 @@ namespace EW_Assistant.Views.Processes
         public Brush AccentBrush { get; }
         public bool PreferChartOnly { get; }
         public IList<ProcessAnalysisEvidenceBarViewItem> Bars { get; }
-        public IList<ReportChartEvidenceRow> Rows { get; }
+        public IList<ProcessAnalysisEvidenceRowViewItem> Rows { get; }
         public PointCollection CurvePointCollection { get; private set; } = new PointCollection();
+        public PointCollection SelectedCurvePointCollection { get; private set; } = new PointCollection();
         public bool HasCurve => CurvePointCollection != null && CurvePointCollection.Count >= 2;
+        public bool HasSelectedRowCurve => SelectedCurvePointCollection != null && SelectedCurvePointCollection.Count >= 2;
         public bool HasBars => Bars != null && Bars.Count > 0;
         public bool HasRows => !PreferChartOnly && Rows != null && Rows.Count > 0;
+        public bool HasRowCurveCandidates => Rows != null && Rows.Any(x => x.HasCurve);
         public bool HasSignal => !string.IsNullOrWhiteSpace(Signal);
         public bool HasValueText => !string.IsNullOrWhiteSpace(ValueText);
         public bool HasJumpText => !string.IsNullOrWhiteSpace(JumpText);
@@ -521,13 +545,42 @@ namespace EW_Assistant.Views.Processes
         public double MaxMarkerTop { get; private set; }
         public double JumpMarkerLeft { get; private set; }
         public double JumpMarkerTop { get; private set; }
+        public double SelectedMaxMarkerLeft { get; private set; }
+        public double SelectedMaxMarkerTop { get; private set; }
+        public double SelectedJumpMarkerLeft { get; private set; }
+        public double SelectedJumpMarkerTop { get; private set; }
+        public bool HasSelectedMaxMarker { get; private set; }
+        public bool HasSelectedJumpMarker { get; private set; }
         public string BarAxisMaxLabel { get; private set; } = string.Empty;
         public string BarAxisMidLabel { get; private set; } = string.Empty;
         public string AxisMinLabel { get; private set; } = string.Empty;
         public string AxisMaxLabel { get; private set; } = string.Empty;
         public string PressureMinLabel { get; private set; } = string.Empty;
         public string PressureMaxLabel { get; private set; } = string.Empty;
+        public string SelectedAxisMinLabel { get; private set; } = string.Empty;
+        public string SelectedAxisMaxLabel { get; private set; } = string.Empty;
+        public string SelectedPressureMinLabel { get; private set; } = string.Empty;
+        public string SelectedPressureMaxLabel { get; private set; } = string.Empty;
+        public string SelectedCurveTitle { get; private set; } = string.Empty;
+        public string SelectedCurveSummary { get; private set; } = string.Empty;
         public string JumpText { get; private set; } = string.Empty;
+        public string SelectedJumpText { get; private set; } = string.Empty;
+        public bool HasSelectedJumpText => !string.IsNullOrWhiteSpace(SelectedJumpText);
+        public ProcessAnalysisEvidenceRowViewItem SelectedRow
+        {
+            get => _selectedRow;
+            set
+            {
+                if (ReferenceEquals(_selectedRow, value))
+                    return;
+
+                _selectedRow = value;
+                BuildSelectedRowCurve(value);
+                OnPropertyChanged(nameof(SelectedRow));
+            }
+        }
+
+        public event PropertyChangedEventHandler PropertyChanged;
 
         private static IList<ProcessAnalysisEvidenceBarViewItem> BuildBars(
             ReportChartEvidenceItem source,
@@ -652,6 +705,89 @@ namespace EW_Assistant.Views.Processes
             }
         }
 
+        private void BuildSelectedRowCurve(ProcessAnalysisEvidenceRowViewItem row)
+        {
+            SelectedCurvePointCollection = new PointCollection();
+            SelectedCurveTitle = string.Empty;
+            SelectedCurveSummary = string.Empty;
+            SelectedAxisMinLabel = string.Empty;
+            SelectedAxisMaxLabel = string.Empty;
+            SelectedPressureMinLabel = string.Empty;
+            SelectedPressureMaxLabel = string.Empty;
+            SelectedJumpText = string.Empty;
+            HasSelectedMaxMarker = false;
+            HasSelectedJumpMarker = false;
+            SelectedMaxMarkerLeft = 0;
+            SelectedMaxMarkerTop = 0;
+            SelectedJumpMarkerLeft = 0;
+            SelectedJumpMarkerTop = 0;
+
+            var points = (row?.CurvePoints ?? new List<ReportChartEvidencePoint>())
+                .Where(x => IsFinite(x.Axis) && IsFinite(x.Pressure))
+                .OrderBy(x => x.Axis)
+                .ToList();
+            if (points.Count >= 2)
+            {
+                var axisMin = points.Min(x => x.Axis);
+                var axisMax = points.Max(x => x.Axis);
+                var pressureMin = Math.Min(0, points.Min(x => x.Pressure));
+                var pressureMax = points.Max(x => x.Pressure);
+                if (axisMax <= axisMin)
+                    axisMax = axisMin + 1;
+                if (pressureMax <= pressureMin)
+                    pressureMax = pressureMin + 1;
+
+                var pressurePadding = Math.Max((pressureMax - pressureMin) * 0.08, 0.5);
+                pressureMax += pressurePadding;
+
+                SelectedAxisMinLabel = FormatChartNumber(axisMin);
+                SelectedAxisMaxLabel = FormatChartNumber(axisMax);
+                SelectedPressureMinLabel = FormatChartNumber(pressureMin);
+                SelectedPressureMaxLabel = FormatChartNumber(pressureMax);
+                SelectedCurvePointCollection = new PointCollection(points.Select(x =>
+                    MapPoint(x.Axis, x.Pressure, axisMin, axisMax, pressureMin, pressureMax)));
+
+                var maxPoint = points.OrderByDescending(x => x.Pressure).FirstOrDefault();
+                if (maxPoint != null)
+                {
+                    var marker = MapPoint(maxPoint.Axis, maxPoint.Pressure, axisMin, axisMax, pressureMin, pressureMax);
+                    SelectedMaxMarkerLeft = marker.X - 5;
+                    SelectedMaxMarkerTop = marker.Y - 5;
+                    HasSelectedMaxMarker = true;
+                }
+
+                if (row.JumpAxis.HasValue && row.JumpPressure.HasValue)
+                {
+                    var jump = MapPoint(row.JumpAxis.Value, row.JumpPressure.Value, axisMin, axisMax, pressureMin, pressureMax);
+                    SelectedJumpMarkerLeft = jump.X - 5;
+                    SelectedJumpMarkerTop = jump.Y - 5;
+                    HasSelectedJumpMarker = true;
+                    SelectedJumpText = "跳变点 " + FormatChartNumber(row.JumpAxis.Value) + " / " + FormatChartNumber(row.JumpPressure.Value);
+                }
+
+                SelectedCurveTitle = "样本曲线 · " + row.Sample;
+                SelectedCurveSummary = string.Join("；", new[] { row.Station, row.Signal, row.Value, row.Baseline }
+                    .Where(x => !string.IsNullOrWhiteSpace(x)));
+            }
+
+            OnPropertyChanged(nameof(SelectedCurvePointCollection));
+            OnPropertyChanged(nameof(HasSelectedRowCurve));
+            OnPropertyChanged(nameof(SelectedCurveTitle));
+            OnPropertyChanged(nameof(SelectedCurveSummary));
+            OnPropertyChanged(nameof(SelectedAxisMinLabel));
+            OnPropertyChanged(nameof(SelectedAxisMaxLabel));
+            OnPropertyChanged(nameof(SelectedPressureMinLabel));
+            OnPropertyChanged(nameof(SelectedPressureMaxLabel));
+            OnPropertyChanged(nameof(SelectedJumpText));
+            OnPropertyChanged(nameof(HasSelectedJumpText));
+            OnPropertyChanged(nameof(HasSelectedMaxMarker));
+            OnPropertyChanged(nameof(HasSelectedJumpMarker));
+            OnPropertyChanged(nameof(SelectedMaxMarkerLeft));
+            OnPropertyChanged(nameof(SelectedMaxMarkerTop));
+            OnPropertyChanged(nameof(SelectedJumpMarkerLeft));
+            OnPropertyChanged(nameof(SelectedJumpMarkerTop));
+        }
+
         private static Point MapPoint(
             double axis,
             double pressure,
@@ -676,6 +812,48 @@ namespace EW_Assistant.Views.Processes
                 ? Math.Round(value).ToString("0", CultureInfo.InvariantCulture)
                 : value.ToString("0.###", CultureInfo.InvariantCulture);
         }
+
+        private void OnPropertyChanged(string propertyName)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+    }
+
+    public sealed class ProcessAnalysisEvidenceRowViewItem
+    {
+        public ProcessAnalysisEvidenceRowViewItem(ReportChartEvidenceRow source, Brush fallbackBrush)
+        {
+            source = source ?? new ReportChartEvidenceRow();
+            Sample = source.Sample ?? string.Empty;
+            Station = source.Station ?? string.Empty;
+            Signal = source.Signal ?? string.Empty;
+            Value = source.Value ?? string.Empty;
+            Baseline = source.Baseline ?? string.Empty;
+            MarkerText = source.MarkerText ?? string.Empty;
+            MarkerBrush = source.MarkerBrush ?? fallbackBrush ?? Brushes.Transparent;
+            JumpAxis = source.JumpAxis;
+            JumpPressure = source.JumpPressure;
+            CurvePoints = (source.CurvePoints ?? new List<ReportChartEvidencePoint>())
+                .Select(x => new ReportChartEvidencePoint
+                {
+                    Axis = x.Axis,
+                    Pressure = x.Pressure
+                })
+                .ToList();
+        }
+
+        public string Sample { get; }
+        public string Station { get; }
+        public string Signal { get; }
+        public string Value { get; }
+        public string Baseline { get; }
+        public string MarkerText { get; }
+        public Brush MarkerBrush { get; }
+        public double? JumpAxis { get; }
+        public double? JumpPressure { get; }
+        public IList<ReportChartEvidencePoint> CurvePoints { get; }
+        public bool HasMarkerText => !string.IsNullOrWhiteSpace(MarkerText);
+        public bool HasCurve => CurvePoints != null && CurvePoints.Count >= 2;
     }
 
     public sealed class ProcessAnalysisEvidenceBarViewItem

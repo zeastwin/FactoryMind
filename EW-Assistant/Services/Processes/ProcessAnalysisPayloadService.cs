@@ -26,7 +26,6 @@ namespace EW_Assistant.Services.Processes
         private const double TinyFloatPlaceholderTolerance = 1E-20;
         private const int MinimumValidPressureCurvePointCount = 20;
         private const int RecentWindowActiveDateCount = 7;
-        private const int MaxAnomalySampleEvidenceCount = 5;
         private const int MaxPressureCurveEvidencePointCount = 160;
         private const string MissingEffectiveJumpKind = "未出现有效跳变";
 
@@ -639,8 +638,7 @@ namespace EW_Assistant.Services.Processes
             foreach (var feature in (pressureFeatures ?? Array.Empty<PressureCurveFeatureSummary>())
                 .Where(x => IsConcernJumpKind(x.JumpKind))
                 .OrderByDescending(x => string.Equals(x.JumpKind, "异常跳变", StringComparison.Ordinal) ? 1 : 0)
-                .ThenByDescending(x => x.MaxPressure)
-                .Take(MaxAnomalySampleEvidenceCount))
+                .ThenByDescending(x => x.MaxPressure))
             {
                 result.Add(new JObject
                 {
@@ -703,7 +701,7 @@ namespace EW_Assistant.Services.Processes
                     .OrderBy(x => x.Value);
             }
 
-            foreach (var sample in orderedSamples.Take(MaxAnomalySampleEvidenceCount))
+            foreach (var sample in orderedSamples)
             {
                 result.Add(new JObject
                 {

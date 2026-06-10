@@ -29,6 +29,7 @@ namespace EW_Assistant.Services.Reports
         public IList<ReportChartEvidenceItem> EvidenceItems { get; set; }
         public DataTable DetailTable { get; set; }
         public bool SuppressCoreJudgement { get; set; }
+        public bool SuppressAiAnalysis { get; set; }
 
         public bool HasMetrics => Metrics != null && Metrics.Count > 0;
         public bool HasDetailSections => DetailSections != null && DetailSections.Count > 0;
@@ -54,6 +55,7 @@ namespace EW_Assistant.Services.Reports
         public string Name { get; set; }
         public string Value { get; set; }
         public Brush AccentBrush { get; set; }
+        public ReportChartDataPoint DrilldownDataPoint { get; set; }
     }
 
     public class ReportChartEvidenceItem
@@ -101,10 +103,21 @@ namespace EW_Assistant.Services.Reports
 
     public class ReportChartEvidenceRow
     {
+        public ReportChartEvidenceRow()
+        {
+            CurvePoints = new List<ReportChartEvidencePoint>();
+        }
+
         public string Sample { get; set; }
         public string Station { get; set; }
         public string Signal { get; set; }
         public string Value { get; set; }
         public string Baseline { get; set; }
+        public string MarkerText { get; set; }
+        public Brush MarkerBrush { get; set; }
+        public double? JumpAxis { get; set; }
+        public double? JumpPressure { get; set; }
+        public IList<ReportChartEvidencePoint> CurvePoints { get; set; }
+        public bool HasMarkerText => !string.IsNullOrWhiteSpace(MarkerText);
     }
 }
