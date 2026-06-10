@@ -418,6 +418,7 @@ namespace EW_Assistant.Views.Processes
             source = source ?? new ReportChartDetailSection();
             Title = source.Title ?? string.Empty;
             Summary = source.Summary ?? string.Empty;
+            IsWide = source.IsWide;
             Items = (source.Items ?? new List<ReportChartDetailItem>())
                 .Select(x => new ProcessAnalysisDetailItemViewItem(x))
                 .ToList();
@@ -426,6 +427,8 @@ namespace EW_Assistant.Views.Processes
 
         public string Title { get; }
         public string Summary { get; }
+        public bool IsWide { get; }
+        public bool IsRegular => !IsWide;
         public Brush AccentBrush { get; }
         public IList<ProcessAnalysisDetailItemViewItem> Items { get; }
         public bool HasSummary => !string.IsNullOrWhiteSpace(Summary);
@@ -560,14 +563,12 @@ namespace EW_Assistant.Views.Processes
         public bool HasMaxMarker { get; private set; }
         public bool HasJumpMarker { get; private set; }
         public double BarReferenceY { get; private set; }
-        public double BarReferenceLabelTop { get; private set; }
         public double MaxMarkerLeft { get; private set; }
         public double MaxMarkerTop { get; private set; }
         public double JumpMarkerLeft { get; private set; }
         public double JumpMarkerTop { get; private set; }
         public string BarAxisMaxLabel { get; private set; } = string.Empty;
         public string BarAxisMidLabel { get; private set; } = string.Empty;
-        public string BarReferenceText { get; private set; } = string.Empty;
         public string AxisMinLabel { get; private set; } = string.Empty;
         public string AxisMaxLabel { get; private set; } = string.Empty;
         public string PressureMinLabel { get; private set; } = string.Empty;
@@ -609,10 +610,6 @@ namespace EW_Assistant.Views.Processes
             HasBarReference = true;
             var ratio = Math.Max(0, Math.Min(1, source.ReferenceValue.Value / axisMax));
             BarReferenceY = BarPlotBottom - ratio * (BarPlotBottom - BarPlotTop);
-            BarReferenceLabelTop = Math.Max(8, BarReferenceY - 17);
-            BarReferenceText = string.IsNullOrWhiteSpace(source.ReferenceText)
-                ? BaselineText
-                : source.ReferenceText;
         }
 
         private static double ResolveBarAxisMax(ReportChartEvidenceItem source, IList<ReportChartEvidenceBar> bars)

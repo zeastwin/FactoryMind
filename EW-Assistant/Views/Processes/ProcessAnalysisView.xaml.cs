@@ -3339,6 +3339,7 @@ namespace EW_Assistant.Views.Processes
                 {
                     Title = "近期异常",
                     Summary = "这些异常只来自完整对齐样本中的不对劲读数，优先按日期和维度展开。",
+                    IsWide = true,
                     Items = B2BRecentAnomalyItems
                         .Select(x => CreateDetailItem(
                             x.DateText + " · " + x.Issue,
