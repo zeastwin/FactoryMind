@@ -1,0 +1,515 @@
+<Window x:Class="EW_Assistant.Views.Processes.ProcessAnalysisDetailWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:md="clr-namespace:MdXaml;assembly=MdXaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="工艺分析详情"
+        Width="1260"
+        Height="860"
+        MinWidth="980"
+        MinHeight="680"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner"
+        Loaded="Window_Loaded"
+        AllowsTransparency="True"
+        Background="Transparent"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        FontFamily="Microsoft YaHei UI, Microsoft YaHei"
+        FontSize="14">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome ResizeBorderThickness="6"
+                            CaptionHeight="0"
+                            GlassFrameThickness="0"
+                            UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+
+        <Style x:Key="ShellStyle" TargetType="Border">
+            <Setter Property="Background" Value="#F6F8FB"/>
+            <Setter Property="BorderBrush" Value="#D8E0EA"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect Color="#0F172A"
+                                      BlurRadius="34"
+                                      ShadowDepth="0"
+                                      Opacity="0.24"/>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PanelStyle" TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#E2E8F0"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="18"/>
+        </Style>
+
+        <Style x:Key="SectionTitleStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#0F172A"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+
+        <Style x:Key="MutedTextStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#64748B"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="LineHeight" Value="18"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+
+        <Style x:Key="SubheadTextStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#334155"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="18">
+        <Border Style="{StaticResource ShellStyle}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0"
+                        Padding="22,18,18,14"
+                        Background="White"
+                        BorderBrush="#E2E8F0"
+                        BorderThickness="0,0,0,1"
+                        MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,14,0">
+                            <TextBlock Text="{Binding WindowTitle}"
+                                       Foreground="#0B1220"
+                                       FontSize="22"
+                                       FontWeight="SemiBold"
+                                       TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Subtitle}"
+                                       Margin="0,5,0,0"
+                                       Foreground="#64748B"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Content="×"
+                                Style="{StaticResource BorderlessCloseButtonStyle}"
+                                Click="CloseWindowButton_Click"/>
+                    </Grid>
+                </Border>
+
+                <ScrollViewer x:Name="ContentScrollViewer"
+                              Grid.Row="1"
+                              Margin="20"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              PreviewMouseWheel="ContentScrollViewer_PreviewMouseWheel">
+                    <StackPanel>
+                        <Border Style="{StaticResource PanelStyle}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="4"/>
+                                        <ColumnDefinition Width="14"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Background="#2563EB"
+                                            CornerRadius="2"/>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="核心判断"
+                                                   Style="{StaticResource SectionTitleStyle}"/>
+                                        <md:MarkdownScrollViewer Markdown="{Binding Summary}"
+                                                                 Margin="0,10,0,0"
+                                                                 Background="Transparent"
+                                                                 BorderThickness="0"
+                                                                 Padding="0"
+                                                                 FontSize="16"
+                                                                 TextElement.Foreground="#26364D"
+                                                                 IsSelectionEnabled="True"
+                                                                 VerticalScrollBarVisibility="Disabled"
+                                                                 HorizontalScrollBarVisibility="Disabled"
+                                                                 Visibility="{Binding HasSummary, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Border Margin="0,18,0,0"
+                                        Height="1"
+                                        Background="#E2E8F0"
+                                        Visibility="{Binding HasMetrics, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
+                                <StackPanel Margin="0,14,0,0"
+                                            Visibility="{Binding HasMetrics, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <TextBlock Text="关键数据"
+                                               Style="{StaticResource SubheadTextStyle}"/>
+                                    <ItemsControl ItemsSource="{Binding Metrics}"
+                                                  Margin="0,10,-10,-10">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="4"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border MinHeight="106"
+                                                        Margin="0,0,10,10"
+                                                        Padding="13"
+                                                        Background="{Binding SoftBrush}"
+                                                        BorderBrush="#DDE8F3"
+                                                        BorderThickness="1"
+                                                        CornerRadius="8">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="4"/>
+                                                            <ColumnDefinition Width="12"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Grid.Column="0"
+                                                                Background="{Binding AccentBrush}"
+                                                                CornerRadius="2"/>
+                                                        <StackPanel Grid.Column="2">
+                                                            <TextBlock Text="{Binding Name}"
+                                                                       Foreground="#64748B"
+                                                                       FontSize="12"
+                                                                       TextWrapping="Wrap"/>
+                                                            <TextBlock Text="{Binding Value}"
+                                                                       Margin="0,6,0,0"
+                                                                       Foreground="#0F172A"
+                                                                       FontSize="20"
+                                                                       FontWeight="SemiBold"
+                                                                       LineHeight="24"
+                                                                       TextWrapping="Wrap"/>
+                                                            <TextBlock Text="{Binding Description}"
+                                                                       Margin="0,8,0,0"
+                                                                       Style="{StaticResource MutedTextStyle}"
+                                                                       Visibility="{Binding HasDescription, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Margin="0,12,0,0"
+                                Style="{StaticResource PanelStyle}"
+                                Visibility="{Binding HasDetailSections, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel>
+                                <TextBlock Text="判断链路"
+                                           Style="{StaticResource SectionTitleStyle}"/>
+                                <ItemsControl ItemsSource="{Binding DetailSections}"
+                                              Margin="0,12,0,-12">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Margin="0,0,0,12"
+                                                    Padding="0"
+                                                    Background="#FBFCFE"
+                                                    BorderBrush="#DDE6F1"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="5"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Background="{Binding AccentBrush}"
+                                                            CornerRadius="3,0,0,3"/>
+                                                    <StackPanel Grid.Column="1"
+                                                                Margin="16">
+                                                        <DockPanel>
+                                                            <TextBlock Text="{Binding Title}"
+                                                                       Foreground="#0F172A"
+                                                                       FontSize="16"
+                                                                       FontWeight="SemiBold"
+                                                                       TextWrapping="Wrap"/>
+                                                        </DockPanel>
+                                                        <md:MarkdownScrollViewer Markdown="{Binding Summary}"
+                                                                                 Margin="0,8,0,0"
+                                                                                 Background="Transparent"
+                                                                                 BorderThickness="0"
+                                                                                 Padding="0"
+                                                                                 FontSize="13"
+                                                                                 TextElement.Foreground="#64748B"
+                                                                                 IsSelectionEnabled="True"
+                                                                                 VerticalScrollBarVisibility="Disabled"
+                                                                                 HorizontalScrollBarVisibility="Disabled"
+                                                                                 Visibility="{Binding HasSummary, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                                        <ItemsControl ItemsSource="{Binding Items}"
+                                                                      Margin="0,14,-12,-12"
+                                                                      Visibility="{Binding HasItems, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <UniformGrid Columns="2"/>
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Border MinHeight="92"
+                                                                            Margin="0,0,12,12"
+                                                                            Padding="0"
+                                                                            Background="#FFFFFF"
+                                                                            BorderBrush="#E5EAF1"
+                                                                            BorderThickness="1"
+                                                                            CornerRadius="8">
+                                                                        <Grid>
+                                                                            <Grid.ColumnDefinitions>
+                                                                                <ColumnDefinition Width="4"/>
+                                                                                <ColumnDefinition Width="*"/>
+                                                                            </Grid.ColumnDefinitions>
+                                                                            <Border Grid.Column="0"
+                                                                                    Background="{Binding AccentBrush}"
+                                                                                    CornerRadius="2,0,0,2"/>
+                                                                            <Grid Grid.Column="1"
+                                                                                  Margin="12,10">
+                                                                                <Grid.RowDefinitions>
+                                                                                    <RowDefinition Height="Auto"/>
+                                                                                    <RowDefinition Height="Auto"/>
+                                                                                    <RowDefinition Height="Auto"/>
+                                                                                </Grid.RowDefinitions>
+                                                                                <DockPanel>
+                                                                                    <Border DockPanel.Dock="Right"
+                                                                                            Padding="7,3"
+                                                                                            Margin="8,0,0,0"
+                                                                                            Background="{Binding SoftBrush}"
+                                                                                            CornerRadius="8">
+                                                                                        <TextBlock Text="{Binding CategoryText}"
+                                                                                                   Foreground="{Binding AccentBrush}"
+                                                                                                   FontSize="11"
+                                                                                                   FontWeight="SemiBold"/>
+                                                                                    </Border>
+                                                                                    <TextBlock Text="{Binding Name}"
+                                                                                               Foreground="#475569"
+                                                                                               FontSize="12"
+                                                                                               FontWeight="SemiBold"
+                                                                                               TextWrapping="Wrap"/>
+                                                                                </DockPanel>
+                                                                                <md:MarkdownScrollViewer Grid.Row="1"
+                                                                                                         Markdown="{Binding Value}"
+                                                                                                         Margin="0,7,0,0"
+                                                                                                         Background="Transparent"
+                                                                                                         BorderThickness="0"
+                                                                                                         Padding="0"
+                                                                                                         FontSize="{Binding ValueFontSize}"
+                                                                                                         TextElement.Foreground="#111827"
+                                                                                                         IsSelectionEnabled="True"
+                                                                                                         VerticalScrollBarVisibility="Disabled"
+                                                                                                         HorizontalScrollBarVisibility="Disabled"/>
+                                                                                <ProgressBar Grid.Row="2"
+                                                                                             Margin="0,10,0,0"
+                                                                                             Height="7"
+                                                                                             Maximum="100"
+                                                                                             Value="{Binding PercentValue, Mode=OneWay}"
+                                                                                             Foreground="{Binding AccentBrush}"
+                                                                                             Background="{Binding TrackBrush}"
+                                                                                             BorderThickness="0"
+                                                                                             Visibility="{Binding HasPercentValue, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                                                            </Grid>
+                                                                        </Grid>
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Margin="0,12,0,0"
+                                Style="{StaticResource PanelStyle}"
+                                Visibility="{Binding HasEvidenceItems, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel>
+                                <TextBlock Text="数据证据"
+                                           Style="{StaticResource SectionTitleStyle}"/>
+                                <ItemsControl ItemsSource="{Binding EvidenceItems}"
+                                              Margin="0,12,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Margin="0,0,0,12"
+                                                    Padding="16"
+                                                    Background="#FBFCFE"
+                                                    BorderBrush="#DDE6F1"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8">
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <Border DockPanel.Dock="Left"
+                                                                Width="4"
+                                                                Margin="0,1,12,1"
+                                                                Background="{Binding AccentBrush}"
+                                                                CornerRadius="2"/>
+                                                        <TextBlock Text="{Binding Title}"
+                                                                   Foreground="#0F172A"
+                                                                   FontSize="16"
+                                                                   FontWeight="SemiBold"
+                                                                   TextWrapping="Wrap"/>
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding Summary}"
+                                                               Margin="0,8,0,0"
+                                                               Style="{StaticResource MutedTextStyle}"/>
+                                                    <Border Margin="0,12,0,0"
+                                                            Padding="10"
+                                                            Background="#FAFBFD"
+                                                            BorderBrush="#E5EAF1"
+                                                            BorderThickness="1"
+                                                            CornerRadius="8"
+                                                            Visibility="{Binding HasCurve, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <Canvas Width="520"
+                                                                Height="230"
+                                                                ClipToBounds="True">
+                                                            <Rectangle Width="520"
+                                                                       Height="230"
+                                                                       Fill="#FFFFFF"
+                                                                       RadiusX="6"
+                                                                       RadiusY="6"/>
+                                                            <Line X1="54" Y1="24" X2="54" Y2="178" Stroke="#94A3B8" StrokeThickness="1"/>
+                                                            <Line X1="54" Y1="178" X2="500" Y2="178" Stroke="#94A3B8" StrokeThickness="1"/>
+                                                            <Line X1="54" Y1="126" X2="500" Y2="126" Stroke="#E2E8F0" StrokeThickness="1" StrokeDashArray="2,3"/>
+                                                            <Line X1="54" Y1="75" X2="500" Y2="75" Stroke="#E2E8F0" StrokeThickness="1" StrokeDashArray="2,3"/>
+                                                            <Polyline Points="{Binding CurvePointCollection}"
+                                                                      Stroke="{Binding AccentBrush}"
+                                                                      StrokeThickness="2.2"
+                                                                      StrokeLineJoin="Round"/>
+                                                            <Ellipse Width="10"
+                                                                     Height="10"
+                                                                     Fill="#DC2626"
+                                                                     Stroke="White"
+                                                                     StrokeThickness="1.5"
+                                                                     Canvas.Left="{Binding MaxMarkerLeft}"
+                                                                     Canvas.Top="{Binding MaxMarkerTop}"
+                                                                     Visibility="{Binding HasMaxMarker, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                                            <Ellipse Width="10"
+                                                                     Height="10"
+                                                                     Fill="#F59E0B"
+                                                                     Stroke="White"
+                                                                     StrokeThickness="1.5"
+                                                                     Canvas.Left="{Binding JumpMarkerLeft}"
+                                                                     Canvas.Top="{Binding JumpMarkerTop}"
+                                                                     Visibility="{Binding HasJumpMarker, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                                            <TextBlock Text="{Binding PressureMaxLabel}" Canvas.Left="4" Canvas.Top="16" Width="46" TextAlignment="Right" Foreground="#64748B" FontSize="11"/>
+                                                            <TextBlock Text="{Binding PressureMinLabel}" Canvas.Left="4" Canvas.Top="168" Width="46" TextAlignment="Right" Foreground="#64748B" FontSize="11"/>
+                                                            <TextBlock Text="{Binding AxisMinLabel}" Canvas.Left="48" Canvas.Top="188" Foreground="#64748B" FontSize="11"/>
+                                                            <TextBlock Text="{Binding AxisMaxLabel}" Canvas.Left="466" Canvas.Top="188" Foreground="#64748B" FontSize="11"/>
+                                                        </Canvas>
+                                                    </Border>
+                                                    <WrapPanel Margin="0,10,0,0">
+                                                        <Border Margin="0,0,8,6" Padding="8,4" Background="#F8FAFC" CornerRadius="8" Visibility="{Binding HasSignal, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                            <TextBlock Text="{Binding Signal}" Foreground="#334155" FontSize="12" FontWeight="SemiBold"/>
+                                                        </Border>
+                                                        <Border Margin="0,0,8,6" Padding="8,4" Background="#F8FAFC" CornerRadius="8" Visibility="{Binding HasValueText, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                            <TextBlock Text="{Binding ValueText}" Foreground="#334155" FontSize="12" FontWeight="SemiBold"/>
+                                                        </Border>
+                                                        <Border Margin="0,0,8,6" Padding="8,4" Background="#F8FAFC" CornerRadius="8" Visibility="{Binding HasJumpText, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                            <TextBlock Text="{Binding JumpText}" Foreground="#334155" FontSize="12" FontWeight="SemiBold"/>
+                                                        </Border>
+                                                    </WrapPanel>
+                                                    <DataGrid Margin="0,12,0,0"
+                                                              ItemsSource="{Binding Rows}"
+                                                              AutoGenerateColumns="False"
+                                                              IsReadOnly="True"
+                                                              CanUserAddRows="False"
+                                                              HeadersVisibility="Column"
+                                                              BorderBrush="#E5EAF1"
+                                                              BorderThickness="1"
+                                                              Background="White"
+                                                              RowBackground="White"
+                                                              AlternatingRowBackground="#F8FAFC"
+                                                              GridLinesVisibility="Horizontal"
+                                                              RowHeight="32"
+                                                              Visibility="{Binding HasRows, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <DataGrid.Columns>
+                                                            <DataGridTextColumn Header="样本" Binding="{Binding Sample}" Width="84"/>
+                                                            <DataGridTextColumn Header="工位" Binding="{Binding Station}" Width="86"/>
+                                                            <DataGridTextColumn Header="信号" Binding="{Binding Signal}" Width="*"/>
+                                                            <DataGridTextColumn Header="当前值" Binding="{Binding Value}" Width="116"/>
+                                                            <DataGridTextColumn Header="基线" Binding="{Binding Baseline}" Width="150"/>
+                                                        </DataGrid.Columns>
+                                                    </DataGrid>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Margin="0,12,0,12"
+                                Style="{StaticResource PanelStyle}"
+                                Visibility="{Binding HasDetailTable, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel>
+                                <TextBlock Text="明细信息"
+                                           Style="{StaticResource SectionTitleStyle}"/>
+                                <DataGrid Margin="0,12,0,0"
+                                          ItemsSource="{Binding DetailTableView}"
+                                          AutoGenerateColumns="True"
+                                          EnableRowVirtualization="True"
+                                          EnableColumnVirtualization="True"
+                                          HeadersVisibility="Column"
+                                          IsReadOnly="True"
+                                          CanUserAddRows="False"
+                                          CanUserDeleteRows="False"
+                                          BorderBrush="#E5EAF1"
+                                          BorderThickness="1"
+                                          Background="White"
+                                          RowBackground="White"
+                                          AlternatingRowBackground="#F8FAFC"
+                                          GridLinesVisibility="Horizontal"
+                                          HorizontalScrollBarVisibility="Auto"
+                                          VerticalScrollBarVisibility="Auto"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Margin="0,12,0,12"
+                                Style="{StaticResource PanelStyle}"
+                                Visibility="{Binding ShowAiAnalysisSection, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Left"
+                                            Width="4"
+                                            Margin="0,1,12,1"
+                                            Background="#7C3AED"
+                                            CornerRadius="2"/>
+                                    <TextBlock Text="AI 判断"
+                                               Style="{StaticResource SectionTitleStyle}"/>
+                                </DockPanel>
+
+                                <TextBlock Text="{Binding AiAnalysisStatusText}"
+                                           Margin="0,12,0,0"
+                                           Style="{StaticResource MutedTextStyle}"
+                                           Visibility="{Binding HasAiAnalysisStatus, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
+                                <md:MarkdownScrollViewer Markdown="{Binding AiAnalysisText}"
+                                                         Margin="0,12,0,0"
+                                                         Background="Transparent"
+                                                         BorderThickness="0"
+                                                         Padding="0"
+                                                         FontSize="14"
+                                                         TextElement.Foreground="#26364D"
+                                                         IsSelectionEnabled="True"
+                                                         VerticalScrollBarVisibility="Disabled"
+                                                         HorizontalScrollBarVisibility="Disabled"
+                                                         Visibility="{Binding HasAiAnalysisText, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

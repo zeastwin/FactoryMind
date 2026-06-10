@@ -289,6 +289,9 @@
     <Compile Include="Views\Processes\FixedProcessParameterWindow.xaml.cs">
       <DependentUpon>FixedProcessParameterWindow.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Views\Processes\ProcessAnalysisDetailWindow.xaml.cs">
+      <DependentUpon>ProcessAnalysisDetailWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Views\Processes\ProcessAnalysisView.xaml.cs">
       <DependentUpon>ProcessAnalysisView.xaml</DependentUpon>
     </Compile>
@@ -372,6 +375,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\Processes\FixedProcessParameterWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\Processes\ProcessAnalysisDetailWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

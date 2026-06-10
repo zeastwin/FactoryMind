@@ -1,0 +1,651 @@
+using EW_Assistant.Services.Reports;
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace EW_Assistant.Views.Processes
+{
+    public partial class ProcessAnalysisDetailWindow : Window
+    {
+        public ProcessAnalysisDetailWindow(string reportTitle, ReportChartDataPoint dataPoint)
+            : this(reportTitle, dataPoint, null)
+        {
+        }
+
+        public ProcessAnalysisDetailWindow(
+            string reportTitle,
+            ReportChartDataPoint dataPoint,
+            ProcessAnalysisDetailAiState aiAnalysisState)
+        {
+            InitializeComponent();
+            ViewModel = new ProcessAnalysisDetailViewModel(reportTitle, dataPoint, aiAnalysisState);
+            DataContext = ViewModel;
+            Title = string.IsNullOrWhiteSpace(ViewModel.WindowTitle) ? "工艺分析详情" : ViewModel.WindowTitle;
+        }
+
+        public ProcessAnalysisDetailViewModel ViewModel { get; }
+
+        private void Window_Loaded(object sender, RoutedEventArgs e)
+        {
+            var workArea = SystemParameters.WorkArea;
+            MaxWidth = Math.Max(MinWidth, workArea.Width * 0.96);
+            MaxHeight = Math.Max(MinHeight, workArea.Height * 0.94);
+            Width = Math.Min(Width, MaxWidth);
+            Height = Math.Min(Height, MaxHeight);
+            Left = workArea.Left + Math.Max(0, (workArea.Width - Width) / 2);
+            Top = workArea.Top + Math.Max(0, (workArea.Height - Height) / 2);
+        }
+
+        private void CloseWindowButton_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            ViewModel?.Dispose();
+            base.OnClosed(e);
+        }
+
+        private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e == null || e.ChangedButton != MouseButton.Left)
+                return;
+
+            try
+            {
+                DragMove();
+                e.Handled = true;
+            }
+            catch
+            {
+            }
+        }
+
+        private void ContentScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (ContentScrollViewer == null)
+                return;
+
+            var dataGrid = FindAncestor<DataGrid>(e.OriginalSource as DependencyObject);
+            if (dataGrid != null && CanScrollDataGrid(dataGrid, e.Delta))
+                return;
+
+            ContentScrollViewer.ScrollToVerticalOffset(ContentScrollViewer.VerticalOffset - e.Delta);
+            e.Handled = true;
+        }
+
+        private static bool CanScrollDataGrid(DataGrid dataGrid, int wheelDelta)
+        {
+            var innerScrollViewer = FindDescendant<ScrollViewer>(dataGrid);
+            if (innerScrollViewer == null || innerScrollViewer.ScrollableHeight <= 0d)
+                return false;
+
+            return wheelDelta > 0
+                ? innerScrollViewer.VerticalOffset > 0d
+                : innerScrollViewer.VerticalOffset < innerScrollViewer.ScrollableHeight;
+        }
+
+        private static T FindAncestor<T>(DependencyObject source) where T : DependencyObject
+        {
+            var current = source;
+            while (current != null)
+            {
+                if (current is T typed)
+                    return typed;
+
+                current = GetParentObject(current);
+            }
+
+            return null;
+        }
+
+        private static DependencyObject GetParentObject(DependencyObject source)
+        {
+            if (source == null)
+                return null;
+
+            if (source is ContentElement contentElement)
+            {
+                var contentParent = ContentOperations.GetParent(contentElement);
+                if (contentParent != null)
+                    return contentParent;
+
+                return (source as FrameworkContentElement)?.Parent;
+            }
+
+            if (source is Visual || source is System.Windows.Media.Media3D.Visual3D)
+                return VisualTreeHelper.GetParent(source) ?? (source as FrameworkElement)?.Parent;
+
+            return (source as FrameworkElement)?.Parent;
+        }
+
+        private static T FindDescendant<T>(DependencyObject source) where T : DependencyObject
+        {
+            if (source == null)
+                return null;
+
+            var count = VisualTreeHelper.GetChildrenCount(source);
+            for (var i = 0; i < count; i++)
+            {
+                var child = VisualTreeHelper.GetChild(source, i);
+                if (child is T typed)
+                    return typed;
+
+                var nested = FindDescendant<T>(child);
+                if (nested != null)
+                    return nested;
+            }
+
+            return null;
+        }
+    }
+
+    public sealed class ProcessAnalysisDetailViewModel : INotifyPropertyChanged, IDisposable
+    {
+        private readonly ProcessAnalysisDetailAiState _aiAnalysisState;
+
+        public ProcessAnalysisDetailViewModel(
+            string reportTitle,
+            ReportChartDataPoint dataPoint,
+            ProcessAnalysisDetailAiState aiAnalysisState)
+        {
+            _aiAnalysisState = aiAnalysisState ?? ProcessAnalysisDetailAiState.Hidden();
+            var safePoint = dataPoint ?? new ReportChartDataPoint();
+            WindowTitle = !string.IsNullOrWhiteSpace(safePoint.DetailTitle) ? safePoint.DetailTitle : "工艺分析详情";
+            Subtitle = string.IsNullOrWhiteSpace(reportTitle)
+                ? safePoint.Label ?? string.Empty
+                : reportTitle + (string.IsNullOrWhiteSpace(safePoint.Label) ? string.Empty : " · " + safePoint.Label);
+            Summary = safePoint.Summary ?? string.Empty;
+            Metrics = (safePoint.Metrics ?? new List<ReportChartMetricItem>())
+                .Select(x => new ProcessAnalysisMetricViewItem(x))
+                .ToList();
+            DetailSections = (safePoint.DetailSections ?? new List<ReportChartDetailSection>())
+                .Select(x => new ProcessAnalysisDetailSectionViewItem(x))
+                .ToList();
+            EvidenceItems = (safePoint.EvidenceItems ?? new List<ReportChartEvidenceItem>())
+                .Select(x => new ProcessAnalysisEvidenceViewItem(x))
+                .ToList();
+            DetailTableView = safePoint.DetailTable != null ? safePoint.DetailTable.DefaultView : null;
+            _aiAnalysisState.PropertyChanged += OnAiAnalysisStateChanged;
+        }
+
+        public string WindowTitle { get; }
+        public string Subtitle { get; }
+        public string Summary { get; }
+        public IList<ProcessAnalysisMetricViewItem> Metrics { get; }
+        public IList<ProcessAnalysisDetailSectionViewItem> DetailSections { get; }
+        public IList<ProcessAnalysisEvidenceViewItem> EvidenceItems { get; }
+        public DataView DetailTableView { get; }
+
+        public bool HasSummary => !string.IsNullOrWhiteSpace(Summary);
+        public bool HasMetrics => Metrics != null && Metrics.Count > 0;
+        public bool HasDetailSections => DetailSections != null && DetailSections.Count > 0;
+        public bool HasEvidenceItems => EvidenceItems != null && EvidenceItems.Count > 0;
+        public bool HasDetailTable => DetailTableView != null && DetailTableView.Count > 0;
+        public bool ShowAiAnalysisSection => _aiAnalysisState != null && _aiAnalysisState.IsVisible;
+        public bool HasAiAnalysisText => !string.IsNullOrWhiteSpace(AiAnalysisText);
+        public bool HasAiAnalysisStatus => !string.IsNullOrWhiteSpace(AiAnalysisStatusText);
+        public bool IsAiAnalysisLoading => _aiAnalysisState != null && _aiAnalysisState.IsBusy;
+        public string AiAnalysisText => _aiAnalysisState?.DisplayText ?? string.Empty;
+        public string AiAnalysisStatusText => _aiAnalysisState?.StatusText ?? string.Empty;
+
+        public event PropertyChangedEventHandler PropertyChanged;
+
+        private void OnAiAnalysisStateChanged(object sender, PropertyChangedEventArgs e)
+        {
+            OnPropertyChanged(nameof(IsAiAnalysisLoading));
+            OnPropertyChanged(nameof(AiAnalysisText));
+            OnPropertyChanged(nameof(AiAnalysisStatusText));
+            OnPropertyChanged(nameof(HasAiAnalysisText));
+            OnPropertyChanged(nameof(HasAiAnalysisStatus));
+            OnPropertyChanged(nameof(ShowAiAnalysisSection));
+        }
+
+        private void OnPropertyChanged(string propertyName)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+
+        public void Dispose()
+        {
+            if (_aiAnalysisState != null)
+                _aiAnalysisState.PropertyChanged -= OnAiAnalysisStateChanged;
+        }
+    }
+
+    public sealed class ProcessAnalysisDetailAiState : INotifyPropertyChanged
+    {
+        private bool _isVisible = true;
+        private bool _isBusy;
+        private string _displayText = string.Empty;
+        private string _statusText = string.Empty;
+
+        public bool IsVisible
+        {
+            get => _isVisible;
+            private set
+            {
+                if (_isVisible == value)
+                    return;
+
+                _isVisible = value;
+                OnPropertyChanged(nameof(IsVisible));
+            }
+        }
+
+        public bool IsBusy
+        {
+            get => _isBusy;
+            private set
+            {
+                if (_isBusy == value)
+                    return;
+
+                _isBusy = value;
+                OnPropertyChanged(nameof(IsBusy));
+            }
+        }
+
+        public string DisplayText
+        {
+            get => _displayText;
+            private set
+            {
+                if (_displayText == value)
+                    return;
+
+                _displayText = value ?? string.Empty;
+                OnPropertyChanged(nameof(DisplayText));
+            }
+        }
+
+        public string StatusText
+        {
+            get => _statusText;
+            private set
+            {
+                if (_statusText == value)
+                    return;
+
+                _statusText = value ?? string.Empty;
+                OnPropertyChanged(nameof(StatusText));
+            }
+        }
+
+        public event PropertyChangedEventHandler PropertyChanged;
+
+        public static ProcessAnalysisDetailAiState Hidden()
+        {
+            var state = new ProcessAnalysisDetailAiState();
+            state.IsVisible = false;
+            return state;
+        }
+
+        public void Queue()
+        {
+            IsVisible = true;
+            IsBusy = false;
+            DisplayText = string.Empty;
+            StatusText = "AI 判断排队中...";
+        }
+
+        public void Start()
+        {
+            IsVisible = true;
+            IsBusy = true;
+            DisplayText = string.Empty;
+            StatusText = "AI 正在结合本块结论、关键数据和证据生成判断...";
+        }
+
+        public void Complete(string text)
+        {
+            IsVisible = true;
+            IsBusy = false;
+            StatusText = string.Empty;
+            DisplayText = string.IsNullOrWhiteSpace(text)
+                ? "AI 未形成额外判断，当前以本块数据证据为准。"
+                : text.Trim();
+        }
+
+        public void Fail(string message)
+        {
+            IsVisible = true;
+            IsBusy = false;
+            DisplayText = string.Empty;
+            StatusText = "AI 判断暂不可用：" + TrimStatusMessage(message);
+        }
+
+        public void Unavailable(string message)
+        {
+            IsVisible = true;
+            IsBusy = false;
+            DisplayText = string.Empty;
+            StatusText = string.IsNullOrWhiteSpace(message)
+                ? "AI 判断待配置。"
+                : message.Trim();
+        }
+
+        private void OnPropertyChanged(string propertyName)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+
+        private static string TrimStatusMessage(string message)
+        {
+            var text = Regex.Replace(message ?? string.Empty, @"\s+", " ").Trim();
+            if (text.Length > 80)
+                text = text.Substring(0, 80).TrimEnd() + "...";
+
+            return string.IsNullOrWhiteSpace(text) ? "请求未返回有效结果。" : text;
+        }
+    }
+
+    public sealed class ProcessAnalysisMetricViewItem
+    {
+        public ProcessAnalysisMetricViewItem(ReportChartMetricItem source)
+        {
+            source = source ?? new ReportChartMetricItem();
+            Name = source.Name ?? string.Empty;
+            Value = source.Value ?? string.Empty;
+            Description = source.Description ?? string.Empty;
+            AccentBrush = ResolveAccentBrush(Name, Value, source.AccentBrush);
+            SoftBrush = MakeSoftBrush(AccentBrush, 0.08);
+        }
+
+        public string Name { get; }
+        public string Value { get; }
+        public string Description { get; }
+        public Brush AccentBrush { get; }
+        public Brush SoftBrush { get; }
+        public bool HasDescription => !string.IsNullOrWhiteSpace(Description);
+
+        private static Brush ResolveAccentBrush(string name, string value, Brush sourceBrush)
+        {
+            var solid = sourceBrush as SolidColorBrush;
+            if (solid != null && solid.Color.A > 0)
+                return sourceBrush;
+
+            return ProcessAnalysisDetailBrushes.Resolve(name + " " + value);
+        }
+
+        private static Brush MakeSoftBrush(Brush brush, double opacity)
+        {
+            return ProcessAnalysisDetailBrushes.MakeSoftBrush(brush, opacity);
+        }
+    }
+
+    public sealed class ProcessAnalysisDetailSectionViewItem
+    {
+        public ProcessAnalysisDetailSectionViewItem(ReportChartDetailSection source)
+        {
+            source = source ?? new ReportChartDetailSection();
+            Title = source.Title ?? string.Empty;
+            Summary = source.Summary ?? string.Empty;
+            Items = (source.Items ?? new List<ReportChartDetailItem>())
+                .Select(x => new ProcessAnalysisDetailItemViewItem(x))
+                .ToList();
+            AccentBrush = Items.FirstOrDefault()?.AccentBrush ?? ProcessAnalysisDetailBrushes.Resolve(Title + " " + Summary);
+        }
+
+        public string Title { get; }
+        public string Summary { get; }
+        public Brush AccentBrush { get; }
+        public IList<ProcessAnalysisDetailItemViewItem> Items { get; }
+        public bool HasSummary => !string.IsNullOrWhiteSpace(Summary);
+        public bool HasItems => Items != null && Items.Count > 0;
+    }
+
+    public sealed class ProcessAnalysisDetailItemViewItem
+    {
+        public ProcessAnalysisDetailItemViewItem(ReportChartDetailItem source)
+        {
+            source = source ?? new ReportChartDetailItem();
+            Name = source.Name ?? string.Empty;
+            Value = source.Value ?? string.Empty;
+            AccentBrush = ResolveAccentBrush(Name, Value, source.AccentBrush);
+            SoftBrush = ProcessAnalysisDetailBrushes.MakeSoftBrush(AccentBrush, 0.10);
+            TrackBrush = ProcessAnalysisDetailBrushes.MakeSoftBrush(AccentBrush, 0.16);
+            CategoryText = ResolveCategoryText(Name, Value);
+            PercentValue = ResolvePercentValue(Value);
+            HasPercentValue = PercentValue.HasValue;
+            ValueFontSize = Value.Length > 46 ? 13 : 15;
+        }
+
+        public string Name { get; }
+        public string Value { get; }
+        public Brush AccentBrush { get; }
+        public Brush SoftBrush { get; }
+        public Brush TrackBrush { get; }
+        public string CategoryText { get; }
+        public double? PercentValue { get; }
+        public bool HasPercentValue { get; }
+        public double ValueFontSize { get; }
+
+        private static Brush ResolveAccentBrush(string name, string value, Brush sourceBrush)
+        {
+            var solid = sourceBrush as SolidColorBrush;
+            if (solid != null && solid.Color.A > 0)
+                return sourceBrush;
+
+            return ProcessAnalysisDetailBrushes.Resolve(name + " " + value);
+        }
+
+        private static string ResolveCategoryText(string name, string value)
+        {
+            var text = (name ?? string.Empty) + " " + (value ?? string.Empty);
+            if (ContainsAny(text, "建议", "排查", "复核", "下一步", "查看顺序", "优先"))
+                return "动作";
+            if (ContainsAny(text, "异常", "风险", "等级"))
+                return "风险";
+            if (ContainsAny(text, "日期", "时间", "窗口"))
+                return "时间";
+            if (ContainsAny(text, "率", "占比", "%"))
+                return "占比";
+            if (ContainsAny(text, "样本", "数量", "曲线"))
+                return "样本";
+            if (ContainsAny(text, "基线", "全周期"))
+                return "基线";
+            if (ContainsAny(text, "压力", "跳变"))
+                return "曲线";
+            if (ContainsAny(text, "工位", "对象", "维度", "类别"))
+                return "定位";
+
+            return "数据";
+        }
+
+        private static double? ResolvePercentValue(string value)
+        {
+            var match = Regex.Match(value ?? string.Empty, @"(-?\d+(?:\.\d+)?)\s*%");
+            if (!match.Success)
+                return null;
+
+            if (!double.TryParse(match.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var percent))
+                return null;
+
+            if (double.IsNaN(percent) || double.IsInfinity(percent))
+                return null;
+
+            return Math.Max(0, Math.Min(100, percent));
+        }
+
+        private static bool ContainsAny(string text, params string[] keys)
+        {
+            return ProcessAnalysisDetailBrushes.ContainsAny(text, keys);
+        }
+    }
+
+    public sealed class ProcessAnalysisEvidenceViewItem
+    {
+        private const double PlotLeft = 54;
+        private const double PlotTop = 24;
+        private const double PlotRight = 500;
+        private const double PlotBottom = 178;
+
+        public ProcessAnalysisEvidenceViewItem(ReportChartEvidenceItem source)
+        {
+            source = source ?? new ReportChartEvidenceItem();
+            Title = source.Title ?? string.Empty;
+            Summary = source.Summary ?? string.Empty;
+            Signal = source.Signal ?? string.Empty;
+            ValueText = source.ValueText ?? string.Empty;
+            BaselineText = source.BaselineText ?? string.Empty;
+            AccentBrush = source.AccentBrush ?? ProcessAnalysisDetailBrushes.Resolve(Title + " " + Summary);
+            Rows = (source.Rows ?? new List<ReportChartEvidenceRow>()).ToList();
+            BuildCurve(source);
+        }
+
+        public string Title { get; }
+        public string Summary { get; }
+        public string Signal { get; }
+        public string ValueText { get; }
+        public string BaselineText { get; }
+        public Brush AccentBrush { get; }
+        public IList<ReportChartEvidenceRow> Rows { get; }
+        public PointCollection CurvePointCollection { get; private set; } = new PointCollection();
+        public bool HasCurve => CurvePointCollection != null && CurvePointCollection.Count >= 2;
+        public bool HasRows => Rows != null && Rows.Count > 0;
+        public bool HasSignal => !string.IsNullOrWhiteSpace(Signal);
+        public bool HasValueText => !string.IsNullOrWhiteSpace(ValueText);
+        public bool HasJumpText => !string.IsNullOrWhiteSpace(JumpText);
+        public bool HasMaxMarker { get; private set; }
+        public bool HasJumpMarker { get; private set; }
+        public double MaxMarkerLeft { get; private set; }
+        public double MaxMarkerTop { get; private set; }
+        public double JumpMarkerLeft { get; private set; }
+        public double JumpMarkerTop { get; private set; }
+        public string AxisMinLabel { get; private set; } = string.Empty;
+        public string AxisMaxLabel { get; private set; } = string.Empty;
+        public string PressureMinLabel { get; private set; } = string.Empty;
+        public string PressureMaxLabel { get; private set; } = string.Empty;
+        public string JumpText { get; private set; } = string.Empty;
+
+        private void BuildCurve(ReportChartEvidenceItem source)
+        {
+            var points = (source.CurvePoints ?? new List<ReportChartEvidencePoint>())
+                .Where(x => IsFinite(x.Axis) && IsFinite(x.Pressure))
+                .OrderBy(x => x.Axis)
+                .ToList();
+            if (points.Count < 2)
+                return;
+
+            var axisMin = points.Min(x => x.Axis);
+            var axisMax = points.Max(x => x.Axis);
+            var pressureMin = Math.Min(0, points.Min(x => x.Pressure));
+            var pressureMax = points.Max(x => x.Pressure);
+            if (axisMax <= axisMin)
+                axisMax = axisMin + 1;
+            if (pressureMax <= pressureMin)
+                pressureMax = pressureMin + 1;
+
+            var pressurePadding = Math.Max((pressureMax - pressureMin) * 0.08, 0.5);
+            pressureMax += pressurePadding;
+
+            AxisMinLabel = FormatChartNumber(axisMin);
+            AxisMaxLabel = FormatChartNumber(axisMax);
+            PressureMinLabel = FormatChartNumber(pressureMin);
+            PressureMaxLabel = FormatChartNumber(pressureMax);
+
+            CurvePointCollection = new PointCollection(points.Select(x =>
+                MapPoint(x.Axis, x.Pressure, axisMin, axisMax, pressureMin, pressureMax)));
+
+            var maxPoint = points.OrderByDescending(x => x.Pressure).FirstOrDefault();
+            if (maxPoint != null)
+            {
+                var marker = MapPoint(maxPoint.Axis, maxPoint.Pressure, axisMin, axisMax, pressureMin, pressureMax);
+                MaxMarkerLeft = marker.X - 5;
+                MaxMarkerTop = marker.Y - 5;
+                HasMaxMarker = true;
+            }
+
+            if (source.JumpAxis.HasValue && source.JumpPressure.HasValue)
+            {
+                var jump = MapPoint(source.JumpAxis.Value, source.JumpPressure.Value, axisMin, axisMax, pressureMin, pressureMax);
+                JumpMarkerLeft = jump.X - 5;
+                JumpMarkerTop = jump.Y - 5;
+                HasJumpMarker = true;
+                JumpText = "跳变点 " + FormatChartNumber(source.JumpAxis.Value) + " / " + FormatChartNumber(source.JumpPressure.Value);
+            }
+        }
+
+        private static Point MapPoint(
+            double axis,
+            double pressure,
+            double axisMin,
+            double axisMax,
+            double pressureMin,
+            double pressureMax)
+        {
+            var x = PlotLeft + (axis - axisMin) / (axisMax - axisMin) * (PlotRight - PlotLeft);
+            var y = PlotBottom - (pressure - pressureMin) / (pressureMax - pressureMin) * (PlotBottom - PlotTop);
+            return new Point(x, y);
+        }
+
+        private static bool IsFinite(double value)
+        {
+            return !double.IsNaN(value) && !double.IsInfinity(value);
+        }
+
+        private static string FormatChartNumber(double value)
+        {
+            return Math.Abs(value - Math.Round(value)) < 0.0001
+                ? Math.Round(value).ToString("0", CultureInfo.InvariantCulture)
+                : value.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+    }
+
+    internal static class ProcessAnalysisDetailBrushes
+    {
+        public static Brush Resolve(string text)
+        {
+            text = text ?? string.Empty;
+            if (ContainsAny(text, "异常", "风险", "升高", "高关注", "失败"))
+                return CreateBrush("#DC2626");
+            if (ContainsAny(text, "建议", "排查", "复核", "下一步", "查看"))
+                return CreateBrush("#F59E0B");
+            if (ContainsAny(text, "压力", "跳变", "曲线"))
+                return CreateBrush("#14B8A6");
+            if (ContainsAny(text, "样本", "数量", "日期", "窗口"))
+                return CreateBrush("#2563EB");
+            if (ContainsAny(text, "稳定", "正常"))
+                return CreateBrush("#10B981");
+
+            return CreateBrush("#475569");
+        }
+
+        public static Brush MakeSoftBrush(Brush brush, double opacity)
+        {
+            var solid = brush as SolidColorBrush;
+            var color = solid?.Color ?? Color.FromRgb(71, 85, 105);
+            var alpha = (byte)Math.Max(0, Math.Min(255, opacity * 255));
+            return new SolidColorBrush(Color.FromArgb(alpha, color.R, color.G, color.B));
+        }
+
+        public static bool ContainsAny(string text, params string[] keys)
+        {
+            text = text ?? string.Empty;
+            foreach (var key in keys ?? Array.Empty<string>())
+            {
+                if (!string.IsNullOrWhiteSpace(key)
+                    && text.IndexOf(key, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static Brush CreateBrush(string color)
+        {
+            return new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+        }
+    }
+}

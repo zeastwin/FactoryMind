@@ -1,7 +1,6 @@
 using EW_Assistant.Services;
 using EW_Assistant.Services.Processes;
 using EW_Assistant.Services.Reports;
-using EW_Assistant.Views.Reports;
 using Microsoft.Win32;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -9,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Data;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -627,6 +627,9 @@ namespace EW_Assistant.Views.Processes
         private readonly ProcessAnalysisPayloadService _processAnalysisPayloadService = new ProcessAnalysisPayloadService();
         private readonly ProcessAnalysisWorkflowClient _processAnalysisWorkflowClient = new ProcessAnalysisWorkflowClient();
         private readonly ProcessAnalysisExportService _processAnalysisExportService = new ProcessAnalysisExportService();
+        private readonly Dictionary<string, ProcessAnalysisDetailAiState> _b2BDetailAiStates =
+            new Dictionary<string, ProcessAnalysisDetailAiState>(StringComparer.OrdinalIgnoreCase);
+        private CancellationTokenSource _b2BDetailAiGenerationCts;
         private ProcessDataSourceConfig _currentDataConfig;
         private ProcessAnalysisPayload _lastB2BPayload;
         private string _currentProcessCode = string.Empty;
@@ -1291,6 +1294,8 @@ namespace EW_Assistant.Views.Processes
 
         private void ClearB2BReportDashboard()
         {
+            CancelB2BDetailAiGeneration();
+            _b2BDetailAiStates.Clear();
             _lastB2BPayload = null;
             HasB2BReportDashboard = false;
             B2BReportScopeText = "生成后展示 B2B 分析看板";
@@ -1326,6 +1331,19 @@ namespace EW_Assistant.Views.Processes
             ResetB2BDashboardModuleAiInsights(string.Empty);
             B2BOverallAiInsight.Reset(string.Empty);
             OnPropertyChanged(nameof(CanGenerateFullAiReport));
+        }
+
+        private void CancelB2BDetailAiGeneration()
+        {
+            var cts = _b2BDetailAiGenerationCts;
+            _b2BDetailAiGenerationCts = null;
+            try
+            {
+                cts?.Cancel();
+            }
+            catch
+            {
+            }
         }
 
         private IEnumerable<ProcessDashboardModuleAiInsight> B2BDashboardModuleAiInsights
@@ -1407,6 +1425,7 @@ namespace EW_Assistant.Views.Processes
             PrepareB2BDashboardModuleAiInsights();
             B2BOverallAiInsight.Complete(BuildRuleBasedOverallInsightText());
             HasB2BReportDashboard = true;
+            StartB2BDetailAiPreGeneration(_processAnalysisRunVersion);
         }
 
         private void ApplyB2BRecentProductionStatus(JObject recentWindow, JObject periodSummary)
@@ -2995,12 +3014,445 @@ namespace EW_Assistant.Views.Processes
             if (point == null)
                 return;
 
-            var window = new ReportChartDrilldownWindow("B2B分析看板", point);
+            var window = new ProcessAnalysisDetailWindow(
+                "B2B分析看板",
+                point,
+                GetOrCreateB2BDetailAiState(point));
             var owner = Window.GetWindow(this);
             if (owner != null)
                 window.Owner = owner;
 
             window.ShowDialog();
+        }
+
+        private void StartB2BDetailAiPreGeneration(int runVersion)
+        {
+            CancelB2BDetailAiGeneration();
+            _b2BDetailAiStates.Clear();
+
+            if (_lastB2BPayload == null || runVersion != _processAnalysisRunVersion)
+                return;
+
+            var requests = BuildB2BDetailAiRequests().ToList();
+            if (requests.Count == 0)
+                return;
+
+            var cts = new CancellationTokenSource();
+            _b2BDetailAiGenerationCts = cts;
+            _ = RunB2BDetailAiPreGenerationAsync(requests, runVersion, cts.Token);
+        }
+
+        private IEnumerable<B2BDetailAiRequest> BuildB2BDetailAiRequests()
+        {
+            var points = CollectB2BDetailAiDataPoints();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var point in points)
+            {
+                if (point == null)
+                    continue;
+
+                var key = BuildB2BDetailAiKey(point);
+                if (string.IsNullOrWhiteSpace(key) || !seen.Add(key))
+                    continue;
+
+                var state = GetOrCreateB2BDetailAiState(point);
+                state.Queue();
+                yield return new B2BDetailAiRequest
+                {
+                    Key = key,
+                    DataPoint = point,
+                    State = state
+                };
+            }
+        }
+
+        private IEnumerable<ReportChartDataPoint> CollectB2BDetailAiDataPoints()
+        {
+            yield return BuildDashboardOverviewDataPoint();
+            yield return BuildRecentStatusDataPoint();
+            yield return BuildJumpStructureDataPoint();
+            yield return BuildMetricVolatilityDataPoint();
+            yield return BuildKeyFactorsDataPoint();
+
+            foreach (var signal in B2BBossSignalItems.ToList())
+                yield return BuildB2BDashboardCardDataPoint(signal.DetailTag);
+
+            foreach (var action in B2BBossActionItems.ToList())
+                yield return BuildB2BDashboardItemDataPoint(action);
+
+            foreach (var trend in B2BRecentTrendItems.ToList())
+                yield return BuildB2BDashboardItemDataPoint(trend);
+
+            foreach (var anomaly in B2BRecentAnomalyItems.Take(6).ToList())
+                yield return BuildB2BDashboardItemDataPoint(anomaly);
+
+            foreach (var jump in B2BJumpChartItems.ToList())
+                yield return BuildB2BDashboardItemDataPoint(jump);
+
+            foreach (var metric in B2BMetricChartItems.Take(8).ToList())
+                yield return BuildB2BDashboardItemDataPoint(metric);
+
+            foreach (var insight in B2BReportInsights.ToList())
+                yield return BuildB2BDashboardItemDataPoint(insight);
+
+            foreach (var factor in B2BKeyFactorFocusItems.Take(8).ToList())
+                yield return BuildB2BDashboardItemDataPoint(factor);
+        }
+
+        private async Task RunB2BDetailAiPreGenerationAsync(
+            IList<B2BDetailAiRequest> requests,
+            int runVersion,
+            CancellationToken token)
+        {
+            if (requests == null || requests.Count == 0)
+                return;
+
+            var cfg = ConfigService.Current;
+            if (cfg == null || string.IsNullOrWhiteSpace(cfg.URL) || string.IsNullOrWhiteSpace(cfg.ProcessAnalysisKey))
+            {
+                foreach (var request in requests)
+                    UpdateB2BDetailAiState(runVersion, request.State, x => x.Unavailable("AI 判断待配置：请先在设置页填写 API URL 与 ProcessAnalysis Key。"));
+                return;
+            }
+
+            using (var gate = new SemaphoreSlim(2))
+            {
+                var tasks = requests.Select(async request =>
+                {
+                    try
+                    {
+                        await gate.WaitAsync(token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
+
+                    try
+                    {
+                        if (token.IsCancellationRequested || runVersion != _processAnalysisRunVersion)
+                            return;
+
+                        UpdateB2BDetailAiState(runVersion, request.State, x => x.Start());
+                        var text = await GenerateB2BDetailAiAnalysisAsync(request.DataPoint, runVersion, token).ConfigureAwait(false);
+                        if (token.IsCancellationRequested || runVersion != _processAnalysisRunVersion)
+                            return;
+
+                        UpdateB2BDetailAiState(runVersion, request.State, x => x.Complete(text));
+                    }
+                    catch (OperationCanceledException)
+                    {
+                    }
+                    catch (Exception ex)
+                    {
+                        UpdateB2BDetailAiState(runVersion, request.State, x => x.Fail(ex.Message));
+                    }
+                    finally
+                    {
+                        gate.Release();
+                    }
+                }).ToList();
+
+                await Task.WhenAll(tasks).ConfigureAwait(false);
+            }
+        }
+
+        private void UpdateB2BDetailAiState(
+            int runVersion,
+            ProcessAnalysisDetailAiState state,
+            Action<ProcessAnalysisDetailAiState> update)
+        {
+            if (state == null || update == null || runVersion != _processAnalysisRunVersion)
+                return;
+
+            if (Dispatcher.CheckAccess())
+            {
+                if (runVersion == _processAnalysisRunVersion)
+                    update(state);
+                return;
+            }
+
+            Dispatcher.Invoke(() =>
+            {
+                if (runVersion == _processAnalysisRunVersion)
+                    update(state);
+            });
+        }
+
+        private ProcessAnalysisDetailAiState GetOrCreateB2BDetailAiState(ReportChartDataPoint point)
+        {
+            var key = BuildB2BDetailAiKey(point);
+            if (string.IsNullOrWhiteSpace(key))
+                key = Guid.NewGuid().ToString("N");
+
+            if (_b2BDetailAiStates.TryGetValue(key, out var state))
+                return state;
+
+            state = new ProcessAnalysisDetailAiState();
+            state.Queue();
+            _b2BDetailAiStates[key] = state;
+            return state;
+        }
+
+        private static string BuildB2BDetailAiKey(ReportChartDataPoint point)
+        {
+            if (point == null)
+                return string.Empty;
+
+            var parts = new List<string>
+            {
+                point.Label,
+                point.DetailTitle,
+                point.Summary
+            };
+
+            parts.AddRange((point.Metrics ?? new List<ReportChartMetricItem>())
+                .Take(6)
+                .Select(x => (x?.Name ?? string.Empty) + "=" + (x?.Value ?? string.Empty)));
+
+            var key = Regex.Replace(string.Join("|", parts.Where(x => !string.IsNullOrWhiteSpace(x))), @"\s+", " ").Trim();
+            return key.Length > 900 ? key.Substring(0, 900) : key;
+        }
+
+        private async Task<string> GenerateB2BDetailAiAnalysisAsync(
+            ReportChartDataPoint point,
+            int runVersion,
+            CancellationToken token)
+        {
+            if (point == null)
+                return "当前详情缺少可分析的数据。";
+
+            if (runVersion != _processAnalysisRunVersion || _lastB2BPayload == null)
+                return "当前看板数据已刷新，请重新打开详情后再查看 AI 判断。";
+
+            var cfg = ConfigService.Current;
+            if (cfg == null || string.IsNullOrWhiteSpace(cfg.URL) || string.IsNullOrWhiteSpace(cfg.ProcessAnalysisKey))
+                return "AI 判断待配置：请先在设置页填写 API URL 与 ProcessAnalysis Key。";
+
+            var markdown = await _processAnalysisWorkflowClient.GenerateInsightTextAsync(
+                BuildB2BDetailAiAnalysisTask(point),
+                BuildB2BDetailAiAnalysisDataJson(point),
+                token);
+
+            if (runVersion != _processAnalysisRunVersion)
+                return "当前看板数据已刷新，请重新打开详情后再查看 AI 判断。";
+
+            return NormalizeDetailAiAnalysisText(markdown);
+        }
+
+        private string BuildB2BDetailAiAnalysisTask(ReportChartDataPoint point)
+        {
+            var title = string.IsNullOrWhiteSpace(point?.DetailTitle) ? "当前详情" : point.DetailTitle.Trim();
+            return "你是现场工艺分析专家。请只基于 PROCESS_DATA_JSON.detail_focus 对当前详情块做 AI 判断，不要写完整报告，不要复述所有字段，不要输出置信度，不要新增缺少数据支持的根因。"
+                + "context、related_signals 只用于理解本轮周期背景；factor_context_pack 仅作为内部工艺判断口径，不能替代 detail_focus 中的数据证据。最终不要提及输入来源、配置来源或内部上下文来源。"
+                + "输出 Markdown，使用 3 条短 bullet，总字数控制在 180-300 字：第一条给结论，第二条说明关联信号，第三条给建议复核动作。"
+                + "涉及区间类数据时统一写“多数样本范围”；诊断对象：" + title + "。";
+        }
+
+        private string BuildB2BDetailAiAnalysisDataJson(ReportChartDataPoint point)
+        {
+            var json = new JObject
+            {
+                ["schema_version"] = "b2b_detail_ai_v1",
+                ["context"] = BuildB2BAiContextSummary(),
+                ["detail_focus"] = BuildReportChartDataPointForAi(point),
+                ["related_signals"] = new JObject
+                {
+                    ["top_anomalies"] = JToken.FromObject(BuildRecentAnomaliesForAi(3, false).ToList()),
+                    ["recent_trend"] = JToken.FromObject(BuildRecentTrendForAi(7).ToList()),
+                    ["jump_structure"] = JToken.FromObject(BuildJumpStructureForAi().ToList()),
+                    ["metric_volatility"] = JToken.FromObject(BuildMetricVolatilityForAi(5).ToList())
+                },
+                ["factor_evidence_pack"] = JToken.FromObject(BuildKeyFactorEvidenceForAi(B2BKeyFactorFocusItems.Take(5), false).ToList()),
+                ["factor_context_pack"] = JToken.FromObject(BuildB2BDetailRelatedFactorContextPack(point).Take(6).ToList())
+            };
+
+            return ToDifyInputJson(json);
+        }
+
+        private JObject BuildReportChartDataPointForAi(ReportChartDataPoint point)
+        {
+            point = point ?? new ReportChartDataPoint();
+            var focus = new JObject
+            {
+                ["title"] = point.DetailTitle ?? string.Empty,
+                ["label"] = point.Label ?? string.Empty,
+                ["summary"] = TrimForAi(point.Summary, 320),
+                ["metrics"] = JToken.FromObject((point.Metrics ?? new List<ReportChartMetricItem>())
+                    .Take(8)
+                    .Select(x => new
+                    {
+                        name = TrimForAi(x?.Name, 60),
+                        value = TrimForAi(x?.Value, 100),
+                        description = TrimForAi(x?.Description, 140)
+                    })
+                    .ToList()),
+                ["detail_sections"] = JToken.FromObject((point.DetailSections ?? new List<ReportChartDetailSection>())
+                    .Take(5)
+                    .Select(section => new
+                    {
+                        title = TrimForAi(section?.Title, 80),
+                        summary = TrimForAi(section?.Summary, 220),
+                        items = (section?.Items ?? new List<ReportChartDetailItem>())
+                            .Take(8)
+                            .Select(item => new
+                            {
+                                name = TrimForAi(item?.Name, 70),
+                                value = TrimForAi(item?.Value, 160)
+                            })
+                            .ToList()
+                    })
+                    .ToList()),
+                ["evidence_items"] = JToken.FromObject((point.EvidenceItems ?? new List<ReportChartEvidenceItem>())
+                    .Take(4)
+                    .Select(BuildDetailEvidenceItemForAi)
+                    .ToList())
+            };
+
+            var tablePreview = BuildDetailTablePreviewForAi(point.DetailTable);
+            if (tablePreview != null)
+                focus["detail_table_preview"] = tablePreview;
+
+            return focus;
+        }
+
+        private static object BuildDetailEvidenceItemForAi(ReportChartEvidenceItem evidence)
+        {
+            if (evidence == null)
+                return null;
+
+            return new
+            {
+                kind = TrimForAi(evidence.Kind, 40),
+                title = TrimForAi(evidence.Title, 90),
+                summary = TrimForAi(evidence.Summary, 220),
+                signal = TrimForAi(evidence.Signal, 120),
+                station = TrimForAi(evidence.Station, 60),
+                value = TrimForAi(evidence.ValueText, 90),
+                baseline = TrimForAi(evidence.BaselineText, 120),
+                curve = BuildDetailCurveSummaryForAi(evidence),
+                rows = (evidence.Rows ?? new List<ReportChartEvidenceRow>())
+                    .Take(6)
+                    .Select(row => new
+                    {
+                        sample = TrimForAi(row?.Sample, 60),
+                        station = TrimForAi(row?.Station, 60),
+                        signal = TrimForAi(row?.Signal, 120),
+                        value = TrimForAi(row?.Value, 80),
+                        baseline = TrimForAi(row?.Baseline, 100)
+                    })
+                    .ToList()
+            };
+        }
+
+        private static object BuildDetailCurveSummaryForAi(ReportChartEvidenceItem evidence)
+        {
+            var points = (evidence?.CurvePoints ?? new List<ReportChartEvidencePoint>())
+                .Where(x => IsFiniteNumber(x.Axis) && IsFiniteNumber(x.Pressure))
+                .ToList();
+            if (points.Count == 0)
+                return null;
+
+            return new
+            {
+                point_count = points.Count,
+                axis_min = FormatAiNumber(points.Min(x => x.Axis)),
+                axis_max = FormatAiNumber(points.Max(x => x.Axis)),
+                pressure_min = FormatAiNumber(points.Min(x => x.Pressure)),
+                pressure_max = FormatAiNumber(points.Max(x => x.Pressure)),
+                jump_axis = evidence.JumpAxis.HasValue ? FormatAiNumber(evidence.JumpAxis.Value) : string.Empty,
+                jump_pressure = evidence.JumpPressure.HasValue ? FormatAiNumber(evidence.JumpPressure.Value) : string.Empty
+            };
+        }
+
+        private static JToken BuildDetailTablePreviewForAi(DataTable table)
+        {
+            if (table == null || table.Columns.Count == 0 || table.Rows.Count == 0)
+                return null;
+
+            var columns = table.Columns
+                .Cast<DataColumn>()
+                .Take(8)
+                .Select(x => x.ColumnName)
+                .ToList();
+            var rows = new JArray();
+            foreach (DataRow row in table.Rows.Cast<DataRow>().Take(8))
+            {
+                var item = new JObject();
+                foreach (var column in columns)
+                {
+                    var raw = row[column] == DBNull.Value
+                        ? string.Empty
+                        : Convert.ToString(row[column], CultureInfo.InvariantCulture);
+                    item[column] = TrimForAi(raw, 90);
+                }
+
+                rows.Add(item);
+            }
+
+            return new JObject
+            {
+                ["total_rows"] = table.Rows.Count,
+                ["columns"] = new JArray(columns),
+                ["rows"] = rows
+            };
+        }
+
+        private IEnumerable<object> BuildB2BDetailRelatedFactorContextPack(ReportChartDataPoint point)
+        {
+            var focusText = BuildReportChartDataPointSearchText(point);
+            var matched = KeyFactors
+                .Where(x => x != null && TextContains(focusText, x.Factor))
+                .Take(6)
+                .ToList();
+
+            if (matched.Count > 0)
+                return BuildFactorContextPackForAi(matched);
+
+            return BuildModuleRelatedFactorContextPack(focusText);
+        }
+
+        private static string BuildReportChartDataPointSearchText(ReportChartDataPoint point)
+        {
+            if (point == null)
+                return string.Empty;
+
+            var parts = new List<string>
+            {
+                point.DetailTitle,
+                point.Label,
+                point.Summary
+            };
+
+            parts.AddRange((point.Metrics ?? new List<ReportChartMetricItem>())
+                .Select(x => (x?.Name ?? string.Empty) + " " + (x?.Value ?? string.Empty) + " " + (x?.Description ?? string.Empty)));
+            parts.AddRange((point.DetailSections ?? new List<ReportChartDetailSection>())
+                .Select(x => (x?.Title ?? string.Empty) + " " + (x?.Summary ?? string.Empty)));
+
+            return string.Join(" ", parts.Where(x => !string.IsNullOrWhiteSpace(x)));
+        }
+
+        private static string NormalizeDetailAiAnalysisText(string markdown)
+        {
+            var text = DifyOutputSanitizer.Clean(markdown ?? string.Empty).Trim();
+            text = RemoveLeadingAiMarkdownTitles(text);
+            text = SanitizeCustomerVisibleAiText(text);
+            if (string.IsNullOrWhiteSpace(text))
+                return "AI 未形成额外判断，当前以本块数据证据为准。";
+
+            return TrimMarkdownPreview(text, 720);
+        }
+
+        private static bool IsFiniteNumber(double value)
+        {
+            return !double.IsNaN(value) && !double.IsInfinity(value);
+        }
+
+        private static string FormatAiNumber(double value)
+        {
+            return Math.Abs(value - Math.Round(value)) < 0.0001
+                ? Math.Round(value).ToString("0", CultureInfo.InvariantCulture)
+                : value.ToString("0.###", CultureInfo.InvariantCulture);
         }
 
         private static ReportChartMetricItem CreateMetric(string name, string value, Brush brush, string description = null)
@@ -3609,6 +4061,20 @@ namespace EW_Assistant.Views.Processes
                     ["module"] = CloneTokenOrEmpty(moduleFocus["module"]),
                     ["overview"] = CloneTokenOrEmpty(moduleFocus["overview"]),
                     ["chart_items"] = CloneTokenOrEmpty(moduleFocus["chart_items"])
+                };
+            }
+
+            var detailFocus = compact?["detail_focus"] as JObject;
+            if (detailFocus != null)
+            {
+                minimal["detail_focus"] = new JObject
+                {
+                    ["title"] = CloneTokenOrEmpty(detailFocus["title"]),
+                    ["label"] = CloneTokenOrEmpty(detailFocus["label"]),
+                    ["summary"] = CloneTokenOrEmpty(detailFocus["summary"]),
+                    ["metrics"] = CloneTokenOrEmpty(detailFocus["metrics"]),
+                    ["detail_sections"] = CloneTokenOrEmpty(detailFocus["detail_sections"]),
+                    ["evidence_items"] = CloneTokenOrEmpty(detailFocus["evidence_items"])
                 };
             }
 
@@ -5655,6 +6121,13 @@ namespace EW_Assistant.Views.Processes
         public string ModuleName { get; set; } = string.Empty;
         public string ProcessTask { get; set; } = string.Empty;
         public string ProcessDataJson { get; set; } = string.Empty;
+    }
+
+    internal sealed class B2BDetailAiRequest
+    {
+        public string Key { get; set; } = string.Empty;
+        public ReportChartDataPoint DataPoint { get; set; }
+        public ProcessAnalysisDetailAiState State { get; set; }
     }
 
 }
