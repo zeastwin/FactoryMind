@@ -2380,6 +2380,8 @@ namespace EW_Assistant.Views.Processes
             if (anomaly == null)
                 return new List<ReportChartDetailSection>();
 
+            var focusBreakdownText = BuildRecentAnomalyFocusBreakdownText(anomaly);
+            var statisticEvidenceText = BuildRecentAnomalyStatisticEvidenceText(anomaly, focusBreakdownText);
             var sections = new List<ReportChartDetailSection>
             {
                 CreateDetailSection(
@@ -2392,11 +2394,55 @@ namespace EW_Assistant.Views.Processes
                     CreateDetailItem("当前值", string.IsNullOrWhiteSpace(anomaly.CurrentValueText) ? anomaly.Evidence : anomaly.CurrentValueText, anomaly.SeverityBrush),
                     CreateDetailItem("全周期基线", anomaly.BaselineText, anomaly.SeverityBrush),
                     CreateDetailItem("样本量", anomaly.SampleText, anomaly.SeverityBrush),
-                    CreateDetailItem("关注对象", anomaly.FocusObjectText, anomaly.SeverityBrush),
-                    CreateDetailItem("统计依据", anomaly.Evidence, anomaly.SeverityBrush))
+                    CreateDetailItem("关注对象", FirstNonEmpty(focusBreakdownText, anomaly.FocusObjectText), anomaly.SeverityBrush),
+                    CreateDetailItem("统计依据", statisticEvidenceText, anomaly.SeverityBrush))
             };
 
             return sections;
+        }
+
+        private static string BuildRecentAnomalyFocusBreakdownText(ProcessDashboardRecentAnomalyItem anomaly)
+        {
+            if (anomaly == null || anomaly.SampleEvidenceItems.Count == 0)
+                return string.Empty;
+
+            var pressureSamples = anomaly.SampleEvidenceItems
+                .Where(x => string.Equals(x.SourceType, "pressure_curve", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (pressureSamples.Count > 0)
+                return BuildStationCountText(pressureSamples.Select(x => x.Station));
+
+            return BuildStationCountText(anomaly.SampleEvidenceItems.Select(x => x.Station));
+        }
+
+        private static string BuildRecentAnomalyStatisticEvidenceText(
+            ProcessDashboardRecentAnomalyItem anomaly,
+            string focusBreakdownText)
+        {
+            if (anomaly == null)
+                return string.Empty;
+
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(anomaly.Evidence))
+                parts.Add(anomaly.Evidence.Trim());
+            if (!string.IsNullOrWhiteSpace(focusBreakdownText)
+                && (anomaly.Evidence ?? string.Empty).IndexOf(focusBreakdownText, StringComparison.OrdinalIgnoreCase) < 0)
+                parts.Add("关注对象分布：" + focusBreakdownText + "。");
+
+            return string.Join(" ", parts);
+        }
+
+        private static string BuildStationCountText(IEnumerable<string> stations)
+        {
+            var groups = (stations ?? Enumerable.Empty<string>())
+                .Select(NormalizeEvidenceStationName)
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(x => x.Key + " " + x.Count().ToString(CultureInfo.InvariantCulture) + " 条")
+                .ToList();
+
+            return groups.Count == 0 ? string.Empty : string.Join("，", groups);
         }
 
         private static IList<ReportChartEvidenceItem> BuildRecentAnomalyEvidenceItems(ProcessDashboardRecentAnomalyItem anomaly)
@@ -2500,10 +2546,18 @@ namespace EW_Assistant.Views.Processes
 
         private static string FormatEvidenceStation(string station)
         {
-            var text = (station ?? string.Empty).Trim();
-            return string.IsNullOrWhiteSpace(text) || string.Equals(text, "unknown", StringComparison.OrdinalIgnoreCase)
+            var text = NormalizeEvidenceStationName(station);
+            return string.IsNullOrWhiteSpace(text) || string.Equals(text, "未知工位", StringComparison.OrdinalIgnoreCase)
                 ? string.Empty
                 : "工位 " + text;
+        }
+
+        private static string NormalizeEvidenceStationName(string station)
+        {
+            var text = (station ?? string.Empty).Trim();
+            return string.IsNullOrWhiteSpace(text) || string.Equals(text, "unknown", StringComparison.OrdinalIgnoreCase)
+                ? "未知工位"
+                : text;
         }
 
         private static double? TryParseNullableDouble(string text)

@@ -719,16 +719,22 @@ namespace EW_Assistant.Services.Processes
 
         private static string BuildTopConcernStationText(IReadOnlyList<PressureCurveFeatureSummary> pressureFeatures)
         {
-            var top = (pressureFeatures ?? Array.Empty<PressureCurveFeatureSummary>())
+            var groups = (pressureFeatures ?? Array.Empty<PressureCurveFeatureSummary>())
                 .Where(x => IsConcernJumpKind(x.JumpKind))
-                .GroupBy(x => string.IsNullOrWhiteSpace(x.Station) ? "unknown" : x.Station, StringComparer.OrdinalIgnoreCase)
-                .OrderByDescending(x => x.Count())
-                .ThenBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
-                .FirstOrDefault();
-            if (top == null)
-                return string.Empty;
+                .GroupBy(x => NormalizeStationNameForDisplay(x.Station), StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(x => x.Key + " " + x.Count().ToString(CultureInfo.InvariantCulture) + " 条")
+                .ToList();
 
-            return top.Key + " " + top.Count().ToString(CultureInfo.InvariantCulture) + " 条";
+            return groups.Count == 0 ? string.Empty : string.Join("，", groups);
+        }
+
+        private static string NormalizeStationNameForDisplay(string station)
+        {
+            var text = (station ?? string.Empty).Trim();
+            return string.IsNullOrWhiteSpace(text) || string.Equals(text, "unknown", StringComparison.OrdinalIgnoreCase)
+                ? "未知工位"
+                : text;
         }
 
         private static bool IsConcernJumpKind(string jumpKind)
@@ -741,7 +747,7 @@ namespace EW_Assistant.Services.Processes
         {
             return string.IsNullOrWhiteSpace(stationText)
                 ? string.Empty
-                : " 主要集中：" + stationText + "。";
+                : " 关注对象分布：" + stationText + "。";
         }
 
         private static string BuildRecentWindowSummary(

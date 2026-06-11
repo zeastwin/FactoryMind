@@ -114,25 +114,39 @@ namespace EW_Assistant.Views.Processes
                 return;
             }
 
-            e.Row.ToolTip = BuildCurvePreviewToolTip(row);
+            e.Row.ToolTip = BuildCurvePreviewToolTip(row, e.Row);
             ToolTipService.SetIsEnabled(e.Row, true);
             ToolTipService.SetInitialShowDelay(e.Row, 0);
             ToolTipService.SetBetweenShowDelay(e.Row, 0);
             ToolTipService.SetShowDuration(e.Row, 60000);
-            ToolTipService.SetPlacement(e.Row, PlacementMode.Top);
-            ToolTipService.SetVerticalOffset(e.Row, -8);
+            ToolTipService.SetPlacement(e.Row, PlacementMode.Custom);
         }
 
-        private static ToolTip BuildCurvePreviewToolTip(ProcessAnalysisEvidenceRowViewItem row)
+        private static ToolTip BuildCurvePreviewToolTip(ProcessAnalysisEvidenceRowViewItem row, UIElement placementTarget)
         {
             return new ToolTip
             {
-                Placement = PlacementMode.Top,
+                Placement = PlacementMode.Custom,
+                PlacementTarget = placementTarget,
+                CustomPopupPlacementCallback = CenterCurvePreviewAboveRow,
                 HasDropShadow = true,
                 Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
                 Padding = new Thickness(0),
                 Content = BuildCurvePreviewContent(row)
+            };
+        }
+
+        private static CustomPopupPlacement[] CenterCurvePreviewAboveRow(
+            Size popupSize,
+            Size targetSize,
+            Point offset)
+        {
+            var left = Math.Max(0, (targetSize.Width - popupSize.Width) / 2.0);
+            var top = -popupSize.Height - 8;
+            return new[]
+            {
+                new CustomPopupPlacement(new Point(left, top), PopupPrimaryAxis.Horizontal)
             };
         }
 
