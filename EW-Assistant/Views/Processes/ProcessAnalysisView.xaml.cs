@@ -2244,25 +2244,22 @@ namespace EW_Assistant.Views.Processes
                 {
                     Label = B2BReportScopeText,
                     DetailTitle = "近期趋势 · " + recentTrend.DateText,
-                    Summary = "该日期进入近期趋势的样本均已完成出站记录和压力曲线对齐，读数用于判断当天生产过程是否出现曲线关注信号。",
-                    Metrics = new List<ReportChartMetricItem>
-                    {
-                        CreateMetric("关注率", recentTrend.ConcernRateText, recentTrend.BarBrush),
-                        CreateMetric("样本", recentTrend.SampleText, recentTrend.BarBrush)
-                    },
+                    Summary = string.Empty,
+                    SuppressCoreJudgement = true,
+                    SuppressAiAnalysis = true,
                     DetailSections = new List<ReportChartDetailSection>
                     {
                         CreateDetailSection(
-                            "当天读数",
-                            "只统计出站记录与压力曲线均可按 SN 对齐的完整样本。",
+                            "数据拆解",
+                            "该日期进入趋势的样本均已完成出站记录和压力曲线对齐。",
                             CreateDetailItem("日期", recentTrend.DateText, recentTrend.BarBrush),
                             CreateDetailItem("压力曲线关注率", recentTrend.ConcernRateText, recentTrend.BarBrush),
                             CreateDetailItem("样本量", recentTrend.SampleText, recentTrend.BarBrush)),
                         CreateDetailSection(
-                            "判断方式",
+                            "统计口径",
                             "关注率来自异常跳变和未出现有效跳变两类曲线信号，用于观察近期生产趋势。",
                             CreateDetailItem("趋势窗口", recentTrend.IsRecentWindow ? "属于最近完整生产日窗口" : "属于历史对照日期", recentTrend.BarBrush),
-                            CreateDetailItem("建议查看", "若该日关注率明显高于全周期基线，继续查看近期异常榜和压力曲线跳变结构。", recentTrend.BarBrush))
+                            CreateDetailItem("关注曲线", FormatCount(recentTrend.ConcernCurveCount) + " / " + FormatCount(recentTrend.PressureCurveCount), recentTrend.BarBrush))
                     }
                 };
             }
@@ -2289,12 +2286,10 @@ namespace EW_Assistant.Views.Processes
                 {
                     Label = B2BReportScopeText,
                     DetailTitle = "压力曲线跳变 · " + jump.Name,
-                    Summary = "展示压力曲线按当前识别规则归类后的数量占比。异常跳变和未出现有效跳变用于判断日期与曲线形态的关注程度。",
-                    Metrics = new List<ReportChartMetricItem>
-                    {
-                        CreateMetric("曲线数", jump.CountText, jump.BarBrush),
-                        CreateMetric("占比", jump.PercentText, jump.BarBrush)
-                    },
+                    Summary = string.Empty,
+                    SuppressCoreJudgement = true,
+                    SuppressAiAnalysis = true,
+                    EvidenceItems = BuildJumpItemEvidenceItems(jump),
                     DetailSections = BuildJumpItemDetailSections(jump)
                 };
             }
@@ -2306,13 +2301,10 @@ namespace EW_Assistant.Views.Processes
                 {
                     Label = B2BReportScopeText,
                     DetailTitle = "过程指标波动 · " + metric.Metric,
-                    Summary = "展示该过程指标在当前对齐样本中的多数样本范围。这个范围会避开少量极端值，用来判断大多数样本主要落在哪个数值段；条形长度只用于比较不同指标谁的波动更大，不等同管控上下限。",
-                    Metrics = new List<ReportChartMetricItem>
-                    {
-                        CreateMetric("类别", metric.Category, metric.BarBrush),
-                        CreateMetric("多数样本范围", metric.RangeText, metric.BarBrush),
-                        CreateMetric("波动对比值", FormatPercent(metric.PercentValue), metric.BarBrush)
-                    },
+                    Summary = string.Empty,
+                    SuppressCoreJudgement = true,
+                    SuppressAiAnalysis = true,
+                    EvidenceItems = BuildMetricItemEvidenceItems(metric),
                     DetailSections = BuildMetricItemDetailSections(metric)
                 };
             }
@@ -2324,11 +2316,9 @@ namespace EW_Assistant.Views.Processes
                 {
                     Label = B2BReportScopeText,
                     DetailTitle = insight.Title,
-                    Summary = insight.Detail,
-                    Metrics = new List<ReportChartMetricItem>
-                    {
-                        CreateMetric("结论项", insight.Title, insight.AccentBrush)
-                    },
+                    Summary = string.Empty,
+                    SuppressCoreJudgement = true,
+                    SuppressAiAnalysis = true,
                     DetailSections = BuildInsightDetailSections(insight)
                 };
             }
@@ -2340,15 +2330,10 @@ namespace EW_Assistant.Views.Processes
                 {
                     Label = B2BReportScopeText,
                     DetailTitle = "AI 关键判断 · " + factor.Factor,
-                    Summary = string.IsNullOrWhiteSpace(factor.EvidenceText)
-                        ? "当前文件未命中该因子的可分析数据。"
-                        : factor.EvidenceText,
-                    Metrics = new List<ReportChartMetricItem>
-                    {
-                        CreateMetric("影响因子", factor.Factor, factor.HeatBrush),
-                        CreateMetric("关注等级", factor.HeatText, factor.HeatBrush),
-                        CreateMetric("数据证据", factor.DataSummaryText, factor.HeatBrush)
-                    },
+                    Summary = string.Empty,
+                    SuppressCoreJudgement = true,
+                    SuppressAiAnalysis = true,
+                    EvidenceItems = BuildFactorDetailEvidenceItems(factor),
                     DetailSections = BuildFactorDetailSections(factor)
                 };
             }
@@ -2365,11 +2350,14 @@ namespace EW_Assistant.Views.Processes
                 Summary = B2BKeyFactorFocusItems.Count > 0
                     ? "本轮共形成 "
                         + FormatCount(B2BKeyFactorFocusItems.Count)
-                        + " 个关键因子关注项，下面列出每个关注项、数据证据和优先检查动作。"
+                        + " 个关键因子关注项，下面列出每个关注项和对应数据证据。"
                     : "当前未形成可展开的关键因子关注项，仍可从曲线结构和过程指标复盘。",
+                SuppressCoreJudgement = true,
+                SuppressAiAnalysis = true,
                 Metrics = B2BKeyFactorFocusItems
                     .Select(x => CreateMetric(x.Factor, x.DataSummaryText, x.HeatBrush))
                     .ToList(),
+                EvidenceItems = BuildKeyFactorsEvidenceItems(),
                 DetailSections = BuildKeyFactorsDetailSections(),
                 DetailTable = BuildKeyFactorDetailTable()
             };
@@ -2585,10 +2573,13 @@ namespace EW_Assistant.Views.Processes
                     "工程含义",
                     ResolveJumpMeaning(jump.Name),
                     CreateDetailItem("解读口径", BuildJumpReadingHint(jump.Name), jump.BarBrush)),
-                CreateDetailSection(
-                    "建议动作",
-                    "结合近期趋势和异常榜判断是否需要按日期、工位或样本回查原始曲线。",
-                    CreateDetailItem("优先查看", BuildJumpReviewHint(jump.Name), jump.BarBrush))
+                BuildRelatedAnomalySection(
+                    "关联异常",
+                    "列出近期异常中与该跳变类型相关的实际命中项。",
+                    TextContains(jump.Name, "正常")
+                        ? Enumerable.Empty<ProcessDashboardRecentAnomalyItem>()
+                        : B2BRecentAnomalyItems.Where(x => TextContains(x.Issue, jump.Name) || TextContains(x.Dimension, "压力") || TextContains(x.Issue, "跳变")),
+                    CreateBrush("#DC2626"))
             };
         }
 
@@ -2607,12 +2598,14 @@ namespace EW_Assistant.Views.Processes
                     CreateDetailItem("多数样本范围", metric.RangeText, metric.BarBrush),
                     CreateDetailItem("中位数", metric.MedianText, metric.BarBrush),
                     CreateDetailItem("波动对比值", FormatPercent(metric.PercentValue), metric.BarBrush)),
-                CreateDetailSection(
-                    "下一步",
-                    metric.PercentValue >= 70
-                        ? "当前波动较突出，优先按日期、工位拆分。"
-                        : "作为对比信号，和近期异常一起判断。",
-                    CreateDetailItem("建议", BuildMetricReviewHint(metric), metric.BarBrush))
+                BuildRelatedAnomalySection(
+                    "关联异常",
+                    "列出近期异常中与该过程指标同名或同类别相关的实际命中项。",
+                    B2BRecentAnomalyItems.Where(x =>
+                        TextContains(x.Issue, metric.Metric)
+                        || TextContains(x.FocusObjectText, metric.Metric)
+                        || TextContains(x.Dimension, metric.Category)),
+                    metric.BarBrush)
             };
         }
 
@@ -2624,14 +2617,10 @@ namespace EW_Assistant.Views.Processes
             return new List<ReportChartDetailSection>
             {
                 CreateDetailSection(
-                    "结论说明",
+                    "数据来源",
                     "这条结论来自当前看板已经计算出的样本覆盖、曲线结构、近期趋势或指标波动。",
                     CreateDetailItem("结论项", insight.Title, insight.AccentBrush),
-                    CreateDetailItem("结论内容", insight.Detail, insight.AccentBrush)),
-                CreateDetailSection(
-                    "建议查看",
-                    "如果需要继续定位，优先打开与该结论同名或相近的图表模块。",
-                    CreateDetailItem("下一步", BuildInsightReviewHint(insight), insight.AccentBrush))
+                    CreateDetailItem("结论内容", insight.Detail, insight.AccentBrush))
             };
         }
 
@@ -2643,7 +2632,7 @@ namespace EW_Assistant.Views.Processes
             var sections = new List<ReportChartDetailSection>
             {
                 CreateDetailSection(
-                    "AI 判断",
+                    "数据拆解",
                     string.IsNullOrWhiteSpace(factor.EvidenceText)
                         ? "当前文件暂未形成该关注项的直接数据证据。"
                         : factor.EvidenceText,
@@ -2652,23 +2641,444 @@ namespace EW_Assistant.Views.Processes
                     CreateDetailItem("关联信号", factor.DataSummaryText, factor.HeatBrush))
             };
 
-            if (!string.IsNullOrWhiteSpace(factor.EvidenceText))
+            if (factor.EvidenceItems.Count > 0)
             {
-                sections.Add(CreateDetailSection(
-                    "数据证据",
-                    factor.EvidenceText,
-                    factor.EvidenceItems
-                        .Take(6)
-                        .Select(x => CreateDetailItem(x.Source + " · " + x.Name, x.Detail, factor.HeatBrush))
-                        .ToArray()));
+                sections.Add(new ReportChartDetailSection
+                {
+                    Title = "证据清单",
+                    Summary = "列出当前关注项命中的全部直接证据；点击单条证据可进入第三级明细页。",
+                    Items = factor.EvidenceItems
+                        .Select((x, index) =>
+                        {
+                            var item = CreateDetailItem(
+                                FormatListIndex(index) + " " + BuildFactorEvidenceTitle(x),
+                                BuildFactorEvidenceSummary(x),
+                                factor.HeatBrush);
+                            item.DrilldownDataPoint = BuildFactorEvidenceDataPoint(factor, x, index);
+                            return item;
+                        })
+                        .ToList()
+                });
             }
 
-            sections.Add(CreateDetailSection(
-                "建议复核",
-                "结合当前命中数据，判断是否需要进一步拆日期、工位或样本。",
-                CreateDetailItem("优先检查", BuildFactorReviewHint(factor), factor.HeatBrush)));
+            if (factor.HasBackground)
+            {
+                sections.Add(CreateDetailSection(
+                    "读数口径",
+                    "来自关键因子背景表，用来解释该因子的工程含义和正常/异常表现。",
+                    CreateDetailItem("管控标准", FirstNonEmpty(factor.BackgroundControlStandard, factor.ControlStandard), factor.HeatBrush),
+                    CreateDetailItem("因子含义", factor.BackgroundMeaning, factor.HeatBrush),
+                    CreateDetailItem("正常表现", factor.BackgroundNormalReading, factor.HeatBrush),
+                    CreateDetailItem("异常表现", factor.BackgroundAbnormalReading, factor.HeatBrush),
+                    CreateDetailItem("变化含义", factor.BackgroundDirectionMeaning, factor.HeatBrush)));
+            }
 
             return sections;
+        }
+
+        private IList<ReportChartEvidenceItem> BuildFactorDetailEvidenceItems(ProcessFactorItem factor)
+        {
+            var result = new List<ReportChartEvidenceItem>();
+            if (factor == null || factor.EvidenceItems.Count == 0)
+                return result;
+
+            var sourceGroups = factor.EvidenceItems
+                .GroupBy(x => FirstNonEmpty(x.Source, "未分类"), StringComparer.OrdinalIgnoreCase)
+                .Select(x => new
+                {
+                    Source = x.Key,
+                    Count = x.Count()
+                })
+                .OrderByDescending(x => x.Count)
+                .ThenBy(x => x.Source, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            result.Add(new ReportChartEvidenceItem
+            {
+                Kind = "factor_evidence_source_bar",
+                Title = "证据来源分布",
+                Summary = "按当前关注项命中的数据来源统计数量；柱越高，说明该来源对本因子的解释更集中。",
+                Signal = factor.Factor,
+                ValueText = FormatCount(factor.EvidenceItems.Count) + " 组证据",
+                BaselineText = factor.DataSummaryText,
+                AccentBrush = factor.HeatBrush,
+                PreferChartOnly = true,
+                Bars = sourceGroups
+                    .Select(x => new ReportChartEvidenceBar
+                    {
+                        Label = TrimBarLabel(x.Source),
+                        Value = x.Count,
+                        ValueText = FormatCount(x.Count) + "组",
+                        MetaText = x.Source,
+                        BadgeText = "来源",
+                        Fill = factor.HeatBrush
+                    })
+                    .ToList()
+            });
+
+            result.Add(new ReportChartEvidenceItem
+            {
+                Kind = "factor_evidence_rows",
+                Title = "证据明细清单",
+                Summary = "把当前关注项命中的证据逐条列出，便于继续打开单条证据看读数拆解。",
+                Signal = factor.Factor,
+                ValueText = FormatCount(factor.EvidenceItems.Count) + " 组证据",
+                BaselineText = FirstNonEmpty(factor.EvidenceText, factor.DataSummaryText),
+                AccentBrush = factor.HeatBrush,
+                Rows = factor.EvidenceItems
+                    .Select((x, index) => new ReportChartEvidenceRow
+                    {
+                        Sample = "证据 " + (index + 1).ToString(CultureInfo.InvariantCulture),
+                        Station = FirstNonEmpty(x.Source, "未分类"),
+                        Signal = x.Name,
+                        Value = x.Value,
+                        Baseline = x.Detail,
+                        MarkerText = factor.HeatText,
+                        MarkerBrush = factor.HeatBrush
+                    })
+                    .ToList()
+            });
+
+            return result;
+        }
+
+        private ReportChartDataPoint BuildFactorEvidenceDataPoint(
+            ProcessFactorItem factor,
+            ProcessFactorEvidenceItem evidence,
+            int zeroBasedIndex)
+        {
+            factor = factor ?? new ProcessFactorItem();
+            evidence = evidence ?? new ProcessFactorEvidenceItem();
+            var brush = factor.HeatBrush ?? CreateBrush("#2563EB");
+            var sections = new List<ReportChartDetailSection>
+            {
+                CreateDetailSection(
+                    "数据拆解",
+                    "这里展开的是上一层证据清单中的单条证据，重点看来源、证据项、读数和值域说明。",
+                    CreateDetailItem("所属因子", factor.Factor, brush),
+                    CreateDetailItem("证据序号", FormatListIndex(zeroBasedIndex), brush),
+                    CreateDetailItem("数据来源", evidence.Source, brush),
+                    CreateDetailItem("证据项", evidence.Name, brush),
+                    CreateDetailItem("读数", evidence.Value, brush),
+                    CreateDetailItem("说明", evidence.Detail, brush))
+            };
+
+            if (factor.HasBackground)
+            {
+                sections.Add(CreateDetailSection(
+                    "因子背景",
+                    "用背景口径解释这条证据为什么会归到该关键因子下。",
+                    CreateDetailItem("工程含义", factor.BackgroundMeaning, brush),
+                    CreateDetailItem("重要性", factor.BackgroundImportance, brush),
+                    CreateDetailItem("正常表现", factor.BackgroundNormalReading, brush),
+                    CreateDetailItem("异常表现", factor.BackgroundAbnormalReading, brush)));
+            }
+
+            sections.Add(BuildRelatedAnomalySection(
+                "关联近期异常",
+                "按因子名称、证据名称、数据来源与近期异常字段做文本匹配，列出可继续展开的异常项。",
+                B2BRecentAnomalyItems.Where(x => IsRelatedToFactorEvidence(factor, evidence, x)),
+                brush));
+
+            return new ReportChartDataPoint
+            {
+                Label = B2BReportScopeText,
+                DetailTitle = "证据明细 · " + BuildFactorEvidenceTitle(evidence),
+                Summary = string.Empty,
+                SuppressCoreJudgement = true,
+                SuppressAiAnalysis = true,
+                EvidenceItems = BuildSingleFactorEvidenceItems(factor, evidence),
+                DetailSections = sections
+            };
+        }
+
+        private IList<ReportChartEvidenceItem> BuildSingleFactorEvidenceItems(
+            ProcessFactorItem factor,
+            ProcessFactorEvidenceItem evidence)
+        {
+            var result = new List<ReportChartEvidenceItem>();
+            var brush = factor?.HeatBrush ?? CreateBrush("#2563EB");
+            var bars = BuildFactorEvidenceNumericBars(evidence, brush);
+            if (bars.Count > 0)
+            {
+                result.Add(new ReportChartEvidenceItem
+                {
+                    Kind = "factor_single_evidence_bar",
+                    Title = "证据读数拆解",
+                    Summary = "从该条证据文本中提取可量化读数，用柱状图展示样本量、曲线量、跳变结构或范围读数。",
+                    Signal = evidence?.Name ?? string.Empty,
+                    ValueText = evidence?.Value ?? string.Empty,
+                    BaselineText = evidence?.Detail ?? string.Empty,
+                    AccentBrush = brush,
+                    PreferChartOnly = true,
+                    Bars = bars
+                });
+            }
+
+            result.Add(new ReportChartEvidenceItem
+            {
+                Kind = "factor_single_evidence_row",
+                Title = "原始证据文本",
+                Summary = "保留该证据的来源、名称、读数和说明，便于和上方图形互相核对。",
+                Signal = factor?.Factor ?? string.Empty,
+                ValueText = evidence?.Value ?? string.Empty,
+                BaselineText = evidence?.Detail ?? string.Empty,
+                AccentBrush = brush,
+                Rows = new List<ReportChartEvidenceRow>
+                {
+                    new ReportChartEvidenceRow
+                    {
+                        Sample = "证据",
+                        Station = FirstNonEmpty(evidence?.Source, "未分类"),
+                        Signal = evidence?.Name ?? string.Empty,
+                        Value = evidence?.Value ?? string.Empty,
+                        Baseline = evidence?.Detail ?? string.Empty,
+                        MarkerText = factor?.HeatText ?? string.Empty,
+                        MarkerBrush = brush
+                    }
+                }
+            });
+
+            return result;
+        }
+
+        private static List<ReportChartEvidenceBar> BuildFactorEvidenceNumericBars(
+            ProcessFactorEvidenceItem evidence,
+            Brush brush)
+        {
+            var bars = new List<ReportChartEvidenceBar>();
+            var value = evidence?.Value ?? string.Empty;
+            var detail = evidence?.Detail ?? string.Empty;
+
+            AddMatchedNumberBar(bars, value, @"([\d,]+)\s*项", "指标项", "数量", brush);
+            AddMatchedNumberBar(bars, value, @"样本\s*([\d,]+)", "样本", "数量", brush);
+            AddMatchedNumberBar(bars, value, @"([\d,]+)\s*条曲线", "曲线", "数量", brush);
+            AddMatchedNumberBar(bars, detail, @"样本\s*([\d,]+)", "样本", "数量", brush);
+            AddMatchedNumberBar(bars, detail, @"正常\s*([\d,]+)", "正常", "跳变结构", brush);
+            AddMatchedNumberBar(bars, detail, @"异常\s*([\d,]+)", "异常", "跳变结构", CreateBrush("#DC2626"));
+            AddMatchedNumberBar(bars, detail, @"未跳变\s*([\d,]+)", "未跳变", "跳变结构", CreateBrush("#F59E0B"));
+            AddMatchedNumberBar(bars, detail, @"中位\s*([-+]?\d+(?:,\d{3})*(?:\.\d+)?)", "中位", "读数", brush);
+
+            var rangeMatch = Regex.Match(
+                detail,
+                @"多数样本范围\s*([-+]?\d+(?:,\d{3})*(?:\.\d+)?)\s*[~～]\s*([-+]?\d+(?:,\d{3})*(?:\.\d+)?)",
+                RegexOptions.IgnoreCase);
+            if (rangeMatch.Success)
+            {
+                AddNumberBar(bars, "范围下限", TryParseChartNumber(rangeMatch.Groups[1].Value), "多数样本范围", brush);
+                AddNumberBar(bars, "范围上限", TryParseChartNumber(rangeMatch.Groups[2].Value), "多数样本范围", brush);
+            }
+
+            return bars
+                .GroupBy(x => x.Label ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .Select(x => x.First())
+                .ToList();
+        }
+
+        private static void AddMatchedNumberBar(
+            ICollection<ReportChartEvidenceBar> bars,
+            string text,
+            string pattern,
+            string label,
+            string badge,
+            Brush brush)
+        {
+            if (bars == null || string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(pattern))
+                return;
+
+            var match = Regex.Match(text, pattern, RegexOptions.IgnoreCase);
+            if (!match.Success)
+                return;
+
+            AddNumberBar(bars, label, TryParseChartNumber(match.Groups[1].Value), badge, brush);
+        }
+
+        private static void AddNumberBar(
+            ICollection<ReportChartEvidenceBar> bars,
+            string label,
+            double? value,
+            string badge,
+            Brush brush)
+        {
+            if (bars == null || !value.HasValue)
+                return;
+
+            bars.Add(new ReportChartEvidenceBar
+            {
+                Label = label ?? string.Empty,
+                Value = Math.Abs(value.Value),
+                ValueText = FormatFlexibleNumber(value.Value),
+                MetaText = badge ?? string.Empty,
+                BadgeText = badge ?? string.Empty,
+                Fill = brush ?? Brushes.Transparent
+            });
+        }
+
+        private static double? TryParseChartNumber(string text)
+        {
+            double value;
+            return double.TryParse(
+                (text ?? string.Empty).Replace(",", string.Empty).Trim(),
+                NumberStyles.Any,
+                CultureInfo.InvariantCulture,
+                out value)
+                ? (double?)value
+                : null;
+        }
+
+        private static string FormatFlexibleNumber(double value)
+        {
+            return Math.Abs(value - Math.Round(value)) < 0.0001
+                ? Math.Round(value).ToString("N0", CultureInfo.InvariantCulture)
+                : value.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+
+        private static string BuildFactorEvidenceTitle(ProcessFactorEvidenceItem evidence)
+        {
+            if (evidence == null)
+                return string.Empty;
+
+            return string.Join(" · ", new[]
+            {
+                evidence.Source,
+                evidence.Name
+            }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        }
+
+        private static string BuildFactorEvidenceSummary(ProcessFactorEvidenceItem evidence)
+        {
+            if (evidence == null)
+                return string.Empty;
+
+            return string.Join("；", new[]
+            {
+                evidence.Value,
+                evidence.Detail
+            }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        }
+
+        private static bool IsRelatedToFactorEvidence(
+            ProcessFactorItem factor,
+            ProcessFactorEvidenceItem evidence,
+            ProcessDashboardRecentAnomalyItem anomaly)
+        {
+            if (anomaly == null)
+                return false;
+
+            var haystack = string.Join(" ", new[]
+            {
+                anomaly.Dimension,
+                anomaly.Issue,
+                anomaly.FocusObjectText,
+                anomaly.Evidence
+            }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+            return TextContains(haystack, factor?.Factor)
+                || TextContains(haystack, evidence?.Name)
+                || TextContains(haystack, evidence?.Source);
+        }
+
+        private IList<ReportChartEvidenceItem> BuildJumpItemEvidenceItems(ProcessDashboardJumpItem jump)
+        {
+            var result = new List<ReportChartEvidenceItem>();
+            if (jump == null || B2BJumpChartItems.Count == 0)
+                return result;
+
+            result.Add(new ReportChartEvidenceItem
+            {
+                Kind = "jump_item_context_bar",
+                Title = "跳变类型对比",
+                Summary = "把当前跳变类型放回全周期曲线结构中看占比，突出它在全部压力曲线里的位置。",
+                Signal = jump.Name,
+                ValueText = jump.CountText,
+                BaselineText = jump.PercentText,
+                AccentBrush = jump.BarBrush,
+                PreferChartOnly = true,
+                Bars = B2BJumpChartItems
+                    .Select(x => new ReportChartEvidenceBar
+                    {
+                        Label = TrimBarLabel(x.Name),
+                        Value = Math.Max(0, x.Count),
+                        ValueText = x.CountText,
+                        MetaText = x.PercentText,
+                        BadgeText = string.Equals(x.Name, jump.Name, StringComparison.OrdinalIgnoreCase) ? "当前项" : "对照",
+                        Fill = string.Equals(x.Name, jump.Name, StringComparison.OrdinalIgnoreCase)
+                            ? jump.BarBrush
+                            : CreateBrush("#CBD5E1")
+                    })
+                    .ToList()
+            });
+
+            return result;
+        }
+
+        private IList<ReportChartEvidenceItem> BuildMetricItemEvidenceItems(ProcessDashboardMetricItem metric)
+        {
+            var result = new List<ReportChartEvidenceItem>();
+            if (metric == null || B2BMetricChartItems.Count == 0)
+                return result;
+
+            result.Add(new ReportChartEvidenceItem
+            {
+                Kind = "metric_item_context_bar",
+                Title = "指标波动排序对比",
+                Summary = "把当前指标放回本轮关键过程指标波动排序中，查看它相对其它指标的波动位置。",
+                Signal = metric.Metric,
+                ValueText = FormatPercent(metric.PercentValue),
+                BaselineText = metric.RangeText,
+                AccentBrush = metric.BarBrush,
+                PreferChartOnly = true,
+                Bars = B2BMetricChartItems
+                    .Select(x => new ReportChartEvidenceBar
+                    {
+                        Label = TrimBarLabel(x.Metric),
+                        Value = Math.Max(0, x.PercentValue),
+                        ValueText = FormatPercent(x.PercentValue),
+                        MetaText = x.RangeText,
+                        BadgeText = string.Equals(x.Metric, metric.Metric, StringComparison.OrdinalIgnoreCase) ? "当前项" : x.Category,
+                        Fill = string.Equals(x.Metric, metric.Metric, StringComparison.OrdinalIgnoreCase)
+                            ? metric.BarBrush
+                            : CreateBrush("#CBD5E1")
+                    })
+                    .ToList()
+            });
+
+            return result;
+        }
+
+        private ReportChartDetailSection BuildRelatedAnomalySection(
+            string title,
+            string summary,
+            IEnumerable<ProcessDashboardRecentAnomalyItem> anomalies,
+            Brush fallbackBrush)
+        {
+            var items = (anomalies ?? Enumerable.Empty<ProcessDashboardRecentAnomalyItem>())
+                .Distinct()
+                .Select((x, index) =>
+                {
+                    var item = CreateDetailItem(
+                        FormatListIndex(index) + " " + x.Issue,
+                        x.DateText + " · " + x.Dimension + " · " + BuildRecentStatusAnomalyValue(x),
+                        x.SeverityBrush);
+                    item.DrilldownDataPoint = BuildB2BDashboardItemDataPoint(x);
+                    return item;
+                })
+                .ToList();
+
+            if (items.Count == 0)
+            {
+                items.Add(CreateDetailItem(
+                    "关联异常",
+                    "当前近期异常清单中未命中该项的直接关联数据。",
+                    fallbackBrush));
+            }
+
+            return new ReportChartDetailSection
+            {
+                Title = title ?? "关联异常",
+                Summary = summary ?? string.Empty,
+                Items = items
+            };
         }
 
         private List<ReportChartDetailSection> BuildKeyFactorsDetailSections()
@@ -2681,28 +3091,101 @@ namespace EW_Assistant.Views.Processes
             sections.Add(new ReportChartDetailSection
             {
                 Title = "关注项",
-                Summary = "这里只列出当前文件已有数据支持的关注项，便于快速判断优先复核方向。",
+                Summary = "这里只列出当前文件已有数据支持的关注项，点击单项可查看对应证据拆解。",
                 Items = focusItems
-                    .Select(x => CreateDetailItem(x.Factor, x.DataSummaryText, x.HeatBrush))
+                    .Select(x =>
+                    {
+                        var item = CreateDetailItem(x.Factor, x.DataSummaryText, x.HeatBrush);
+                        item.DrilldownDataPoint = BuildB2BDashboardItemDataPoint(x);
+                        return item;
+                    })
                     .ToList()
             });
 
             sections.Add(new ReportChartDetailSection
             {
                 Title = "数据证据",
-                Summary = "优先阅读高关注因子的第一条数据，再进入单个因子详情查看完整拆解。",
+                Summary = "列出当前关注项已有的直接证据文本。",
                 Items = focusItems
                     .Where(x => !string.IsNullOrWhiteSpace(x.EvidenceText))
-                    .Select(x => CreateDetailItem(x.Factor, x.EvidenceText, x.HeatBrush))
+                    .Select(x =>
+                    {
+                        var item = CreateDetailItem(x.Factor, x.EvidenceText, x.HeatBrush);
+                        item.DrilldownDataPoint = BuildB2BDashboardItemDataPoint(x);
+                        return item;
+                    })
                     .ToList()
             });
 
-            sections.Add(CreateDetailSection(
-                "建议复核",
-                "当前关注项不直接等同异常。真正判断近期生产状态时，应和近期趋势、异常榜、指标波动一起看。",
-                CreateDetailItem("查看顺序", "先看近期生产状态，再看异常榜，最后回到关注项确认关联信号。", CreateBrush("#F59E0B"))));
-
             return sections;
+        }
+
+        private IList<ReportChartEvidenceItem> BuildKeyFactorsEvidenceItems()
+        {
+            var result = new List<ReportChartEvidenceItem>();
+            var focusItems = B2BKeyFactorFocusItems.ToList();
+            if (focusItems.Count == 0)
+                return result;
+
+            result.Add(new ReportChartEvidenceItem
+            {
+                Kind = "key_factor_evidence_count_bar",
+                Title = "关键因子证据组数",
+                Summary = "按关键因子统计当前实际命中的直接证据数量；点击下方关注项可继续展开到证据明细。",
+                Signal = "证据组数",
+                ValueText = FormatCount(focusItems.Sum(x => x.EvidenceItems.Count)) + " 组证据",
+                BaselineText = FormatCount(focusItems.Count) + " 个关注项",
+                AccentBrush = focusItems.FirstOrDefault()?.HeatBrush ?? CreateBrush("#0F766E"),
+                PreferChartOnly = true,
+                Bars = focusItems
+                    .Select(x => new ReportChartEvidenceBar
+                    {
+                        Label = TrimBarLabel(x.Factor),
+                        Value = Math.Max(0, x.EvidenceItems.Count),
+                        ValueText = FormatCount(x.EvidenceItems.Count) + "组",
+                        MetaText = x.DataSummaryText,
+                        BadgeText = x.HeatText,
+                        Fill = x.HeatBrush
+                    })
+                    .ToList()
+            });
+
+            var heatGroups = focusItems
+                .GroupBy(x => FirstNonEmpty(x.HeatText, "未分级"), StringComparer.OrdinalIgnoreCase)
+                .Select(x => new
+                {
+                    Heat = x.Key,
+                    Count = x.Count(),
+                    Brush = x.Select(item => item.HeatBrush).FirstOrDefault() ?? CreateBrush("#64748B")
+                })
+                .OrderByDescending(x => x.Count)
+                .ThenBy(x => x.Heat, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            result.Add(new ReportChartEvidenceItem
+            {
+                Kind = "key_factor_heat_bar",
+                Title = "关注等级分布",
+                Summary = "按稳定、关注等等级统计当前关键因子数量，用于判断本轮关注项是否集中在高关注等级。",
+                Signal = "关注等级",
+                ValueText = FormatCount(focusItems.Count) + " 个关注项",
+                BaselineText = "按当前实际关注项统计",
+                AccentBrush = heatGroups.FirstOrDefault()?.Brush ?? CreateBrush("#64748B"),
+                PreferChartOnly = true,
+                Bars = heatGroups
+                    .Select(x => new ReportChartEvidenceBar
+                    {
+                        Label = TrimBarLabel(x.Heat),
+                        Value = x.Count,
+                        ValueText = FormatCount(x.Count) + "项",
+                        MetaText = x.Heat,
+                        BadgeText = "等级",
+                        Fill = x.Brush
+                    })
+                    .ToList()
+            });
+
+            return result;
         }
 
         private static string BuildRecentAnomalyFocusText(ProcessDashboardRecentAnomalyItem anomaly)
@@ -2933,6 +3416,7 @@ namespace EW_Assistant.Views.Processes
                 Label = B2BReportScopeText,
                 DetailTitle = "AI 判断",
                 Summary = BuildBossJudgementDetail(rawStatus, anomalyCount, curveConcernCount),
+                SuppressCoreJudgement = true,
                 Metrics = new List<ReportChartMetricItem>
                 {
                     CreateMetric("当前判断", judgement, brush),
@@ -2969,10 +3453,15 @@ namespace EW_Assistant.Views.Processes
                     Title = "风险优先级",
                     Summary = "左侧结论提到近期异常时，右侧不再单独显示“近期稳定”，而是进入风险复核视角。",
                     Items = B2BRecentAnomalyItems
-                        .Select((x, index) => CreateDetailItem(
-                            FormatListIndex(index) + " " + x.Issue,
-                            x.DateText + " · " + x.Severity + " · " + BuildRecentStatusAnomalyValue(x),
-                            x.SeverityBrush))
+                        .Select((x, index) =>
+                        {
+                            var item = CreateDetailItem(
+                                FormatListIndex(index) + " " + x.Issue,
+                                x.DateText + " · " + x.Severity + " · " + BuildRecentStatusAnomalyValue(x),
+                                x.SeverityBrush);
+                            item.DrilldownDataPoint = BuildB2BDashboardItemDataPoint(x);
+                            return item;
+                        })
                         .ToList()
                 });
             }
@@ -2985,15 +3474,6 @@ namespace EW_Assistant.Views.Processes
                     CreateDetailItem("全周期基线", B2BPeriodConcernRateText, CreateBrush("#64748B")),
                     CreateDetailItem("有效趋势日期", FormatCount(B2BRecentTrendItems.Count), CreateBrush("#2563EB"))));
             }
-
-            sections.Add(CreateDetailSection(
-                "下一步",
-                curveConcernCount > 0 || anomalyCount > 0
-                    ? "先打开风险关注清单，再按样本覆盖和证据链确认异常是否集中。"
-                    : "先打开样本覆盖确认近期趋势，再把当前周期作为后续异常对照基线。",
-                CreateDetailItem("查看顺序", anomalyCount > 0
-                    ? "风险关注 -> 可信样本 -> 关键因子 -> 证据链"
-                    : "可信样本 -> 证据链 -> 关键因子", brush)));
 
             return sections;
         }
@@ -3012,8 +3492,10 @@ namespace EW_Assistant.Views.Processes
                 Summary = anomalyCount > 0
                     ? "本轮共识别 "
                         + FormatCount(anomalyCount)
-                        + " 项风险关注，下面列出完整清单，优先按日期、维度、样本和建议动作复核。"
+                        + " 项风险关注，下面列出完整清单，并按日期、维度、样本和统计依据展开。"
                     : "近期完整样本未形成高优先级风险项，可继续查看样本覆盖和趋势稳定性。",
+                SuppressCoreJudgement = true,
+                SuppressAiAnalysis = true,
                 Metrics = new List<ReportChartMetricItem>
                 {
                     CreateMetric("风险关注", anomalyCount > 0 ? FormatCount(anomalyCount) + " 项" : "未突出", brush),
@@ -3022,6 +3504,7 @@ namespace EW_Assistant.Views.Processes
                     CreateMetric("最高关注项", topAnomaly == null ? "无" : topAnomaly.Issue, brush)
                 },
                 DetailSections = BuildRiskFocusDetailSections(),
+                EvidenceItems = BuildRiskFocusEvidenceItems(),
                 DetailTable = BuildRiskFocusDetailTable()
             };
         }
@@ -3045,22 +3528,32 @@ namespace EW_Assistant.Views.Processes
                 Title = "风险项清单",
                 Summary = "完整列出右侧“风险关注”数量对应的每一项，避免只看到数量而不知道是哪几项。",
                 Items = B2BRecentAnomalyItems
-                    .Select((x, index) => CreateDetailItem(
-                        FormatListIndex(index) + " " + x.Issue,
-                        x.DateText + " · " + x.Dimension + " · " + x.Severity + " · " + BuildRecentStatusAnomalyValue(x),
-                        x.SeverityBrush))
+                    .Select((x, index) =>
+                    {
+                        var item = CreateDetailItem(
+                            FormatListIndex(index) + " " + x.Issue,
+                            x.DateText + " · " + x.Dimension + " · " + x.Severity + " · " + BuildRecentStatusAnomalyValue(x),
+                            x.SeverityBrush);
+                        item.DrilldownDataPoint = BuildB2BDashboardItemDataPoint(x);
+                        return item;
+                    })
                     .ToList()
             });
 
             sections.Add(new ReportChartDetailSection
             {
-                Title = "建议动作",
-                Summary = "按风险项逐条复核，优先确认是否集中在相同日期、工位、指标或曲线形态。",
+                Title = "关注对象分布",
+                Summary = "按每条风险项当前可读到的关注对象和统计依据展开，便于看到具体集中在哪里。",
                 Items = B2BRecentAnomalyItems
-                    .Select((x, index) => CreateDetailItem(
-                        FormatListIndex(index) + " " + FirstNonEmpty(x.FocusObjectText, x.Dimension),
-                        FirstNonEmpty(x.ActionHint, BuildRecentAnomalyFocusText(x), x.Evidence),
-                        x.SeverityBrush))
+                    .Select((x, index) =>
+                    {
+                        var item = CreateDetailItem(
+                            FormatListIndex(index) + " " + FirstNonEmpty(BuildRecentAnomalyFocusBreakdownText(x), x.FocusObjectText, x.Dimension),
+                            FirstNonEmpty(x.Evidence, BuildRecentStatusAnomalyValue(x)),
+                            x.SeverityBrush);
+                        item.DrilldownDataPoint = BuildB2BDashboardItemDataPoint(x);
+                        return item;
+                    })
                     .ToList()
             });
 
@@ -3077,6 +3570,8 @@ namespace EW_Assistant.Views.Processes
                 Label = B2BReportScopeText,
                 DetailTitle = "可信样本",
                 Summary = "可信样本只统计出站记录和压力曲线均可对齐的 SN。这里用近期关注率趋势和样本数趋势解释为什么可以说稳定，或者为什么还需要继续观察。",
+                SuppressCoreJudgement = true,
+                SuppressAiAnalysis = true,
                 Metrics = new List<ReportChartMetricItem>
                 {
                     CreateMetric("可信样本", B2BUniqueSnText, CreateBrush("#2563EB")),
@@ -3119,10 +3614,10 @@ namespace EW_Assistant.Views.Processes
             }
 
             sections.Add(CreateDetailSection(
-                "阅读方式",
-                "如果风险关注清单为空，且近期关注率没有高于全周期基线，才把右侧 AI 判断理解为近期稳定。",
-                CreateDetailItem("稳定判断", B2BRecentAnomalyItems.Count == 0 ? "未形成风险关注清单" : "仍需先处理风险关注清单", B2BRecentAnomalyItems.Count == 0 ? CreateBrush("#10B981") : CreateBrush("#DC2626")),
-                CreateDetailItem("复核动作", "样本少或趋势波动明显时，继续补齐数据或按日期回查曲线样本。", CreateBrush("#F59E0B"))));
+                "稳定条件",
+                "风险关注清单为空，且近期关注率没有高于全周期基线时，右侧 AI 判断才显示为近期稳定。",
+                CreateDetailItem("风险关注清单", B2BRecentAnomalyItems.Count == 0 ? "未形成风险关注项" : FormatCount(B2BRecentAnomalyItems.Count) + " 项", B2BRecentAnomalyItems.Count == 0 ? CreateBrush("#10B981") : CreateBrush("#DC2626")),
+                CreateDetailItem("趋势有效性", B2BRecentTrendItems.Count > 0 ? FormatCount(B2BRecentTrendItems.Count) + " 个有效生产日" : "暂无有效趋势日期", CreateBrush("#2563EB"))));
 
             return sections;
         }
@@ -3200,7 +3695,7 @@ namespace EW_Assistant.Views.Processes
 
         private DataTable BuildRiskFocusDetailTable()
         {
-            var table = CreateDetailTable("序号", "日期", "等级", "维度", "风险项", "当前值", "基线", "样本", "关注对象", "统计依据", "建议动作");
+            var table = CreateDetailTable("序号", "日期", "等级", "维度", "风险项", "当前值", "基线", "样本", "关注对象", "统计依据");
             foreach (var item in B2BRecentAnomalyItems.Select((x, index) => new { Item = x, Index = index }))
             {
                 table.Rows.Add(
@@ -3212,12 +3707,55 @@ namespace EW_Assistant.Views.Processes
                     item.Item.CurrentValueText,
                     item.Item.BaselineText,
                     item.Item.SampleText,
-                    item.Item.FocusObjectText,
-                    item.Item.Evidence,
-                    FirstNonEmpty(item.Item.ActionHint, BuildRecentAnomalyFocusText(item.Item)));
+                    FirstNonEmpty(BuildRecentAnomalyFocusBreakdownText(item.Item), item.Item.FocusObjectText),
+                    item.Item.Evidence);
             }
 
             return table;
+        }
+
+        private IList<ReportChartEvidenceItem> BuildRiskFocusEvidenceItems()
+        {
+            var result = new List<ReportChartEvidenceItem>();
+            if (B2BRecentAnomalyItems.Count == 0)
+                return result;
+
+            var groups = B2BRecentAnomalyItems
+                .GroupBy(x => string.IsNullOrWhiteSpace(x.Dimension) ? "未分类" : x.Dimension)
+                .Select(x => new
+                {
+                    Dimension = x.Key,
+                    Count = x.Count(),
+                    Brush = x.Select(item => item.SeverityBrush).FirstOrDefault() ?? CreateBrush("#DC2626")
+                })
+                .OrderByDescending(x => x.Count)
+                .ThenBy(x => x.Dimension, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            result.Add(new ReportChartEvidenceItem
+            {
+                Kind = "risk_focus_distribution",
+                Title = "风险关注维度分布",
+                Summary = "按风险项维度统计实际命中数量；用于说明风险关注主要来自哪些数据类型。",
+                Signal = "风险关注数量",
+                ValueText = FormatCount(B2BRecentAnomalyItems.Count) + " 项",
+                BaselineText = "按当前实际命中项统计",
+                AccentBrush = groups.FirstOrDefault()?.Brush ?? CreateBrush("#DC2626"),
+                PreferChartOnly = true,
+                Bars = groups
+                    .Select(x => new ReportChartEvidenceBar
+                    {
+                        Label = TrimBarLabel(x.Dimension),
+                        Value = x.Count,
+                        ValueText = FormatCount(x.Count) + "项",
+                        MetaText = x.Dimension,
+                        BadgeText = "维度",
+                        Fill = x.Brush
+                    })
+                    .ToList()
+            });
+
+            return result;
         }
 
         private DataTable BuildSampleCoverageDetailTable()
@@ -3237,7 +3775,7 @@ namespace EW_Assistant.Views.Processes
 
         private DataTable BuildKeyFactorDetailTable()
         {
-            var table = CreateDetailTable("序号", "关注项", "关注等级", "数据摘要", "主要证据", "证据明细", "优先检查");
+            var table = CreateDetailTable("序号", "关注项", "关注等级", "数据摘要", "主要证据", "证据明细");
             foreach (var item in B2BKeyFactorFocusItems.Select((x, index) => new { Item = x, Index = index }))
             {
                 table.Rows.Add(
@@ -3246,8 +3784,7 @@ namespace EW_Assistant.Views.Processes
                     item.Item.HeatText,
                     item.Item.DataSummaryText,
                     item.Item.EvidenceText,
-                    BuildFactorEvidenceListText(item.Item),
-                    BuildFactorReviewHint(item.Item));
+                    BuildFactorEvidenceListText(item.Item));
             }
 
             return table;
@@ -3268,7 +3805,6 @@ namespace EW_Assistant.Views.Processes
                 return string.Empty;
 
             return string.Join("；", factor.EvidenceItems
-                .Take(6)
                 .Select(x => string.Join("，", new[]
                 {
                     x.Source,
@@ -3299,6 +3835,7 @@ namespace EW_Assistant.Views.Processes
                 DetailTitle = "最近生产状态",
                 Summary = B2BRecentStatusDetailText,
                 SuppressCoreJudgement = true,
+                SuppressAiAnalysis = true,
                 Metrics = new List<ReportChartMetricItem>
                 {
                     CreateMetric("状态", B2BRecentStatusText, B2BRecentStatusBrush),
@@ -3318,10 +3855,13 @@ namespace EW_Assistant.Views.Processes
                 Label = B2BReportScopeText,
                 DetailTitle = "压力曲线跳变结构说明",
                 Summary = "压力曲线跳变结构展示正常跳变、异常跳变和未出现有效跳变的分布。这里反映曲线形态识别结果，不代表产品 OKNG 或质量不良率。",
+                SuppressCoreJudgement = true,
+                SuppressAiAnalysis = true,
                 Metrics = B2BJumpChartItems
                     .Select(x => CreateMetric(x.Name, x.CountText, x.BarBrush))
                     .ToList(),
-                DetailSections = BuildJumpStructureDetailSections()
+                DetailSections = BuildJumpStructureDetailSections(),
+                EvidenceItems = BuildJumpStructureEvidenceItems()
             };
         }
 
@@ -3332,10 +3872,13 @@ namespace EW_Assistant.Views.Processes
                 Label = B2BReportScopeText,
                 DetailTitle = "关键过程指标波动说明",
                 Summary = "关键过程指标波动按多数样本范围做相对比较，帮助快速找出最值得展开批次、日期或样本对比的指标。多数样本范围会避开少量极端值，更适合看整体波动。",
+                SuppressCoreJudgement = true,
+                SuppressAiAnalysis = true,
                 Metrics = B2BMetricChartItems
                     .Select(x => CreateMetric(x.Metric, x.RangeText, x.BarBrush))
                     .ToList(),
-                DetailSections = BuildMetricVolatilityDetailSections()
+                DetailSections = BuildMetricVolatilityDetailSections(),
+                EvidenceItems = BuildMetricVolatilityEvidenceItems()
             };
         }
 
@@ -3346,6 +3889,8 @@ namespace EW_Assistant.Views.Processes
                 Label = B2BReportScopeText,
                 DetailTitle = "B2B 分析看板说明",
                 Summary = "当前看板聚焦最近生产状态、近期异常、压力曲线跳变和关键过程指标波动。",
+                SuppressCoreJudgement = true,
+                SuppressAiAnalysis = true,
                 DetailSections = BuildDashboardOverviewDetailSections()
             };
         }
@@ -3511,7 +4056,12 @@ namespace EW_Assistant.Views.Processes
                     Title = "结构分布",
                     Summary = "展示当前周期内压力曲线形态的数量和占比。",
                     Items = B2BJumpChartItems
-                        .Select(x => CreateDetailItem(x.Name, x.CountText + " · " + x.PercentText, x.BarBrush))
+                        .Select(x =>
+                        {
+                            var item = CreateDetailItem(x.Name, x.CountText + " · " + x.PercentText, x.BarBrush);
+                            item.DrilldownDataPoint = BuildB2BDashboardItemDataPoint(x);
+                            return item;
+                        })
                         .ToList()
                 });
 
@@ -3520,17 +4070,49 @@ namespace EW_Assistant.Views.Processes
                     Title = "工程含义",
                     Summary = "这里描述的是压力曲线形态，不直接等同产品 OK/NG 或质量不良率。",
                     Items = B2BJumpChartItems
-                        .Select(x => CreateDetailItem(x.Name, ResolveJumpMeaning(x.Name), x.BarBrush))
+                        .Select(x =>
+                        {
+                            var item = CreateDetailItem(x.Name, ResolveJumpMeaning(x.Name), x.BarBrush);
+                            item.DrilldownDataPoint = BuildB2BDashboardItemDataPoint(x);
+                            return item;
+                        })
                         .ToList()
                 });
             }
 
-            sections.Add(CreateDetailSection(
-                "建议动作",
-                "当异常跳变或未出现有效跳变占比升高时，优先结合近期异常榜确认具体日期和集中对象。",
-                CreateDetailItem("复核顺序", "先看近期趋势，再看跳变结构，最后按日期、工位和样本回查原始曲线。", CreateBrush("#F59E0B"))));
-
             return sections;
+        }
+
+        private IList<ReportChartEvidenceItem> BuildJumpStructureEvidenceItems()
+        {
+            var result = new List<ReportChartEvidenceItem>();
+            if (B2BJumpChartItems.Count == 0)
+                return result;
+
+            result.Add(new ReportChartEvidenceItem
+            {
+                Kind = "jump_structure_bar",
+                Title = "跳变结构数量分布",
+                Summary = "按压力曲线形态统计数量；异常跳变和未出现有效跳变用于解释关注曲线来源。",
+                Signal = "曲线数量",
+                ValueText = FormatCount(B2BJumpChartItems.Sum(x => Math.Max(0, x.Count))) + " 条",
+                BaselineText = "按当前周期压力曲线统计",
+                AccentBrush = B2BJumpChartItems.FirstOrDefault()?.BarBrush ?? CreateBrush("#14B8A6"),
+                PreferChartOnly = true,
+                Bars = B2BJumpChartItems
+                    .Select(x => new ReportChartEvidenceBar
+                    {
+                        Label = TrimBarLabel(x.Name),
+                        Value = Math.Max(0, x.Count),
+                        ValueText = x.CountText,
+                        MetaText = x.PercentText,
+                        BadgeText = "跳变类型",
+                        Fill = x.BarBrush
+                    })
+                    .ToList()
+            });
+
+            return result;
         }
 
         private List<ReportChartDetailSection> BuildMetricVolatilityDetailSections()
@@ -3550,21 +4132,52 @@ namespace EW_Assistant.Views.Processes
                     Title = "重点指标",
                     Summary = "按波动对比值排序展示，适合优先展开近期偏离或工位差异。",
                     Items = B2BMetricChartItems
-                        .Take(10)
-                        .Select(x => CreateDetailItem(
-                            x.Metric,
-                            x.Category + " · " + x.RangeText + " · 波动 " + FormatPercent(x.PercentValue),
-                            x.BarBrush))
+                        .Select(x =>
+                        {
+                            var item = CreateDetailItem(
+                                x.Metric,
+                                x.Category + " · " + x.RangeText + " · 波动 " + FormatPercent(x.PercentValue),
+                                x.BarBrush);
+                            item.DrilldownDataPoint = BuildB2BDashboardItemDataPoint(x);
+                            return item;
+                        })
                         .ToList()
                 });
             }
 
-            sections.Add(CreateDetailSection(
-                "建议动作",
-                "优先关注同时出现在近期异常榜中的指标；仅在波动榜靠前的指标，用于提示后续观察。",
-                CreateDetailItem("复核方式", "按日期、工位和样本拆分，确认波动是持续趋势还是个别样本拉动。", CreateBrush("#F59E0B"))));
-
             return sections;
+        }
+
+        private IList<ReportChartEvidenceItem> BuildMetricVolatilityEvidenceItems()
+        {
+            var result = new List<ReportChartEvidenceItem>();
+            if (B2BMetricChartItems.Count == 0)
+                return result;
+
+            result.Add(new ReportChartEvidenceItem
+            {
+                Kind = "metric_volatility_bar",
+                Title = "过程指标波动分布",
+                Summary = "按波动对比值展示全部过程指标；柱越高，说明该指标在本周期更值得展开看样本分布。",
+                Signal = "波动对比值",
+                ValueText = FormatCount(B2BMetricChartItems.Count) + " 项",
+                BaselineText = "多数样本范围用于读数，不等同管控上下限",
+                AccentBrush = B2BMetricChartItems.FirstOrDefault()?.BarBrush ?? CreateBrush("#F59E0B"),
+                PreferChartOnly = true,
+                Bars = B2BMetricChartItems
+                    .Select(x => new ReportChartEvidenceBar
+                    {
+                        Label = TrimBarLabel(x.Metric),
+                        Value = Math.Max(0, x.PercentValue),
+                        ValueText = FormatPercent(x.PercentValue),
+                        MetaText = x.RangeText,
+                        BadgeText = x.Category,
+                        Fill = x.BarBrush
+                    })
+                    .ToList()
+            });
+
+            return result;
         }
 
         private List<ReportChartDetailSection> BuildDashboardOverviewDetailSections()
@@ -3584,9 +4197,9 @@ namespace EW_Assistant.Views.Processes
                     CreateDetailItem("判断对象", "出站记录与压力曲线可按 SN 对齐的样本。", CreateBrush("#2563EB")),
                     CreateDetailItem("判断方式", "近期窗口和全周期基线对比，突出最近是否出现占比抬升或中位数偏离。", CreateBrush("#DC2626"))),
                 CreateDetailSection(
-                    "建议动作",
-                    "如果近期状态为需关注，优先打开异常项；如果近期状态平稳，再用曲线结构和指标波动做周期复盘。",
-                    CreateDetailItem("下一步", "按日期、工位、样本逐层展开，避免直接把总体波动当作现场问题。", CreateBrush("#64748B")))
+                    "数据入口",
+                    "各模块都只展示当前实际数据形成的统计和清单，点击对应卡片或清单项继续查看明细。",
+                    CreateDetailItem("可钻取对象", "近期异常、跳变结构、过程指标、关键因子关注项。", CreateBrush("#64748B")))
             };
 
             if (B2BKeyFactorFocusItems.Count > 0)
@@ -3596,7 +4209,12 @@ namespace EW_Assistant.Views.Processes
                     Title = "AI 关键判断",
                     Summary = "这里用于解释当前数据可能关联的工艺关注点，适合在确认异常后回看。",
                     Items = B2BKeyFactorFocusItems
-                        .Select(x => CreateDetailItem(x.Factor, x.DataSummaryText, x.HeatBrush))
+                        .Select(x =>
+                        {
+                            var item = CreateDetailItem(x.Factor, x.DataSummaryText, x.HeatBrush);
+                            item.DrilldownDataPoint = BuildB2BDashboardItemDataPoint(x);
+                            return item;
+                        })
                         .ToList()
                 });
             }

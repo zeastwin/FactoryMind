@@ -1773,13 +1773,13 @@
 			                            </Border>
 
 			                            <Grid Grid.Row="4">
-			                                <Grid.ColumnDefinitions>
-			                                    <ColumnDefinition Width="1.1*"/>
-			                                    <ColumnDefinition Width="12"/>
-			                                    <ColumnDefinition Width="*"/>
-			                                </Grid.ColumnDefinitions>
+			                                <Grid.RowDefinitions>
+			                                    <RowDefinition Height="Auto"/>
+			                                    <RowDefinition Height="12"/>
+			                                    <RowDefinition Height="Auto"/>
+			                                </Grid.RowDefinitions>
 
-			                                <Border Grid.Column="0"
+			                                <Border Grid.Row="0"
 			                                        Style="{StaticResource DashboardInteractiveCardStyle}"
 			                                        Tag="key_factors"
 			                                        MouseLeftButtonUp="OpenB2BDashboardDetail_Click">
@@ -1787,7 +1787,7 @@
 			                                        <Grid.RowDefinitions>
 			                                            <RowDefinition Height="Auto"/>
 			                                            <RowDefinition Height="12"/>
-			                                            <RowDefinition Height="Auto"/>
+			                                            <RowDefinition Height="*"/>
 			                                            <RowDefinition Height="Auto"/>
 			                                        </Grid.RowDefinitions>
 			                                        <StackPanel>
@@ -1855,14 +1855,12 @@
 			                                    </Grid>
 			                                </Border>
 
-			                                <Border Grid.Column="2"
+			                                <Border Grid.Row="2"
 			                                        Style="{StaticResource DashboardInteractiveCardStyle}"
 			                                        Tag="jump_structure"
 			                                        MouseLeftButtonUp="OpenB2BDashboardDetail_Click">
 			                                    <Grid>
 			                                        <Grid.RowDefinitions>
-			                                            <RowDefinition Height="Auto"/>
-			                                            <RowDefinition Height="12"/>
 			                                            <RowDefinition Height="Auto"/>
 			                                            <RowDefinition Height="12"/>
 			                                            <RowDefinition Height="Auto"/>
@@ -1878,82 +1876,120 @@
 			                                                       FontSize="12"/>
 			                                        </StackPanel>
 
-			                                        <ItemsControl Grid.Row="2"
-			                                                      ItemsSource="{Binding B2BJumpChartItems}">
-			                                            <ItemsControl.ItemTemplate>
-			                                                <DataTemplate>
-			                                                    <Grid Margin="0,0,0,9"
-			                                                          Cursor="Hand"
-			                                                          MouseLeftButtonUp="OpenB2BDashboardItemDetail_Click">
-			                                                        <Grid.ColumnDefinitions>
-			                                                            <ColumnDefinition Width="96"/>
-			                                                            <ColumnDefinition Width="*"/>
-			                                                            <ColumnDefinition Width="52"/>
-			                                                        </Grid.ColumnDefinitions>
-			                                                        <TextBlock Text="{Binding Name}"
-			                                                                   VerticalAlignment="Center"
-			                                                                   Foreground="#334155"
-			                                                                   FontSize="12"/>
-			                                                        <ProgressBar Grid.Column="1"
-			                                                                     Height="8"
-			                                                                     Minimum="0"
-			                                                                     Maximum="100"
-			                                                                     Value="{Binding PercentValue}"
-			                                                                     Foreground="{Binding BarBrush}"
-			                                                                     Background="#E2E8F0"
-			                                                                     BorderThickness="0"/>
-			                                                        <TextBlock Grid.Column="2"
-			                                                                   Text="{Binding PercentText}"
-			                                                                   Margin="8,0,0,0"
-			                                                                   VerticalAlignment="Center"
-			                                                                   Foreground="#0F172A"
-			                                                                   FontSize="12"
-			                                                                   FontWeight="SemiBold"/>
-			                                                    </Grid>
-			                                                </DataTemplate>
-			                                            </ItemsControl.ItemTemplate>
-			                                        </ItemsControl>
+			                                        <Grid Grid.Row="2">
+			                                            <Grid.ColumnDefinitions>
+			                                                <ColumnDefinition Width="0.9*"/>
+			                                                <ColumnDefinition Width="14"/>
+			                                                <ColumnDefinition Width="1.1*"/>
+			                                            </Grid.ColumnDefinitions>
 
-			                                        <ItemsControl Grid.Row="4"
-			                                                      ItemsSource="{Binding B2BMetricChartItems}">
-			                                            <ItemsControl.ItemTemplate>
-			                                                <DataTemplate>
-			                                                    <Border Margin="0,0,0,8"
-			                                                            Padding="10"
-			                                                            Background="#F8FAFC"
-			                                                            BorderBrush="#E2E8F0"
-			                                                            BorderThickness="1"
-			                                                            CornerRadius="8"
-			                                                            Cursor="Hand"
-			                                                            MouseLeftButtonUp="OpenB2BDashboardItemDetail_Click">
-			                                                        <Grid>
-			                                                            <Grid.ColumnDefinitions>
-			                                                                <ColumnDefinition Width="*"/>
-			                                                                <ColumnDefinition Width="Auto"/>
-			                                                            </Grid.ColumnDefinitions>
-			                                                            <StackPanel>
-			                                                                <TextBlock Text="{Binding Metric}"
-			                                                                           Foreground="#0F172A"
-			                                                                           FontSize="12"
-			                                                                           FontWeight="SemiBold"
-			                                                                           TextWrapping="Wrap"/>
-			                                                                <TextBlock Text="{Binding RangeText}"
-			                                                                           Margin="0,4,0,0"
-			                                                                           Foreground="#64748B"
-			                                                                           FontSize="11"
-			                                                                           TextWrapping="Wrap"/>
-			                                                            </StackPanel>
-			                                                            <TextBlock Grid.Column="1"
-			                                                                       Text="{Binding Category}"
-			                                                                       Margin="10,0,0,0"
-			                                                                       Foreground="{Binding BarBrush}"
-			                                                                       FontSize="12"
-			                                                                       FontWeight="SemiBold"/>
-			                                                        </Grid>
-			                                                    </Border>
-			                                                </DataTemplate>
-			                                            </ItemsControl.ItemTemplate>
-			                                        </ItemsControl>
+			                                            <Border Padding="12"
+			                                                    Background="#F8FAFC"
+			                                                    BorderBrush="#E2E8F0"
+			                                                    BorderThickness="1"
+			                                                    CornerRadius="8">
+			                                                <StackPanel>
+			                                                    <TextBlock Text="压力曲线跳变结构"
+			                                                               Foreground="#0F172A"
+			                                                               FontSize="14"
+			                                                               FontWeight="SemiBold"/>
+			                                                    <ItemsControl Margin="0,12,0,0"
+			                                                                  ItemsSource="{Binding B2BJumpChartItems}">
+			                                                        <ItemsControl.ItemTemplate>
+			                                                            <DataTemplate>
+			                                                                <Grid Margin="0,0,0,11"
+			                                                                      Cursor="Hand"
+			                                                                      MouseLeftButtonUp="OpenB2BDashboardItemDetail_Click">
+			                                                                    <Grid.ColumnDefinitions>
+			                                                                        <ColumnDefinition Width="120"/>
+			                                                                        <ColumnDefinition Width="*"/>
+			                                                                        <ColumnDefinition Width="64"/>
+			                                                                    </Grid.ColumnDefinitions>
+			                                                                    <TextBlock Text="{Binding Name}"
+			                                                                               VerticalAlignment="Center"
+			                                                                               Foreground="#334155"
+			                                                                               FontSize="12"/>
+			                                                                    <ProgressBar Grid.Column="1"
+			                                                                                 Height="9"
+			                                                                                 Minimum="0"
+			                                                                                 Maximum="100"
+			                                                                                 Value="{Binding PercentValue}"
+			                                                                                 Foreground="{Binding BarBrush}"
+			                                                                                 Background="#E2E8F0"
+			                                                                                 BorderThickness="0"/>
+			                                                                    <TextBlock Grid.Column="2"
+			                                                                               Text="{Binding PercentText}"
+			                                                                               Margin="10,0,0,0"
+			                                                                               VerticalAlignment="Center"
+			                                                                               Foreground="#0F172A"
+			                                                                               FontSize="12"
+			                                                                               FontWeight="SemiBold"/>
+			                                                                </Grid>
+			                                                            </DataTemplate>
+			                                                        </ItemsControl.ItemTemplate>
+			                                                    </ItemsControl>
+			                                                </StackPanel>
+			                                            </Border>
+
+			                                            <Border Grid.Column="2"
+			                                                    Padding="12"
+			                                                    Background="#F8FAFC"
+			                                                    BorderBrush="#E2E8F0"
+			                                                    BorderThickness="1"
+			                                                    CornerRadius="8">
+			                                                <StackPanel>
+			                                                    <TextBlock Text="关键过程指标波动"
+			                                                               Foreground="#0F172A"
+			                                                               FontSize="14"
+			                                                               FontWeight="SemiBold"/>
+			                                                    <ItemsControl Margin="0,12,0,0"
+			                                                                  ItemsSource="{Binding B2BMetricChartItems}">
+			                                                        <ItemsControl.ItemsPanel>
+			                                                            <ItemsPanelTemplate>
+			                                                                <primitives:UniformGrid Columns="2"/>
+			                                                            </ItemsPanelTemplate>
+			                                                        </ItemsControl.ItemsPanel>
+			                                                        <ItemsControl.ItemTemplate>
+			                                                            <DataTemplate>
+			                                                                <Border Margin="0,0,10,10"
+			                                                                        Padding="10"
+			                                                                        Background="#FFFFFF"
+			                                                                        BorderBrush="#E2E8F0"
+			                                                                        BorderThickness="1"
+			                                                                        CornerRadius="8"
+			                                                                        Cursor="Hand"
+			                                                                        MouseLeftButtonUp="OpenB2BDashboardItemDetail_Click">
+			                                                                    <Grid>
+			                                                                        <Grid.ColumnDefinitions>
+			                                                                            <ColumnDefinition Width="*"/>
+			                                                                            <ColumnDefinition Width="Auto"/>
+			                                                                        </Grid.ColumnDefinitions>
+			                                                                        <StackPanel>
+			                                                                            <TextBlock Text="{Binding Metric}"
+			                                                                                       Foreground="#0F172A"
+			                                                                                       FontSize="12"
+			                                                                                       FontWeight="SemiBold"
+			                                                                                       TextWrapping="Wrap"/>
+			                                                                            <TextBlock Text="{Binding RangeText}"
+			                                                                                       Margin="0,4,0,0"
+			                                                                                       Foreground="#64748B"
+			                                                                                       FontSize="11"
+			                                                                                       TextWrapping="Wrap"/>
+			                                                                        </StackPanel>
+			                                                                        <TextBlock Grid.Column="1"
+			                                                                                   Text="{Binding Category}"
+			                                                                                   Margin="10,0,0,0"
+			                                                                                   Foreground="{Binding BarBrush}"
+			                                                                                   FontSize="12"
+			                                                                                   FontWeight="SemiBold"/>
+			                                                                    </Grid>
+			                                                                </Border>
+			                                                            </DataTemplate>
+			                                                        </ItemsControl.ItemTemplate>
+			                                                    </ItemsControl>
+			                                                </StackPanel>
+			                                            </Border>
+			                                        </Grid>
 			                                    </Grid>
 			                                </Border>
 			                            </Grid>
