@@ -6503,6 +6503,41 @@ namespace EW_Assistant.Views.Processes
                 UniqueSnText = B2BUniqueSnText,
                 ActiveDateText = B2BActiveDateText,
                 MetricCountText = B2BMetricCountText,
+                RecentStatusText = B2BRecentStatusText,
+                RecentStatusDetailText = B2BRecentStatusDetailText,
+                RecentWindowText = B2BRecentWindowText,
+                RecentConcernRateText = B2BRecentConcernRateText,
+                PeriodConcernRateText = B2BPeriodConcernRateText,
+                RecentTrends = B2BRecentTrendItems
+                    .Select(x => new ProcessAnalysisPdfRecentTrendItem
+                    {
+                        DateText = x.DateText,
+                        ConcernRateText = x.ConcernRateText,
+                        ConcernRateValue = x.ConcernRateValue,
+                        ConcernPercentValue = x.ConcernPercentValue,
+                        SampleText = x.SampleText,
+                        SampleCount = x.SampleCount,
+                        PressureCurveCount = x.PressureCurveCount,
+                        ConcernCurveCount = x.ConcernCurveCount,
+                        IsRecentWindow = x.IsRecentWindow,
+                        ColorHex = BrushToHex(x.BarBrush, "#2563EB")
+                    })
+                    .ToList(),
+                RecentAnomalies = B2BRecentAnomalyItems
+                    .Select(x => new ProcessAnalysisPdfRecentAnomalyItem
+                    {
+                        DateText = x.DateText,
+                        Dimension = x.Dimension,
+                        Issue = x.Issue,
+                        Severity = x.Severity,
+                        CurrentValueText = x.CurrentValueText,
+                        BaselineText = x.BaselineText,
+                        SampleText = x.SampleText,
+                        FocusObjectText = FirstNonEmpty(BuildRecentAnomalyFocusBreakdownText(x), x.FocusObjectText),
+                        Evidence = x.Evidence,
+                        ColorHex = BrushToHex(x.SeverityBrush, "#DC2626")
+                    })
+                    .ToList(),
                 JumpItems = B2BJumpChartItems
                     .Select(x => new ProcessAnalysisPdfJumpItem
                     {
@@ -6533,14 +6568,14 @@ namespace EW_Assistant.Views.Processes
                     .ToList(),
                 KeyFactors = B2BKeyFactorFocusItems
                     .Select(x => new ProcessAnalysisPdfKeyFactorItem
-	                    {
-	                        Factor = x.Factor,
-	                        FocusLevel = x.HeatText,
-	                        DataSummaryText = x.DataSummaryText,
-	                        EvidenceText = x.EvidenceText,
-	                        ActionHint = BuildFactorReviewHint(x),
-	                        ColorHex = BrushToHex(x.HeatBrush, "#64748B")
-	                    })
+                    {
+                        Factor = x.Factor,
+                        FocusLevel = x.HeatText,
+                        DataSummaryText = x.DataSummaryText,
+                        EvidenceText = x.EvidenceText,
+                        EvidenceCount = x.EvidenceItems.Count,
+                        ColorHex = BrushToHex(x.HeatBrush, "#64748B")
+                    })
                     .ToList(),
                 ModuleInsights = B2BDashboardModuleAiInsights
                     .Where(IsUsefulB2BModuleInsight)

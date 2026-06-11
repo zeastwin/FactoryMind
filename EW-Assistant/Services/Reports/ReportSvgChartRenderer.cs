@@ -144,13 +144,18 @@ namespace EW_Assistant.Services.Reports
         private static string RenderLine(ReportChartDefinition chart, int width, int height)
         {
             var count = GetPointCount(chart);
-            var series = chart.Series.FirstOrDefault();
-            if (count <= 0 || series == null)
+            var seriesList = (chart.Series ?? new List<ReportChartSeriesDefinition>())
+                .Where(x => x != null && x.Values != null && x.Values.Count > 0)
+                .ToList();
+            if (count <= 0 || seriesList.Count == 0)
             {
                 return RenderEmpty(chart.EmptyHint, width, height);
             }
 
-            var max = series.Values.DefaultIfEmpty(0d).Max();
+            var max = seriesList
+                .SelectMany(x => x.Values)
+                .DefaultIfEmpty(0d)
+                .Max();
             if (chart.ValueFormat == ReportChartValueFormat.Percent)
             {
                 max = Math.Max(100d, max);
@@ -167,31 +172,40 @@ namespace EW_Assistant.Services.Reports
             AppendGrid(sb, layout, niceMax, chart.ValueFormat);
 
             var stepX = count > 1 ? layout.PlotWidth / (count - 1d) : 0d;
-            var points = new List<Tuple<double, double>>();
-            for (int i = 0; i < count; i++)
+            for (var seriesIndex = 0; seriesIndex < seriesList.Count; seriesIndex++)
             {
-                var x = count == 1 ? layout.PlotLeft + layout.PlotWidth / 2d : layout.PlotLeft + stepX * i;
-                var value = GetValue(series, i);
-                var y = layout.PlotBottom - value / niceMax * layout.PlotHeight;
-                points.Add(Tuple.Create(x, y));
-            }
+                var series = seriesList[seriesIndex];
+                var points = new List<Tuple<double, double>>();
+                for (int i = 0; i < count; i++)
+                {
+                    var x = count == 1 ? layout.PlotLeft + layout.PlotWidth / 2d : layout.PlotLeft + stepX * i;
+                    var value = GetValue(series, i);
+                    var y = layout.PlotBottom - value / niceMax * layout.PlotHeight;
+                    points.Add(Tuple.Create(x, y));
+                }
 
-            var lineColor = series.ColorHex ?? "#16A34A";
-            var area = new StringBuilder();
-            area.AppendFormat(CultureInfo.InvariantCulture, "M {0:F2} {1:F2} ", points[0].Item1, layout.PlotBottom);
-            foreach (var point in points)
-            {
-                area.AppendFormat(CultureInfo.InvariantCulture, "L {0:F2} {1:F2} ", point.Item1, point.Item2);
-            }
-            area.AppendFormat(CultureInfo.InvariantCulture, "L {0:F2} {1:F2} Z", points[points.Count - 1].Item1, layout.PlotBottom);
-            sb.AppendLine("<path d=\"" + area + "\" fill=\"" + Encode(ToRgba(lineColor, 0.12)) + "\" stroke=\"none\"/>");
+                var lineColor = series.ColorHex ?? "#16A34A";
+                if (seriesIndex == 0)
+                {
+                    var area = new StringBuilder();
+                    area.AppendFormat(CultureInfo.InvariantCulture, "M {0:F2} {1:F2} ", points[0].Item1, layout.PlotBottom);
+                    foreach (var point in points)
+                    {
+                        area.AppendFormat(CultureInfo.InvariantCulture, "L {0:F2} {1:F2} ", point.Item1, point.Item2);
+                    }
 
-            var polyline = string.Join(" ", points.Select(p => string.Format(CultureInfo.InvariantCulture, "{0:F2},{1:F2}", p.Item1, p.Item2)));
-            sb.AppendLine("<polyline fill=\"none\" stroke=\"" + Encode(lineColor) + "\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" points=\"" + polyline + "\"/>");
-            foreach (var point in points)
-            {
-                sb.AppendFormat(CultureInfo.InvariantCulture, "<circle cx=\"{0:F2}\" cy=\"{1:F2}\" r=\"4.5\" fill=\"{2}\"/>", point.Item1, point.Item2, Encode(lineColor));
-                sb.AppendLine();
+                    area.AppendFormat(CultureInfo.InvariantCulture, "L {0:F2} {1:F2} Z", points[points.Count - 1].Item1, layout.PlotBottom);
+                    sb.AppendLine("<path d=\"" + area + "\" fill=\"" + Encode(ToRgba(lineColor, 0.12)) + "\" stroke=\"none\"/>");
+                }
+
+                var polyline = string.Join(" ", points.Select(p => string.Format(CultureInfo.InvariantCulture, "{0:F2},{1:F2}", p.Item1, p.Item2)));
+                var dash = seriesIndex == 0 ? string.Empty : " stroke-dasharray=\"6 5\"";
+                sb.AppendLine("<polyline fill=\"none\" stroke=\"" + Encode(lineColor) + "\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"" + dash + " points=\"" + polyline + "\"/>");
+                foreach (var point in points)
+                {
+                    sb.AppendFormat(CultureInfo.InvariantCulture, "<circle cx=\"{0:F2}\" cy=\"{1:F2}\" r=\"4.5\" fill=\"{2}\"/>", point.Item1, point.Item2, Encode(lineColor));
+                    sb.AppendLine();
+                }
             }
 
             AppendXAxisLabels(sb, layout, chart.Labels, count, false);

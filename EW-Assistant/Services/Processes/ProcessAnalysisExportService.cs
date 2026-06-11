@@ -67,8 +67,11 @@ namespace EW_Assistant.Services.Processes
             string dateRangeText,
             ProcessAnalysisPdfReportSnapshot snapshot)
         {
+            var recentTrendChart = BuildRecentTrendChart(snapshot);
+            var anomalyChart = BuildRecentAnomalyChart(snapshot);
             var jumpChart = BuildJumpStructureChart(snapshot);
             var metricChart = BuildMetricVolatilityChart(snapshot);
+            var factorChart = BuildKeyFactorEvidenceChart(snapshot);
 
             var sb = new StringBuilder();
             sb.AppendLine("<!DOCTYPE html>");
@@ -93,14 +96,23 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
 .kpi-value{margin-top:7px;color:#0f172a;font-size:25px;font-weight:700;line-height:1.16}
 .kpi-hint{margin-top:6px;color:#64748b;font-size:12px}
 .card{background:#fff;border:1px solid #dce4ef;border-radius:12px;padding:18px 20px;margin-top:16px}
+.report-summary{display:grid;grid-template-columns:1.2fr .8fr;gap:14px;margin-top:16px}
+.summary-main{background:#fff;border:1px solid #dce4ef;border-radius:12px;padding:18px 20px;border-left:5px solid #2563eb}
+.summary-side{background:#fff;border:1px solid #dce4ef;border-radius:12px;padding:18px 20px}
 .section-title{margin:0 0 10px;color:#0f172a;font-size:20px}
 .section-sub{margin:0 0 12px;color:#64748b;font-size:13px}
+.summary-title{margin:0;color:#0f172a;font-size:20px}
+.summary-text{margin:8px 0 0;color:#334155;font-size:14px}
+.summary-points{margin:12px 0 0;padding:0;list-style:none}
+.summary-points li{margin:7px 0;padding-left:14px;position:relative;color:#334155;font-size:13px}
+.summary-points li:before{content:'';position:absolute;left:0;top:.72em;width:5px;height:5px;border-radius:999px;background:#2563eb}
 .charts{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:16px}
 .chart-card{break-inside:avoid}
 .chart-card.full{grid-column:1/-1}
 .chart-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:8px}
 .chart-title{margin:0;color:#0f172a;font-size:18px}
 .chart-stage{border:1px solid #e5edf6;border-radius:10px;background:#fff;padding:4px;overflow:hidden}
+.chart-note{margin-top:10px;color:#334155;font-size:13px}
 .legend{display:flex;flex-wrap:wrap;gap:7px 12px;margin-top:10px}
 .legend-item{display:inline-flex;align-items:center;color:#475569;font-size:12px}
 .legend-dot{display:inline-block;width:9px;height:9px;border-radius:999px;margin-right:6px}
@@ -119,6 +131,11 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
 .metric-name{font-weight:700;color:#0f172a;font-size:13px}
 .metric-range{margin-top:5px;color:#334155;font-size:13px}
 .metric-category{margin-top:4px;color:#64748b;font-size:12px}
+.table{width:100%;border-collapse:collapse;font-size:12px}
+.table th{background:#f8fafc;color:#475569;text-align:left;font-weight:700}
+.table th,.table td{border-bottom:1px solid #e5e7eb;padding:8px 7px;vertical-align:top}
+.table td{color:#334155}
+.tag{display:inline-block;border-radius:999px;background:#eef2ff;color:#1d4ed8;padding:2px 7px;font-size:11px}
 .markdown h1,.markdown h2,.markdown h3{margin:18px 0 9px;color:#0f172a}
 .markdown h1{font-size:24px}.markdown h2{font-size:20px}.markdown h3{font-size:16px}
 .markdown p{margin:9px 0;color:#25364b}
@@ -127,7 +144,7 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
 .markdown blockquote{margin:12px 0;padding:11px 14px;border-left:4px solid #60a5fa;background:#eff6ff;color:#1e3a8a;border-radius:8px}
 .markdown code{padding:2px 5px;border-radius:4px;background:#eef2ff;color:#1d4ed8;font-family:Consolas,monospace}
 .footer{margin-top:16px;text-align:right;color:#64748b;font-size:12px}
-@media print{body{background:#fff}.page{max-width:none;padding:0}.hero,.card,.kpi{box-shadow:none}.card,.kpi{break-inside:avoid}.charts{gap:12px}.hero{border-radius:0}}
+@media print{body{background:#fff}.page{max-width:none;padding:0}.hero,.card,.kpi,.summary-main,.summary-side{box-shadow:none}.card,.kpi,.summary-main,.summary-side{break-inside:avoid}.charts{gap:12px}.hero{border-radius:0}.report-summary{grid-template-columns:1fr 1fr}}
 ");
             sb.AppendLine("</style>");
             sb.AppendLine("</head>");
@@ -143,14 +160,17 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
             sb.AppendLine("</div>");
             sb.AppendLine("</section>");
 
+            AppendExecutiveSummary(sb, snapshot);
             AppendKpis(sb, snapshot);
-            AppendCharts(sb, jumpChart, metricChart, snapshot);
+            AppendCharts(sb, recentTrendChart, anomalyChart, jumpChart, metricChart, factorChart, snapshot);
+            AppendRecentAnomalies(sb, snapshot);
             AppendMetricHighlights(sb, snapshot);
             AppendInsights(sb, snapshot);
             AppendKeyFactors(sb, snapshot);
 
             sb.AppendLine("<section class=\"card\">");
-            sb.AppendLine("<h2 class=\"section-title\">AI 分析正文</h2>");
+            sb.AppendLine("<h2 class=\"section-title\">AI 补充分析</h2>");
+            sb.AppendLine("<p class=\"section-sub\">以下为 AI 原始分析正文，前面的图表与证据块已抽取核心结构，正文用于补充解释。</p>");
             sb.AppendLine("<div class=\"markdown\">");
             sb.AppendLine(SimpleMarkdownHtmlConverter.Convert(markdown));
             sb.AppendLine("</div>");
@@ -160,6 +180,56 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
             sb.AppendLine("</body>");
             sb.AppendLine("</html>");
             return sb.ToString();
+        }
+
+        private static void AppendExecutiveSummary(StringBuilder sb, ProcessAnalysisPdfReportSnapshot snapshot)
+        {
+            if (snapshot == null)
+                return;
+
+            var status = SafeText(snapshot.RecentStatusText, "近期状态");
+            var detail = SafeText(snapshot.RecentStatusDetailText, "当前报告基于完整对齐样本、压力曲线与过程指标生成。");
+            var topAnomaly = snapshot.RecentAnomalies?
+                .Where(x => x != null && !string.IsNullOrWhiteSpace(x.Issue))
+                .FirstOrDefault();
+
+            sb.AppendLine("<section class=\"report-summary\">");
+            sb.AppendLine("<article class=\"summary-main\">");
+            sb.AppendLine("<h2 class=\"summary-title\">报告摘要</h2>");
+            sb.AppendLine("<p class=\"summary-text\"><strong>" + Encode(status) + "</strong>。 " + Encode(detail) + "</p>");
+            sb.AppendLine("<ul class=\"summary-points\">");
+            if (!string.IsNullOrWhiteSpace(snapshot.RecentConcernRateText) || !string.IsNullOrWhiteSpace(snapshot.PeriodConcernRateText))
+            {
+                sb.AppendLine("<li>近期关注率 "
+                    + Encode(SafeText(snapshot.RecentConcernRateText, "--"))
+                    + "，全周期基线 "
+                    + Encode(SafeText(snapshot.PeriodConcernRateText, "--"))
+                    + "。</li>");
+            }
+            if (topAnomaly != null)
+            {
+                sb.AppendLine("<li>首要异常为 "
+                    + Encode(topAnomaly.DateText)
+                    + " · "
+                    + Encode(topAnomaly.Issue)
+                    + "，当前值 "
+                    + Encode(SafeText(topAnomaly.CurrentValueText, "--"))
+                    + "。</li>");
+            }
+            if ((snapshot.KeyFactors?.Count ?? 0) > 0)
+                sb.AppendLine("<li>关键因子关注项 " + Encode((snapshot.KeyFactors.Count).ToString("N0", CultureInfo.InvariantCulture)) + " 个，按证据组数和关注等级在下方展开。</li>");
+            sb.AppendLine("</ul>");
+            sb.AppendLine("</article>");
+
+            sb.AppendLine("<article class=\"summary-side\">");
+            sb.AppendLine("<h2 class=\"summary-title\">数据口径</h2>");
+            sb.AppendLine("<p class=\"summary-text\">"
+                + Encode(SafeText(snapshot.ScopeText, "完整样本、压力曲线与过程指标"))
+                + "</p>");
+            if (!string.IsNullOrWhiteSpace(snapshot.RecentWindowText))
+                sb.AppendLine("<p class=\"summary-text\">近期窗口：" + Encode(snapshot.RecentWindowText) + "</p>");
+            sb.AppendLine("</article>");
+            sb.AppendLine("</section>");
         }
 
         private static void AppendKpis(StringBuilder sb, ProcessAnalysisPdfReportSnapshot snapshot)
@@ -224,14 +294,20 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
 
         private static void AppendCharts(
             StringBuilder sb,
+            ReportChartDefinition recentTrendChart,
+            ReportChartDefinition anomalyChart,
             ReportChartDefinition jumpChart,
             ReportChartDefinition metricChart,
+            ReportChartDefinition factorChart,
             ProcessAnalysisPdfReportSnapshot snapshot)
         {
             var charts = new[]
             {
-                new { Chart = jumpChart, Width = 520, Height = 300, Full = false, Insight = FindModuleInsight(snapshot, "压力曲线") },
-                new { Chart = metricChart, Width = 860, Height = 320, Full = true, Insight = FindModuleInsight(snapshot, "指标波动") ?? FindModuleInsight(snapshot, "关键过程") }
+                new { Chart = recentTrendChart, Width = 860, Height = 300, Full = true, Insight = BuildRecentTrendNarrative(snapshot) },
+                new { Chart = anomalyChart, Width = 520, Height = 280, Full = false, Insight = BuildAnomalyNarrative(snapshot) },
+                new { Chart = jumpChart, Width = 520, Height = 280, Full = false, Insight = FindModuleInsight(snapshot, "压力曲线") },
+                new { Chart = metricChart, Width = 860, Height = 320, Full = true, Insight = FindModuleInsight(snapshot, "指标波动") ?? FindModuleInsight(snapshot, "关键过程") },
+                new { Chart = factorChart, Width = 860, Height = 300, Full = true, Insight = BuildKeyFactorNarrative(snapshot) }
             }.Where(x => x.Chart != null).ToList();
 
             if (charts.Count == 0)
@@ -253,7 +329,7 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
                 sb.AppendLine("</div>");
                 AppendLegend(sb, item.Chart);
                 if (!string.IsNullOrWhiteSpace(item.Insight))
-                    sb.AppendLine("<div class=\"insight-box\">" + Encode(item.Insight) + "</div>");
+                    sb.AppendLine("<div class=\"chart-note\">" + Encode(item.Insight) + "</div>");
                 sb.AppendLine("</article>");
             }
 
@@ -277,6 +353,39 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
             }
 
             sb.AppendLine("</div>");
+        }
+
+        private static void AppendRecentAnomalies(StringBuilder sb, ProcessAnalysisPdfReportSnapshot snapshot)
+        {
+            var anomalies = snapshot?.RecentAnomalies?
+                .Where(x => x != null && !string.IsNullOrWhiteSpace(x.Issue))
+                .Take(8)
+                .ToList();
+            if (anomalies == null || anomalies.Count == 0)
+                return;
+
+            sb.AppendLine("<section class=\"card\">");
+            sb.AppendLine("<h2 class=\"section-title\">近期异常证据</h2>");
+            sb.AppendLine("<p class=\"section-sub\">列出进入报告的主要异常项，和上方异常维度分布、趋势图对应查看。</p>");
+            sb.AppendLine("<table class=\"table\">");
+            sb.AppendLine("<thead><tr><th>日期</th><th>维度</th><th>异常项</th><th>当前值</th><th>基线</th><th>样本</th><th>关注对象</th></tr></thead>");
+            sb.AppendLine("<tbody>");
+            foreach (var item in anomalies)
+            {
+                sb.AppendLine("<tr>");
+                sb.AppendLine("<td>" + Encode(item.DateText) + "</td>");
+                sb.AppendLine("<td><span class=\"tag\">" + Encode(item.Dimension) + "</span></td>");
+                sb.AppendLine("<td>" + Encode(item.Issue) + "</td>");
+                sb.AppendLine("<td>" + Encode(SafeText(item.CurrentValueText, "--")) + "</td>");
+                sb.AppendLine("<td>" + Encode(SafeText(item.BaselineText, "--")) + "</td>");
+                sb.AppendLine("<td>" + Encode(SafeText(item.SampleText, "--")) + "</td>");
+                sb.AppendLine("<td>" + Encode(SafeText(item.FocusObjectText, "--")) + "</td>");
+                sb.AppendLine("</tr>");
+            }
+
+            sb.AppendLine("</tbody>");
+            sb.AppendLine("</table>");
+            sb.AppendLine("</section>");
         }
 
         private static void AppendInsights(StringBuilder sb, ProcessAnalysisPdfReportSnapshot snapshot)
@@ -313,7 +422,7 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
 
             sb.AppendLine("<section class=\"card\">");
             sb.AppendLine("<h2 class=\"section-title\">AI 关键判断</h2>");
-            sb.AppendLine("<p class=\"section-sub\">展示当前数据形成的关注项、证据摘要和建议动作。</p>");
+            sb.AppendLine("<p class=\"section-sub\">展示当前数据形成的关注项、证据摘要和命中证据数量。</p>");
             sb.AppendLine("<div class=\"grid factor-grid\">");
             foreach (var factor in factors)
             {
@@ -323,15 +432,73 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
                     sb.AppendLine("<div class=\"factor-meta\">关注等级：" + Encode(factor.FocusLevel) + "</div>");
                 if (!string.IsNullOrWhiteSpace(factor.DataSummaryText))
                     sb.AppendLine("<div class=\"factor-meta\">" + Encode(factor.DataSummaryText) + "</div>");
+                sb.AppendLine("<div class=\"factor-meta\">证据组数：" + Encode(Math.Max(0, factor.EvidenceCount).ToString("N0", CultureInfo.InvariantCulture)) + "</div>");
                 if (!string.IsNullOrWhiteSpace(factor.EvidenceText))
                     sb.AppendLine("<div class=\"factor-evidence\">" + Encode(factor.EvidenceText) + "</div>");
-                if (!string.IsNullOrWhiteSpace(factor.ActionHint))
-                    sb.AppendLine("<div class=\"factor-evidence\">建议动作：" + Encode(factor.ActionHint) + "</div>");
                 sb.AppendLine("</article>");
             }
 
             sb.AppendLine("</div>");
             sb.AppendLine("</section>");
+        }
+
+        private static ReportChartDefinition BuildRecentTrendChart(ProcessAnalysisPdfReportSnapshot snapshot)
+        {
+            var items = snapshot?.RecentTrends?
+                .Where(x => x != null && !string.IsNullOrWhiteSpace(x.DateText))
+                .ToList();
+            if (items == null || items.Count < 2)
+                return null;
+
+            var baseline = ParsePercent(snapshot?.PeriodConcernRateText);
+            var series = new List<ReportChartSeriesDefinition>
+            {
+                CreateSeries("近期关注率", "#2563EB", items.Select(x => Math.Max(0d, x.ConcernRateValue)))
+            };
+            if (baseline.HasValue)
+                series.Add(CreateSeries("全周期基线", "#94A3B8", items.Select(_ => baseline.Value)));
+
+            return new ReportChartDefinition
+            {
+                Title = "近期关注率趋势",
+                Subtitle = "按有效生产日展示压力曲线关注率，并与全周期基线对照",
+                Kind = ReportChartKind.Line,
+                ValueFormat = ReportChartValueFormat.Percent,
+                Labels = items.Select(x => ShortLabel(x.DateText, 10)).ToList(),
+                EmptyHint = "暂无近期趋势数据",
+                Series = series
+            };
+        }
+
+        private static ReportChartDefinition BuildRecentAnomalyChart(ProcessAnalysisPdfReportSnapshot snapshot)
+        {
+            var groups = snapshot?.RecentAnomalies?
+                .Where(x => x != null && !string.IsNullOrWhiteSpace(x.Dimension))
+                .GroupBy(x => x.Dimension, StringComparer.OrdinalIgnoreCase)
+                .Select(x => new
+                {
+                    Dimension = x.Key,
+                    Count = x.Count()
+                })
+                .OrderByDescending(x => x.Count)
+                .ThenBy(x => x.Dimension, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (groups == null || groups.Count == 0)
+                return null;
+
+            return new ReportChartDefinition
+            {
+                Title = "近期异常维度分布",
+                Subtitle = "按实际异常项维度统计数量，避免固定写死风险项",
+                Kind = ReportChartKind.Bar,
+                ValueFormat = ReportChartValueFormat.Number,
+                Labels = groups.Select(x => ShortLabel(x.Dimension, 10)).ToList(),
+                EmptyHint = "暂无近期异常项",
+                Series = new List<ReportChartSeriesDefinition>
+                {
+                    CreateSeries("异常项", "#DC2626", groups.Select(x => (double)x.Count))
+                }
+            };
         }
 
         private static ReportChartDefinition BuildJumpStructureChart(ProcessAnalysisPdfReportSnapshot snapshot)
@@ -385,6 +552,29 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
             };
         }
 
+        private static ReportChartDefinition BuildKeyFactorEvidenceChart(ProcessAnalysisPdfReportSnapshot snapshot)
+        {
+            var items = snapshot?.KeyFactors?
+                .Where(x => x != null && !string.IsNullOrWhiteSpace(x.Factor))
+                .ToList();
+            if (items == null || items.Count == 0)
+                return null;
+
+            return new ReportChartDefinition
+            {
+                Title = "关键因子证据组数",
+                Subtitle = "按关键因子统计本轮实际命中的证据组数，不固定关注项数量",
+                Kind = ReportChartKind.Bar,
+                ValueFormat = ReportChartValueFormat.Number,
+                Labels = items.Select(x => ShortLabel(x.Factor, 12)).ToList(),
+                EmptyHint = "暂无关键因子证据",
+                Series = new List<ReportChartSeriesDefinition>
+                {
+                    CreateSeries("证据组数", "#0F766E", items.Select(x => (double)Math.Max(0, x.EvidenceCount)))
+                }
+            };
+        }
+
         private static ReportChartSeriesDefinition CreateSeries(string name, string colorHex, IEnumerable<double> values)
         {
             return new ReportChartSeriesDefinition
@@ -393,6 +583,64 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
                 ColorHex = SafeColor(colorHex, "#94A3B8"),
                 Values = (values ?? Enumerable.Empty<double>()).ToList()
             };
+        }
+
+        private static string BuildRecentTrendNarrative(ProcessAnalysisPdfReportSnapshot snapshot)
+        {
+            var trends = snapshot?.RecentTrends?.Where(x => x != null).ToList();
+            if (trends == null || trends.Count == 0)
+                return string.Empty;
+
+            var last = trends.LastOrDefault();
+            var max = trends.OrderByDescending(x => x.ConcernRateValue).FirstOrDefault();
+            var parts = new List<string>();
+            if (last != null)
+                parts.Add("最近有效日关注率为 " + SafeText(last.ConcernRateText, "--") + "，样本 " + SafeText(last.SampleText, "--") + "。");
+            if (max != null)
+                parts.Add("窗口内最高值出现在 " + SafeText(max.DateText, "--") + "，为 " + SafeText(max.ConcernRateText, "--") + "。");
+            if (!string.IsNullOrWhiteSpace(snapshot?.PeriodConcernRateText))
+                parts.Add("虚线基线为全周期 " + snapshot.PeriodConcernRateText + "。");
+            return string.Join(" ", parts);
+        }
+
+        private static string BuildAnomalyNarrative(ProcessAnalysisPdfReportSnapshot snapshot)
+        {
+            var anomalies = snapshot?.RecentAnomalies?.Where(x => x != null).ToList();
+            if (anomalies == null || anomalies.Count == 0)
+                return string.Empty;
+
+            var topGroup = anomalies
+                .GroupBy(x => SafeText(x.Dimension, "未分类"), StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(x => x.Count())
+                .FirstOrDefault();
+            var top = anomalies.FirstOrDefault();
+            var parts = new List<string>
+            {
+                "近期异常共 " + anomalies.Count.ToString("N0", CultureInfo.InvariantCulture) + " 项。"
+            };
+            if (topGroup != null)
+                parts.Add("最多集中在 " + topGroup.Key + "，共 " + topGroup.Count().ToString("N0", CultureInfo.InvariantCulture) + " 项。");
+            if (top != null && !string.IsNullOrWhiteSpace(top.Issue))
+                parts.Add("首项异常为 " + SafeText(top.DateText, "--") + " · " + top.Issue + "。");
+            return string.Join(" ", parts);
+        }
+
+        private static string BuildKeyFactorNarrative(ProcessAnalysisPdfReportSnapshot snapshot)
+        {
+            var factors = snapshot?.KeyFactors?.Where(x => x != null).ToList();
+            if (factors == null || factors.Count == 0)
+                return string.Empty;
+
+            var totalEvidence = factors.Sum(x => Math.Max(0, x.EvidenceCount));
+            var top = factors.OrderByDescending(x => x.EvidenceCount).FirstOrDefault();
+            var parts = new List<string>
+            {
+                "关键因子关注项 " + factors.Count.ToString("N0", CultureInfo.InvariantCulture) + " 个，合计证据 "
+                    + totalEvidence.ToString("N0", CultureInfo.InvariantCulture) + " 组。"
+            };
+            if (top != null)
+                parts.Add("证据最多的是 " + top.Factor + "，命中 " + Math.Max(0, top.EvidenceCount).ToString("N0", CultureInfo.InvariantCulture) + " 组。");
+            return string.Join(" ", parts);
         }
 
         private static string FindModuleInsight(ProcessAnalysisPdfReportSnapshot snapshot, string moduleNamePart)
@@ -415,6 +663,18 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
             return double.TryParse(normalized, NumberStyles.Any, CultureInfo.InvariantCulture, out value)
                 ? Math.Max(0d, value)
                 : 0d;
+        }
+
+        private static double? ParsePercent(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return null;
+
+            var normalized = Regex.Replace(text, @"[^\d.\-]", string.Empty);
+            double value;
+            return double.TryParse(normalized, NumberStyles.Any, CultureInfo.InvariantCulture, out value)
+                ? (double?)Math.Max(0d, value)
+                : null;
         }
 
         private static string ShortLabel(string text, int maxLength)
@@ -553,6 +813,8 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
     {
         public ProcessAnalysisPdfReportSnapshot()
         {
+            RecentTrends = new List<ProcessAnalysisPdfRecentTrendItem>();
+            RecentAnomalies = new List<ProcessAnalysisPdfRecentAnomalyItem>();
             JumpItems = new List<ProcessAnalysisPdfJumpItem>();
             MetricItems = new List<ProcessAnalysisPdfMetricItem>();
             Insights = new List<ProcessAnalysisPdfInsightItem>();
@@ -566,6 +828,13 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
         public string UniqueSnText { get; set; }
         public string ActiveDateText { get; set; }
         public string MetricCountText { get; set; }
+        public string RecentStatusText { get; set; }
+        public string RecentStatusDetailText { get; set; }
+        public string RecentWindowText { get; set; }
+        public string RecentConcernRateText { get; set; }
+        public string PeriodConcernRateText { get; set; }
+        public IList<ProcessAnalysisPdfRecentTrendItem> RecentTrends { get; set; }
+        public IList<ProcessAnalysisPdfRecentAnomalyItem> RecentAnomalies { get; set; }
         public IList<ProcessAnalysisPdfJumpItem> JumpItems { get; set; }
         public IList<ProcessAnalysisPdfMetricItem> MetricItems { get; set; }
         public IList<ProcessAnalysisPdfInsightItem> Insights { get; set; }
@@ -578,6 +847,34 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
         public string Name { get; set; }
         public string CountText { get; set; }
         public string PercentText { get; set; }
+        public string ColorHex { get; set; }
+    }
+
+    public sealed class ProcessAnalysisPdfRecentTrendItem
+    {
+        public string DateText { get; set; }
+        public string ConcernRateText { get; set; }
+        public double ConcernRateValue { get; set; }
+        public double ConcernPercentValue { get; set; }
+        public string SampleText { get; set; }
+        public int SampleCount { get; set; }
+        public int PressureCurveCount { get; set; }
+        public int ConcernCurveCount { get; set; }
+        public bool IsRecentWindow { get; set; }
+        public string ColorHex { get; set; }
+    }
+
+    public sealed class ProcessAnalysisPdfRecentAnomalyItem
+    {
+        public string DateText { get; set; }
+        public string Dimension { get; set; }
+        public string Issue { get; set; }
+        public string Severity { get; set; }
+        public string CurrentValueText { get; set; }
+        public string BaselineText { get; set; }
+        public string SampleText { get; set; }
+        public string FocusObjectText { get; set; }
+        public string Evidence { get; set; }
         public string ColorHex { get; set; }
     }
 
@@ -604,7 +901,7 @@ body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI',
         public string FocusLevel { get; set; }
         public string DataSummaryText { get; set; }
         public string EvidenceText { get; set; }
-        public string ActionHint { get; set; }
+        public int EvidenceCount { get; set; }
         public string ColorHex { get; set; }
     }
 
