@@ -182,7 +182,7 @@ namespace EW_Assistant.Views.Processes
         }
 
         public bool HasMetricBars => MetricBars.Count > 0;
-        public bool HasRiskReading => HasMetricComparison || HasMetricBars;
+        public bool HasRiskReading => HasMetricComparison || HasDeviationReading || HasMetricBars;
 
         public ProcessRiskFocusMetricComparison MetricComparison
         {
@@ -214,6 +214,73 @@ namespace EW_Assistant.Views.Processes
         }
 
         public bool HasMetricComparison => MetricComparison != null;
+
+        public ProcessRiskFocusDeviationReading DeviationReading
+        {
+            get
+            {
+                var line = MetricLine;
+                if (string.IsNullOrWhiteSpace(line) || HasMetricComparison)
+                    return null;
+
+                var currentSegment = ExtractSegment(line, "当前", "基线");
+                var baselineSegment = ExtractSegment(line, "基线", "样本");
+                var sampleSegment = ExtractSegment(line, "样本", null);
+                double current;
+                if (!TryExtractLastNumber(currentSegment, out current))
+                    return null;
+
+                var baselineNumbers = ExtractBaselineNumbers(baselineSegment);
+                if (baselineNumbers.Count == 0)
+                    return null;
+
+                var baselineLow = baselineNumbers.Min();
+                var baselineHigh = baselineNumbers.Max();
+                if (Math.Abs(baselineHigh - baselineLow) < 0.000001)
+                {
+                    baselineLow = baselineNumbers[0];
+                    baselineHigh = baselineNumbers[0];
+                }
+
+                var axisMin = Math.Min(current, baselineLow);
+                var axisMax = Math.Max(current, baselineHigh);
+                var span = axisMax - axisMin;
+                if (span <= 0)
+                    span = Math.Max(1d, Math.Abs(axisMax) * 0.1d);
+
+                axisMin -= span * 0.12d;
+                axisMax += span * 0.12d;
+
+                var currentPercent = ScaleToPercent(current, axisMin, axisMax);
+                var baselineLowPercent = ScaleToPercent(baselineLow, axisMin, axisMax);
+                var baselineHighPercent = ScaleToPercent(baselineHigh, axisMin, axisMax);
+                var rangeWidth = Math.Max(2d, baselineHighPercent - baselineLowPercent);
+                var rangeBefore = Math.Max(0d, baselineLowPercent);
+                var rangeAfter = Math.Max(0d, 100d - rangeBefore - rangeWidth);
+
+                var deviation = CalculateDeviation(current, baselineLow, baselineHigh);
+                return new ProcessRiskFocusDeviationReading
+                {
+                    CurrentText = string.IsNullOrWhiteSpace(currentSegment) ? FormatNumber(current) : currentSegment,
+                    BaselineText = string.IsNullOrWhiteSpace(baselineSegment) ? FormatNumber(baselineLow) : baselineSegment,
+                    DeltaText = BuildNumericDeviationText(deviation, baselineLow, baselineHigh),
+                    DeltaBrush = ResolveDeltaBrush(deviation),
+                    SampleText = sampleSegment,
+                    HasSampleText = !string.IsNullOrWhiteSpace(sampleSegment),
+                    AxisMinText = FormatNumber(axisMin),
+                    AxisMaxText = FormatNumber(axisMax),
+                    CurrentBeforeWidth = currentPercent.ToString("0.###", CultureInfo.InvariantCulture) + "*",
+                    CurrentAfterWidth = (100d - currentPercent).ToString("0.###", CultureInfo.InvariantCulture) + "*",
+                    BaselineBeforeWidth = rangeBefore.ToString("0.###", CultureInfo.InvariantCulture) + "*",
+                    BaselineWidth = rangeWidth.ToString("0.###", CultureInfo.InvariantCulture) + "*",
+                    BaselineAfterWidth = rangeAfter.ToString("0.###", CultureInfo.InvariantCulture) + "*",
+                    CurrentBrush = AccentBrush,
+                    BaselineBrush = CreateBrush("#CBD5E1")
+                };
+            }
+        }
+
+        public bool HasDeviationReading => DeviationReading != null;
 
         public IList<ProcessRiskFocusObjectBar> ObjectBars
         {
@@ -257,7 +324,7 @@ namespace EW_Assistant.Views.Processes
             get
             {
                 return VisualDetailLines
-                    .Where(x => !LooksLikeMetricLine(x) && !LooksLikeObjectLine(x))
+                    .Where(x => !(LooksLikeMetricLine(x) && HasRiskReading) && !LooksLikeObjectLine(x))
                     .ToList();
             }
         }
@@ -301,6 +368,46 @@ namespace EW_Assistant.Views.Processes
             value = 0;
             var match = Regex.Match(text ?? string.Empty, Regex.Escape(key) + @"\s*(?<value>-?\d+(?:\.\d+)?)\s*%");
             return match.Success && double.TryParse(match.Groups["value"].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out value);
+        }
+
+        private static string ExtractSegment(string text, string startKey, string endKey)
+        {
+            if (string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(startKey))
+                return string.Empty;
+
+            var start = text.IndexOf(startKey, StringComparison.OrdinalIgnoreCase);
+            if (start < 0)
+                return string.Empty;
+
+            start += startKey.Length;
+            var end = string.IsNullOrWhiteSpace(endKey)
+                ? -1
+                : text.IndexOf(endKey, start, StringComparison.OrdinalIgnoreCase);
+            var segment = end >= 0 ? text.Substring(start, end - start) : text.Substring(start);
+            return segment.Trim().Trim('/', '，', ',', '；', ';').Trim();
+        }
+
+        private static bool TryExtractLastNumber(string text, out double value)
+        {
+            value = 0;
+            var matches = Regex.Matches(text ?? string.Empty, @"-?\d+(?:\.\d+)?");
+            if (matches.Count == 0)
+                return false;
+
+            return double.TryParse(matches[matches.Count - 1].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out value);
+        }
+
+        private static List<double> ExtractBaselineNumbers(string text)
+        {
+            var source = text ?? string.Empty;
+            var rangeIndex = source.IndexOf("范围", StringComparison.OrdinalIgnoreCase);
+            if (rangeIndex >= 0)
+                source = source.Substring(rangeIndex + "范围".Length);
+
+            return Regex.Matches(source, @"-?\d+(?:\.\d+)?")
+                .Cast<Match>()
+                .Select(x => ParseDoubleOrZero(x.Value))
+                .ToList();
         }
 
         private static bool TryExtractSample(string text, out string label, out double hit, out double total)
@@ -351,6 +458,36 @@ namespace EW_Assistant.Views.Processes
             return prefix + FormatNumber(Math.Abs(diff)) + " 个百分点";
         }
 
+        private static double CalculateDeviation(double current, double baselineLow, double baselineHigh)
+        {
+            if (current > baselineHigh)
+                return current - baselineHigh;
+
+            if (current < baselineLow)
+                return current - baselineLow;
+
+            return 0;
+        }
+
+        private static string BuildNumericDeviationText(double deviation, double baselineLow, double baselineHigh)
+        {
+            if (Math.Abs(deviation) < 0.000001)
+                return "在基线内";
+
+            if (Math.Abs(baselineHigh - baselineLow) < 0.000001)
+                return (deviation >= 0 ? "高出 " : "低于 ") + FormatNumber(Math.Abs(deviation));
+
+            return (deviation >= 0 ? "高出范围 " : "低于范围 ") + FormatNumber(Math.Abs(deviation));
+        }
+
+        private static double ScaleToPercent(double value, double min, double max)
+        {
+            if (max <= min)
+                return 50;
+
+            return ClampPercent((value - min) / (max - min) * 100d);
+        }
+
         private static Brush ResolveDeltaBrush(double diff)
         {
             return diff >= 0
@@ -396,6 +533,25 @@ namespace EW_Assistant.Views.Processes
         public double CurrentValue { get; set; }
         public string BaselineBeforeWidth { get; set; } = "0*";
         public string BaselineAfterWidth { get; set; } = "100*";
+        public Brush CurrentBrush { get; set; } = Brushes.Transparent;
+        public Brush BaselineBrush { get; set; } = Brushes.Transparent;
+    }
+
+    public sealed class ProcessRiskFocusDeviationReading
+    {
+        public string CurrentText { get; set; } = string.Empty;
+        public string BaselineText { get; set; } = string.Empty;
+        public string DeltaText { get; set; } = string.Empty;
+        public Brush DeltaBrush { get; set; } = Brushes.Transparent;
+        public string SampleText { get; set; } = string.Empty;
+        public bool HasSampleText { get; set; }
+        public string AxisMinText { get; set; } = string.Empty;
+        public string AxisMaxText { get; set; } = string.Empty;
+        public string CurrentBeforeWidth { get; set; } = "50*";
+        public string CurrentAfterWidth { get; set; } = "50*";
+        public string BaselineBeforeWidth { get; set; } = "25*";
+        public string BaselineWidth { get; set; } = "50*";
+        public string BaselineAfterWidth { get; set; } = "25*";
         public Brush CurrentBrush { get; set; } = Brushes.Transparent;
         public Brush BaselineBrush { get; set; } = Brushes.Transparent;
     }
