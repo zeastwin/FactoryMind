@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -153,6 +154,108 @@ namespace EW_Assistant.Views.Processes
             }
         }
 
+        public IList<ProcessRiskFocusMiniBar> MetricBars
+        {
+            get
+            {
+                var line = VisualDetailLines.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x) && x.IndexOf("当前", StringComparison.OrdinalIgnoreCase) >= 0);
+                if (string.IsNullOrWhiteSpace(line))
+                    return new List<ProcessRiskFocusMiniBar>();
+
+                var bars = new List<ProcessRiskFocusMiniBar>();
+                double current;
+                if (TryExtractPercent(line, "当前", out current))
+                {
+                    bars.Add(new ProcessRiskFocusMiniBar
+                    {
+                        Label = "当前",
+                        ValueText = FormatPercentText(current),
+                        BarValue = ClampPercent(current),
+                        BarBrush = AccentBrush
+                    });
+                }
+
+                double baseline;
+                if (TryExtractPercent(line, "基线", out baseline))
+                {
+                    bars.Add(new ProcessRiskFocusMiniBar
+                    {
+                        Label = "基线",
+                        ValueText = FormatPercentText(baseline),
+                        BarValue = ClampPercent(baseline),
+                        BarBrush = CreateBrush("#94A3B8")
+                    });
+                }
+
+                string sampleLabel;
+                double sampleHit;
+                double sampleTotal;
+                if (TryExtractSample(line, out sampleLabel, out sampleHit, out sampleTotal) && sampleTotal > 0)
+                {
+                    bars.Add(new ProcessRiskFocusMiniBar
+                    {
+                        Label = string.IsNullOrWhiteSpace(sampleLabel) ? "样本命中" : sampleLabel,
+                        ValueText = FormatNumber(sampleHit) + " / " + FormatNumber(sampleTotal),
+                        BarValue = ClampPercent(sampleHit / sampleTotal * 100d),
+                        BarBrush = AccentBrush
+                    });
+                }
+
+                return bars;
+            }
+        }
+
+        public bool HasMetricBars => MetricBars.Count > 0;
+
+        public IList<ProcessRiskFocusObjectBar> ObjectBars
+        {
+            get
+            {
+                var line = VisualDetailLines.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x) && x.StartsWith("关注对象", StringComparison.OrdinalIgnoreCase));
+                if (string.IsNullOrWhiteSpace(line))
+                    return new List<ProcessRiskFocusObjectBar>();
+
+                var matches = Regex.Matches(line, @"(?<label>[^\s，,]+)\s+(?<value>\d+(?:\.\d+)?)\s*条");
+                var rows = matches.Cast<Match>()
+                    .Select(x => new
+                    {
+                        Label = x.Groups["label"].Value.Trim(),
+                        Value = ParseDoubleOrZero(x.Groups["value"].Value)
+                    })
+                    .Where(x => !string.IsNullOrWhiteSpace(x.Label) && x.Value > 0)
+                    .ToList();
+                if (rows.Count == 0)
+                    return new List<ProcessRiskFocusObjectBar>();
+
+                var max = rows.Max(x => x.Value);
+                var total = rows.Sum(x => x.Value);
+                return rows
+                    .Select(x => new ProcessRiskFocusObjectBar
+                    {
+                        Label = x.Label,
+                        ValueText = FormatNumber(x.Value) + "条",
+                        PercentText = total > 0 ? FormatPercentText(x.Value / total * 100d) : string.Empty,
+                        BarValue = max > 0 ? ClampPercent(x.Value / max * 100d) : 0,
+                        BarBrush = AccentBrush
+                    })
+                    .ToList();
+            }
+        }
+
+        public bool HasObjectBars => ObjectBars.Count > 0;
+
+        public IList<string> ResidualDetailLines
+        {
+            get
+            {
+                return VisualDetailLines
+                    .Where(x => !LooksLikeMetricLine(x) && !LooksLikeObjectLine(x))
+                    .ToList();
+            }
+        }
+
+        public bool HasResidualDetailLines => ResidualDetailLines.Count > 0;
+
         private bool LooksLikeMetaLine(string text)
         {
             if (string.IsNullOrWhiteSpace(text))
@@ -163,6 +266,90 @@ namespace EW_Assistant.Views.Processes
                 && !string.IsNullOrWhiteSpace(SeverityText)
                 && text.IndexOf(SeverityText, StringComparison.OrdinalIgnoreCase) >= 0;
         }
+
+        private static bool LooksLikeMetricLine(string text)
+        {
+            return !string.IsNullOrWhiteSpace(text)
+                && text.IndexOf("当前", StringComparison.OrdinalIgnoreCase) >= 0
+                && text.IndexOf("基线", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool LooksLikeObjectLine(string text)
+        {
+            return !string.IsNullOrWhiteSpace(text)
+                && text.StartsWith("关注对象", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool TryExtractPercent(string text, string key, out double value)
+        {
+            value = 0;
+            var match = Regex.Match(text ?? string.Empty, Regex.Escape(key) + @"\s*(?<value>-?\d+(?:\.\d+)?)\s*%");
+            return match.Success && double.TryParse(match.Groups["value"].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out value);
+        }
+
+        private static bool TryExtractSample(string text, out string label, out double hit, out double total)
+        {
+            label = string.Empty;
+            hit = 0;
+            total = 0;
+            var match = Regex.Match(text ?? string.Empty, @"样本\s*(?<label>.*?)(?<hit>\d+(?:\.\d+)?)\s*/\s*(?<total>\d+(?:\.\d+)?)");
+            if (!match.Success)
+                return false;
+
+            label = (match.Groups["label"].Value ?? string.Empty).Trim();
+            return double.TryParse(match.Groups["hit"].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out hit)
+                && double.TryParse(match.Groups["total"].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out total);
+        }
+
+        private static double ParseDoubleOrZero(string text)
+        {
+            double value;
+            return double.TryParse(text ?? string.Empty, NumberStyles.Any, CultureInfo.InvariantCulture, out value)
+                ? value
+                : 0;
+        }
+
+        private static double ClampPercent(double value)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+                return 0;
+
+            return Math.Max(0, Math.Min(100, value));
+        }
+
+        private static string FormatNumber(double value)
+        {
+            return Math.Abs(value - Math.Round(value)) < 0.0001
+                ? Math.Round(value).ToString("0", CultureInfo.InvariantCulture)
+                : value.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+
+        private static string FormatPercentText(double value)
+        {
+            return value.ToString(value >= 10 ? "0.#" : "0.##", CultureInfo.InvariantCulture) + "%";
+        }
+
+        private static Brush CreateBrush(string hex)
+        {
+            return (SolidColorBrush)new BrushConverter().ConvertFromString(hex);
+        }
+    }
+
+    public sealed class ProcessRiskFocusMiniBar
+    {
+        public string Label { get; set; } = string.Empty;
+        public string ValueText { get; set; } = string.Empty;
+        public double BarValue { get; set; }
+        public Brush BarBrush { get; set; } = Brushes.Transparent;
+    }
+
+    public sealed class ProcessRiskFocusObjectBar
+    {
+        public string Label { get; set; } = string.Empty;
+        public string ValueText { get; set; } = string.Empty;
+        public string PercentText { get; set; } = string.Empty;
+        public double BarValue { get; set; }
+        public Brush BarBrush { get; set; } = Brushes.Transparent;
     }
 
     public sealed class ProcessRiskFocusDistributionItem
