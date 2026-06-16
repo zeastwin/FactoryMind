@@ -158,35 +158,11 @@ namespace EW_Assistant.Views.Processes
         {
             get
             {
-                var line = VisualDetailLines.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x) && x.IndexOf("当前", StringComparison.OrdinalIgnoreCase) >= 0);
+                var line = MetricLine;
                 if (string.IsNullOrWhiteSpace(line))
                     return new List<ProcessRiskFocusMiniBar>();
 
                 var bars = new List<ProcessRiskFocusMiniBar>();
-                double current;
-                if (TryExtractPercent(line, "当前", out current))
-                {
-                    bars.Add(new ProcessRiskFocusMiniBar
-                    {
-                        Label = "当前",
-                        ValueText = FormatPercentText(current),
-                        BarValue = ClampPercent(current),
-                        BarBrush = AccentBrush
-                    });
-                }
-
-                double baseline;
-                if (TryExtractPercent(line, "基线", out baseline))
-                {
-                    bars.Add(new ProcessRiskFocusMiniBar
-                    {
-                        Label = "基线",
-                        ValueText = FormatPercentText(baseline),
-                        BarValue = ClampPercent(baseline),
-                        BarBrush = CreateBrush("#94A3B8")
-                    });
-                }
-
                 string sampleLabel;
                 double sampleHit;
                 double sampleTotal;
@@ -197,7 +173,7 @@ namespace EW_Assistant.Views.Processes
                         Label = string.IsNullOrWhiteSpace(sampleLabel) ? "样本命中" : sampleLabel,
                         ValueText = FormatNumber(sampleHit) + " / " + FormatNumber(sampleTotal),
                         BarValue = ClampPercent(sampleHit / sampleTotal * 100d),
-                        BarBrush = AccentBrush
+                        BarBrush = CreateBrush("#0EA5A4")
                     });
                 }
 
@@ -206,6 +182,38 @@ namespace EW_Assistant.Views.Processes
         }
 
         public bool HasMetricBars => MetricBars.Count > 0;
+        public bool HasRiskReading => HasMetricComparison || HasMetricBars;
+
+        public ProcessRiskFocusMetricComparison MetricComparison
+        {
+            get
+            {
+                var line = MetricLine;
+                if (string.IsNullOrWhiteSpace(line))
+                    return null;
+
+                double current;
+                double baseline;
+                if (!TryExtractPercent(line, "当前", out current) || !TryExtractPercent(line, "基线", out baseline))
+                    return null;
+
+                var diff = current - baseline;
+                return new ProcessRiskFocusMetricComparison
+                {
+                    CurrentText = FormatPercentText(current),
+                    BaselineText = FormatPercentText(baseline),
+                    DeltaText = BuildDeltaText(diff),
+                    DeltaBrush = ResolveDeltaBrush(diff),
+                    CurrentValue = ClampPercent(current),
+                    BaselineBeforeWidth = ClampPercent(baseline).ToString("0.###", CultureInfo.InvariantCulture) + "*",
+                    BaselineAfterWidth = (100d - ClampPercent(baseline)).ToString("0.###", CultureInfo.InvariantCulture) + "*",
+                    CurrentBrush = AccentBrush,
+                    BaselineBrush = CreateBrush("#0F172A")
+                };
+            }
+        }
+
+        public bool HasMetricComparison => MetricComparison != null;
 
         public IList<ProcessRiskFocusObjectBar> ObjectBars
         {
@@ -230,13 +238,13 @@ namespace EW_Assistant.Views.Processes
                 var max = rows.Max(x => x.Value);
                 var total = rows.Sum(x => x.Value);
                 return rows
-                    .Select(x => new ProcessRiskFocusObjectBar
+                    .Select((x, index) => new ProcessRiskFocusObjectBar
                     {
                         Label = x.Label,
                         ValueText = FormatNumber(x.Value) + "条",
                         PercentText = total > 0 ? FormatPercentText(x.Value / total * 100d) : string.Empty,
                         BarValue = max > 0 ? ClampPercent(x.Value / max * 100d) : 0,
-                        BarBrush = AccentBrush
+                        BarBrush = ResolveObjectBarBrush(index)
                     })
                     .ToList();
             }
@@ -255,6 +263,14 @@ namespace EW_Assistant.Views.Processes
         }
 
         public bool HasResidualDetailLines => ResidualDetailLines.Count > 0;
+
+        private string MetricLine
+        {
+            get
+            {
+                return VisualDetailLines.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x) && x.IndexOf("当前", StringComparison.OrdinalIgnoreCase) >= 0);
+            }
+        }
 
         private bool LooksLikeMetaLine(string text)
         {
@@ -329,6 +345,34 @@ namespace EW_Assistant.Views.Processes
             return value.ToString(value >= 10 ? "0.#" : "0.##", CultureInfo.InvariantCulture) + "%";
         }
 
+        private static string BuildDeltaText(double diff)
+        {
+            var prefix = diff >= 0 ? "高出 " : "低于 ";
+            return prefix + FormatNumber(Math.Abs(diff)) + " 个百分点";
+        }
+
+        private static Brush ResolveDeltaBrush(double diff)
+        {
+            return diff >= 0
+                ? CreateBrush("#DC2626")
+                : CreateBrush("#10B981");
+        }
+
+        private static Brush ResolveObjectBarBrush(int index)
+        {
+            switch (index)
+            {
+                case 0:
+                    return CreateBrush("#2563EB");
+                case 1:
+                    return CreateBrush("#14B8A6");
+                case 2:
+                    return CreateBrush("#F59E0B");
+                default:
+                    return CreateBrush("#64748B");
+            }
+        }
+
         private static Brush CreateBrush(string hex)
         {
             return (SolidColorBrush)new BrushConverter().ConvertFromString(hex);
@@ -341,6 +385,19 @@ namespace EW_Assistant.Views.Processes
         public string ValueText { get; set; } = string.Empty;
         public double BarValue { get; set; }
         public Brush BarBrush { get; set; } = Brushes.Transparent;
+    }
+
+    public sealed class ProcessRiskFocusMetricComparison
+    {
+        public string CurrentText { get; set; } = string.Empty;
+        public string BaselineText { get; set; } = string.Empty;
+        public string DeltaText { get; set; } = string.Empty;
+        public Brush DeltaBrush { get; set; } = Brushes.Transparent;
+        public double CurrentValue { get; set; }
+        public string BaselineBeforeWidth { get; set; } = "0*";
+        public string BaselineAfterWidth { get; set; } = "100*";
+        public Brush CurrentBrush { get; set; } = Brushes.Transparent;
+        public Brush BaselineBrush { get; set; } = Brushes.Transparent;
     }
 
     public sealed class ProcessRiskFocusObjectBar

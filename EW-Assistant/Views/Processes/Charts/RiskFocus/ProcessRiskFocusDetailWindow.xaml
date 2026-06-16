@@ -347,14 +347,87 @@
                                                                     BorderBrush="#E2E8F0"
                                                                     BorderThickness="1"
                                                                     CornerRadius="8"
-                                                                    Visibility="{Binding HasMetricBars, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                                    Visibility="{Binding HasRiskReading, Converter={StaticResource BoolToVisibilityConverter}}">
                                                                 <StackPanel>
                                                                     <TextBlock Text="风险读数"
                                                                                Foreground="#0F172A"
                                                                                FontSize="12"
                                                                                FontWeight="SemiBold"/>
+                                                                    <ContentControl Content="{Binding MetricComparison}"
+                                                                                    Margin="0,7,0,8"
+                                                                                    Visibility="{Binding HasMetricComparison, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                                        <ContentControl.ContentTemplate>
+                                                                            <DataTemplate>
+                                                                                <Grid>
+                                                                                    <Grid.RowDefinitions>
+                                                                                        <RowDefinition Height="Auto"/>
+                                                                                        <RowDefinition Height="Auto"/>
+                                                                                        <RowDefinition Height="Auto"/>
+                                                                                    </Grid.RowDefinitions>
+                                                                                    <Grid.ColumnDefinitions>
+                                                                                        <ColumnDefinition Width="*"/>
+                                                                                        <ColumnDefinition Width="Auto"/>
+                                                                                    </Grid.ColumnDefinitions>
+                                                                                    <TextBlock Text="当前"
+                                                                                               Foreground="#475569"
+                                                                                               FontSize="11"
+                                                                                               FontWeight="SemiBold"/>
+                                                                                    <StackPanel Grid.Column="1"
+                                                                                                Orientation="Horizontal">
+                                                                                        <TextBlock Text="{Binding CurrentText}"
+                                                                                                   Foreground="#0F172A"
+                                                                                                   FontSize="11"
+                                                                                                   FontWeight="SemiBold"/>
+                                                                                        <TextBlock Text="{Binding DeltaText}"
+                                                                                                   Margin="8,0,0,0"
+                                                                                                   Foreground="{Binding DeltaBrush}"
+                                                                                                   FontSize="11"
+                                                                                                   FontWeight="SemiBold"/>
+                                                                                    </StackPanel>
+                                                                                    <Grid Grid.Row="1"
+                                                                                          Grid.ColumnSpan="2"
+                                                                                          Height="14"
+                                                                                          Margin="0,6,0,0">
+                                                                                        <ProgressBar Height="9"
+                                                                                                     VerticalAlignment="Center"
+                                                                                                     Minimum="0"
+                                                                                                     Maximum="100"
+                                                                                                     Value="{Binding CurrentValue}"
+                                                                                                     Foreground="{Binding CurrentBrush}"
+                                                                                                     Background="#E2E8F0"/>
+                                                                                        <Grid>
+                                                                                            <Grid.ColumnDefinitions>
+                                                                                                <ColumnDefinition Width="{Binding BaselineBeforeWidth}"/>
+                                                                                                <ColumnDefinition Width="2"/>
+                                                                                                <ColumnDefinition Width="{Binding BaselineAfterWidth}"/>
+                                                                                            </Grid.ColumnDefinitions>
+                                                                                            <Border Grid.Column="1"
+                                                                                                    Width="2"
+                                                                                                    Height="14"
+                                                                                                    Background="{Binding BaselineBrush}"
+                                                                                                    CornerRadius="1"/>
+                                                                                        </Grid>
+                                                                                    </Grid>
+                                                                                    <Grid Grid.Row="2"
+                                                                                          Grid.ColumnSpan="2"
+                                                                                          Margin="0,3,0,0">
+                                                                                        <Grid.ColumnDefinitions>
+                                                                                            <ColumnDefinition Width="{Binding BaselineBeforeWidth}"/>
+                                                                                            <ColumnDefinition Width="Auto"/>
+                                                                                            <ColumnDefinition Width="{Binding BaselineAfterWidth}"/>
+                                                                                        </Grid.ColumnDefinitions>
+                                                                                        <TextBlock Grid.Column="1"
+                                                                                                   Text="{Binding BaselineText, StringFormat=基线 {0}}"
+                                                                                                   Margin="4,0,0,0"
+                                                                                                   Foreground="#64748B"
+                                                                                                   FontSize="10"/>
+                                                                                    </Grid>
+                                                                                </Grid>
+                                                                            </DataTemplate>
+                                                                        </ContentControl.ContentTemplate>
+                                                                    </ContentControl>
                                                                     <ItemsControl ItemsSource="{Binding MetricBars}"
-                                                                                  Margin="0,7,0,-4">
+                                                                                  Margin="0,0,0,-4">
                                                                         <ItemsControl.ItemTemplate>
                                                                             <DataTemplate>
                                                                                 <Grid Margin="0,0,0,8">
