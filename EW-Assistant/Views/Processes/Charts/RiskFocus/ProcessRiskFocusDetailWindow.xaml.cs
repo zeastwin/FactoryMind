@@ -65,17 +65,28 @@ namespace EW_Assistant.Views.Processes
             IEnumerable<ProcessRiskFocusDistributionItem> objectItems)
         {
             ScopeText = scopeText ?? string.Empty;
-            RiskItems = (riskItems ?? Enumerable.Empty<ProcessRiskFocusItem>()).ToList();
-            if (RiskItems.Count == 0)
+            var orderedRiskItems = (riskItems ?? Enumerable.Empty<ProcessRiskFocusItem>())
+                .Where(x => x != null)
+                .OrderByDescending(x => x.SeverityRank)
+                .ThenBy(x => x.SortIndex)
+                .ToList();
+            if (orderedRiskItems.Count == 0)
             {
-                RiskItems.Add(new ProcessRiskFocusItem
+                orderedRiskItems.Add(new ProcessRiskFocusItem
                 {
                     Title = "当前风险项",
                     Detail = "未形成具体风险项",
+                    SeverityText = "暂无等级",
                     AccentBrush = CreateBrush("#10B981")
                 });
             }
 
+            RiskItems = orderedRiskItems;
+            PriorityRiskItems = orderedRiskItems.Take(3).ToList();
+            SecondaryRiskItems = orderedRiskItems.Skip(3).ToList();
+            HasSecondaryRiskItems = SecondaryRiskItems.Count > 0;
+            RiskSummaryText = "共 " + orderedRiskItems.Count.ToString(CultureInfo.InvariantCulture) + " 项";
+            SecondaryRiskSummaryText = SecondaryRiskItems.Count.ToString(CultureInfo.InvariantCulture) + " 项";
             DimensionChart = new ProcessRiskFocusPieChart(
                 "风险维度分布",
                 "按具体风险项所属的数据维度归类，用来看本轮关注主要落在过程指标、压力曲线还是其它数据域。",
@@ -94,6 +105,11 @@ namespace EW_Assistant.Views.Processes
 
         public string ScopeText { get; }
         public IList<ProcessRiskFocusItem> RiskItems { get; }
+        public IList<ProcessRiskFocusItem> PriorityRiskItems { get; }
+        public IList<ProcessRiskFocusItem> SecondaryRiskItems { get; }
+        public bool HasSecondaryRiskItems { get; }
+        public string RiskSummaryText { get; }
+        public string SecondaryRiskSummaryText { get; }
         public ProcessRiskFocusPieChart DimensionChart { get; }
         public ProcessRiskFocusPieChart ObjectChart { get; }
 
@@ -108,6 +124,9 @@ namespace EW_Assistant.Views.Processes
         public string Title { get; set; } = string.Empty;
         public string Detail { get; set; } = string.Empty;
         public string DateText { get; set; } = string.Empty;
+        public string SeverityText { get; set; } = string.Empty;
+        public int SeverityRank { get; set; }
+        public int SortIndex { get; set; }
         public Brush AccentBrush { get; set; } = Brushes.Transparent;
     }
 

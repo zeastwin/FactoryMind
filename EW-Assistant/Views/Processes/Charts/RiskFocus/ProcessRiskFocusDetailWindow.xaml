@@ -252,12 +252,26 @@
                     <StackPanel>
                         <Border Style="{StaticResource PanelStyle}">
                             <StackPanel>
-                                <TextBlock Text="具体风险项"
-                                           Foreground="#0F172A"
-                                           FontSize="16"
-                                           FontWeight="SemiBold"/>
-                                <ItemsControl ItemsSource="{Binding RiskItems}"
-                                              Margin="0,12,-10,-10">
+                                <DockPanel>
+                                    <TextBlock Text="{Binding RiskSummaryText}"
+                                               DockPanel.Dock="Right"
+                                               Margin="12,2,0,0"
+                                               Foreground="#64748B"
+                                               FontSize="12"/>
+                                    <StackPanel>
+                                        <TextBlock Text="重点风险项"
+                                                   Foreground="#0F172A"
+                                                   FontSize="16"
+                                                   FontWeight="SemiBold"/>
+                                        <TextBlock Text="优先展示严重性最高的风险项，便于先确认最需要现场复核的问题。"
+                                                   Margin="0,6,0,0"
+                                                   Foreground="#64748B"
+                                                   FontSize="12"
+                                                   TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <ItemsControl ItemsSource="{Binding PriorityRiskItems}"
+                                              Margin="0,14,-10,-10">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
                                             <WrapPanel/>
@@ -265,37 +279,48 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Width="520"
-                                                    MinHeight="136"
+                                            <Border Width="340"
+                                                    MinHeight="192"
                                                     Margin="0,0,10,10"
-                                                    Padding="14"
+                                                    Padding="16"
                                                     Background="#FBFCFE"
                                                     BorderBrush="#DDE6F1"
                                                     BorderThickness="1"
                                                     CornerRadius="8">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="4"/>
-                                                        <ColumnDefinition Width="12"/>
+                                                        <ColumnDefinition Width="5"/>
+                                                        <ColumnDefinition Width="13"/>
                                                         <ColumnDefinition Width="*"/>
                                                     </Grid.ColumnDefinitions>
                                                     <Border Background="{Binding AccentBrush}"
                                                             CornerRadius="2"/>
                                                     <StackPanel Grid.Column="2">
                                                         <DockPanel>
-                                                            <TextBlock Text="{Binding DateText}"
-                                                                       DockPanel.Dock="Right"
-                                                                       Margin="10,1,0,0"
-                                                                       Foreground="#64748B"
-                                                                       FontSize="11"/>
+                                                            <Border DockPanel.Dock="Right"
+                                                                    Padding="7,2"
+                                                                    Margin="10,0,0,0"
+                                                                    Background="#F8FAFC"
+                                                                    BorderBrush="#E2E8F0"
+                                                                    BorderThickness="1"
+                                                                    CornerRadius="8">
+                                                                <TextBlock Text="{Binding SeverityText}"
+                                                                           Foreground="#334155"
+                                                                           FontSize="11"
+                                                                           FontWeight="SemiBold"/>
+                                                            </Border>
                                                             <TextBlock Text="{Binding Title}"
                                                                        Foreground="#0F172A"
                                                                        FontSize="15"
                                                                        FontWeight="SemiBold"
                                                                        TextWrapping="Wrap"/>
                                                         </DockPanel>
+                                                        <TextBlock Text="{Binding DateText}"
+                                                                   Margin="0,7,0,0"
+                                                                   Foreground="#64748B"
+                                                                   FontSize="11"/>
                                                         <TextBlock Text="{Binding Detail}"
-                                                                   Margin="0,8,0,0"
+                                                                   Margin="0,10,0,0"
                                                                    Foreground="#334155"
                                                                    FontSize="13"
                                                                    LineHeight="20"
@@ -306,6 +331,76 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+
+                                <Border Margin="0,14,0,0"
+                                        Padding="12"
+                                        Background="#F8FAFC"
+                                        BorderBrush="#E2E8F0"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Visibility="{Binding HasSecondaryRiskItems, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <TextBlock Text="{Binding SecondaryRiskSummaryText}"
+                                                       DockPanel.Dock="Right"
+                                                       Margin="12,1,0,0"
+                                                       Foreground="#64748B"
+                                                       FontSize="12"/>
+                                            <TextBlock Text="其他关注项"
+                                                       Foreground="#0F172A"
+                                                       FontSize="14"
+                                                       FontWeight="SemiBold"/>
+                                        </DockPanel>
+                                        <ItemsControl ItemsSource="{Binding SecondaryRiskItems}"
+                                                      Margin="0,10,0,-8">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Expander Margin="0,0,0,8"
+                                                              Background="White"
+                                                              BorderBrush="#E2E8F0"
+                                                              BorderThickness="1">
+                                                        <Expander.Header>
+                                                            <Grid Margin="2,6,8,6">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="4"/>
+                                                                    <ColumnDefinition Width="10"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <Border Background="{Binding AccentBrush}"
+                                                                        CornerRadius="2"/>
+                                                                <StackPanel Grid.Column="2">
+                                                                    <TextBlock Text="{Binding Title}"
+                                                                               Foreground="#0F172A"
+                                                                               FontSize="13"
+                                                                               FontWeight="SemiBold"
+                                                                               TextTrimming="CharacterEllipsis"/>
+                                                                    <TextBlock Text="{Binding DateText}"
+                                                                               Margin="0,2,0,0"
+                                                                               Foreground="#64748B"
+                                                                               FontSize="11"/>
+                                                                </StackPanel>
+                                                                <TextBlock Grid.Column="3"
+                                                                           Text="{Binding SeverityText}"
+                                                                           Margin="12,0,0,0"
+                                                                           VerticalAlignment="Center"
+                                                                           Foreground="#475569"
+                                                                           FontSize="12"
+                                                                           FontWeight="SemiBold"/>
+                                                            </Grid>
+                                                        </Expander.Header>
+                                                        <TextBlock Text="{Binding Detail}"
+                                                                   Margin="18,0,18,14"
+                                                                   Foreground="#334155"
+                                                                   FontSize="12"
+                                                                   LineHeight="19"
+                                                                   TextWrapping="Wrap"/>
+                                                    </Expander>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </Border>
 

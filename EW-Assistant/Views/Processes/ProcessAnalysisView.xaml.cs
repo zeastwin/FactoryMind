@@ -3860,9 +3860,6 @@ namespace EW_Assistant.Views.Processes
             if (!string.IsNullOrWhiteSpace(focusText))
                 lines.Add("关注对象 " + focusText);
 
-            if (!string.IsNullOrWhiteSpace(anomaly.ActionHint))
-                lines.Add("建议 " + anomaly.ActionHint);
-
             return string.Join("\n\n", lines);
         }
 
@@ -3894,12 +3891,30 @@ namespace EW_Assistant.Views.Processes
             return B2BRecentAnomalyItems
                 .Select((x, index) => new ProcessRiskFocusItem
                 {
-                    Title = FormatListIndex(index) + " " + FirstNonEmpty(x.Issue, x.Dimension, "风险项"),
+                    Title = FirstNonEmpty(x.Issue, x.Dimension, "风险项"),
                     Detail = BuildRiskFocusCardValue(x),
                     DateText = x.DateText,
+                    SeverityText = FirstNonEmpty(x.Severity, "关注"),
+                    SeverityRank = ResolveRiskFocusSeverityRank(x.Severity),
+                    SortIndex = index,
                     AccentBrush = x.SeverityBrush
                 })
                 .ToList();
+        }
+
+        private static int ResolveRiskFocusSeverityRank(string severity)
+        {
+            var text = severity ?? string.Empty;
+            if (text.IndexOf("高", StringComparison.OrdinalIgnoreCase) >= 0)
+                return 3;
+
+            if (text.IndexOf("中", StringComparison.OrdinalIgnoreCase) >= 0)
+                return 2;
+
+            if (text.IndexOf("低", StringComparison.OrdinalIgnoreCase) >= 0)
+                return 1;
+
+            return 0;
         }
 
         private List<ProcessRiskFocusDistributionItem> BuildRiskFocusDimensionDistributionItems()
