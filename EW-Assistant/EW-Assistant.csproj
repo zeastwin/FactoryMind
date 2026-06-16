@@ -310,6 +310,9 @@
     <Compile Include="Views\Processes\ProcessMetricStatisticsWindow.xaml.cs">
       <DependentUpon>ProcessMetricStatisticsWindow.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Views\Processes\Charts\RiskFocus\ProcessRiskFocusDetailWindow.xaml.cs">
+      <DependentUpon>ProcessRiskFocusDetailWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Views\Processes\ProcessSnDataWindow.xaml.cs">
       <DependentUpon>ProcessSnDataWindow.xaml</DependentUpon>
     </Compile>
@@ -402,6 +405,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\Processes\ProcessMetricStatisticsWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\Processes\Charts\RiskFocus\ProcessRiskFocusDetailWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

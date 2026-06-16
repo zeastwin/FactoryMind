@@ -698,11 +698,9 @@ namespace EW_Assistant.Views.Processes
             Signal = source.Signal ?? string.Empty;
             ValueText = source.ValueText ?? string.Empty;
             BaselineText = source.BaselineText ?? string.Empty;
-            IsPieDistribution = string.Equals(source.Kind, "risk_focus_distribution", StringComparison.OrdinalIgnoreCase);
             AccentBrush = source.AccentBrush ?? ProcessAnalysisDetailBrushes.Resolve(Title + " " + Summary);
             PreferChartOnly = source.PreferChartOnly;
             Bars = BuildBars(source, out var barAxisMax);
-            PieSlices = BuildPieSlices(Bars).ToList();
             BarAxisMaxLabel = FormatBarAxisLabel(barAxisMax, IsPercentBarSet(source));
             BarAxisMidLabel = FormatBarAxisLabel(barAxisMax / 2.0, IsPercentBarSet(source));
             ConfigureBarReference(source, barAxisMax);
@@ -719,15 +717,11 @@ namespace EW_Assistant.Views.Processes
         public string BaselineText { get; }
         public Brush AccentBrush { get; }
         public bool PreferChartOnly { get; }
-        public bool IsPieDistribution { get; }
         public IList<ProcessAnalysisEvidenceBarViewItem> Bars { get; }
-        public IList<ProcessAnalysisEvidencePieSliceViewItem> PieSlices { get; }
         public IList<ProcessAnalysisEvidenceRowViewItem> Rows { get; }
         public PointCollection CurvePointCollection { get; private set; } = new PointCollection();
         public bool HasCurve => CurvePointCollection != null && CurvePointCollection.Count >= 2;
         public bool HasBars => Bars != null && Bars.Count > 0;
-        public bool HasBarChart => HasBars && !IsPieDistribution;
-        public bool HasPieDistribution => IsPieDistribution && PieSlices != null && PieSlices.Count > 0;
         public bool HasRows => !PreferChartOnly && Rows != null && Rows.Count > 0;
         public bool HasSignal => !string.IsNullOrWhiteSpace(Signal);
         public bool HasValueText => !string.IsNullOrWhiteSpace(ValueText);
@@ -774,95 +768,6 @@ namespace EW_Assistant.Views.Processes
                     Math.Max(12, Math.Min(BarMaxHeight, Math.Max(0, x.Value) / resolvedAxisMax * BarMaxHeight)),
                     x.Fill ?? source.AccentBrush ?? ProcessAnalysisDetailBrushes.Resolve(source.Title + " " + x.Label)))
                 .ToList();
-        }
-
-        private static IEnumerable<ProcessAnalysisEvidencePieSliceViewItem> BuildPieSlices(IList<ProcessAnalysisEvidenceBarViewItem> bars)
-        {
-            var sourceBars = (bars ?? new List<ProcessAnalysisEvidenceBarViewItem>())
-                .Where(x => x != null)
-                .ToList();
-            if (sourceBars.Count == 0)
-                yield break;
-
-            var values = sourceBars.Select(x => ParseChartNumber(x.ValueText)).ToList();
-            var pieValues = values.Any(x => x > 0)
-                ? values.Select(x => Math.Max(0d, x)).ToList()
-                : values.Select(x => 1d).ToList();
-            var total = pieValues.Sum();
-            if (total <= 0)
-                yield break;
-
-            var startAngle = -90d;
-            for (var index = 0; index < sourceBars.Count; index++)
-            {
-                var bar = sourceBars[index];
-                var value = pieValues[index];
-                var sweep = value / total * 360d;
-                if (index == sourceBars.Count - 1)
-                    sweep = Math.Max(0d, 270d - startAngle);
-                if (sweep >= 360d)
-                    sweep = 359.99d;
-
-                yield return new ProcessAnalysisEvidencePieSliceViewItem(
-                    bar.Label,
-                    bar.ValueText,
-                    FormatPercent(value / total * 100d),
-                    bar.Fill,
-                    CreatePieGeometry(104d, 104d, 92d, startAngle, sweep));
-
-                startAngle += sweep;
-            }
-        }
-
-        private static Geometry CreatePieGeometry(double centerX, double centerY, double radius, double startAngle, double sweepAngle)
-        {
-            var start = PointOnCircle(centerX, centerY, radius, startAngle);
-            var end = PointOnCircle(centerX, centerY, radius, startAngle + sweepAngle);
-            var figure = new PathFigure
-            {
-                StartPoint = new Point(centerX, centerY),
-                IsClosed = true,
-                IsFilled = true
-            };
-            figure.Segments.Add(new LineSegment(start, true));
-            figure.Segments.Add(new ArcSegment(
-                end,
-                new Size(radius, radius),
-                0d,
-                sweepAngle > 180d,
-                SweepDirection.Clockwise,
-                true));
-            figure.Segments.Add(new LineSegment(new Point(centerX, centerY), true));
-
-            return new PathGeometry(new[] { figure });
-        }
-
-        private static Point PointOnCircle(double centerX, double centerY, double radius, double angle)
-        {
-            var radians = angle * Math.PI / 180d;
-            return new Point(
-                centerX + Math.Cos(radians) * radius,
-                centerY + Math.Sin(radians) * radius);
-        }
-
-        private static double ParseChartNumber(string text)
-        {
-            var match = Regex.Match(text ?? string.Empty, @"-?\d+(?:,\d{3})*(?:\.\d+)?");
-            if (!match.Success)
-                return 0d;
-
-            if (!double.TryParse(match.Value.Replace(",", string.Empty), NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
-                return 0d;
-
-            return IsFinite(value) ? Math.Max(0d, value) : 0d;
-        }
-
-        private static string FormatPercent(double value)
-        {
-            if (!IsFinite(value))
-                return "0%";
-
-            return value.ToString(value >= 10 ? "0.#" : "0.##", CultureInfo.InvariantCulture) + "%";
         }
 
         private void ConfigureBarReference(ReportChartEvidenceItem source, double axisMax)
@@ -1150,29 +1055,6 @@ namespace EW_Assistant.Views.Processes
         public Brush Fill { get; }
         public bool HasMetaText => !string.IsNullOrWhiteSpace(MetaText);
         public bool HasBadgeText => !string.IsNullOrWhiteSpace(BadgeText);
-    }
-
-    public sealed class ProcessAnalysisEvidencePieSliceViewItem
-    {
-        public ProcessAnalysisEvidencePieSliceViewItem(
-            string label,
-            string valueText,
-            string percentText,
-            Brush fill,
-            Geometry geometry)
-        {
-            Label = label ?? string.Empty;
-            ValueText = valueText ?? string.Empty;
-            PercentText = percentText ?? string.Empty;
-            Fill = fill ?? Brushes.Transparent;
-            Geometry = geometry ?? new PathGeometry();
-        }
-
-        public string Label { get; }
-        public string ValueText { get; }
-        public string PercentText { get; }
-        public Brush Fill { get; }
-        public Geometry Geometry { get; }
     }
 
     internal static class ProcessAnalysisDetailBrushes

@@ -457,16 +457,6 @@ namespace EW_Assistant.Views.Reports
             public Brush Fill { get; set; }
         }
 
-        public sealed class ReportChartPieSlice
-        {
-            public string Label { get; set; }
-            public string ValueText { get; set; }
-            public string PercentText { get; set; }
-            public string BadgeText { get; set; }
-            public Brush Fill { get; set; }
-            public Geometry Geometry { get; set; }
-        }
-
         public sealed class ReportChartEvidenceViewItem
         {
             private const double PlotLeft = 54;
@@ -486,7 +476,6 @@ namespace EW_Assistant.Views.Reports
                 BaselineText = source.BaselineText ?? string.Empty;
                 AccentBrush = source.AccentBrush ?? Brushes.DodgerBlue;
                 Rows = (source.Rows ?? new List<ReportChartEvidenceRow>()).ToList();
-                PieSlices = BuildPieSlices(source.Bars).ToList();
                 BuildCurve(source);
             }
 
@@ -499,9 +488,7 @@ namespace EW_Assistant.Views.Reports
             public string BaselineText { get; }
             public Brush AccentBrush { get; }
             public IList<ReportChartEvidenceRow> Rows { get; }
-            public IList<ReportChartPieSlice> PieSlices { get; }
             public PointCollection CurvePointCollection { get; private set; } = new PointCollection();
-            public bool HasPieDistribution => PieSlices != null && PieSlices.Count > 0;
             public bool HasCurve => CurvePointCollection != null && CurvePointCollection.Count >= 2;
             public bool HasRows => Rows != null && Rows.Count > 0;
             public bool HasSignal => !string.IsNullOrWhiteSpace(Signal);
@@ -518,107 +505,6 @@ namespace EW_Assistant.Views.Reports
             public string PressureMinLabel { get; private set; } = string.Empty;
             public string PressureMaxLabel { get; private set; } = string.Empty;
             public string JumpText { get; private set; } = string.Empty;
-
-            private static IEnumerable<ReportChartPieSlice> BuildPieSlices(IList<ReportChartEvidenceBar> bars)
-            {
-                var sourceBars = (bars ?? new List<ReportChartEvidenceBar>())
-                    .Where(x => x != null && IsFinite(x.Value) && x.Value > 0)
-                    .ToList();
-                var total = sourceBars.Sum(x => x.Value);
-                if (total <= 0)
-                    yield break;
-
-                var palette = new[]
-                {
-                    CreateSolidBrush("#DC2626"),
-                    CreateSolidBrush("#F59E0B"),
-                    CreateSolidBrush("#2563EB"),
-                    CreateSolidBrush("#10B981"),
-                    CreateSolidBrush("#7C3AED"),
-                    CreateSolidBrush("#0891B2"),
-                    CreateSolidBrush("#DB2777"),
-                    CreateSolidBrush("#64748B")
-                };
-
-                var startAngle = -90d;
-                for (var index = 0; index < sourceBars.Count; index++)
-                {
-                    var bar = sourceBars[index];
-                    var sweep = bar.Value / total * 360d;
-                    if (index == sourceBars.Count - 1)
-                        sweep = Math.Max(0d, 270d - startAngle);
-                    if (sweep >= 360d)
-                        sweep = 359.99d;
-
-                    var fill = ResolvePieFill(bar.Fill, palette[index % palette.Length]);
-                    yield return new ReportChartPieSlice
-                    {
-                        Label = string.IsNullOrWhiteSpace(bar.MetaText) ? bar.Label ?? string.Empty : bar.MetaText,
-                        ValueText = string.IsNullOrWhiteSpace(bar.ValueText)
-                            ? FormatChartNumber(bar.Value)
-                            : bar.ValueText,
-                        PercentText = FormatPercent(bar.Value / total * 100d),
-                        BadgeText = bar.BadgeText ?? string.Empty,
-                        Fill = fill,
-                        Geometry = CreatePieGeometry(92d, 92d, 82d, startAngle, sweep)
-                    };
-
-                    startAngle += sweep;
-                }
-            }
-
-            private static Geometry CreatePieGeometry(double centerX, double centerY, double radius, double startAngle, double sweepAngle)
-            {
-                var start = PointOnCircle(centerX, centerY, radius, startAngle);
-                var end = PointOnCircle(centerX, centerY, radius, startAngle + sweepAngle);
-                var figure = new PathFigure
-                {
-                    StartPoint = new Point(centerX, centerY),
-                    IsClosed = true,
-                    IsFilled = true
-                };
-                figure.Segments.Add(new LineSegment(start, true));
-                figure.Segments.Add(new ArcSegment(
-                    end,
-                    new Size(radius, radius),
-                    0d,
-                    sweepAngle > 180d,
-                    SweepDirection.Clockwise,
-                    true));
-                figure.Segments.Add(new LineSegment(new Point(centerX, centerY), true));
-
-                return new PathGeometry(new[] { figure });
-            }
-
-            private static Point PointOnCircle(double centerX, double centerY, double radius, double angle)
-            {
-                var radians = angle * Math.PI / 180d;
-                return new Point(
-                    centerX + Math.Cos(radians) * radius,
-                    centerY + Math.Sin(radians) * radius);
-            }
-
-            private static Brush ResolvePieFill(Brush source, Brush fallback)
-            {
-                var solid = source as SolidColorBrush;
-                if (solid != null && solid.Color.A > 0)
-                    return source;
-
-                return fallback ?? Brushes.SlateGray;
-            }
-
-            private static Brush CreateSolidBrush(string hex)
-            {
-                return (SolidColorBrush)new BrushConverter().ConvertFromString(hex);
-            }
-
-            private static string FormatPercent(double value)
-            {
-                if (!IsFinite(value))
-                    return "0%";
-
-                return value.ToString(value >= 10 ? "0.#" : "0.##", CultureInfo.InvariantCulture) + "%";
-            }
 
             private void BuildCurve(ReportChartEvidenceItem source)
             {

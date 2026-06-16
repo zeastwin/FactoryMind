@@ -2269,6 +2269,13 @@ namespace EW_Assistant.Views.Processes
         private void OpenB2BDashboardDetail_Click(object sender, MouseButtonEventArgs e)
         {
             var tag = (sender as FrameworkElement)?.Tag as string;
+            if (string.Equals(tag, "risk_focus", StringComparison.OrdinalIgnoreCase))
+            {
+                ShowRiskFocusDetailWindow();
+                e.Handled = true;
+                return;
+            }
+
             var point = BuildB2BDashboardCardDataPoint(tag);
             ShowB2BDashboardDrilldown(point);
             e.Handled = true;
@@ -3790,8 +3797,7 @@ namespace EW_Assistant.Views.Processes
                 SuppressCoreJudgement = true,
                 SuppressAiAnalysis = true,
                 Metrics = new List<ReportChartMetricItem>(),
-                DetailSections = BuildRiskFocusDetailSections(),
-                EvidenceItems = BuildRiskFocusEvidenceItems()
+                DetailSections = BuildRiskFocusDetailSections()
             };
         }
 
@@ -3860,68 +3866,6 @@ namespace EW_Assistant.Views.Processes
             return string.Join("\n\n", lines);
         }
 
-        private List<ReportChartDetailItem> BuildRiskFocusDimensionDetailItems()
-        {
-            var total = B2BRecentAnomalyItems.Count;
-            if (total == 0)
-                return new List<ReportChartDetailItem>();
-
-            return B2BRecentAnomalyItems
-                .GroupBy(x => FirstNonEmpty(x.Dimension, "未分类"), StringComparer.OrdinalIgnoreCase)
-                .Select(group =>
-                {
-                    var first = group.FirstOrDefault();
-                    var count = group.Count();
-                    var item = CreateDetailItem(
-                        group.Key,
-                        FormatCount(count) + " 项 / " + FormatPercent(CalculatePercent(count, total)),
-                        first?.SeverityBrush ?? CreateBrush("#DC2626"));
-                    item.DrilldownDataPoint = first == null ? null : BuildB2BDashboardItemDataPoint(first);
-                    return item;
-                })
-                .OrderByDescending(x => ParsePercentValue(x.Value) ?? 0)
-                .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-        }
-
-        private List<ReportChartDetailItem> BuildRiskFocusObjectDistributionItems()
-        {
-            var rows = BuildRiskFocusObjectDistributionRows();
-
-            var total = rows.Count;
-            if (total == 0)
-                return new List<ReportChartDetailItem>();
-
-            return rows
-                .GroupBy(x => x.Label, StringComparer.OrdinalIgnoreCase)
-                .Select(group =>
-                {
-                    var first = group.FirstOrDefault();
-                    var count = group.Count();
-                    var issueText = string.Join("、", group
-                        .Select(x => FirstNonEmpty(x.Anomaly.Issue, x.Anomaly.Dimension))
-                        .Where(x => !string.IsNullOrWhiteSpace(x))
-                        .Distinct(StringComparer.OrdinalIgnoreCase)
-                        .Take(3));
-                    var value = FormatCount(count)
-                        + " 条 / "
-                        + FormatPercent(CalculatePercent(count, total));
-                    if (!string.IsNullOrWhiteSpace(issueText))
-                        value += "\n\n关联 " + issueText;
-
-                    var item = CreateDetailItem(
-                        group.Key,
-                        value,
-                        first?.Brush ?? CreateBrush("#DC2626"));
-                    item.DrilldownDataPoint = first?.Anomaly == null ? null : BuildB2BDashboardItemDataPoint(first.Anomaly);
-                    return item;
-                })
-                .OrderByDescending(x => ParsePercentValue(x.Value) ?? 0)
-                .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
-                .Take(8)
-                .ToList();
-        }
-
         private List<RiskFocusObjectDistributionRow> BuildRiskFocusObjectDistributionRows()
         {
             return B2BRecentAnomalyItems
@@ -3942,6 +3886,52 @@ namespace EW_Assistant.Views.Processes
                         Brush = anomaly.SeverityBrush
                     });
                 })
+                .ToList();
+        }
+
+        private List<ProcessRiskFocusItem> BuildRiskFocusWindowItems()
+        {
+            return B2BRecentAnomalyItems
+                .Select((x, index) => new ProcessRiskFocusItem
+                {
+                    Title = FormatListIndex(index) + " " + FirstNonEmpty(x.Issue, x.Dimension, "风险项"),
+                    Detail = BuildRiskFocusCardValue(x),
+                    DateText = x.DateText,
+                    AccentBrush = x.SeverityBrush
+                })
+                .ToList();
+        }
+
+        private List<ProcessRiskFocusDistributionItem> BuildRiskFocusDimensionDistributionItems()
+        {
+            return B2BRecentAnomalyItems
+                .GroupBy(x => FirstNonEmpty(x.Dimension, "未分类"), StringComparer.OrdinalIgnoreCase)
+                .Select(group => new ProcessRiskFocusDistributionItem
+                {
+                    Label = group.Key,
+                    Value = group.Count(),
+                    Unit = "项",
+                    Fill = group.Select(x => x.SeverityBrush).FirstOrDefault() ?? CreateBrush("#DC2626")
+                })
+                .OrderByDescending(x => x.Value)
+                .ThenBy(x => x.Label, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        private List<ProcessRiskFocusDistributionItem> BuildRiskFocusObjectDistributionItems()
+        {
+            return BuildRiskFocusObjectDistributionRows()
+                .GroupBy(x => x.Label, StringComparer.OrdinalIgnoreCase)
+                .Select(group => new ProcessRiskFocusDistributionItem
+                {
+                    Label = group.Key,
+                    Value = group.Count(),
+                    Unit = "条",
+                    Fill = group.Select(x => x.Brush).FirstOrDefault() ?? CreateBrush("#F59E0B")
+                })
+                .OrderByDescending(x => x.Value)
+                .ThenBy(x => x.Label, StringComparer.OrdinalIgnoreCase)
+                .Take(8)
                 .ToList();
         }
 
@@ -4097,89 +4087,6 @@ namespace EW_Assistant.Views.Processes
             }
 
             return table;
-        }
-
-        private IList<ReportChartEvidenceItem> BuildRiskFocusEvidenceItems()
-        {
-            var result = new List<ReportChartEvidenceItem>();
-            if (B2BRecentAnomalyItems.Count == 0)
-                return result;
-
-            var dimensionGroups = B2BRecentAnomalyItems
-                .GroupBy(x => string.IsNullOrWhiteSpace(x.Dimension) ? "未分类" : x.Dimension)
-                .Select(x => new
-                {
-                    Label = x.Key,
-                    Count = x.Count(),
-                    Brush = x.Select(item => item.SeverityBrush).FirstOrDefault() ?? CreateBrush("#DC2626")
-                })
-                .OrderByDescending(x => x.Count)
-                .ThenBy(x => x.Label, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            result.Add(new ReportChartEvidenceItem
-            {
-                Kind = "risk_focus_distribution",
-                Title = "风险维度分布",
-                Summary = string.Empty,
-                Signal = "风险关注数量",
-                ValueText = FormatCount(B2BRecentAnomalyItems.Count) + " 项",
-                BaselineText = "按当前实际命中项统计",
-                AccentBrush = dimensionGroups.FirstOrDefault()?.Brush ?? CreateBrush("#DC2626"),
-                PreferChartOnly = true,
-                Bars = dimensionGroups
-                    .Select(x => new ReportChartEvidenceBar
-                    {
-                        Label = TrimBarLabel(x.Label),
-                        Value = x.Count,
-                        ValueText = FormatCount(x.Count) + "项",
-                        MetaText = x.Label,
-                        BadgeText = "维度",
-                        Fill = x.Brush
-                    })
-                    .ToList()
-            });
-
-            var objectGroups = BuildRiskFocusObjectDistributionRows()
-                .GroupBy(x => x.Label, StringComparer.OrdinalIgnoreCase)
-                .Select(x => new
-                {
-                    Label = x.Key,
-                    Count = x.Count(),
-                    Brush = x.Select(item => item.Brush).FirstOrDefault() ?? CreateBrush("#F59E0B")
-                })
-                .OrderByDescending(x => x.Count)
-                .ThenBy(x => x.Label, StringComparer.OrdinalIgnoreCase)
-                .Take(8)
-                .ToList();
-
-            if (objectGroups.Count > 0)
-            {
-                result.Add(new ReportChartEvidenceItem
-                {
-                    Kind = "risk_focus_distribution",
-                    Title = "关注对象分布",
-                    Summary = string.Empty,
-                    Signal = "对象命中数量",
-                    ValueText = FormatCount(objectGroups.Sum(x => x.Count)) + " 条",
-                    BaselineText = "按样本证据对象统计",
-                    AccentBrush = objectGroups.FirstOrDefault()?.Brush ?? CreateBrush("#F59E0B"),
-                    PreferChartOnly = true,
-                    Bars = objectGroups
-                        .Select(x => new ReportChartEvidenceBar
-                        {
-                            Label = TrimBarLabel(x.Label),
-                            Value = x.Count,
-                            ValueText = FormatCount(x.Count) + "条",
-                            MetaText = x.Label,
-                            BadgeText = "对象",
-                            Fill = x.Brush
-                        })
-                        .ToList()
-                });
-            }
-
-            return result;
         }
 
         private DataTable BuildSampleCoverageDetailTable()
@@ -4673,6 +4580,21 @@ namespace EW_Assistant.Views.Processes
                 string.Empty,
                 point,
                 GetOrCreateB2BDetailAiState(point));
+            var owner = Window.GetWindow(this);
+            if (owner != null)
+                window.Owner = owner;
+
+            window.ShowDialog();
+        }
+
+        private void ShowRiskFocusDetailWindow()
+        {
+            var window = new ProcessRiskFocusDetailWindow(new ProcessRiskFocusDetailViewModel(
+                B2BReportScopeText,
+                BuildRiskFocusWindowItems(),
+                BuildRiskFocusDimensionDistributionItems(),
+                BuildRiskFocusObjectDistributionItems()));
+
             var owner = Window.GetWindow(this);
             if (owner != null)
                 window.Owner = owner;
