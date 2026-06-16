@@ -3894,6 +3894,7 @@ namespace EW_Assistant.Views.Processes
                     Title = FirstNonEmpty(x.Issue, x.Dimension, "风险项"),
                     Detail = BuildRiskFocusCardValue(x),
                     DateText = x.DateText,
+                    MetaText = FirstNonEmpty(x.Dimension, "未分类"),
                     SeverityText = FirstNonEmpty(x.Severity, "关注"),
                     SeverityRank = ResolveRiskFocusSeverityRank(x.Severity),
                     SortIndex = index,

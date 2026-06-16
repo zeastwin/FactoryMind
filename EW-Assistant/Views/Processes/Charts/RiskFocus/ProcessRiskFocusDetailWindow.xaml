@@ -279,53 +279,138 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Width="340"
-                                                    MinHeight="192"
+                                            <Border Width="348"
+                                                    MinHeight="238"
                                                     Margin="0,0,10,10"
-                                                    Padding="16"
-                                                    Background="#FBFCFE"
+                                                    Background="White"
                                                     BorderBrush="#DDE6F1"
                                                     BorderThickness="1"
                                                     CornerRadius="8">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="5"/>
-                                                        <ColumnDefinition Width="13"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <Border Background="{Binding AccentBrush}"
-                                                            CornerRadius="2"/>
-                                                    <StackPanel Grid.Column="2">
-                                                        <DockPanel>
-                                                            <Border DockPanel.Dock="Right"
-                                                                    Padding="7,2"
-                                                                    Margin="10,0,0,0"
+                                                <Grid ClipToBounds="True">
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="*"/>
+                                                    </Grid.RowDefinitions>
+
+                                                    <Border Grid.Row="0"
+                                                            Padding="16,14,16,13"
+                                                            BorderBrush="#E2E8F0"
+                                                            BorderThickness="0,0,0,1">
+                                                        <Border.Background>
+                                                            <LinearGradientBrush StartPoint="0,0"
+                                                                                 EndPoint="1,1">
+                                                                <GradientStop Color="#FFFFFF"
+                                                                              Offset="0"/>
+                                                                <GradientStop Color="#F8FAFC"
+                                                                              Offset="1"/>
+                                                            </LinearGradientBrush>
+                                                        </Border.Background>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                                <ColumnDefinition Width="12"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Border Width="58"
+                                                                    Height="58"
                                                                     Background="#F8FAFC"
                                                                     BorderBrush="#E2E8F0"
                                                                     BorderThickness="1"
                                                                     CornerRadius="8">
-                                                                <TextBlock Text="{Binding SeverityText}"
-                                                                           Foreground="#334155"
-                                                                           FontSize="11"
-                                                                           FontWeight="SemiBold"/>
+                                                                <StackPanel HorizontalAlignment="Center"
+                                                                            VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding PriorityLabel}"
+                                                                               Foreground="{Binding AccentBrush}"
+                                                                               FontSize="11"
+                                                                               FontWeight="Bold"
+                                                                               HorizontalAlignment="Center"/>
+                                                                    <Rectangle Width="26"
+                                                                               Height="3"
+                                                                               Margin="0,7,0,0"
+                                                                               Fill="{Binding AccentBrush}"
+                                                                               RadiusX="1.5"
+                                                                               RadiusY="1.5"/>
+                                                                </StackPanel>
                                                             </Border>
-                                                            <TextBlock Text="{Binding Title}"
-                                                                       Foreground="#0F172A"
-                                                                       FontSize="15"
-                                                                       FontWeight="SemiBold"
-                                                                       TextWrapping="Wrap"/>
-                                                        </DockPanel>
-                                                        <TextBlock Text="{Binding DateText}"
-                                                                   Margin="0,7,0,0"
-                                                                   Foreground="#64748B"
-                                                                   FontSize="11"/>
-                                                        <TextBlock Text="{Binding Detail}"
-                                                                   Margin="0,10,0,0"
-                                                                   Foreground="#334155"
-                                                                   FontSize="13"
-                                                                   LineHeight="20"
-                                                                   TextWrapping="Wrap"/>
-                                                    </StackPanel>
+                                                            <StackPanel Grid.Column="2">
+                                                                <DockPanel>
+                                                                    <Border DockPanel.Dock="Right"
+                                                                            Padding="8,3"
+                                                                            Margin="10,0,0,0"
+                                                                            Background="#F8FAFC"
+                                                                            BorderBrush="#E2E8F0"
+                                                                            BorderThickness="1"
+                                                                            CornerRadius="8">
+                                                                        <TextBlock Text="{Binding SeverityText}"
+                                                                                   Foreground="#334155"
+                                                                                   FontSize="11"
+                                                                                   FontWeight="SemiBold"/>
+                                                                    </Border>
+                                                                    <TextBlock Text="{Binding Title}"
+                                                                               Foreground="#0F172A"
+                                                                               FontSize="16"
+                                                                               FontWeight="SemiBold"
+                                                                               LineHeight="21"
+                                                                               TextWrapping="Wrap"/>
+                                                                </DockPanel>
+                                                                <StackPanel Margin="0,8,0,0"
+                                                                            Orientation="Horizontal">
+                                                                    <TextBlock Text="{Binding DateText}"
+                                                                               Foreground="#64748B"
+                                                                               FontSize="11"/>
+                                                                    <TextBlock Text=" / "
+                                                                               Foreground="#CBD5E1"
+                                                                               FontSize="11"/>
+                                                                    <TextBlock Text="{Binding MetaText}"
+                                                                               Foreground="#64748B"
+                                                                               FontSize="11"
+                                                                               TextTrimming="CharacterEllipsis"/>
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
+
+                                                    <Grid Grid.Row="1"
+                                                          Margin="0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="5"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Background="{Binding AccentBrush}"/>
+                                                        <ItemsControl Grid.Column="1"
+                                                                      ItemsSource="{Binding VisualDetailLines}"
+                                                                      Margin="14,12,14,14">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Border Margin="0,0,0,8"
+                                                                            Padding="10,8"
+                                                                            Background="#F8FAFC"
+                                                                            BorderBrush="#E2E8F0"
+                                                                            BorderThickness="1"
+                                                                            CornerRadius="8">
+                                                                        <Grid>
+                                                                            <Grid.ColumnDefinitions>
+                                                                                <ColumnDefinition Width="8"/>
+                                                                                <ColumnDefinition Width="9"/>
+                                                                                <ColumnDefinition Width="*"/>
+                                                                            </Grid.ColumnDefinitions>
+                                                                            <Ellipse Width="7"
+                                                                                     Height="7"
+                                                                                     Margin="0,5,0,0"
+                                                                                     VerticalAlignment="Top"
+                                                                                     Fill="#94A3B8"/>
+                                                                            <TextBlock Grid.Column="2"
+                                                                                       Text="{Binding}"
+                                                                                       Foreground="#334155"
+                                                                                       FontSize="12"
+                                                                                       LineHeight="18"
+                                                                                       TextWrapping="Wrap"/>
+                                                                        </Grid>
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </Grid>
                                                 </Grid>
                                             </Border>
                                         </DataTemplate>

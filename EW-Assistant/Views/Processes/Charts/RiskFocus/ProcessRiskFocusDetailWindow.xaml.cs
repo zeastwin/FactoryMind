@@ -83,6 +83,11 @@ namespace EW_Assistant.Views.Processes
 
             RiskItems = orderedRiskItems;
             PriorityRiskItems = orderedRiskItems.Take(3).ToList();
+            for (var index = 0; index < PriorityRiskItems.Count; index++)
+            {
+                PriorityRiskItems[index].PriorityLabel = "TOP " + (index + 1).ToString(CultureInfo.InvariantCulture);
+            }
+
             SecondaryRiskItems = orderedRiskItems.Skip(3).ToList();
             HasSecondaryRiskItems = SecondaryRiskItems.Count > 0;
             RiskSummaryText = "共 " + orderedRiskItems.Count.ToString(CultureInfo.InvariantCulture) + " 项";
@@ -124,10 +129,46 @@ namespace EW_Assistant.Views.Processes
         public string Title { get; set; } = string.Empty;
         public string Detail { get; set; } = string.Empty;
         public string DateText { get; set; } = string.Empty;
+        public string MetaText { get; set; } = string.Empty;
         public string SeverityText { get; set; } = string.Empty;
+        public string PriorityLabel { get; set; } = string.Empty;
         public int SeverityRank { get; set; }
         public int SortIndex { get; set; }
         public Brush AccentBrush { get; set; } = Brushes.Transparent;
+        public IList<string> DetailLines
+        {
+            get
+            {
+                return (Detail ?? string.Empty)
+                    .Split(new[] { "\r\n\r\n", "\n\n", "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(x => x.Trim())
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .ToList();
+            }
+        }
+
+        public IList<string> VisualDetailLines
+        {
+            get
+            {
+                var lines = DetailLines
+                    .Where(x => !LooksLikeMetaLine(x))
+                    .ToList();
+
+                return lines.Count == 0 ? DetailLines : lines;
+            }
+        }
+
+        private bool LooksLikeMetaLine(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            return !string.IsNullOrWhiteSpace(DateText)
+                && text.IndexOf(DateText, StringComparison.OrdinalIgnoreCase) >= 0
+                && !string.IsNullOrWhiteSpace(SeverityText)
+                && text.IndexOf(SeverityText, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
     }
 
     public sealed class ProcessRiskFocusDistributionItem
