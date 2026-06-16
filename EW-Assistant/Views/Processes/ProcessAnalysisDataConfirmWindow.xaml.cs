@@ -103,6 +103,14 @@ namespace EW_Assistant.Views.Processes
             FullRangeModeRadio.IsChecked = rangeMode == ProcessAnalysisRangeMode.FullRange;
             StartDatePicker.SelectedDate = currentStartDate ?? DateTime.Today.AddMonths(-3);
             EndDatePicker.SelectedDate = currentEndDate ?? DateTime.Today;
+            if (MultiDateRangeModeRadio != null)
+                MultiDateRangeModeRadio.IsChecked = rangeMode == ProcessAnalysisRangeMode.DateRange;
+            if (MultiFullRangeModeRadio != null)
+                MultiFullRangeModeRadio.IsChecked = rangeMode == ProcessAnalysisRangeMode.FullRange;
+            if (MultiStartDatePicker != null)
+                MultiStartDatePicker.SelectedDate = currentStartDate ?? DateTime.Today.AddMonths(-3);
+            if (MultiEndDatePicker != null)
+                MultiEndDatePicker.SelectedDate = currentEndDate ?? DateTime.Today;
             RefreshRangeModeLayout();
         }
 
@@ -121,9 +129,12 @@ namespace EW_Assistant.Views.Processes
             if (_mode != ProcessAnalysisMode.MultiMachineComparison || SelectedConfig == null)
                 return;
 
-            BaseMachineRootBox.Text = !string.IsNullOrWhiteSpace(SelectedConfig.LgDataRootPath)
-                ? SelectedConfig.LgDataRootPath
-                : SelectedConfig.SmDataRootPath;
+            if (string.IsNullOrWhiteSpace(SelectedConfig.ComparisonBaseMachineRootPath))
+            {
+                SelectedConfig.ComparisonBaseMachineRootPath = !string.IsNullOrWhiteSpace(SelectedConfig.LgDataRootPath)
+                    ? SelectedConfig.LgDataRootPath
+                    : SelectedConfig.SmDataRootPath;
+            }
         }
 
         private void BrowseLgDataRoot_Click(object sender, RoutedEventArgs e)
@@ -158,12 +169,19 @@ namespace EW_Assistant.Views.Processes
 
         private void RefreshRangeModeLayout()
         {
-            if (DateRangePanel == null)
-                return;
+            if (DateRangePanel != null)
+            {
+                DateRangePanel.Visibility = FullRangeModeRadio != null && FullRangeModeRadio.IsChecked == true
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
+            }
 
-            DateRangePanel.Visibility = FullRangeModeRadio != null && FullRangeModeRadio.IsChecked == true
-                ? Visibility.Collapsed
-                : Visibility.Visible;
+            if (MultiDateRangePanel != null)
+            {
+                MultiDateRangePanel.Visibility = MultiFullRangeModeRadio != null && MultiFullRangeModeRadio.IsChecked == true
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
+            }
         }
 
         private void SetSelectedPath(string currentPath, Action<string> setter)
@@ -234,8 +252,9 @@ namespace EW_Assistant.Views.Processes
             try
             {
                 CaptureB2BOptions();
-                if (_mode == ProcessAnalysisMode.SingleMachine)
-                    SaveSingleMachineConfig();
+                CaptureMultiMachinePaths();
+                ValidateMultiMachineConfig();
+                SaveCurrentConfig();
 
                 DialogResult = true;
                 Close();
@@ -246,7 +265,7 @@ namespace EW_Assistant.Views.Processes
             }
         }
 
-        private void SaveSingleMachineConfig()
+        private void SaveCurrentConfig()
         {
             _configService.SaveConfig(SelectedConfig);
         }
@@ -254,12 +273,41 @@ namespace EW_Assistant.Views.Processes
         private void CaptureB2BOptions()
         {
             SelectedVariantCode = SmVariantRadio != null && SmVariantRadio.IsChecked == true ? "SM" : "LG";
-            SelectedRangeMode = FullRangeModeRadio != null && FullRangeModeRadio.IsChecked == true
+            var useMultiControls = _mode == ProcessAnalysisMode.MultiMachineComparison
+                && MultiFullRangeModeRadio != null;
+            SelectedRangeMode = (useMultiControls
+                    ? MultiFullRangeModeRadio.IsChecked == true
+                    : FullRangeModeRadio != null && FullRangeModeRadio.IsChecked == true)
                 ? ProcessAnalysisRangeMode.FullRange
                 : ProcessAnalysisRangeMode.DateRange;
 
-            SelectedStartDate = StartDatePicker?.SelectedDate;
-            SelectedEndDate = EndDatePicker?.SelectedDate;
+            SelectedStartDate = useMultiControls ? MultiStartDatePicker?.SelectedDate : StartDatePicker?.SelectedDate;
+            SelectedEndDate = useMultiControls ? MultiEndDatePicker?.SelectedDate : EndDatePicker?.SelectedDate;
+        }
+
+        private void CaptureMultiMachinePaths()
+        {
+            if (_mode != ProcessAnalysisMode.MultiMachineComparison || SelectedConfig == null)
+                return;
+
+            SelectedConfig.ComparisonBaseMachineRootPath = (BaseMachineRootBox?.Text ?? string.Empty).Trim();
+            SelectedConfig.ComparisonMachineARootPath = (CompareMachineARootBox?.Text ?? string.Empty).Trim();
+            SelectedConfig.ComparisonMachineBRootPath = (CompareMachineBRootBox?.Text ?? string.Empty).Trim();
+        }
+
+        private void ValidateMultiMachineConfig()
+        {
+            if (_mode != ProcessAnalysisMode.MultiMachineComparison || SelectedConfig == null)
+                return;
+
+            if (string.IsNullOrWhiteSpace(SelectedConfig.ComparisonBaseMachineRootPath))
+                throw new InvalidOperationException("请先填写基准机台数据根目录。");
+
+            if (string.IsNullOrWhiteSpace(SelectedConfig.ComparisonMachineARootPath)
+                && string.IsNullOrWhiteSpace(SelectedConfig.ComparisonMachineBRootPath))
+            {
+                throw new InvalidOperationException("请至少填写一个对比机台数据根目录。");
+            }
         }
 
         private bool IsB2BProcess()

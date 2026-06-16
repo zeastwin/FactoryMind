@@ -43,6 +43,27 @@ namespace EW_Assistant.Services.Processes
         }
         private string _smDataRootPath = string.Empty;
 
+        public string ComparisonBaseMachineRootPath
+        {
+            get => _comparisonBaseMachineRootPath;
+            set => SetValue(ref _comparisonBaseMachineRootPath, value);
+        }
+        private string _comparisonBaseMachineRootPath = string.Empty;
+
+        public string ComparisonMachineARootPath
+        {
+            get => _comparisonMachineARootPath;
+            set => SetValue(ref _comparisonMachineARootPath, value);
+        }
+        private string _comparisonMachineARootPath = string.Empty;
+
+        public string ComparisonMachineBRootPath
+        {
+            get => _comparisonMachineBRootPath;
+            set => SetValue(ref _comparisonMachineBRootPath, value);
+        }
+        private string _comparisonMachineBRootPath = string.Empty;
+
         public string DateDirectoryPattern
         {
             get => _dateDirectoryPattern;
@@ -124,6 +145,11 @@ namespace EW_Assistant.Services.Processes
             !string.IsNullOrWhiteSpace(LgDataRootPath)
             || !string.IsNullOrWhiteSpace(SmDataRootPath);
 
+        public bool HasComparisonPath =>
+            !string.IsNullOrWhiteSpace(ComparisonBaseMachineRootPath)
+            && (!string.IsNullOrWhiteSpace(ComparisonMachineARootPath)
+                || !string.IsNullOrWhiteSpace(ComparisonMachineBRootPath));
+
         public bool HasQueryPath =>
             HasDateScopedQueryPath;
 
@@ -163,6 +189,9 @@ namespace EW_Assistant.Services.Processes
                 DataRootPath = DataRootPath,
                 LgDataRootPath = LgDataRootPath,
                 SmDataRootPath = SmDataRootPath,
+                ComparisonBaseMachineRootPath = ComparisonBaseMachineRootPath,
+                ComparisonMachineARootPath = ComparisonMachineARootPath,
+                ComparisonMachineBRootPath = ComparisonMachineBRootPath,
                 DateDirectoryPattern = DateDirectoryPattern,
                 OutputDataRelativePath = OutputDataRelativePath,
                 PressureCurveDataRelativePath = PressureCurveDataRelativePath,

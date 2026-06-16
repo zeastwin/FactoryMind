@@ -317,13 +317,74 @@
                         </StackPanel>
                     </StackPanel>
 
-                    <StackPanel x:Name="MultiMachinePanel" Visibility="Collapsed">
-                        <TextBlock Text="多设备对比路径"
-                                   FontSize="17"
-                                   FontWeight="SemiBold"
-                                   Foreground="#111827"/>
+	                    <StackPanel x:Name="MultiMachinePanel" Visibility="Collapsed">
+	                        <TextBlock Text="多设备对比路径"
+	                                   FontSize="17"
+	                                   FontWeight="SemiBold"
+	                                   Foreground="#111827"/>
 
-                        <Grid Margin="0,16,0,0">
+	                        <Border Margin="0,16,0,0"
+	                                Padding="16"
+	                                Background="#F8FAFC"
+	                                BorderBrush="#CCFBF1"
+	                                BorderThickness="1"
+	                                CornerRadius="8">
+	                            <Grid>
+	                                <Grid.RowDefinitions>
+	                                    <RowDefinition Height="Auto"/>
+	                                    <RowDefinition Height="12"/>
+	                                    <RowDefinition Height="Auto"/>
+	                                </Grid.RowDefinitions>
+	                                <TextBlock Text="分析范围"
+	                                           FontWeight="SemiBold"
+	                                           Foreground="#0F172A"/>
+	                                <Grid Grid.Row="2">
+	                                    <Grid.ColumnDefinitions>
+	                                        <ColumnDefinition Width="160"/>
+	                                        <ColumnDefinition Width="*"/>
+	                                    </Grid.ColumnDefinitions>
+	                                    <TextBlock Text="日期范围"
+	                                               VerticalAlignment="Center"
+	                                               Style="{StaticResource FieldLabelStyle}"/>
+	                                    <Grid Grid.Column="1">
+	                                        <Grid.RowDefinitions>
+	                                            <RowDefinition Height="Auto"/>
+	                                            <RowDefinition Height="10"/>
+	                                            <RowDefinition Height="Auto"/>
+	                                        </Grid.RowDefinitions>
+	                                        <StackPanel Orientation="Horizontal">
+	                                            <RadioButton x:Name="MultiDateRangeModeRadio"
+	                                                         Content="按日期范围"
+	                                                         GroupName="B2BMultiRangeMode"
+	                                                         Margin="0,0,18,0"
+	                                                         IsChecked="True"
+	                                                         Checked="RangeModeRadio_Checked"/>
+	                                            <RadioButton x:Name="MultiFullRangeModeRadio"
+	                                                         Content="全量分析"
+	                                                         GroupName="B2BMultiRangeMode"
+	                                                         Checked="RangeModeRadio_Checked"/>
+	                                        </StackPanel>
+	                                        <Grid x:Name="MultiDateRangePanel" Grid.Row="2">
+	                                            <Grid.ColumnDefinitions>
+	                                                <ColumnDefinition Width="*"/>
+	                                                <ColumnDefinition Width="12"/>
+	                                                <ColumnDefinition Width="*"/>
+	                                            </Grid.ColumnDefinitions>
+	                                            <StackPanel>
+	                                                <TextBlock Text="开始日期" Style="{StaticResource FieldLabelStyle}"/>
+	                                                <DatePicker x:Name="MultiStartDatePicker" Height="32"/>
+	                                            </StackPanel>
+	                                            <StackPanel Grid.Column="2">
+	                                                <TextBlock Text="结束日期" Style="{StaticResource FieldLabelStyle}"/>
+	                                                <DatePicker x:Name="MultiEndDatePicker" Height="32"/>
+	                                            </StackPanel>
+	                                        </Grid>
+	                                    </Grid>
+	                                </Grid>
+	                            </Grid>
+	                        </Border>
+
+	                        <Grid Margin="0,16,0,0">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="10"/>
@@ -342,10 +403,11 @@
                                            VerticalAlignment="Center"
                                            Foreground="#0F172A"
                                            FontWeight="SemiBold"/>
-                                <TextBox x:Name="BaseMachineRootBox"
-                                         Grid.Column="1"
-                                         Height="36"
-                                         VerticalContentAlignment="Center"/>
+	                                <TextBox x:Name="BaseMachineRootBox"
+	                                         Grid.Column="1"
+	                                         Height="36"
+	                                         VerticalContentAlignment="Center"
+	                                         Text="{Binding SelectedConfig.ComparisonBaseMachineRootPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                                 <Button Grid.Column="2"
                                         Content="选择"
                                         Margin="8,0,0,0"
@@ -363,10 +425,11 @@
                                            VerticalAlignment="Center"
                                            Foreground="#0F172A"
                                            FontWeight="SemiBold"/>
-                                <TextBox x:Name="CompareMachineARootBox"
-                                         Grid.Column="1"
-                                         Height="36"
-                                         VerticalContentAlignment="Center"/>
+	                                <TextBox x:Name="CompareMachineARootBox"
+	                                         Grid.Column="1"
+	                                         Height="36"
+	                                         VerticalContentAlignment="Center"
+	                                         Text="{Binding SelectedConfig.ComparisonMachineARootPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                                 <Button Grid.Column="2"
                                         Content="选择"
                                         Margin="8,0,0,0"
@@ -384,10 +447,11 @@
                                            VerticalAlignment="Center"
                                            Foreground="#0F172A"
                                            FontWeight="SemiBold"/>
-                                <TextBox x:Name="CompareMachineBRootBox"
-                                         Grid.Column="1"
-                                         Height="36"
-                                         VerticalContentAlignment="Center"/>
+	                                <TextBox x:Name="CompareMachineBRootBox"
+	                                         Grid.Column="1"
+	                                         Height="36"
+	                                         VerticalContentAlignment="Center"
+	                                         Text="{Binding SelectedConfig.ComparisonMachineBRootPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                                 <Button Grid.Column="2"
                                         Content="选择"
                                         Margin="8,0,0,0"

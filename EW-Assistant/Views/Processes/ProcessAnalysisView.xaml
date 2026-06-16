@@ -491,9 +491,9 @@
                             VerticalAlignment="Center"
                             Style="{StaticResource ActionButtonStyle}"
                             Click="SelectAnalysisTaskButton_Click"/>
-                    <WrapPanel Margin="10,0,0,0"
-                               VerticalAlignment="Center"
-                               Visibility="{Binding IsB2BSingleMachineTaskActive, Converter={StaticResource BoolToVisibilityConverter}}">
+	                    <WrapPanel Margin="10,0,0,0"
+	                               VerticalAlignment="Center"
+	                               Visibility="{Binding IsB2BSingleMachineTaskActive, Converter={StaticResource BoolToVisibilityConverter}}">
                         <Button Content="复制完整报告"
                                 Margin="0,0,8,0"
                                 Style="{StaticResource OutlineActionButtonStyle}"
@@ -541,9 +541,41 @@
                                            FontSize="12"
                                            FontWeight="SemiBold"/>
                             </StackPanel>
-                        </Border>
-                    </WrapPanel>
-                </StackPanel>
+	                        </Border>
+	                    </WrapPanel>
+	                    <WrapPanel Margin="10,0,0,0"
+	                               VerticalAlignment="Center"
+	                               Visibility="{Binding IsB2BMachineComparisonTaskActive, Converter={StaticResource BoolToVisibilityConverter}}">
+	                        <Button Content="{Binding GenerateProcessAnalysisButtonText}"
+	                                Margin="0,0,8,0"
+	                                Style="{StaticResource ActionButtonStyle}"
+	                                IsEnabled="{Binding CanGenerateProcessAnalysis}"
+	                                Click="GenerateProcessAnalysisButton_Click"/>
+	                        <Border Height="34"
+	                                Margin="2,0,0,0"
+	                                Padding="10,0"
+	                                Background="#ECFDF5"
+	                                BorderBrush="#99F6E4"
+	                                BorderThickness="1"
+	                                CornerRadius="17"
+	                                Visibility="{Binding ShowCornerAnalysisActivity, Converter={StaticResource BoolToVisibilityConverter}}">
+	                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+	                                <ProgressBar Width="54"
+	                                             Height="6"
+	                                             Margin="0,0,8,0"
+	                                             IsIndeterminate="True"
+	                                             Foreground="#0F766E"
+	                                             Background="#CCFBF1"
+	                                             BorderThickness="0"/>
+	                                <TextBlock Text="{Binding AnalysisCornerActivityText}"
+	                                           VerticalAlignment="Center"
+	                                           Foreground="#0F766E"
+	                                           FontSize="12"
+	                                           FontWeight="SemiBold"/>
+	                            </StackPanel>
+	                        </Border>
+	                    </WrapPanel>
+	                </StackPanel>
 
                 <primitives:Popup x:Name="DateRangePopup"
                                   PlacementTarget="{Binding ElementName=DateRangeAnchor}"
@@ -2762,10 +2794,475 @@
 		                                   Foreground="#64748B"
 		                                   FontSize="12"
 		                                   TextWrapping="Wrap"/>
-		                    </Grid>
-                    </ScrollViewer>
+			                    </Grid>
+	                    </ScrollViewer>
+		                </Border>
+
+	                <Border Grid.Row="0"
+	                        Grid.RowSpan="3"
+	                        Visibility="{Binding ShowB2BMachineComparisonWorkspaceAsPrimary, Converter={StaticResource BoolToVisibilityConverter}}"
+	                        Style="{StaticResource PanelBorderStyle}">
+	                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+	                        <Grid>
+	                            <Grid.RowDefinitions>
+	                                <RowDefinition Height="Auto"/>
+	                                <RowDefinition Height="12"/>
+	                                <RowDefinition Height="Auto"/>
+	                                <RowDefinition Height="12"/>
+	                                <RowDefinition Height="Auto"/>
+	                                <RowDefinition Height="12"/>
+	                                <RowDefinition Height="Auto"/>
+	                                <RowDefinition Height="12"/>
+	                                <RowDefinition Height="Auto"/>
+	                            </Grid.RowDefinitions>
+
+	                            <Border Grid.Row="0"
+	                                    Style="{StaticResource DashboardInteractiveCardStyle}"
+	                                    Tag="overview"
+	                                    MouseLeftButtonUp="OpenB2BComparisonDashboardDetail_Click">
+	                                <Grid MinHeight="220">
+	                                    <Grid.RowDefinitions>
+	                                        <RowDefinition Height="Auto"/>
+	                                        <RowDefinition Height="14"/>
+	                                        <RowDefinition Height="Auto"/>
+	                                        <RowDefinition Height="Auto"/>
+	                                    </Grid.RowDefinitions>
+	                                    <DockPanel>
+	                                        <Border DockPanel.Dock="Right"
+	                                                Padding="10,4"
+	                                                Background="#ECFDF5"
+	                                                BorderBrush="#99F6E4"
+	                                                BorderThickness="1"
+	                                                CornerRadius="8">
+	                                            <TextBlock Text="{Binding B2BReportGeneratedAtText}"
+	                                                       Foreground="#0F766E"
+	                                                       FontSize="12"/>
+	                                        </Border>
+	                                        <StackPanel>
+	                                            <TextBlock Text="B2B 多设备对比"
+	                                                       Foreground="#0F172A"
+	                                                       FontSize="20"
+	                                                       FontWeight="SemiBold"/>
+	                                            <TextBlock Text="{Binding B2BReportScopeText}"
+	                                                       Margin="0,4,0,0"
+	                                                       Foreground="#64748B"
+	                                                       FontSize="13"
+	                                                       TextWrapping="Wrap"/>
+	                                        </StackPanel>
+	                                    </DockPanel>
+	                                    <TextBlock Grid.Row="2"
+	                                               Text="{Binding B2BComparisonHeadlineText}"
+	                                               Foreground="#0F766E"
+	                                               FontSize="32"
+	                                               LineHeight="40"
+	                                               FontWeight="Bold"
+	                                               TextWrapping="Wrap"/>
+	                                    <TextBlock Grid.Row="3"
+	                                               Text="{Binding B2BComparisonSubHeadlineText}"
+	                                               Margin="0,10,0,0"
+	                                               Foreground="#334155"
+	                                               FontSize="15"
+	                                               LineHeight="22"
+	                                               TextWrapping="Wrap"/>
+	                                </Grid>
+	                            </Border>
+
+	                            <ItemsControl Grid.Row="2"
+	                                          ItemsSource="{Binding B2BComparisonMachineItems}">
+	                                <ItemsControl.ItemsPanel>
+	                                    <ItemsPanelTemplate>
+	                                        <primitives:UniformGrid Columns="3"/>
+	                                    </ItemsPanelTemplate>
+	                                </ItemsControl.ItemsPanel>
+	                                <ItemsControl.ItemTemplate>
+	                                    <DataTemplate>
+	                                        <Border Margin="0,0,10,10"
+	                                                Padding="14"
+	                                                Background="{Binding BackgroundBrush}"
+	                                                BorderBrush="{Binding BorderBrush}"
+	                                                BorderThickness="1"
+	                                                CornerRadius="8"
+	                                                Cursor="Hand"
+	                                                MouseLeftButtonUp="OpenB2BComparisonItemDetail_Click">
+	                                            <Grid>
+	                                                <Grid.RowDefinitions>
+	                                                    <RowDefinition Height="Auto"/>
+	                                                    <RowDefinition Height="10"/>
+	                                                    <RowDefinition Height="Auto"/>
+	                                                    <RowDefinition Height="10"/>
+	                                                    <RowDefinition Height="Auto"/>
+	                                                    <RowDefinition Height="Auto"/>
+	                                                </Grid.RowDefinitions>
+	                                                <DockPanel>
+	                                                    <Border DockPanel.Dock="Right"
+	                                                            Padding="8,3"
+	                                                            Background="#FFFFFF"
+	                                                            BorderBrush="#E2E8F0"
+	                                                            BorderThickness="1"
+	                                                            CornerRadius="8">
+	                                                        <TextBlock Text="{Binding RoleText}"
+	                                                                   Foreground="{Binding AccentBrush}"
+	                                                                   FontSize="12"
+	                                                                   FontWeight="SemiBold"/>
+	                                                    </Border>
+	                                                    <StackPanel>
+	                                                        <TextBlock Text="{Binding MachineName}"
+	                                                                   Foreground="#0F172A"
+	                                                                   FontSize="16"
+	                                                                   FontWeight="SemiBold"/>
+	                                                        <TextBlock Text="{Binding RootPathLabel}"
+	                                                                   Margin="0,4,0,0"
+	                                                                   Foreground="#64748B"
+	                                                                   FontSize="12"
+	                                                                   TextTrimming="CharacterEllipsis"/>
+	                                                    </StackPanel>
+	                                                </DockPanel>
+	                                                <TextBlock Grid.Row="2"
+	                                                           Text="{Binding ConcernRateText}"
+	                                                           Foreground="{Binding AccentBrush}"
+	                                                           FontSize="28"
+	                                                           FontWeight="Bold"/>
+	                                                <ProgressBar Grid.Row="4"
+	                                                             Height="8"
+	                                                             Minimum="0"
+	                                                             Maximum="100"
+	                                                             Value="{Binding ConcernPercentValue}"
+	                                                             Foreground="{Binding AccentBrush}"
+	                                                             Background="#E2E8F0"
+	                                                             BorderThickness="0"/>
+	                                                <WrapPanel Grid.Row="5"
+	                                                           Margin="0,14,0,0">
+	                                                    <Border Style="{StaticResource DashboardDataChipStyle}">
+	                                                        <TextBlock Text="{Binding StatusText}" FontSize="12" Foreground="#334155"/>
+	                                                    </Border>
+	                                                    <Border Style="{StaticResource DashboardDataChipStyle}">
+	                                                        <TextBlock FontSize="12" Foreground="#334155">
+	                                                            <Run Text="SN "/>
+	                                                            <Run Text="{Binding UniqueSnText}"/>
+	                                                        </TextBlock>
+	                                                    </Border>
+	                                                    <Border Style="{StaticResource DashboardDataChipStyle}">
+	                                                        <TextBlock Text="{Binding ActiveDateText}" FontSize="12" Foreground="#334155"/>
+	                                                    </Border>
+	                                                </WrapPanel>
+	                                            </Grid>
+	                                        </Border>
+	                                    </DataTemplate>
+	                                </ItemsControl.ItemTemplate>
+	                            </ItemsControl>
+
+	                            <Grid Grid.Row="4">
+	                                <Grid.ColumnDefinitions>
+	                                    <ColumnDefinition Width="0.95*"/>
+	                                    <ColumnDefinition Width="12"/>
+	                                    <ColumnDefinition Width="1.05*"/>
+	                                </Grid.ColumnDefinitions>
+
+	                                <Border Grid.Column="0"
+	                                        Style="{StaticResource DashboardInteractiveCardStyle}"
+	                                        Tag="ranking"
+	                                        MouseLeftButtonUp="OpenB2BComparisonDashboardDetail_Click">
+	                                    <StackPanel>
+	                                        <TextBlock Text="设备对比排行"
+	                                                   Foreground="#0F172A"
+	                                                   FontSize="18"
+	                                                   FontWeight="SemiBold"/>
+	                                        <ItemsControl Margin="0,12,0,0"
+	                                                      ItemsSource="{Binding B2BComparisonRankingItems}">
+	                                            <ItemsControl.ItemTemplate>
+	                                                <DataTemplate>
+	                                                    <Grid Margin="0,0,0,12"
+	                                                          Cursor="Hand"
+	                                                          MouseLeftButtonUp="OpenB2BComparisonItemDetail_Click">
+	                                                        <Grid.ColumnDefinitions>
+	                                                            <ColumnDefinition Width="34"/>
+	                                                            <ColumnDefinition Width="118"/>
+	                                                            <ColumnDefinition Width="*"/>
+	                                                            <ColumnDefinition Width="76"/>
+	                                                        </Grid.ColumnDefinitions>
+	                                                        <Border Width="26"
+	                                                                Height="26"
+	                                                                Background="{Binding AccentBrush}"
+	                                                                CornerRadius="13">
+	                                                            <TextBlock Text="{Binding RankText}"
+	                                                                       HorizontalAlignment="Center"
+	                                                                       VerticalAlignment="Center"
+	                                                                       Foreground="White"
+	                                                                       FontSize="12"
+	                                                                       FontWeight="SemiBold"/>
+	                                                        </Border>
+	                                                        <StackPanel Grid.Column="1">
+	                                                            <TextBlock Text="{Binding MachineName}"
+	                                                                       Foreground="#0F172A"
+	                                                                       FontWeight="SemiBold"
+	                                                                       TextTrimming="CharacterEllipsis"/>
+	                                                            <TextBlock Text="{Binding DeltaText}"
+	                                                                       Margin="0,3,0,0"
+	                                                                       Foreground="#64748B"
+	                                                                       FontSize="12"/>
+	                                                        </StackPanel>
+	                                                        <ProgressBar Grid.Column="2"
+	                                                                     Height="8"
+	                                                                     VerticalAlignment="Center"
+	                                                                     Minimum="0"
+	                                                                     Maximum="100"
+	                                                                     Value="{Binding BarValue}"
+	                                                                     Foreground="{Binding AccentBrush}"
+	                                                                     Background="#E2E8F0"
+	                                                                     BorderThickness="0"/>
+	                                                        <TextBlock Grid.Column="3"
+	                                                                   Text="{Binding ConcernRateText}"
+	                                                                   Margin="10,0,0,0"
+	                                                                   VerticalAlignment="Center"
+	                                                                   Foreground="#0F172A"
+	                                                                   FontWeight="SemiBold"/>
+	                                                    </Grid>
+	                                                </DataTemplate>
+	                                            </ItemsControl.ItemTemplate>
+	                                        </ItemsControl>
+	                                    </StackPanel>
+	                                </Border>
+
+	                                <Border Grid.Column="2"
+	                                        Style="{StaticResource DashboardInteractiveCardStyle}"
+	                                        Tag="trend"
+	                                        MouseLeftButtonUp="OpenB2BComparisonDashboardDetail_Click">
+	                                    <StackPanel>
+	                                        <TextBlock Text="日期并集趋势"
+	                                                   Foreground="#0F172A"
+	                                                   FontSize="18"
+	                                                   FontWeight="SemiBold"/>
+	                                        <ItemsControl Margin="0,12,0,0"
+	                                                      ItemsSource="{Binding B2BComparisonDailyTrendItems}">
+	                                            <ItemsControl.ItemTemplate>
+	                                                <DataTemplate>
+	                                                    <Grid Margin="0,0,0,10"
+	                                                          Cursor="Hand"
+	                                                          MouseLeftButtonUp="OpenB2BComparisonItemDetail_Click">
+	                                                        <Grid.ColumnDefinitions>
+	                                                            <ColumnDefinition Width="80"/>
+	                                                            <ColumnDefinition Width="104"/>
+	                                                            <ColumnDefinition Width="*"/>
+	                                                            <ColumnDefinition Width="72"/>
+	                                                        </Grid.ColumnDefinitions>
+	                                                        <TextBlock Text="{Binding DateText}"
+	                                                                   Foreground="#475569"
+	                                                                   FontSize="12"/>
+	                                                        <TextBlock Grid.Column="1"
+	                                                                   Text="{Binding MachineName}"
+	                                                                   Foreground="#0F172A"
+	                                                                   FontWeight="SemiBold"
+	                                                                   FontSize="12"/>
+	                                                        <ProgressBar Grid.Column="2"
+	                                                                     Height="8"
+	                                                                     VerticalAlignment="Center"
+	                                                                     Minimum="0"
+	                                                                     Maximum="100"
+	                                                                     Value="{Binding ConcernPercentValue}"
+	                                                                     Foreground="{Binding AccentBrush}"
+	                                                                     Background="#E2E8F0"
+	                                                                     BorderThickness="0"/>
+	                                                        <TextBlock Grid.Column="3"
+	                                                                   Text="{Binding ConcernRateText}"
+	                                                                   Margin="8,0,0,0"
+	                                                                   Foreground="{Binding AccentBrush}"
+	                                                                   FontSize="12"
+	                                                                   FontWeight="SemiBold"/>
+	                                                    </Grid>
+	                                                </DataTemplate>
+	                                            </ItemsControl.ItemTemplate>
+	                                        </ItemsControl>
+	                                    </StackPanel>
+	                                </Border>
+	                            </Grid>
+
+	                            <Grid Grid.Row="6">
+	                                <Grid.ColumnDefinitions>
+	                                    <ColumnDefinition Width="0.9*"/>
+	                                    <ColumnDefinition Width="12"/>
+	                                    <ColumnDefinition Width="1.1*"/>
+	                                </Grid.ColumnDefinitions>
+
+	                                <Border Grid.Column="0"
+	                                        Style="{StaticResource DashboardInteractiveCardStyle}">
+	                                    <StackPanel>
+	                                        <TextBlock Text="跳变结构对比"
+	                                                   Foreground="#0F172A"
+	                                                   FontSize="18"
+	                                                   FontWeight="SemiBold"/>
+	                                        <ItemsControl Margin="0,12,0,0"
+	                                                      ItemsSource="{Binding B2BComparisonJumpItems}">
+	                                            <ItemsControl.ItemTemplate>
+	                                                <DataTemplate>
+	                                                    <Border Margin="0,0,0,10"
+	                                                            Padding="10"
+	                                                            Background="#F8FAFC"
+	                                                            BorderBrush="#E2E8F0"
+	                                                            BorderThickness="1"
+	                                                            CornerRadius="8"
+	                                                            Cursor="Hand"
+	                                                            MouseLeftButtonUp="OpenB2BComparisonItemDetail_Click">
+	                                                        <Grid>
+	                                                            <Grid.ColumnDefinitions>
+	                                                                <ColumnDefinition Width="112"/>
+	                                                                <ColumnDefinition Width="*"/>
+	                                                                <ColumnDefinition Width="78"/>
+	                                                            </Grid.ColumnDefinitions>
+	                                                            <TextBlock Text="{Binding MachineName}"
+	                                                                       Foreground="#0F172A"
+	                                                                       FontWeight="SemiBold"/>
+	                                                            <ProgressBar Grid.Column="1"
+	                                                                         Height="8"
+	                                                                         VerticalAlignment="Center"
+	                                                                         Minimum="0"
+	                                                                         Maximum="100"
+	                                                                         Value="{Binding ConcernPercentValue}"
+	                                                                         Foreground="{Binding AccentBrush}"
+	                                                                         Background="#E2E8F0"
+	                                                                         BorderThickness="0"/>
+	                                                            <TextBlock Grid.Column="2"
+	                                                                       Text="{Binding ConcernRateText}"
+	                                                                       Margin="8,0,0,0"
+	                                                                       Foreground="{Binding AccentBrush}"
+	                                                                       FontWeight="SemiBold"/>
+	                                                        </Grid>
+	                                                    </Border>
+	                                                </DataTemplate>
+	                                            </ItemsControl.ItemTemplate>
+	                                        </ItemsControl>
+	                                    </StackPanel>
+	                                </Border>
+
+	                                <Border Grid.Column="2"
+	                                        Style="{StaticResource DashboardInteractiveCardStyle}">
+	                                    <StackPanel>
+	                                        <TextBlock Text="关键指标差异"
+	                                                   Foreground="#0F172A"
+	                                                   FontSize="18"
+	                                                   FontWeight="SemiBold"/>
+	                                        <ItemsControl Margin="0,12,0,0"
+	                                                      ItemsSource="{Binding B2BComparisonMetricDifferenceItems}">
+	                                            <ItemsControl.ItemsPanel>
+	                                                <ItemsPanelTemplate>
+	                                                    <primitives:UniformGrid Columns="2"/>
+	                                                </ItemsPanelTemplate>
+	                                            </ItemsControl.ItemsPanel>
+	                                            <ItemsControl.ItemTemplate>
+	                                                <DataTemplate>
+	                                                    <Border Margin="0,0,10,10"
+	                                                            Padding="12"
+	                                                            Background="#FFFFFF"
+	                                                            BorderBrush="#E2E8F0"
+	                                                            BorderThickness="1"
+	                                                            CornerRadius="8"
+	                                                            Cursor="Hand"
+	                                                            MouseLeftButtonUp="OpenB2BComparisonItemDetail_Click">
+	                                                        <StackPanel>
+	                                                            <DockPanel>
+	                                                                <TextBlock DockPanel.Dock="Right"
+	                                                                           Text="{Binding RelativeDeltaText}"
+	                                                                           Margin="8,0,0,0"
+	                                                                           Foreground="{Binding AccentBrush}"
+	                                                                           FontWeight="SemiBold"/>
+	                                                                <TextBlock Text="{Binding Metric}"
+	                                                                           Foreground="#0F172A"
+	                                                                           FontWeight="SemiBold"
+	                                                                           TextWrapping="Wrap"/>
+	                                                            </DockPanel>
+	                                                            <TextBlock Text="{Binding MachineName}"
+	                                                                       Margin="0,6,0,0"
+	                                                                       Foreground="#64748B"
+	                                                                       FontSize="12"/>
+	                                                            <TextBlock Text="{Binding DeltaText}"
+	                                                                       Margin="0,5,0,0"
+	                                                                       Foreground="#334155"
+	                                                                       FontSize="12"/>
+	                                                        </StackPanel>
+	                                                    </Border>
+	                                                </DataTemplate>
+	                                            </ItemsControl.ItemTemplate>
+	                                        </ItemsControl>
+	                                    </StackPanel>
+	                                </Border>
+	                            </Grid>
+
+	                            <Border Grid.Row="8"
+	                                    Style="{StaticResource DashboardInteractiveCardStyle}"
+	                                    Tag="data_quality"
+	                                    MouseLeftButtonUp="OpenB2BComparisonDashboardDetail_Click">
+	                                <Grid>
+	                                    <Grid.RowDefinitions>
+	                                        <RowDefinition Height="Auto"/>
+	                                        <RowDefinition Height="12"/>
+	                                        <RowDefinition Height="Auto"/>
+	                                        <RowDefinition Height="12"/>
+	                                        <RowDefinition Height="Auto"/>
+	                                    </Grid.RowDefinitions>
+	                                    <DockPanel>
+	                                        <ProgressBar DockPanel.Dock="Right"
+	                                                     Width="64"
+	                                                     Height="6"
+	                                                     Margin="12,0,0,0"
+	                                                     IsIndeterminate="True"
+	                                                     Foreground="#0F766E"
+	                                                     Background="#CCFBF1"
+	                                                     BorderThickness="0"
+	                                                     Visibility="{Binding B2BComparisonAiInsight.IsBusy, Converter={StaticResource BoolToVisibilityConverter}}"/>
+	                                        <TextBlock Text="AI 对比洞察"
+	                                                   Foreground="#0F172A"
+	                                                   FontSize="18"
+	                                                   FontWeight="SemiBold"/>
+	                                    </DockPanel>
+	                                    <md:MarkdownScrollViewer Grid.Row="2"
+	                                                             Markdown="{Binding B2BComparisonAiInsight.DisplayText}"
+	                                                             Background="Transparent"
+	                                                             BorderThickness="0"
+	                                                             Padding="0"
+	                                                             FontSize="15"
+	                                                             TextElement.Foreground="#334155"
+	                                                             IsSelectionEnabled="False"
+	                                                             IsHitTestVisible="False"
+	                                                             VerticalScrollBarVisibility="Disabled"
+	                                                             HorizontalScrollBarVisibility="Disabled"/>
+	                                    <ItemsControl Grid.Row="4"
+	                                                  ItemsSource="{Binding B2BComparisonDataQualityItems}">
+	                                        <ItemsControl.ItemsPanel>
+	                                            <ItemsPanelTemplate>
+	                                                <WrapPanel/>
+	                                            </ItemsPanelTemplate>
+	                                        </ItemsControl.ItemsPanel>
+	                                        <ItemsControl.ItemTemplate>
+	                                            <DataTemplate>
+	                                                <Border Margin="0,0,8,8"
+	                                                        Padding="10,6"
+	                                                        Background="#FFFBEB"
+	                                                        BorderBrush="#FDE68A"
+	                                                        BorderThickness="1"
+	                                                        CornerRadius="8"
+	                                                        Cursor="Hand"
+	                                                        MouseLeftButtonUp="OpenB2BComparisonItemDetail_Click">
+	                                                    <StackPanel>
+	                                                        <TextBlock Text="{Binding Message}"
+	                                                                   Foreground="#92400E"
+	                                                                   FontWeight="SemiBold"
+	                                                                   FontSize="12"/>
+	                                                        <TextBlock Text="{Binding Detail}"
+	                                                                   Margin="0,3,0,0"
+	                                                                   Foreground="#64748B"
+	                                                                   FontSize="12"
+	                                                                   TextWrapping="Wrap"
+	                                                                   MaxWidth="320"/>
+	                                                    </StackPanel>
+	                                                </Border>
+	                                            </DataTemplate>
+	                                        </ItemsControl.ItemTemplate>
+	                                    </ItemsControl>
+	                                </Grid>
+	                            </Border>
+	                        </Grid>
+	                    </ScrollViewer>
 	                </Border>
-            </Grid>
+	            </Grid>
 
             <Grid Grid.Column="2"
                   Visibility="{Binding IsB2BSingleMachineTaskActive, Converter={StaticResource BoolToVisibilityConverter}}">

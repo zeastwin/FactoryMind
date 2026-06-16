@@ -105,15 +105,23 @@ namespace EW_Assistant.Views.Processes
             !string.IsNullOrWhiteSpace(_currentProcessCode);
 
         public bool ShowProcessOverviewPanel =>
-            !ShowB2BWorkspaceAsPrimary;
+            !ShowB2BWorkspaceAsPrimary
+            && !ShowB2BMachineComparisonWorkspaceAsPrimary;
 
         public bool ShowB2BWorkspaceAsPrimary =>
             HasSelectedAnalysisTask
             && IsCurrentProcessB2B
             && _currentAnalysisMode == ProcessAnalysisMode.SingleMachine;
 
+        public bool ShowB2BMachineComparisonWorkspaceAsPrimary =>
+            HasSelectedAnalysisTask
+            && IsCurrentProcessB2B
+            && _currentAnalysisMode == ProcessAnalysisMode.MultiMachineComparison;
+
         public bool ShowPendingAnalysisTaskPanel =>
-            HasSelectedAnalysisTask && !ShowB2BWorkspaceAsPrimary;
+            HasSelectedAnalysisTask
+            && !ShowB2BWorkspaceAsPrimary
+            && !ShowB2BMachineComparisonWorkspaceAsPrimary;
 
         public string PendingAnalysisTaskBadgeText =>
             _currentAnalysisMode == ProcessAnalysisMode.MultiMachineComparison
@@ -129,6 +137,11 @@ namespace EW_Assistant.Views.Processes
             HasSelectedAnalysisTask
             && IsCurrentProcessB2B
             && _currentAnalysisMode == ProcessAnalysisMode.SingleMachine;
+
+        public bool IsB2BMachineComparisonTaskActive =>
+            HasSelectedAnalysisTask
+            && IsCurrentProcessB2B
+            && _currentAnalysisMode == ProcessAnalysisMode.MultiMachineComparison;
 
         public GridLength B2BToolPanelGapWidth =>
             IsB2BSingleMachineTaskActive ? new GridLength(12) : new GridLength(0);
@@ -417,7 +430,8 @@ namespace EW_Assistant.Views.Processes
             && !IsGeneratingProcessAnalysis
             && !IsGeneratingSmallAiConclusions
             && string.Equals(_currentProcessCode, "B2B", StringComparison.OrdinalIgnoreCase)
-            && _currentAnalysisMode == ProcessAnalysisMode.SingleMachine
+            && (_currentAnalysisMode == ProcessAnalysisMode.SingleMachine
+                || _currentAnalysisMode == ProcessAnalysisMode.MultiMachineComparison)
             && _hasConfirmedAnalysisData;
 
         public string GenerateProcessAnalysisButtonText =>
@@ -428,7 +442,7 @@ namespace EW_Assistant.Views.Processes
                     : IsGeneratingSmallAiConclusions
                         ? "小结论生成中..."
                         : _currentAnalysisMode == ProcessAnalysisMode.MultiMachineComparison
-                            ? "对比模式"
+                            ? (HasB2BMachineComparisonDashboard ? "重新生成对比" : "生成对比")
                         : string.IsNullOrWhiteSpace(_currentProcessCode)
                             ? "先选择任务"
                             : !_hasConfirmedAnalysisData
@@ -438,6 +452,7 @@ namespace EW_Assistant.Views.Processes
         public bool CanGenerateFullAiReport =>
             HasB2BReportDashboard
             && _lastB2BPayload != null
+            && _currentAnalysisMode == ProcessAnalysisMode.SingleMachine
             && !IsLoadingProcessData
             && !IsGeneratingProcessAnalysis
             && !IsGeneratingSmallAiConclusions;
@@ -466,6 +481,24 @@ namespace EW_Assistant.Views.Processes
 
         public ObservableCollection<ProcessDashboardInsightItem> B2BReportInsights { get; } =
             new ObservableCollection<ProcessDashboardInsightItem>();
+
+        public ObservableCollection<ProcessMachineComparisonMachineItem> B2BComparisonMachineItems { get; } =
+            new ObservableCollection<ProcessMachineComparisonMachineItem>();
+
+        public ObservableCollection<ProcessMachineComparisonRankingItem> B2BComparisonRankingItems { get; } =
+            new ObservableCollection<ProcessMachineComparisonRankingItem>();
+
+        public ObservableCollection<ProcessMachineComparisonDailyTrendItem> B2BComparisonDailyTrendItems { get; } =
+            new ObservableCollection<ProcessMachineComparisonDailyTrendItem>();
+
+        public ObservableCollection<ProcessMachineComparisonJumpItem> B2BComparisonJumpItems { get; } =
+            new ObservableCollection<ProcessMachineComparisonJumpItem>();
+
+        public ObservableCollection<ProcessMachineComparisonMetricDifferenceItem> B2BComparisonMetricDifferenceItems { get; } =
+            new ObservableCollection<ProcessMachineComparisonMetricDifferenceItem>();
+
+        public ObservableCollection<ProcessMachineComparisonDataQualityItem> B2BComparisonDataQualityItems { get; } =
+            new ObservableCollection<ProcessMachineComparisonDataQualityItem>();
 
         public ObservableCollection<ProcessBossSignalItem> B2BBossSignalItems { get; } =
             new ObservableCollection<ProcessBossSignalItem>();
@@ -505,8 +538,25 @@ namespace EW_Assistant.Views.Processes
         }
         private string _b2BBossSubHeadlineText = string.Empty;
 
+        public string B2BComparisonHeadlineText
+        {
+            get => _b2BComparisonHeadlineText;
+            private set => SetProperty(ref _b2BComparisonHeadlineText, value ?? string.Empty, nameof(B2BComparisonHeadlineText));
+        }
+        private string _b2BComparisonHeadlineText = "--";
+
+        public string B2BComparisonSubHeadlineText
+        {
+            get => _b2BComparisonSubHeadlineText;
+            private set => SetProperty(ref _b2BComparisonSubHeadlineText, value ?? string.Empty, nameof(B2BComparisonSubHeadlineText));
+        }
+        private string _b2BComparisonSubHeadlineText = string.Empty;
+
         public ProcessDashboardModuleAiInsight B2BOverallAiInsight { get; } =
             new ProcessDashboardModuleAiInsight("AI洞察");
+
+        public ProcessDashboardModuleAiInsight B2BComparisonAiInsight { get; } =
+            new ProcessDashboardModuleAiInsight("设备对比洞察");
 
         public ProcessDashboardModuleAiInsight B2BKeyFactorModuleAiInsight { get; } =
             new ProcessDashboardModuleAiInsight("AI关键判断");
@@ -530,6 +580,20 @@ namespace EW_Assistant.Views.Processes
             }
         }
         private bool _hasB2BReportDashboard;
+
+        public bool HasB2BMachineComparisonDashboard
+        {
+            get => _hasB2BMachineComparisonDashboard;
+            private set
+            {
+                if (SetProperty(ref _hasB2BMachineComparisonDashboard, value, nameof(HasB2BMachineComparisonDashboard)))
+                {
+                    OnPropertyChanged(nameof(GenerateProcessAnalysisButtonText));
+                    OnPropertyChanged(nameof(CanGenerateProcessAnalysis));
+                }
+            }
+        }
+        private bool _hasB2BMachineComparisonDashboard;
 
         public string B2BReportScopeText
         {
@@ -914,10 +978,12 @@ namespace EW_Assistant.Views.Processes
             OnPropertyChanged(nameof(HasSelectedAnalysisTask));
             OnPropertyChanged(nameof(ShowProcessOverviewPanel));
             OnPropertyChanged(nameof(ShowB2BWorkspaceAsPrimary));
+            OnPropertyChanged(nameof(ShowB2BMachineComparisonWorkspaceAsPrimary));
             OnPropertyChanged(nameof(ShowPendingAnalysisTaskPanel));
             OnPropertyChanged(nameof(PendingAnalysisTaskBadgeText));
             OnPropertyChanged(nameof(PendingAnalysisTaskTitle));
             OnPropertyChanged(nameof(IsB2BSingleMachineTaskActive));
+            OnPropertyChanged(nameof(IsB2BMachineComparisonTaskActive));
             OnPropertyChanged(nameof(B2BToolPanelGapWidth));
             OnPropertyChanged(nameof(B2BToolPanelWidth));
             OnPropertyChanged(nameof(ShowCornerAnalysisActivity));
@@ -1037,8 +1103,16 @@ namespace EW_Assistant.Views.Processes
                 return;
             }
 
-            DataSourceStatusText = _currentDataConfig.HasAnyPath ? "已配置" : "待配置";
-            RuleStatusText = _currentDataConfig.HasQueryPath ? "3项待验证" : "待配置";
+            if (_currentAnalysisMode == ProcessAnalysisMode.MultiMachineComparison)
+            {
+                DataSourceStatusText = _currentDataConfig.HasComparisonPath ? "对比已配置" : "待配置";
+                RuleStatusText = _currentDataConfig.HasComparisonPath ? "对比待验证" : "待配置";
+            }
+            else
+            {
+                DataSourceStatusText = _currentDataConfig.HasAnyPath ? "已配置" : "待配置";
+                RuleStatusText = _currentDataConfig.HasQueryPath ? "3项待验证" : "待配置";
+            }
             RefreshAnalysisVariantOptions();
         }
 
@@ -1167,6 +1241,11 @@ namespace EW_Assistant.Views.Processes
                 && string.Equals(_currentProcessCode, "B2B", StringComparison.OrdinalIgnoreCase))
             {
                 _ = RunProcessDataPreviewAndAutoAiAsync();
+            }
+            else if (_currentAnalysisMode == ProcessAnalysisMode.MultiMachineComparison
+                && string.Equals(_currentProcessCode, "B2B", StringComparison.OrdinalIgnoreCase))
+            {
+                _ = RunB2BMachineComparisonPreviewAndAiAsync();
             }
         }
 
@@ -1306,6 +1385,7 @@ namespace EW_Assistant.Views.Processes
             _b2BDetailAiStates.Clear();
             _lastB2BPayload = null;
             HasB2BReportDashboard = false;
+            HasB2BMachineComparisonDashboard = false;
             B2BReportScopeText = "生成后展示 B2B 分析看板";
             B2BReportGeneratedAtText = string.Empty;
             B2BOutboundRecordText = "--";
@@ -1327,6 +1407,14 @@ namespace EW_Assistant.Views.Processes
             B2BJumpChartItems.Clear();
             B2BMetricChartItems.Clear();
             B2BReportInsights.Clear();
+            B2BComparisonMachineItems.Clear();
+            B2BComparisonRankingItems.Clear();
+            B2BComparisonDailyTrendItems.Clear();
+            B2BComparisonJumpItems.Clear();
+            B2BComparisonMetricDifferenceItems.Clear();
+            B2BComparisonDataQualityItems.Clear();
+            B2BComparisonHeadlineText = "--";
+            B2BComparisonSubHeadlineText = string.Empty;
             B2BBossSignalItems.Clear();
             B2BBossActionItems.Clear();
             B2BBossFocusFactors.Clear();
@@ -1338,6 +1426,7 @@ namespace EW_Assistant.Views.Processes
             OnPropertyChanged(nameof(HasB2BRecentTrendItems));
             ResetB2BDashboardModuleAiInsights(string.Empty);
             B2BOverallAiInsight.Reset(string.Empty);
+            B2BComparisonAiInsight.Reset(string.Empty);
             OnPropertyChanged(nameof(CanGenerateFullAiReport));
         }
 
@@ -2190,6 +2279,226 @@ namespace EW_Assistant.Views.Processes
             var point = BuildB2BDashboardItemDataPoint((sender as FrameworkElement)?.DataContext);
             ShowB2BDashboardDrilldown(point);
             e.Handled = true;
+        }
+
+        private void OpenB2BComparisonDashboardDetail_Click(object sender, MouseButtonEventArgs e)
+        {
+            var tag = (sender as FrameworkElement)?.Tag as string;
+            ShowB2BDashboardDrilldown(BuildB2BComparisonCardDataPoint(tag));
+            e.Handled = true;
+        }
+
+        private void OpenB2BComparisonItemDetail_Click(object sender, MouseButtonEventArgs e)
+        {
+            ShowB2BDashboardDrilldown(BuildB2BComparisonItemDataPoint((sender as FrameworkElement)?.DataContext));
+            e.Handled = true;
+        }
+
+        private ReportChartDataPoint BuildB2BComparisonCardDataPoint(string tag)
+        {
+            return new ReportChartDataPoint
+            {
+                Label = B2BReportScopeText,
+                DetailTitle = string.Equals(tag, "data_quality", StringComparison.OrdinalIgnoreCase)
+                    ? "多设备数据质量"
+                    : "多设备对比总览",
+                Summary = B2BComparisonHeadlineText + "。 " + B2BComparisonSubHeadlineText,
+                SuppressCoreJudgement = true,
+                SuppressAiAnalysis = true,
+                Metrics = B2BComparisonMachineItems
+                    .Select(x => CreateMetric(x.MachineName, x.ConcernRateText, x.AccentBrush, x.StatusText))
+                    .ToList(),
+                DetailSections = new List<ReportChartDetailSection>
+                {
+                    CreateDetailSection(
+                        "对比口径",
+                        "日期口径采用并集；设备内部按出站记录与压力曲线均存在的 SN 样本建模。",
+                        CreateDetailItem("范围", GetEffectiveRangeText(), CreateBrush("#2563EB")),
+                        CreateDetailItem("设备数", FormatCount(B2BComparisonMachineItems.Count), CreateBrush("#0F766E")),
+                        CreateDetailItem("可读设备", FormatCount(B2BComparisonMachineItems.Count(x => string.Equals(x.StatusCode, "ready", StringComparison.OrdinalIgnoreCase))), CreateBrush("#10B981"))),
+                    CreateDetailSection(
+                        "数据质量",
+                        B2BComparisonDataQualityItems.Count == 0 ? "未形成额外数据质量提示。" : "存在需要先确认的数据质量提示。",
+                        CreateDetailItem("提示项", FormatCount(B2BComparisonDataQualityItems.Count), B2BComparisonDataQualityItems.Count == 0 ? CreateBrush("#10B981") : CreateBrush("#F59E0B")))
+                },
+                DetailTable = BuildB2BComparisonOverviewTable()
+            };
+        }
+
+        private ReportChartDataPoint BuildB2BComparisonItemDataPoint(object item)
+        {
+            var machine = item as ProcessMachineComparisonMachineItem;
+            if (machine != null)
+            {
+                return new ReportChartDataPoint
+                {
+                    Label = B2BReportScopeText,
+                    DetailTitle = "设备概览 · " + machine.MachineName,
+                    Summary = machine.MachineName + " 当前状态：" + machine.StatusText + "，关注率 " + machine.ConcernRateText + "。",
+                    SuppressCoreJudgement = true,
+                    SuppressAiAnalysis = true,
+                    Metrics = new List<ReportChartMetricItem>
+                    {
+                        CreateMetric("关注率", machine.ConcernRateText, machine.AccentBrush),
+                        CreateMetric("有效SN", machine.UniqueSnText, machine.AccentBrush),
+                        CreateMetric("有效日期", machine.ActiveDateText, machine.AccentBrush),
+                        CreateMetric("曲线文件", machine.PressureCurveText, machine.AccentBrush)
+                    },
+                    DetailSections = new List<ReportChartDetailSection>
+                    {
+                        CreateDetailSection(
+                            "设备口径",
+                            "该设备槽位直接读取所选日期结构根目录。",
+                            CreateDetailItem("角色", machine.RoleText, machine.AccentBrush),
+                            CreateDetailItem("路径标识", machine.RootPathLabel, machine.AccentBrush),
+                            CreateDetailItem("数据状态", machine.StatusText, machine.AccentBrush))
+                    }
+                };
+            }
+
+            var ranking = item as ProcessMachineComparisonRankingItem;
+            if (ranking != null)
+            {
+                return new ReportChartDataPoint
+                {
+                    Label = B2BReportScopeText,
+                    DetailTitle = "设备排行 · " + ranking.MachineName,
+                    Summary = ranking.MachineName + " 压力曲线关注率 " + ranking.ConcernRateText + "，相对基准 " + ranking.DeltaText + "。",
+                    SuppressCoreJudgement = true,
+                    SuppressAiAnalysis = true,
+                    DetailSections = new List<ReportChartDetailSection>
+                    {
+                        CreateDetailSection(
+                            "排行拆解",
+                            "排行按设备周期关注率从高到低排列。",
+                            CreateDetailItem("排行", ranking.RankText, ranking.AccentBrush),
+                            CreateDetailItem("关注率", ranking.ConcernRateText, ranking.AccentBrush),
+                            CreateDetailItem("相对基准", ranking.DeltaText, ranking.AccentBrush),
+                            CreateDetailItem("曲线数", ranking.PressureCurveText, ranking.AccentBrush))
+                    }
+                };
+            }
+
+            var trend = item as ProcessMachineComparisonDailyTrendItem;
+            if (trend != null)
+            {
+                return new ReportChartDataPoint
+                {
+                    Label = B2BReportScopeText,
+                    DetailTitle = "日期趋势 · " + trend.DateText + " · " + trend.MachineName,
+                    Summary = trend.HasData ? "该日期关注率 " + trend.ConcernRateText + "，样本 " + trend.SampleText + "。" : "该设备在该日期缺少可对比数据。",
+                    SuppressCoreJudgement = true,
+                    SuppressAiAnalysis = true,
+                    DetailSections = new List<ReportChartDetailSection>
+                    {
+                        CreateDetailSection(
+                            "日期拆解",
+                            "日期并集下逐设备展示，有数据与缺数据分开呈现。",
+                            CreateDetailItem("日期", trend.DateText, trend.AccentBrush),
+                            CreateDetailItem("设备", trend.MachineName, trend.AccentBrush),
+                            CreateDetailItem("关注率", trend.ConcernRateText, trend.AccentBrush),
+                            CreateDetailItem("样本", trend.SampleText, trend.AccentBrush))
+                    }
+                };
+            }
+
+            var jump = item as ProcessMachineComparisonJumpItem;
+            if (jump != null)
+            {
+                return new ReportChartDataPoint
+                {
+                    Label = B2BReportScopeText,
+                    DetailTitle = "跳变结构 · " + jump.MachineName,
+                    Summary = jump.MachineName + " 关注曲线 " + jump.ConcernText + "，关注率 " + jump.ConcernRateText + "。",
+                    SuppressCoreJudgement = true,
+                    SuppressAiAnalysis = true,
+                    DetailSections = new List<ReportChartDetailSection>
+                    {
+                        CreateDetailSection(
+                            "跳变拆解",
+                            "关注曲线包含异常跳变和未出现有效跳变。",
+                            CreateDetailItem("正常跳变", jump.NormalText, CreateBrush("#10B981")),
+                            CreateDetailItem("关注曲线", jump.ConcernText, jump.AccentBrush),
+                            CreateDetailItem("未出现有效跳变", jump.MissingText, CreateBrush("#DC2626")),
+                            CreateDetailItem("关注率", jump.ConcernRateText, jump.AccentBrush))
+                    }
+                };
+            }
+
+            var metric = item as ProcessMachineComparisonMetricDifferenceItem;
+            if (metric != null)
+            {
+                return new ReportChartDataPoint
+                {
+                    Label = B2BReportScopeText,
+                    DetailTitle = "指标差异 · " + metric.Metric,
+                    Summary = metric.MachineName + " 的 " + metric.Metric + " 中位数相对基准 " + metric.RelativeDeltaText + "。",
+                    SuppressCoreJudgement = true,
+                    SuppressAiAnalysis = true,
+                    DetailSections = new List<ReportChartDetailSection>
+                    {
+                        CreateDetailSection(
+                            "指标拆解",
+                            "仅比较基准设备和对比设备共有且样本充足的同名指标。",
+                            CreateDetailItem("设备", metric.MachineName, metric.AccentBrush),
+                            CreateDetailItem("类别", metric.Category, metric.AccentBrush),
+                            CreateDetailItem("基准中位数", metric.BaselineMedianText, CreateBrush("#64748B")),
+                            CreateDetailItem("对比中位数", metric.CompareMedianText, metric.AccentBrush),
+                            CreateDetailItem("中位差", metric.DeltaText, metric.AccentBrush),
+                            CreateDetailItem("相对差异", metric.RelativeDeltaText, metric.AccentBrush))
+                    }
+                };
+            }
+
+            var quality = item as ProcessMachineComparisonDataQualityItem;
+            if (quality != null)
+            {
+                return new ReportChartDataPoint
+                {
+                    Label = B2BReportScopeText,
+                    DetailTitle = "数据质量 · " + quality.Message,
+                    Summary = quality.Detail,
+                    SuppressCoreJudgement = true,
+                    SuppressAiAnalysis = true,
+                    DetailSections = new List<ReportChartDetailSection>
+                    {
+                        CreateDetailSection(
+                            "质量提示",
+                            "缺数据只作为数据质量问题呈现，不直接判定为设备异常。",
+                            CreateDetailItem("设备", quality.MachineName, quality.AccentBrush),
+                            CreateDetailItem("提示", quality.Message, quality.AccentBrush),
+                            CreateDetailItem("说明", quality.Detail, quality.AccentBrush))
+                    }
+                };
+            }
+
+            return BuildB2BComparisonCardDataPoint("overview");
+        }
+
+        private DataTable BuildB2BComparisonOverviewTable()
+        {
+            var table = new DataTable();
+            table.Columns.Add("设备");
+            table.Columns.Add("角色");
+            table.Columns.Add("状态");
+            table.Columns.Add("有效SN");
+            table.Columns.Add("有效日期");
+            table.Columns.Add("曲线文件");
+            table.Columns.Add("关注率");
+
+            foreach (var item in B2BComparisonMachineItems)
+            {
+                table.Rows.Add(
+                    item.MachineName,
+                    item.RoleText,
+                    item.StatusText,
+                    item.UniqueSnText,
+                    item.ActiveDateText,
+                    item.PressureCurveText,
+                    item.ConcernRateText);
+            }
+
+            return table;
         }
 
         private ReportChartDataPoint BuildB2BDashboardCardDataPoint(string tag)
@@ -5073,6 +5382,538 @@ namespace EW_Assistant.Views.Processes
                 _ = RunProcessAiInsightsThenFullReportAsync(payload, runVersion);
         }
 
+        private async Task RunB2BMachineComparisonPreviewAndAiAsync()
+        {
+            var runVersion = ++_processAnalysisRunVersion;
+            IsLoadingProcessData = false;
+            IsGeneratingProcessAnalysis = false;
+            IsGeneratingSmallAiConclusions = false;
+
+            IReadOnlyList<DateTime> dates;
+            IReadOnlyList<ProcessMachineComparisonSlot> slots;
+            try
+            {
+                if (!TryPrepareB2BMachineComparisonRun(out dates, out slots))
+                    return;
+            }
+            catch (Exception ex)
+            {
+                if (runVersion == _processAnalysisRunVersion)
+                {
+                    ProcessAnalysisStatusText = "准备多设备对比失败：" + ex.Message;
+                    MainWindow.PostProgramInfo("准备多设备对比失败：" + ex.Message, "error");
+                }
+                return;
+            }
+
+            var dataConfig = _currentDataConfig;
+            var processName = CurrentProcessName;
+            var rangeText = GetEffectiveRangeText();
+            ProcessAnalysisPayload payload = null;
+
+            AiConclusionSummary = string.Empty;
+            ClearB2BReportDashboard();
+            ProcessModelingStageText = "正在读取多设备样本、准备日期并集";
+            IsLoadingProcessData = true;
+            ProcessAnalysisStatusText = "正在生成 B2B 多设备对比看板...";
+
+            try
+            {
+                var buildStartedAt = DateTime.UtcNow;
+                var payloadTask = Task.Run(() =>
+                    _processAnalysisPayloadService.BuildMachineComparisonPayload(
+                        dataConfig,
+                        dates,
+                        slots,
+                        processName,
+                        rangeText));
+
+                await AdvanceProcessModelingStageAsync(runVersion, 650, "正在按设备对齐 SN 与压力曲线特征");
+                await AdvanceProcessModelingStageAsync(runVersion, 760, "正在计算设备间关注率和指标差异");
+                payload = await payloadTask;
+
+                if (runVersion != _processAnalysisRunVersion)
+                    return;
+
+                ProcessModelingStageText = "正在生成多设备对比看板";
+                await EnsureMinimumDashboardBuildDurationAsync(runVersion, buildStartedAt, MinimumDashboardBuildMilliseconds);
+                if (runVersion != _processAnalysisRunVersion)
+                    return;
+
+                ApplyB2BMachineComparisonDashboard(payload);
+                var readableCount = CountReadableComparisonMachines(payload);
+                ProcessAnalysisStatusText = readableCount >= 2
+                    ? "多设备对比图表已生成：可读设备 " + FormatCount(readableCount) + " 台。"
+                    : "无法形成有效多设备对比：当前可读设备 " + FormatCount(readableCount) + " 台，请检查路径或日期范围。";
+                MainWindow.PostProgramInfo("B2B 多设备对比图表已生成。", readableCount >= 2 ? "ok" : "warn");
+            }
+            catch (Exception ex)
+            {
+                if (runVersion == _processAnalysisRunVersion)
+                {
+                    ProcessAnalysisStatusText = "生成多设备对比失败：" + ex.Message;
+                    MainWindow.PostProgramInfo("B2B 多设备对比生成失败：" + ex.Message, "error");
+                }
+                return;
+            }
+            finally
+            {
+                if (runVersion == _processAnalysisRunVersion)
+                    IsLoadingProcessData = false;
+            }
+
+            if (payload != null && runVersion == _processAnalysisRunVersion && CountReadableComparisonMachines(payload) >= 2)
+                _ = RunB2BMachineComparisonAiInsightAsync(payload, runVersion);
+        }
+
+        private bool TryPrepareB2BMachineComparisonRun(
+            out IReadOnlyList<DateTime> dates,
+            out IReadOnlyList<ProcessMachineComparisonSlot> slots)
+        {
+            dates = Array.Empty<DateTime>();
+            slots = Array.Empty<ProcessMachineComparisonSlot>();
+
+            if (string.IsNullOrWhiteSpace(_currentProcessCode))
+            {
+                ProcessAnalysisStatusText = "未选择分析任务。";
+                return false;
+            }
+
+            if (_currentAnalysisMode != ProcessAnalysisMode.MultiMachineComparison)
+            {
+                ProcessAnalysisStatusText = "当前不是多设备对比任务。";
+                return false;
+            }
+
+            if (!string.Equals(_currentProcessCode, "B2B", StringComparison.OrdinalIgnoreCase))
+            {
+                ProcessAnalysisStatusText = "当前工艺暂未接入多设备对比。";
+                return false;
+            }
+
+            if (!_hasConfirmedAnalysisData)
+            {
+                ProcessAnalysisStatusText = "请先确认多设备对比路径。";
+                return false;
+            }
+
+            LoadCurrentProcessDataConfig();
+            slots = BuildCurrentMachineComparisonSlots().ToList();
+            if (slots.Count < 2)
+            {
+                ProcessAnalysisStatusText = "请至少配置基准设备和 1 台对比设备。";
+                return false;
+            }
+
+            dates = GetComparisonQueryDatesForCurrentRange(slots);
+            if (dates.Count == 0)
+                dates = GetQueryDates();
+
+            return true;
+        }
+
+        private IEnumerable<ProcessMachineComparisonSlot> BuildCurrentMachineComparisonSlots()
+        {
+            if (_currentDataConfig == null)
+                yield break;
+
+            if (!string.IsNullOrWhiteSpace(_currentDataConfig.ComparisonBaseMachineRootPath))
+            {
+                yield return new ProcessMachineComparisonSlot
+                {
+                    SlotCode = "baseline",
+                    DisplayName = "基准设备",
+                    RootPath = _currentDataConfig.ComparisonBaseMachineRootPath,
+                    IsBaseline = true
+                };
+            }
+
+            if (!string.IsNullOrWhiteSpace(_currentDataConfig.ComparisonMachineARootPath))
+            {
+                yield return new ProcessMachineComparisonSlot
+                {
+                    SlotCode = "compare_a",
+                    DisplayName = "对比设备 A",
+                    RootPath = _currentDataConfig.ComparisonMachineARootPath
+                };
+            }
+
+            if (!string.IsNullOrWhiteSpace(_currentDataConfig.ComparisonMachineBRootPath))
+            {
+                yield return new ProcessMachineComparisonSlot
+                {
+                    SlotCode = "compare_b",
+                    DisplayName = "对比设备 B",
+                    RootPath = _currentDataConfig.ComparisonMachineBRootPath
+                };
+            }
+        }
+
+        private IReadOnlyList<DateTime> GetComparisonQueryDatesForCurrentRange(IEnumerable<ProcessMachineComparisonSlot> slots)
+        {
+            if (_currentRangeMode != ProcessAnalysisRangeMode.FullRange)
+                return GetQueryDates();
+
+            var dates = new SortedSet<DateTime>();
+            foreach (var slot in slots ?? Enumerable.Empty<ProcessMachineComparisonSlot>())
+            {
+                foreach (var date in DiscoverFullRangeDates(slot?.RootPath, _currentDataConfig?.DateDirectoryPattern))
+                    dates.Add(date.Date);
+            }
+
+            return dates.Count > 0 ? dates.Reverse().ToList() : GetQueryDates();
+        }
+
+        private void ApplyB2BMachineComparisonDashboard(ProcessAnalysisPayload payload)
+        {
+            var data = ResolveProcessData(payload);
+            if (payload == null || data == null)
+            {
+                ClearB2BReportDashboard();
+                return;
+            }
+
+            _lastB2BPayload = payload;
+            B2BReportScopeText = (CurrentProcessName ?? "B2B") + " 多设备对比 · " + GetEffectiveRangeText();
+            B2BReportGeneratedAtText = "生成时间 " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
+            BuildB2BComparisonMachineItems(data["machines"] as JArray);
+            BuildB2BComparisonRankingItems(data["comparison_overview"]?["ranking"] as JArray);
+            BuildB2BComparisonDailyTrendItems(data["daily_comparison"] as JArray);
+            BuildB2BComparisonJumpItems(data["machine_summaries"] as JArray);
+            BuildB2BComparisonMetricDifferenceItems(data["metric_differences"] as JArray);
+            BuildB2BComparisonDataQualityItems(data["data_quality_notes"] as JArray);
+
+            var topRanking = B2BComparisonRankingItems.FirstOrDefault();
+            var readableCount = B2BComparisonMachineItems.Count(x => string.Equals(x.StatusCode, "ready", StringComparison.OrdinalIgnoreCase));
+            if (readableCount < 2)
+            {
+                B2BComparisonHeadlineText = "可读设备不足";
+                B2BComparisonSubHeadlineText = "当前只有 " + FormatCount(readableCount) + " 台设备形成对齐样本，请优先检查路径、日期范围和数据完整性。";
+            }
+            else if (topRanking != null)
+            {
+                B2BComparisonHeadlineText = topRanking.MachineName + " 关注率最高";
+                B2BComparisonSubHeadlineText = "压力曲线关注率 "
+                    + topRanking.ConcernRateText
+                    + "，相对基准 "
+                    + topRanking.DeltaText
+                    + "。";
+            }
+            else
+            {
+                B2BComparisonHeadlineText = "多设备对比已完成";
+                B2BComparisonSubHeadlineText = "当前未形成明显排序差异，可继续查看设备卡片和指标差异。";
+            }
+
+            B2BComparisonAiInsight.Complete(BuildB2BMachineComparisonRuleInsightText(data));
+            HasB2BMachineComparisonDashboard = true;
+            OnPropertyChanged(nameof(CanGenerateProcessAnalysis));
+        }
+
+        private void BuildB2BComparisonMachineItems(JArray machines)
+        {
+            B2BComparisonMachineItems.Clear();
+            foreach (var item in (machines ?? new JArray()).OfType<JObject>())
+            {
+                var status = TokenText(item["data_status"]);
+                var concernRate = GetDouble(item["concern_curve_rate"]);
+                var brush = ResolveComparisonBrush(status, concernRate);
+                B2BComparisonMachineItems.Add(new ProcessMachineComparisonMachineItem
+                {
+                    SlotCode = TokenText(item["slot"]),
+                    MachineName = TokenText(item["display_name"]),
+                    RoleText = GetBool(item["is_baseline"]) ? "基准" : "对比",
+                    RootPathLabel = TokenText(item["root_path_label"]),
+                    StatusCode = status,
+                    StatusText = TokenText(item["data_status_text"]),
+                    UniqueSnText = FormatCount(GetInt(item["aligned_unique_sn"])),
+                    ActiveDateText = FormatCount(GetInt(item["active_date_count"])) + " 天",
+                    PressureCurveText = FormatCount(GetInt(item["pressure_curve_files"])),
+                    ConcernRateText = FormatPercent(concernRate),
+                    ConcernPercentValue = Math.Max(0, Math.Min(100, concernRate)),
+                    AccentBrush = brush,
+                    BackgroundBrush = string.Equals(status, "ready", StringComparison.OrdinalIgnoreCase) ? CreateBrush("#F8FAFC") : CreateBrush("#FFF7ED"),
+                    BorderBrush = string.Equals(status, "ready", StringComparison.OrdinalIgnoreCase) ? CreateBrush("#DDE5EE") : CreateBrush("#FDBA74")
+                });
+            }
+        }
+
+        private void BuildB2BComparisonRankingItems(JArray ranking)
+        {
+            B2BComparisonRankingItems.Clear();
+            var index = 1;
+            foreach (var item in (ranking ?? new JArray()).OfType<JObject>())
+            {
+                var rate = GetDouble(item["concern_curve_rate"]);
+                var delta = GetDouble(item["concern_rate_delta_to_baseline"]);
+                var status = TokenText(item["data_status"]);
+                B2BComparisonRankingItems.Add(new ProcessMachineComparisonRankingItem
+                {
+                    RankText = index.ToString(CultureInfo.InvariantCulture),
+                    SlotCode = TokenText(item["slot"]),
+                    MachineName = TokenText(item["display_name"]),
+                    ConcernRateText = FormatPercent(rate),
+                    DeltaText = FormatSignedPercent(delta),
+                    PressureCurveText = FormatCount(GetInt(item["pressure_curve_files"])),
+                    IsBaseline = GetBool(item["is_baseline"]),
+                    StatusText = status,
+                    BarValue = Math.Max(0, Math.Min(100, rate)),
+                    AccentBrush = ResolveComparisonBrush(status, rate)
+                });
+                index++;
+            }
+        }
+
+        private void BuildB2BComparisonDailyTrendItems(JArray dailyComparison)
+        {
+            B2BComparisonDailyTrendItems.Clear();
+            var rows = (dailyComparison ?? new JArray()).OfType<JObject>()
+                .OrderByDescending(x => TokenText(x["date"]), StringComparer.OrdinalIgnoreCase)
+                .Take(9)
+                .OrderBy(x => TokenText(x["date"]), StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            foreach (var row in rows)
+            {
+                var dateText = TokenText(row["date"]);
+                foreach (var machine in (row["machines"] as JArray ?? new JArray()).OfType<JObject>())
+                {
+                    var hasData = GetBool(machine["has_data"]);
+                    var rate = GetDouble(machine["concern_curve_rate"]);
+                    B2BComparisonDailyTrendItems.Add(new ProcessMachineComparisonDailyTrendItem
+                    {
+                        DateText = dateText,
+                        MachineName = TokenText(machine["display_name"]),
+                        HasData = hasData,
+                        ConcernRateText = hasData ? FormatPercent(rate) : "缺数据",
+                        ConcernPercentValue = hasData ? Math.Max(0, Math.Min(100, rate)) : 0,
+                        SampleText = hasData
+                            ? FormatCount(GetInt(machine["matched_unique_sn"])) + " SN / " + FormatCount(GetInt(machine["pressure_curve_files"])) + " 曲线"
+                            : "该日期无样本",
+                        AccentBrush = hasData ? ResolveRecentTrendBrush(rate) : CreateBrush("#94A3B8")
+                    });
+                }
+            }
+        }
+
+        private void BuildB2BComparisonJumpItems(JArray summaries)
+        {
+            B2BComparisonJumpItems.Clear();
+            foreach (var summary in (summaries ?? new JArray()).OfType<JObject>())
+            {
+                var jumps = summary["jump_type_counts"] as JObject;
+                var normal = GetObjectCount(jumps, "正常跳变");
+                var abnormal = GetObjectCount(jumps, "异常跳变");
+                var missing = GetObjectCount(jumps, "未出现有效跳变");
+                var total = Math.Max(0, normal + abnormal + missing);
+                var concern = abnormal + missing;
+                B2BComparisonJumpItems.Add(new ProcessMachineComparisonJumpItem
+                {
+                    MachineName = TokenText(summary["display_name"]),
+                    NormalText = FormatCount(normal),
+                    ConcernText = FormatCount(concern),
+                    MissingText = FormatCount(missing),
+                    ConcernRateText = FormatPercent(CalculatePercent(concern, total)),
+                    ConcernPercentValue = CalculatePercent(concern, total),
+                    AccentBrush = ResolveRecentTrendBrush(CalculatePercent(concern, total))
+                });
+            }
+        }
+
+        private void BuildB2BComparisonMetricDifferenceItems(JArray differences)
+        {
+            B2BComparisonMetricDifferenceItems.Clear();
+            foreach (var item in (differences ?? new JArray()).OfType<JObject>().Take(12))
+            {
+                var relative = GetDouble(item["relative_delta_percent"]);
+                B2BComparisonMetricDifferenceItems.Add(new ProcessMachineComparisonMetricDifferenceItem
+                {
+                    MachineName = TokenText(item["machine_name"]),
+                    Metric = ShortMetricName(TokenText(item["metric"])),
+                    Category = TokenText(item["category"]),
+                    BaselineMedianText = FormatCompactNumber(GetDouble(item["baseline_median"])),
+                    CompareMedianText = FormatCompactNumber(GetDouble(item["compare_median"])),
+                    DeltaText = FormatSignedNumber(GetDouble(item["median_delta"])),
+                    RelativeDeltaText = FormatSignedPercent(relative),
+                    SeverityValue = Math.Min(100, Math.Abs(relative)),
+                    AccentBrush = Math.Abs(relative) >= 10 ? CreateBrush("#DC2626") : Math.Abs(relative) >= 5 ? CreateBrush("#F59E0B") : CreateBrush("#10B981")
+                });
+            }
+        }
+
+        private void BuildB2BComparisonDataQualityItems(JArray notes)
+        {
+            B2BComparisonDataQualityItems.Clear();
+            foreach (var item in (notes ?? new JArray()).OfType<JObject>())
+            {
+                B2BComparisonDataQualityItems.Add(new ProcessMachineComparisonDataQualityItem
+                {
+                    MachineName = TokenText(item["display_name"]),
+                    Message = TokenText(item["message"]),
+                    Detail = TokenText(item["detail"]),
+                    AccentBrush = CreateBrush("#F59E0B")
+                });
+            }
+        }
+
+        private async Task RunB2BMachineComparisonAiInsightAsync(ProcessAnalysisPayload payload, int runVersion)
+        {
+            if (payload == null || runVersion != _processAnalysisRunVersion)
+                return;
+
+            var cfg = ConfigService.Current;
+            if (cfg == null || string.IsNullOrWhiteSpace(cfg.URL) || string.IsNullOrWhiteSpace(cfg.ProcessAnalysisKey))
+            {
+                UpdateModuleAiInsight(runVersion, B2BComparisonAiInsight, x => x.Complete(
+                    BuildB2BMachineComparisonRuleInsightText(ResolveProcessData(payload))
+                    + Environment.NewLine
+                    + Environment.NewLine
+                    + "AI待配置：请先在设置页填写 API URL 与 ProcessAnalysis Key。"));
+                return;
+            }
+
+            UpdateModuleAiInsight(runVersion, B2BComparisonAiInsight, x => x.Start());
+            try
+            {
+                var processTask = BuildB2BMachineComparisonAiTask();
+                var processDataJson = BuildB2BMachineComparisonAiDataJson(payload);
+                var trace = _processAnalysisQaLogService.Start(
+                    "comparison_insight",
+                    "B2B 多设备对比洞察",
+                    runVersion,
+                    processTask,
+                    processDataJson);
+
+                string markdown;
+                try
+                {
+                    markdown = await _processAnalysisWorkflowClient.GenerateInsightTextAsync(
+                        processTask,
+                        processDataJson);
+                }
+                catch (Exception ex)
+                {
+                    trace.Fail(ex);
+                    throw;
+                }
+
+                if (runVersion != _processAnalysisRunVersion)
+                    return;
+
+                var cleaned = NormalizeOverallAiInsightText(markdown);
+                trace.Complete(markdown, cleaned);
+                UpdateModuleAiInsight(runVersion, B2BComparisonAiInsight, x => x.Complete(cleaned));
+            }
+            catch (Exception ex)
+            {
+                var fallback = BuildB2BMachineComparisonRuleInsightText(ResolveProcessData(payload))
+                    + Environment.NewLine
+                    + Environment.NewLine
+                    + "AI分析失败：" + TrimExceptionMessage(ex.Message);
+                UpdateModuleAiInsight(runVersion, B2BComparisonAiInsight, x => x.Complete(fallback));
+            }
+        }
+
+        private static string BuildB2BMachineComparisonAiTask()
+        {
+            return "你是现场工艺分析专家。请只基于 PROCESS_DATA_JSON 的 B2B 多设备对比事实包输出短洞察，不要写完整报告，不要输出标题，不要新增缺少数据支持的根因。"
+                + "优先比较设备间差异、相对基准的压力曲线关注率变化、关键过程指标差异和数据质量缺口。"
+                + "缺数据只能作为数据质量问题，不要写成设备异常。"
+                + DataBoundaryPromptClause
+                + "输出 3-5 条短 bullet，总字数控制在 260 字以内。";
+        }
+
+        private string BuildB2BMachineComparisonAiDataJson(ProcessAnalysisPayload payload)
+        {
+            var data = ResolveProcessData(payload);
+            var json = new JObject
+            {
+                ["schema_version"] = "b2b_machine_comparison_ai_v1",
+                ["context"] = new JObject
+                {
+                    ["scope"] = B2BReportScopeText,
+                    ["date_range"] = GetEffectiveRangeText(),
+                    ["date_policy"] = "union"
+                },
+                ["machines"] = CloneToken(data?["machines"]),
+                ["comparison_overview"] = CloneToken(data?["comparison_overview"]),
+                ["daily_comparison"] = new JArray((data?["daily_comparison"] as JArray ?? new JArray())
+                    .OfType<JObject>()
+                    .OrderByDescending(x => TokenText(x["date"]), StringComparer.OrdinalIgnoreCase)
+                    .Take(9)
+                    .OrderBy(x => TokenText(x["date"]), StringComparer.OrdinalIgnoreCase)
+                    .Select(x => x.DeepClone())),
+                ["metric_differences"] = new JArray((data?["metric_differences"] as JArray ?? new JArray())
+                    .OfType<JObject>()
+                    .Take(10)
+                    .Select(x => x.DeepClone())),
+                ["data_quality_notes"] = CloneToken(data?["data_quality_notes"])
+            };
+
+            return ToDifyInputJson(json);
+        }
+
+        private static JToken CloneToken(JToken token)
+        {
+            return token == null ? new JArray() : token.DeepClone();
+        }
+
+        private string BuildB2BMachineComparisonRuleInsightText(JObject data)
+        {
+            var lines = new List<string>();
+            var top = B2BComparisonRankingItems.FirstOrDefault();
+            var readableCount = B2BComparisonMachineItems.Count(x => string.Equals(x.StatusCode, "ready", StringComparison.OrdinalIgnoreCase));
+            if (readableCount < 2)
+            {
+                lines.Add("- 当前可读设备不足 2 台，先检查路径、日期范围和出站/压力曲线文件完整性。");
+            }
+            else if (top != null)
+            {
+                lines.Add("- " + top.MachineName + " 当前压力曲线关注率最高，为 " + top.ConcernRateText + "，相对基准 " + top.DeltaText + "。");
+            }
+
+            var metric = B2BComparisonMetricDifferenceItems.FirstOrDefault();
+            if (metric != null)
+            {
+                lines.Add("- 共有指标差异优先看 " + metric.MachineName + " 的 " + metric.Metric + "，中位数相对基准 " + metric.RelativeDeltaText + "。");
+            }
+            else
+            {
+                lines.Add("- 当前未形成样本充足的共有过程指标差异，指标层面对比需要更多同名字段有效样本。");
+            }
+
+            if (B2BComparisonDataQualityItems.Count > 0)
+                lines.Add("- 数据质量提示 " + FormatCount(B2BComparisonDataQualityItems.Count) + " 项，缺数据只作为口径提醒，不直接判定设备异常。");
+
+            if (lines.Count == 0)
+                lines.Add("- 多设备对比已完成，当前未形成突出差异，可把本轮结果作为后续基线。");
+
+            return string.Join(Environment.NewLine, lines);
+        }
+
+        private int CountReadableComparisonMachines(ProcessAnalysisPayload payload)
+        {
+            var data = ResolveProcessData(payload);
+            return (data?["machines"] as JArray ?? new JArray())
+                .OfType<JObject>()
+                .Count(x => string.Equals(TokenText(x["data_status"]), "ready", StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static Brush ResolveComparisonBrush(string statusCode, double concernRate)
+        {
+            if (!string.Equals(statusCode, "ready", StringComparison.OrdinalIgnoreCase))
+                return CreateBrush("#F59E0B");
+
+            if (concernRate >= 20)
+                return CreateBrush("#DC2626");
+
+            if (concernRate >= 10)
+                return CreateBrush("#F59E0B");
+
+            return CreateBrush("#10B981");
+        }
+
         private async Task AdvanceProcessModelingStageAsync(int runVersion, int delayMilliseconds, string stageText)
         {
             await Task.Delay(Math.Max(0, delayMilliseconds));
@@ -6482,7 +7323,10 @@ namespace EW_Assistant.Views.Processes
             if (IsLoadingProcessData || IsGeneratingProcessAnalysis || IsGeneratingSmallAiConclusions)
                 return;
 
-            await RunProcessDataPreviewAndAutoAiAsync();
+            if (_currentAnalysisMode == ProcessAnalysisMode.MultiMachineComparison)
+                await RunB2BMachineComparisonPreviewAndAiAsync();
+            else
+                await RunProcessDataPreviewAndAutoAiAsync();
         }
 
         private async void GenerateFullAiReportButton_Click(object sender, RoutedEventArgs e)
@@ -6814,6 +7658,11 @@ namespace EW_Assistant.Views.Processes
                 return Array.Empty<DateTime>();
 
             var rootPath = GetSelectedVariantRootPath();
+            return DiscoverFullRangeDates(rootPath, _currentDataConfig.DateDirectoryPattern);
+        }
+
+        private static IReadOnlyList<DateTime> DiscoverFullRangeDates(string rootPath, string dateDirectoryPattern = null)
+        {
             if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath))
                 return Array.Empty<DateTime>();
 
@@ -6823,7 +7672,7 @@ namespace EW_Assistant.Views.Processes
                 foreach (var directory in Directory.EnumerateDirectories(rootPath, "*", SearchOption.TopDirectoryOnly))
                 {
                     DateTime date;
-                    if (TryParseDateFromText(Path.GetFileName(directory), out date))
+                    if (TryParseDateDirectoryName(Path.GetFileName(directory), dateDirectoryPattern, out date))
                         dates.Add(date.Date);
                 }
             }
@@ -6833,6 +7682,21 @@ namespace EW_Assistant.Views.Processes
             }
 
             return dates.Reverse().ToList();
+        }
+
+        private static bool TryParseDateDirectoryName(string text, string dateDirectoryPattern, out DateTime date)
+        {
+            date = DateTime.MinValue;
+            var directoryName = (text ?? string.Empty).Trim();
+            var pattern = (dateDirectoryPattern ?? string.Empty).Trim();
+            if (!string.IsNullOrWhiteSpace(directoryName)
+                && !string.IsNullOrWhiteSpace(pattern)
+                && DateTime.TryParseExact(directoryName, pattern, CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
+            {
+                return true;
+            }
+
+            return TryParseDateFromText(directoryName, out date);
         }
 
         private static bool TryParseDateFromText(string text, out DateTime date)
@@ -7187,9 +8051,40 @@ namespace EW_Assistant.Views.Processes
                 : 0;
         }
 
+        private static bool GetBool(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null)
+                return false;
+
+            if (token.Type == JTokenType.Boolean)
+                return token.Value<bool>();
+
+            bool value;
+            return bool.TryParse(TokenText(token), out value) && value;
+        }
+
         private static string FormatCount(int value)
         {
             return Math.Max(0, value).ToString("N0", CultureInfo.InvariantCulture);
+        }
+
+        private static string FormatCompactNumber(double value)
+        {
+            return Math.Abs(value - Math.Round(value)) < 0.0001
+                ? Math.Round(value).ToString("0", CultureInfo.InvariantCulture)
+                : value.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+
+        private static string FormatSignedNumber(double value)
+        {
+            var prefix = value > 0 ? "+" : string.Empty;
+            return prefix + FormatCompactNumber(value);
+        }
+
+        private static string FormatSignedPercent(double value)
+        {
+            var prefix = value > 0 ? "+" : string.Empty;
+            return prefix + value.ToString("0.#", CultureInfo.InvariantCulture) + "%";
         }
 
         private static string FormatDateCoverage(int activeDates, int requestedDates)
@@ -7738,6 +8633,81 @@ namespace EW_Assistant.Views.Processes
     public sealed class ProcessDashboardInsightItem
     {
         public string Title { get; set; } = string.Empty;
+        public string Detail { get; set; } = string.Empty;
+        public Brush AccentBrush { get; set; } = Brushes.Transparent;
+    }
+
+    public sealed class ProcessMachineComparisonMachineItem
+    {
+        public string SlotCode { get; set; } = string.Empty;
+        public string MachineName { get; set; } = string.Empty;
+        public string RoleText { get; set; } = string.Empty;
+        public string RootPathLabel { get; set; } = string.Empty;
+        public string StatusCode { get; set; } = string.Empty;
+        public string StatusText { get; set; } = string.Empty;
+        public string UniqueSnText { get; set; } = string.Empty;
+        public string ActiveDateText { get; set; } = string.Empty;
+        public string PressureCurveText { get; set; } = string.Empty;
+        public string ConcernRateText { get; set; } = string.Empty;
+        public double ConcernPercentValue { get; set; }
+        public Brush AccentBrush { get; set; } = Brushes.Transparent;
+        public Brush BackgroundBrush { get; set; } = Brushes.White;
+        public Brush BorderBrush { get; set; } = Brushes.Transparent;
+    }
+
+    public sealed class ProcessMachineComparisonRankingItem
+    {
+        public string RankText { get; set; } = string.Empty;
+        public string SlotCode { get; set; } = string.Empty;
+        public string MachineName { get; set; } = string.Empty;
+        public string ConcernRateText { get; set; } = string.Empty;
+        public string DeltaText { get; set; } = string.Empty;
+        public string PressureCurveText { get; set; } = string.Empty;
+        public bool IsBaseline { get; set; }
+        public string StatusText { get; set; } = string.Empty;
+        public double BarValue { get; set; }
+        public Brush AccentBrush { get; set; } = Brushes.Transparent;
+    }
+
+    public sealed class ProcessMachineComparisonDailyTrendItem
+    {
+        public string DateText { get; set; } = string.Empty;
+        public string MachineName { get; set; } = string.Empty;
+        public bool HasData { get; set; }
+        public string ConcernRateText { get; set; } = string.Empty;
+        public double ConcernPercentValue { get; set; }
+        public string SampleText { get; set; } = string.Empty;
+        public Brush AccentBrush { get; set; } = Brushes.Transparent;
+    }
+
+    public sealed class ProcessMachineComparisonJumpItem
+    {
+        public string MachineName { get; set; } = string.Empty;
+        public string NormalText { get; set; } = string.Empty;
+        public string ConcernText { get; set; } = string.Empty;
+        public string MissingText { get; set; } = string.Empty;
+        public string ConcernRateText { get; set; } = string.Empty;
+        public double ConcernPercentValue { get; set; }
+        public Brush AccentBrush { get; set; } = Brushes.Transparent;
+    }
+
+    public sealed class ProcessMachineComparisonMetricDifferenceItem
+    {
+        public string MachineName { get; set; } = string.Empty;
+        public string Metric { get; set; } = string.Empty;
+        public string Category { get; set; } = string.Empty;
+        public string BaselineMedianText { get; set; } = string.Empty;
+        public string CompareMedianText { get; set; } = string.Empty;
+        public string DeltaText { get; set; } = string.Empty;
+        public string RelativeDeltaText { get; set; } = string.Empty;
+        public double SeverityValue { get; set; }
+        public Brush AccentBrush { get; set; } = Brushes.Transparent;
+    }
+
+    public sealed class ProcessMachineComparisonDataQualityItem
+    {
+        public string MachineName { get; set; } = string.Empty;
+        public string Message { get; set; } = string.Empty;
         public string Detail { get; set; } = string.Empty;
         public Brush AccentBrush { get; set; } = Brushes.Transparent;
     }

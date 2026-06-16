@@ -65,6 +65,9 @@ namespace EW_Assistant.Services.Processes
                 copy.DataRootPath = (copy.DataRootPath ?? string.Empty).Trim();
                 copy.LgDataRootPath = (copy.LgDataRootPath ?? string.Empty).Trim();
                 copy.SmDataRootPath = (copy.SmDataRootPath ?? string.Empty).Trim();
+                copy.ComparisonBaseMachineRootPath = (copy.ComparisonBaseMachineRootPath ?? string.Empty).Trim();
+                copy.ComparisonMachineARootPath = (copy.ComparisonMachineARootPath ?? string.Empty).Trim();
+                copy.ComparisonMachineBRootPath = (copy.ComparisonMachineBRootPath ?? string.Empty).Trim();
                 copy.DateDirectoryPattern = NormalizeDateDirectoryPattern(copy.DateDirectoryPattern);
                 copy.OutputDataRelativePath = NormalizeOutputDataRelativePath(copy.OutputDataRelativePath);
                 copy.PressureCurveDataRelativePath = NormalizePressureCurveDataRelativePath(copy.PressureCurveDataRelativePath);
@@ -150,6 +153,9 @@ namespace EW_Assistant.Services.Processes
                 item.DataRootPath = (item.DataRootPath ?? string.Empty).Trim();
                 item.LgDataRootPath = (item.LgDataRootPath ?? string.Empty).Trim();
                 item.SmDataRootPath = (item.SmDataRootPath ?? string.Empty).Trim();
+                item.ComparisonBaseMachineRootPath = (item.ComparisonBaseMachineRootPath ?? string.Empty).Trim();
+                item.ComparisonMachineARootPath = (item.ComparisonMachineARootPath ?? string.Empty).Trim();
+                item.ComparisonMachineBRootPath = (item.ComparisonMachineBRootPath ?? string.Empty).Trim();
                 item.DateDirectoryPattern = NormalizeDateDirectoryPattern(item.DateDirectoryPattern);
                 item.OutputDataRelativePath = NormalizeOutputDataRelativePath(item.OutputDataRelativePath);
                 item.PressureCurveDataRelativePath = NormalizePressureCurveDataRelativePath(item.PressureCurveDataRelativePath);

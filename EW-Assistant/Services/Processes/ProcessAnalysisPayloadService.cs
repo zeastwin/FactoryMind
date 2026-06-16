@@ -192,6 +192,562 @@ namespace EW_Assistant.Services.Processes
             };
         }
 
+        public ProcessAnalysisPayload BuildMachineComparisonPayload(
+            ProcessDataSourceConfig config,
+            IEnumerable<DateTime> queryDates,
+            IEnumerable<ProcessMachineComparisonSlot> machineSlots,
+            string processName,
+            string dateRangeText)
+        {
+            var dates = NormalizeDates(queryDates);
+            var rangeText = !string.IsNullOrWhiteSpace(dateRangeText)
+                ? dateRangeText
+                : FormatDateRange(dates);
+            var slots = NormalizeMachineComparisonSlots(machineSlots).ToList();
+            var machineResults = slots
+                .Select(slot => BuildMachineComparisonResult(config, dates, slot, processName, rangeText))
+                .ToList();
+
+            var machines = BuildMachineComparisonMachinesJson(machineResults);
+            var machineSummaries = BuildMachineComparisonSummariesJson(machineResults);
+            var dailyComparison = BuildDailyMachineComparisonJson(dates, machineResults);
+            var metricDifferences = BuildMetricDifferencesJson(machineResults);
+            var dataQualityNotes = BuildMachineComparisonDataQualityNotes(machineResults, metricDifferences);
+            var overview = BuildMachineComparisonOverviewJson(machineResults, metricDifferences, dataQualityNotes);
+            var data = new JObject
+            {
+                ["schema_version"] = "b2b_machine_comparison_v1",
+                ["process"] = string.IsNullOrWhiteSpace(processName) ? "B2B" : processName,
+                ["analysis_mode"] = "multi_machine_comparison",
+                ["data_scope"] = new JObject
+                {
+                    ["date_range"] = new JObject
+                    {
+                        ["start"] = dates.Count == 0 ? string.Empty : dates.First().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        ["end"] = dates.Count == 0 ? string.Empty : dates.Last().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        ["label"] = rangeText
+                    },
+                    ["source"] = "local_preprocessed",
+                    ["date_policy"] = "union"
+                },
+                ["input_notes"] = new JArray(
+                    "每台设备内部仍按出站数据与压力曲线均存在的SN样本建模。",
+                    "不同设备之间不按SN互相匹配；本报告比较设备级过程表现。",
+                    "日期口径采用并集，某设备某日缺数据只作为数据质量提示，不直接判定为设备异常。"),
+                ["machines"] = machines,
+                ["machine_summaries"] = machineSummaries,
+                ["comparison_overview"] = overview,
+                ["daily_comparison"] = dailyComparison,
+                ["metric_differences"] = metricDifferences,
+                ["data_quality_notes"] = dataQualityNotes
+            };
+
+            return new ProcessAnalysisPayload
+            {
+                ProcessTask = BuildMachineComparisonProcessTask(rangeText, machineResults),
+                ProcessDataJson = data.ToString(Formatting.None),
+                ProcessData = data,
+                OutboundRecordCount = machineResults.Sum(x => x.Payload?.OutboundRecordCount ?? 0),
+                PressureCurveFileCount = machineResults.Sum(x => x.Payload?.PressureCurveFileCount ?? 0),
+                ProcessMetricStatCount = metricDifferences.Count
+            };
+        }
+
+        private MachineComparisonBuildResult BuildMachineComparisonResult(
+            ProcessDataSourceConfig sourceConfig,
+            IReadOnlyList<DateTime> dates,
+            ProcessMachineComparisonSlot slot,
+            string processName,
+            string rangeText)
+        {
+            var result = new MachineComparisonBuildResult { Slot = slot ?? new ProcessMachineComparisonSlot() };
+            try
+            {
+                if (string.IsNullOrWhiteSpace(result.Slot.RootPath))
+                {
+                    result.StatusCode = "missing_path";
+                    result.StatusText = "未配置路径";
+                    return result;
+                }
+
+                if (!Directory.Exists(result.Slot.RootPath))
+                {
+                    result.StatusCode = "path_not_found";
+                    result.StatusText = "路径不可访问";
+                    return result;
+                }
+
+                var config = (sourceConfig ?? new ProcessDataSourceConfig()).Clone();
+                config.LgDataRootPath = result.Slot.RootPath;
+                config.SmDataRootPath = result.Slot.RootPath;
+                result.Payload = BuildPayload(config, dates, "LG", processName, rangeText);
+                result.StatusCode = result.Payload != null && result.Payload.PressureCurveFileCount > 0 && result.Payload.OutboundRecordCount > 0
+                    ? "ready"
+                    : "no_aligned_samples";
+                result.StatusText = string.Equals(result.StatusCode, "ready", StringComparison.Ordinal)
+                    ? "可对比"
+                    : "无对齐样本";
+                return result;
+            }
+            catch (Exception ex)
+            {
+                result.StatusCode = "build_failed";
+                result.StatusText = "建模失败";
+                result.Error = ex.Message;
+                return result;
+            }
+        }
+
+        private static IEnumerable<ProcessMachineComparisonSlot> NormalizeMachineComparisonSlots(IEnumerable<ProcessMachineComparisonSlot> slots)
+        {
+            foreach (var slot in slots ?? Enumerable.Empty<ProcessMachineComparisonSlot>())
+            {
+                if (slot == null)
+                    continue;
+
+                var code = string.IsNullOrWhiteSpace(slot.SlotCode) ? "machine" : slot.SlotCode.Trim();
+                yield return new ProcessMachineComparisonSlot
+                {
+                    SlotCode = code,
+                    DisplayName = string.IsNullOrWhiteSpace(slot.DisplayName) ? code : slot.DisplayName.Trim(),
+                    RootPath = (slot.RootPath ?? string.Empty).Trim(),
+                    IsBaseline = slot.IsBaseline
+                };
+            }
+        }
+
+        private static JArray BuildMachineComparisonMachinesJson(IReadOnlyList<MachineComparisonBuildResult> results)
+        {
+            var array = new JArray();
+            foreach (var item in results ?? Array.Empty<MachineComparisonBuildResult>())
+            {
+                var summary = ExtractMachineSummary(item);
+                array.Add(new JObject
+                {
+                    ["slot"] = item.Slot.SlotCode,
+                    ["display_name"] = item.Slot.DisplayName,
+                    ["is_baseline"] = item.Slot.IsBaseline,
+                    ["root_path_label"] = BuildPathLabel(item.Slot.RootPath),
+                    ["data_status"] = item.StatusCode,
+                    ["data_status_text"] = item.StatusText,
+                    ["error"] = item.Error ?? string.Empty,
+                    ["aligned_unique_sn"] = summary.AlignedUniqueSn,
+                    ["active_date_count"] = summary.ActiveDateCount,
+                    ["pressure_curve_files"] = summary.PressureCurveFiles,
+                    ["concern_curve_rate"] = ToNumberToken(summary.ConcernCurveRate)
+                });
+            }
+
+            return array;
+        }
+
+        private static JArray BuildMachineComparisonSummariesJson(IReadOnlyList<MachineComparisonBuildResult> results)
+        {
+            var array = new JArray();
+            foreach (var item in results ?? Array.Empty<MachineComparisonBuildResult>())
+            {
+                var summary = ExtractMachineSummary(item);
+                array.Add(new JObject
+                {
+                    ["slot"] = item.Slot.SlotCode,
+                    ["display_name"] = item.Slot.DisplayName,
+                    ["is_baseline"] = item.Slot.IsBaseline,
+                    ["data_status"] = item.StatusCode,
+                    ["data_status_text"] = item.StatusText,
+                    ["sample_situation"] = CloneObject(item.Payload?.ProcessData?["data_overview"]?["sample_situation"]),
+                    ["period_summary"] = CloneObject(item.Payload?.ProcessData?["period_summary"]),
+                    ["recent_window"] = CloneObject(item.Payload?.ProcessData?["recent_window"]),
+                    ["jump_type_counts"] = CloneObject(item.Payload?.ProcessData?["pressure_curve_statistics"]?["jump_type_counts"]),
+                    ["top_metrics"] = CloneTopMetrics(item.Payload?.ProcessData?["process_metric_statistics"] as JArray, 8),
+                    ["summary_values"] = new JObject
+                    {
+                        ["aligned_unique_sn"] = summary.AlignedUniqueSn,
+                        ["active_date_count"] = summary.ActiveDateCount,
+                        ["pressure_curve_files"] = summary.PressureCurveFiles,
+                        ["concern_curve_count"] = summary.ConcernCurveCount,
+                        ["concern_curve_rate"] = ToNumberToken(summary.ConcernCurveRate),
+                        ["abnormal_jump"] = summary.AbnormalJump,
+                        ["missing_effective_jump"] = summary.MissingEffectiveJump
+                    }
+                });
+            }
+
+            return array;
+        }
+
+        private static JObject BuildMachineComparisonOverviewJson(
+            IReadOnlyList<MachineComparisonBuildResult> results,
+            JArray metricDifferences,
+            JArray dataQualityNotes)
+        {
+            var baseline = (results ?? Array.Empty<MachineComparisonBuildResult>())
+                .FirstOrDefault(x => x?.Slot?.IsBaseline == true)
+                ?? (results ?? Array.Empty<MachineComparisonBuildResult>()).FirstOrDefault();
+            var baselineSummary = ExtractMachineSummary(baseline);
+            var ranking = new JArray();
+            foreach (var item in (results ?? Array.Empty<MachineComparisonBuildResult>())
+                .Where(x => x != null)
+                .OrderByDescending(x => ExtractMachineSummary(x).ConcernCurveRate)
+                .ThenByDescending(x => ExtractMachineSummary(x).AbnormalJump + ExtractMachineSummary(x).MissingEffectiveJump))
+            {
+                var summary = ExtractMachineSummary(item);
+                ranking.Add(new JObject
+                {
+                    ["slot"] = item.Slot.SlotCode,
+                    ["display_name"] = item.Slot.DisplayName,
+                    ["is_baseline"] = item.Slot.IsBaseline,
+                    ["concern_curve_rate"] = ToNumberToken(summary.ConcernCurveRate),
+                    ["concern_rate_delta_to_baseline"] = ToNumberToken(summary.ConcernCurveRate - baselineSummary.ConcernCurveRate),
+                    ["abnormal_jump_delta_to_baseline"] = summary.AbnormalJump - baselineSummary.AbnormalJump,
+                    ["pressure_curve_files"] = summary.PressureCurveFiles,
+                    ["data_status"] = item.StatusCode
+                });
+            }
+
+            var readableCount = (results ?? Array.Empty<MachineComparisonBuildResult>())
+                .Count(x => string.Equals(x?.StatusCode, "ready", StringComparison.Ordinal));
+            return new JObject
+            {
+                ["readable_machine_count"] = readableCount,
+                ["baseline_slot"] = baseline?.Slot?.SlotCode ?? string.Empty,
+                ["baseline_name"] = baseline?.Slot?.DisplayName ?? string.Empty,
+                ["highest_concern_machine"] = ranking.OfType<JObject>().FirstOrDefault()?["display_name"] ?? string.Empty,
+                ["ranking"] = ranking,
+                ["metric_difference_count"] = metricDifferences?.Count ?? 0,
+                ["data_quality_issue_count"] = dataQualityNotes?.Count ?? 0
+            };
+        }
+
+        private static JArray BuildDailyMachineComparisonJson(
+            IReadOnlyList<DateTime> requestedDates,
+            IReadOnlyList<MachineComparisonBuildResult> results)
+        {
+            var allDateTexts = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var date in requestedDates ?? Array.Empty<DateTime>())
+                allDateTexts.Add(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+
+            var byMachine = new Dictionary<string, Dictionary<string, JObject>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in results ?? Array.Empty<MachineComparisonBuildResult>())
+            {
+                var map = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+                foreach (var day in (item.Payload?.ProcessData?["daily_trends"] as JArray ?? new JArray()).OfType<JObject>())
+                {
+                    var dateText = TokenText(day["date"]);
+                    if (string.IsNullOrWhiteSpace(dateText))
+                        continue;
+
+                    allDateTexts.Add(dateText);
+                    map[dateText] = day;
+                }
+
+                byMachine[item.Slot.SlotCode] = map;
+            }
+
+            var resultArray = new JArray();
+            foreach (var dateText in allDateTexts)
+            {
+                var machines = new JArray();
+                var hasAnyData = false;
+                foreach (var machine in results ?? Array.Empty<MachineComparisonBuildResult>())
+                {
+                    JObject day;
+                    byMachine.TryGetValue(machine.Slot.SlotCode, out var machineMap);
+                    machineMap = machineMap ?? new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+                    machineMap.TryGetValue(dateText, out day);
+                    var pressure = GetJsonInt(day?["pressure_curve_files"]);
+                    var outbound = GetJsonInt(day?["outbound_records"]);
+                    if (pressure > 0 || outbound > 0)
+                        hasAnyData = true;
+
+                    machines.Add(new JObject
+                    {
+                        ["slot"] = machine.Slot.SlotCode,
+                        ["display_name"] = machine.Slot.DisplayName,
+                        ["has_data"] = pressure > 0 || outbound > 0,
+                        ["outbound_records"] = outbound,
+                        ["matched_unique_sn"] = GetJsonInt(day?["matched_unique_sn"]),
+                        ["pressure_curve_files"] = pressure,
+                        ["concern_curve_count"] = GetJsonInt(day?["concern_curve_count"]),
+                        ["concern_curve_rate"] = ToNumberToken(GetJsonDouble(day?["concern_curve_rate"])),
+                        ["top_concern_station"] = TokenText(day?["top_concern_station"])
+                    });
+                }
+
+                if (!hasAnyData)
+                    continue;
+
+                resultArray.Add(new JObject
+                {
+                    ["date"] = dateText,
+                    ["machines"] = machines
+                });
+            }
+
+            return resultArray;
+        }
+
+        private static JArray BuildMetricDifferencesJson(IReadOnlyList<MachineComparisonBuildResult> results)
+        {
+            var baseline = (results ?? Array.Empty<MachineComparisonBuildResult>())
+                .FirstOrDefault(x => x?.Slot?.IsBaseline == true);
+            if (baseline?.Payload?.ProcessData == null)
+                return new JArray();
+
+            var baselineMetrics = BuildMetricMap(baseline.Payload.ProcessData["process_metric_statistics"] as JArray);
+            var differences = new List<JObject>();
+            foreach (var machine in (results ?? Array.Empty<MachineComparisonBuildResult>())
+                .Where(x => x != null && !x.Slot.IsBaseline && x.Payload?.ProcessData != null))
+            {
+                var metricMap = BuildMetricMap(machine.Payload.ProcessData["process_metric_statistics"] as JArray);
+                foreach (var pair in metricMap)
+                {
+                    if (!baselineMetrics.TryGetValue(pair.Key, out var baseMetric))
+                        continue;
+
+                    var compareMetric = pair.Value;
+                    var baseSamples = GetJsonInt(baseMetric["sample_count"]);
+                    var compareSamples = GetJsonInt(compareMetric["sample_count"]);
+                    if (baseSamples < MinimumMetricSampleCount || compareSamples < MinimumMetricSampleCount)
+                        continue;
+
+                    var baseMedian = GetJsonDouble(baseMetric["median"]);
+                    var compareMedian = GetJsonDouble(compareMetric["median"]);
+                    var delta = compareMedian - baseMedian;
+                    var relative = Math.Abs(baseMedian) < 0.000001 ? 0 : delta * 100.0 / Math.Abs(baseMedian);
+                    differences.Add(new JObject
+                    {
+                        ["machine_slot"] = machine.Slot.SlotCode,
+                        ["machine_name"] = machine.Slot.DisplayName,
+                        ["metric"] = TokenText(compareMetric["metric"]),
+                        ["category"] = TokenText(compareMetric["category"]),
+                        ["baseline_median"] = ToNumberToken(baseMedian),
+                        ["compare_median"] = ToNumberToken(compareMedian),
+                        ["median_delta"] = ToNumberToken(delta),
+                        ["relative_delta_percent"] = ToNumberToken(relative),
+                        ["baseline_sample_count"] = baseSamples,
+                        ["compare_sample_count"] = compareSamples,
+                        ["baseline_range"] = CloneArray(baseMetric["observed_range_p10_p90"] as JArray),
+                        ["compare_range"] = CloneArray(compareMetric["observed_range_p10_p90"] as JArray)
+                    });
+                }
+            }
+
+            return new JArray(differences
+                .OrderByDescending(x => Math.Abs(GetJsonDouble(x["relative_delta_percent"])))
+                .ThenByDescending(x => Math.Abs(GetJsonDouble(x["median_delta"])))
+                .Take(16));
+        }
+
+        private static JArray BuildMachineComparisonDataQualityNotes(
+            IReadOnlyList<MachineComparisonBuildResult> results,
+            JArray metricDifferences)
+        {
+            var notes = new JArray();
+            foreach (var item in results ?? Array.Empty<MachineComparisonBuildResult>())
+            {
+                if (item == null || string.Equals(item.StatusCode, "ready", StringComparison.Ordinal))
+                    continue;
+
+                notes.Add(new JObject
+                {
+                    ["slot"] = item.Slot.SlotCode,
+                    ["display_name"] = item.Slot.DisplayName,
+                    ["type"] = "machine_data_status",
+                    ["message"] = item.StatusText,
+                    ["detail"] = item.Error ?? BuildPathLabel(item.Slot.RootPath)
+                });
+            }
+
+            AppendMetricDataQualityNotes(notes, results, 8);
+
+            if ((metricDifferences?.Count ?? 0) == 0)
+            {
+                notes.Add(new JObject
+                {
+                    ["type"] = "metric_difference",
+                    ["message"] = "未形成可比较的共有过程指标差异",
+                    ["detail"] = "需要基准设备与对比设备同时存在样本充足的同名指标。"
+                });
+            }
+
+            return notes;
+        }
+
+        private static void AppendMetricDataQualityNotes(
+            JArray notes,
+            IReadOnlyList<MachineComparisonBuildResult> results,
+            int maxNotes)
+        {
+            if (notes == null || maxNotes <= 0)
+                return;
+
+            var baseline = (results ?? Array.Empty<MachineComparisonBuildResult>())
+                .FirstOrDefault(x => x?.Slot?.IsBaseline == true && x.Payload?.ProcessData != null);
+            if (baseline?.Payload?.ProcessData == null)
+                return;
+
+            var baselineMetrics = BuildMetricMap(baseline.Payload.ProcessData["process_metric_statistics"] as JArray);
+            if (baselineMetrics.Count == 0)
+                return;
+
+            var added = 0;
+            foreach (var machine in (results ?? Array.Empty<MachineComparisonBuildResult>())
+                .Where(x => x != null && !x.Slot.IsBaseline && x.Payload?.ProcessData != null))
+            {
+                var compareMetrics = BuildMetricMap(machine.Payload.ProcessData["process_metric_statistics"] as JArray);
+                if (compareMetrics.Count == 0)
+                    continue;
+
+                foreach (var metricName in compareMetrics.Keys
+                    .Where(x => !baselineMetrics.ContainsKey(x))
+                    .OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                {
+                    if (added >= maxNotes)
+                        return;
+
+                    notes.Add(new JObject
+                    {
+                        ["slot"] = machine.Slot.SlotCode,
+                        ["display_name"] = machine.Slot.DisplayName,
+                        ["type"] = "metric_unique_to_compare",
+                        ["message"] = "对比设备存在基准未覆盖指标",
+                        ["detail"] = metricName
+                    });
+                    added++;
+                }
+
+                foreach (var metricName in baselineMetrics.Keys
+                    .Where(x => !compareMetrics.ContainsKey(x))
+                    .OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                {
+                    if (added >= maxNotes)
+                        return;
+
+                    notes.Add(new JObject
+                    {
+                        ["slot"] = machine.Slot.SlotCode,
+                        ["display_name"] = machine.Slot.DisplayName,
+                        ["type"] = "metric_missing_in_compare",
+                        ["message"] = "对比设备缺少基准共有指标",
+                        ["detail"] = metricName
+                    });
+                    added++;
+                }
+
+                foreach (var pair in compareMetrics.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    if (added >= maxNotes)
+                        return;
+
+                    if (!baselineMetrics.TryGetValue(pair.Key, out var baseMetric))
+                        continue;
+
+                    var baseSamples = GetJsonInt(baseMetric["sample_count"]);
+                    var compareSamples = GetJsonInt(pair.Value["sample_count"]);
+                    if (baseSamples >= MinimumMetricSampleCount && compareSamples >= MinimumMetricSampleCount)
+                        continue;
+
+                    notes.Add(new JObject
+                    {
+                        ["slot"] = machine.Slot.SlotCode,
+                        ["display_name"] = machine.Slot.DisplayName,
+                        ["type"] = "metric_sample_insufficient",
+                        ["message"] = "共有指标样本不足",
+                        ["detail"] = pair.Key
+                            + "，基准样本 "
+                            + baseSamples.ToString(CultureInfo.InvariantCulture)
+                            + " / 对比样本 "
+                            + compareSamples.ToString(CultureInfo.InvariantCulture)
+                    });
+                    added++;
+                }
+            }
+        }
+
+        private static Dictionary<string, JObject> BuildMetricMap(JArray metrics)
+        {
+            var result = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+            foreach (var metric in (metrics ?? new JArray()).OfType<JObject>())
+            {
+                var name = TokenText(metric["metric"]);
+                if (string.IsNullOrWhiteSpace(name))
+                    continue;
+
+                if (!result.ContainsKey(name))
+                    result[name] = metric;
+            }
+
+            return result;
+        }
+
+        private static MachineComparisonSummary ExtractMachineSummary(MachineComparisonBuildResult result)
+        {
+            var data = result?.Payload?.ProcessData;
+            var sample = data?["data_overview"]?["sample_situation"];
+            var range = data?["data_overview"]?["data_range"];
+            var period = data?["period_summary"];
+            var jumps = data?["pressure_curve_statistics"]?["jump_type_counts"] as JObject;
+            return new MachineComparisonSummary
+            {
+                AlignedUniqueSn = GetJsonInt(sample?["aligned_unique_sn"]),
+                ActiveDateCount = GetJsonInt(range?["active_date_count"]),
+                PressureCurveFiles = GetJsonInt(period?["pressure_curve_files"]),
+                ConcernCurveCount = GetJsonInt(period?["concern_curve_count"]),
+                ConcernCurveRate = GetJsonDouble(period?["concern_curve_rate"]),
+                AbnormalJump = GetObjectCount(jumps, "异常跳变"),
+                MissingEffectiveJump = GetObjectCount(jumps, MissingEffectiveJumpKind)
+            };
+        }
+
+        private static JObject CloneObject(JToken token)
+        {
+            return token == null ? new JObject() : (token.DeepClone() as JObject ?? new JObject());
+        }
+
+        private static JArray CloneArray(JArray array)
+        {
+            return array == null ? new JArray() : (array.DeepClone() as JArray ?? new JArray());
+        }
+
+        private static JArray CloneTopMetrics(JArray metrics, int maxCount)
+        {
+            return new JArray((metrics ?? new JArray()).OfType<JObject>()
+                .OrderByDescending(GetObservedRangeWidth)
+                .Take(Math.Max(0, maxCount))
+                .Select(x => x.DeepClone()));
+        }
+
+        private static string BuildPathLabel(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return string.Empty;
+
+            try
+            {
+                var normalized = path.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                var name = Path.GetFileName(normalized);
+                return string.IsNullOrWhiteSpace(name) ? normalized : name;
+            }
+            catch
+            {
+                return path.Trim();
+            }
+        }
+
+        private static string BuildMachineComparisonProcessTask(
+            string dateRangeText,
+            IReadOnlyList<MachineComparisonBuildResult> results)
+        {
+            var machineText = string.Join("、", (results ?? Array.Empty<MachineComparisonBuildResult>())
+                .Where(x => x != null)
+                .Select(x => x.Slot.DisplayName)
+                .Where(x => !string.IsNullOrWhiteSpace(x)));
+            return "对比 "
+                + (string.IsNullOrWhiteSpace(dateRangeText) ? "当前日期范围" : dateRangeText.Trim())
+                + " 的 B2B 多设备过程表现。设备范围：" + machineText
+                + "。请优先输出设备间差异、相对基准的关注率变化、关键过程指标差异和数据缺失提醒；缺数据只能作为数据质量问题，不要写成设备异常。";
+        }
+
         private static string BuildProcessTask(string variantCode, string dateRangeText)
         {
             var scope = string.Empty;
@@ -798,6 +1354,17 @@ namespace EW_Assistant.Services.Processes
             return double.TryParse(TokenText(token), NumberStyles.Any, CultureInfo.InvariantCulture, out value)
                 ? value
                 : 0;
+        }
+
+        private static int GetObjectCount(JObject obj, string key)
+        {
+            if (obj == null || string.IsNullOrWhiteSpace(key))
+                return 0;
+
+            if (obj.TryGetValue(key, StringComparison.OrdinalIgnoreCase, out var token))
+                return GetJsonInt(token);
+
+            return 0;
         }
 
         private static string FormatPercentText(double value)
@@ -2071,6 +2638,34 @@ namespace EW_Assistant.Services.Processes
             public double AxisSpan { get; set; }
             public double RecoverySlope { get; set; }
         }
+
+        private sealed class MachineComparisonBuildResult
+        {
+            public ProcessMachineComparisonSlot Slot { get; set; } = new ProcessMachineComparisonSlot();
+            public ProcessAnalysisPayload Payload { get; set; }
+            public string StatusCode { get; set; } = string.Empty;
+            public string StatusText { get; set; } = string.Empty;
+            public string Error { get; set; } = string.Empty;
+        }
+
+        private sealed class MachineComparisonSummary
+        {
+            public int AlignedUniqueSn { get; set; }
+            public int ActiveDateCount { get; set; }
+            public int PressureCurveFiles { get; set; }
+            public int ConcernCurveCount { get; set; }
+            public double ConcernCurveRate { get; set; }
+            public int AbnormalJump { get; set; }
+            public int MissingEffectiveJump { get; set; }
+        }
+    }
+
+    public sealed class ProcessMachineComparisonSlot
+    {
+        public string SlotCode { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public string RootPath { get; set; } = string.Empty;
+        public bool IsBaseline { get; set; }
     }
 
     public sealed class ProcessAnalysisPayload
