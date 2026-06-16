@@ -82,7 +82,7 @@ namespace EW_Assistant.Services.Processes
             sb.AppendLine("<style>");
             sb.AppendLine(@"
 *{box-sizing:border-box}
-body{margin:0;background:#f5f7fb;color:#172033;font-family:'Microsoft YaHei UI','Segoe UI',sans-serif;line-height:1.56}
+body{margin:0;background:#f5f7fb;color:#172033;font-family:'Source Han Sans SC','Source Han Sans CN','Noto Sans CJK SC','Microsoft YaHei UI','Segoe UI',sans-serif;line-height:1.56}
 .page{max-width:1120px;margin:0 auto;padding:28px 28px 40px}
 .hero{background:linear-gradient(135deg,#11243f 0%,#2563eb 58%,#14b8a6 100%);color:#fff;border-radius:18px;padding:24px 28px}
 .hero h1{margin:0;font-size:29px;letter-spacing:0}

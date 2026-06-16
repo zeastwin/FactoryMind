@@ -262,7 +262,7 @@
                                        FontSize="14"
                                        Foreground="{StaticResource BotBubbleText}"
                                        xml:space="preserve"
-                                       FontFamily="Consolas, 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC'" />
+                                       FontFamily="{StaticResource AppFontFamily}" />
 
                             <!-- 完成后：MdXaml 渲染 Markdown -->
                             <md:MarkdownScrollViewer x:Name="Md"

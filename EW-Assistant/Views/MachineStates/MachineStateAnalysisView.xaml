@@ -9,7 +9,7 @@
              d:DesignHeight="720"
              d:DesignWidth="1200"
              Background="#F3F4F6"
-             FontFamily="Microsoft YaHei UI, Microsoft YaHei"
+             FontFamily="{StaticResource AppFontFamily}"
              FontSize="14"
              Focusable="False"
              FocusVisualStyle="{x:Null}"

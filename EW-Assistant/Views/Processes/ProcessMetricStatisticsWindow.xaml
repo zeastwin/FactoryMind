@@ -12,7 +12,7 @@
         ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner"
         Background="#F5F7FB"
-        FontFamily="Microsoft YaHei UI, Microsoft YaHei"
+        FontFamily="{StaticResource AppFontFamily}"
         FontSize="14"
         Loaded="Window_Loaded">
     <shell:WindowChrome.WindowChrome>
@@ -223,7 +223,7 @@
                                      TextWrapping="NoWrap"
                                      VerticalScrollBarVisibility="Auto"
                                      HorizontalScrollBarVisibility="Auto"
-                                     FontFamily="Consolas, Microsoft YaHei UI"
+                                     FontFamily="{StaticResource AppFontFamily}"
                                      FontSize="12"
                                      Background="#F8FAFC"
                                      BorderBrush="#CBD5E1"/>

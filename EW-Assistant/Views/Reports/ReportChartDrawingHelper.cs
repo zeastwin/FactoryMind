@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using EW_Assistant.Services;
 using EW_Assistant.Services.Reports;
 using SkiaSharp;
 
@@ -839,31 +840,7 @@ namespace EW_Assistant.Views.Reports
 
         private static SKTypeface CreateUiTypeface()
         {
-            var candidates = new[]
-            {
-                "Microsoft YaHei UI",
-                "Microsoft YaHei",
-                "SimHei",
-                "Segoe UI"
-            };
-
-            foreach (var family in candidates)
-            {
-                try
-                {
-                    var typeface = SKFontManager.Default.MatchFamily(family);
-                    if (typeface != null)
-                    {
-                        return typeface;
-                    }
-                }
-                catch
-                {
-                    // 忽略字体探测失败，继续尝试后续候选项。
-                }
-            }
-
-            return SKTypeface.Default;
+            return UiFontService.CreateSkiaTypeface("报表图表123");
         }
 
         private static bool IsCompactDonutLayout(SKImageInfo info)

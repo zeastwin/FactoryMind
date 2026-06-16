@@ -31,6 +31,10 @@ namespace EW_Assistant.Views
         {
             Loaded -= ExceptionDiagnosisRecordWindow_Loaded;
             await ViewModel.ReloadTemplatesAsync();
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                MarkdownFontHelper.ApplyAppFont(AiReplyMarkdownViewer?.Document, 14);
+            }));
         }
 
         private void AiReplyMarkdownViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -175,6 +179,7 @@ namespace EW_Assistant.Views
         {
             if (_aiReplyScrollViewer == null)
             {
+                MarkdownFontHelper.ApplyAppFont(AiReplyMarkdownViewer?.Document, 14);
                 _aiReplyScrollViewer = FindChildScrollViewer(AiReplyMarkdownViewer);
             }
 

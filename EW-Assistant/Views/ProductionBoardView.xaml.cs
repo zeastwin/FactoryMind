@@ -806,17 +806,7 @@ namespace EW_Assistant.Views
 
         private static SKTypeface ResolveCjkTypeface()
         {
-            string[] cands = { "Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "SimSun", "Noto Sans CJK SC", "Noto Sans SC", "PingFang SC" };
-            foreach (var n in cands)
-            {
-                var tf = SKTypeface.FromFamilyName(n);
-                if (tf != null)
-                {
-                    using var p = new SKPaint { Typeface = tf, TextSize = 12, IsAntialias = true };
-                    if (p.ContainsGlyphs("产能数据123")) return tf;
-                }
-            }
-            return SKTypeface.Default;
+            return UiFontService.CreateSkiaTypeface("产能数据123");
         }
 
         private sealed class DayData

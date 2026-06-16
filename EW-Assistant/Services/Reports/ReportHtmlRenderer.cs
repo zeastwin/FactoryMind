@@ -42,7 +42,7 @@ body{
     radial-gradient(circle at top left, rgba(37,99,235,.12), transparent 28%),
     linear-gradient(180deg,#f8fbff 0%,var(--bg) 100%);
   color:var(--text);
-  font-family:'Microsoft YaHei UI','Segoe UI',sans-serif;
+  font-family:'Source Han Sans SC','Source Han Sans CN','Noto Sans CJK SC','Microsoft YaHei UI','Segoe UI',sans-serif;
   line-height:1.6;
 }
 .page{max-width:1180px;margin:0 auto;padding:28px 24px 40px}

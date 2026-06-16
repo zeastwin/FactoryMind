@@ -8,7 +8,7 @@
         WindowStyle="None"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner"
-        FontFamily="Microsoft YaHei UI, Microsoft YaHei"
+        FontFamily="{StaticResource AppFontFamily}"
         FontSize="14"
         Background="#F5F7FB">
     <shell:WindowChrome.WindowChrome>

@@ -11,7 +11,7 @@
         MinHeight="720"
         WindowStartupLocation="CenterOwner"
         Background="#F3F4F6"
-        FontFamily="Microsoft YaHei UI, Microsoft YaHei"
+        FontFamily="{StaticResource AppFontFamily}"
         FontSize="14">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>

@@ -8,7 +8,7 @@
              d:DesignHeight="600"
              d:DesignWidth="1000"
              Background="#F3F4F6"
-             FontFamily="Microsoft YaHei UI, Microsoft YaHei"
+             FontFamily="{StaticResource AppFontFamily}"
              FontSize="13">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>

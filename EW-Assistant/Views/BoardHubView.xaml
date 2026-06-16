@@ -7,7 +7,7 @@
              d:DesignHeight="720"
              d:DesignWidth="1280"
              Background="#F5F7FB"
-             FontFamily="Microsoft YaHei UI, Microsoft YaHei"
+             FontFamily="{StaticResource AppFontFamily}"
              FontSize="14">
     <UserControl.Resources>
         <Style x:Key="BoardTabStyle" TargetType="RadioButton">

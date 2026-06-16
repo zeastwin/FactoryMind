@@ -2,9 +2,38 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:EW_Assistant"
+             xmlns:svc="clr-namespace:EW_Assistant.Services"
+             xmlns:md="clr-namespace:MdXaml;assembly=MdXaml"
              StartupUri="MainWindow.xaml"
              DispatcherUnhandledException="Application_DispatcherUnhandledException">
     <Application.Resources>
+        <FontFamily x:Key="AppFontFamily">{x:Static svc:UiFontService.AppFontFamily}</FontFamily>
+
+        <Style TargetType="{x:Type Control}">
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
+        </Style>
+
+        <Style TargetType="{x:Type TextBlock}">
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
+        </Style>
+
+        <Style TargetType="{x:Type Window}">
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
+        </Style>
+
+        <Style TargetType="{x:Type Page}">
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
+        </Style>
+
+        <Style TargetType="{x:Type UserControl}">
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
+        </Style>
+
+        <Style TargetType="{x:Type md:MarkdownScrollViewer}">
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
+            <Setter Property="TextElement.FontFamily" Value="{StaticResource AppFontFamily}"/>
+        </Style>
+
         <Style x:Key="BorderlessCloseButtonStyle" TargetType="Button">
             <Setter Property="Width" Value="34"/>
             <Setter Property="Height" Value="34"/>

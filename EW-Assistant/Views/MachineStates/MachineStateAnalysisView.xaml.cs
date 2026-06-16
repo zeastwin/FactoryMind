@@ -9,6 +9,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using EW_Assistant.Domain.MachineStates;
+using EW_Assistant.Services;
 using EW_Assistant.Services.MachineStates;
 using EW_Assistant.Services.Reports;
 using EW_Assistant.ViewModels;
@@ -1368,35 +1369,7 @@ namespace EW_Assistant.Views.MachineStates
 
         private static SKTypeface ResolveCjkTypeface()
         {
-            string[] candidates =
-            {
-                "Microsoft YaHei UI",
-                "Microsoft YaHei",
-                "SimHei",
-                "SimSun",
-                "Noto Sans CJK SC",
-                "Noto Sans SC",
-                "PingFang SC"
-            };
-
-            foreach (var name in candidates)
-            {
-                var typeface = SKTypeface.FromFamilyName(name);
-                if (typeface == null)
-                {
-                    continue;
-                }
-
-                using (var paint = new SKPaint { Typeface = typeface, TextSize = 12f, IsAntialias = true })
-                {
-                    if (paint.ContainsGlyphs("测试中文123"))
-                    {
-                        return typeface;
-                    }
-                }
-            }
-
-            return SKTypeface.Default;
+            return UiFontService.CreateSkiaTypeface("测试中文123");
         }
 
         private sealed class MachineStateChartHit

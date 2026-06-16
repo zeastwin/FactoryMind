@@ -1,3 +1,4 @@
+using EW_Assistant.Services;
 using EW_Assistant.Services.Processes;
 using System;
 using System.Collections.Generic;
@@ -857,7 +858,7 @@ namespace EW_Assistant.Views.Processes
                 Foreground = foreground,
                 FontSize = fontSize,
                 FontWeight = fontWeight,
-                FontFamily = new FontFamily("Microsoft YaHei UI, Microsoft YaHei"),
+                FontFamily = new FontFamily(UiFontService.AppFontFamily),
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
         }

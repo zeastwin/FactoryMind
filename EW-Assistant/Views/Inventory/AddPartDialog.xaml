@@ -7,7 +7,7 @@
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
-        FontFamily="Microsoft YaHei"
+        FontFamily="{StaticResource AppFontFamily}"
         FontSize="13"
         MinWidth="420">
     <Border Background="White" BorderBrush="#D5D7DC" BorderThickness="2" CornerRadius="12" Padding="18">

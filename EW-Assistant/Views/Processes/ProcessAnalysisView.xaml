@@ -6,7 +6,7 @@
              xmlns:md="clr-namespace:MdXaml;assembly=MdXaml"
              xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
              mc:Ignorable="d"
-             FontFamily="Segoe UI, Microsoft YaHei UI, Microsoft YaHei"
+             FontFamily="{StaticResource AppFontFamily}"
              FontSize="14"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True"

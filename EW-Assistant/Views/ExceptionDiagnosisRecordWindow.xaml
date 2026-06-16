@@ -297,7 +297,7 @@
                                                      Background="Transparent"
                                                      BorderThickness="0"
                                                      Padding="2,0,10,0"
-                                                     FontFamily="Microsoft YaHei UI, Segoe UI"
+                                                     FontFamily="{StaticResource AppFontFamily}"
                                                      FontSize="14"
                                                      PreviewMouseWheel="AiReplyMarkdownViewer_PreviewMouseWheel"
                                                      VerticalScrollBarVisibility="Auto"/>

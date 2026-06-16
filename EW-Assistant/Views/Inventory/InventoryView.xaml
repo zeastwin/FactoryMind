@@ -7,7 +7,7 @@
              d:DesignHeight="640"
              d:DesignWidth="1100"
              Background="#F3F4F6"
-             FontFamily="Microsoft YaHei"
+             FontFamily="{StaticResource AppFontFamily}"
              FontSize="13">
     <UserControl.Resources>
         <!-- 卡片样式：白底、浅灰边框、圆角、轻微阴影 -->

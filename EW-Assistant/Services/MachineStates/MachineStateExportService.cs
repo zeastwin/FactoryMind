@@ -143,7 +143,7 @@ namespace EW_Assistant.Services.MachineStates
             sb.AppendLine("<style>");
             sb.AppendLine(@"
 *{box-sizing:border-box}
-body{margin:0;background:#f3f6fb;color:#142033;font-family:'Microsoft YaHei UI','Segoe UI',sans-serif;line-height:1.62}
+body{margin:0;background:#f3f6fb;color:#142033;font-family:'Source Han Sans SC','Source Han Sans CN','Noto Sans CJK SC','Microsoft YaHei UI','Segoe UI',sans-serif;line-height:1.62}
 .page{max-width:1120px;margin:0 auto;padding:28px 24px 42px}
 .hero{background:#163d73;color:#fff;border-radius:14px;padding:24px 28px}
 .hero h1{margin:0;font-size:28px}

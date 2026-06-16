@@ -1,4 +1,5 @@
 using EW_Assistant.ViewModels;
+using EW_Assistant.Services;
 using System;
 using System.Windows;
 using System.Windows.Controls;
@@ -31,6 +32,7 @@ namespace EW_Assistant.Views
         private void WarningCenterView_Loaded(object sender, RoutedEventArgs e)
         {
             ViewModel.Attach();
+            ApplyMarkdownFontSoon();
         }
 
         private void WarningCenterView_Unloaded(object sender, RoutedEventArgs e)
@@ -51,6 +53,7 @@ namespace EW_Assistant.Views
             }
 
             AiMarkdownViewer.UpdateLayout();
+            MarkdownFontHelper.ApplyAppFont(AiMarkdownViewer.Document, 14);
             var scroller = FindChildScrollViewer(AiMarkdownViewer);
             if (scroller != null)
             {
@@ -130,6 +133,22 @@ namespace EW_Assistant.Views
             {
                 UpdateFilterButtons(ViewModel.FilterStatus);
             }
+
+            if (e.PropertyName == nameof(ViewModel.AiAnalysisText))
+            {
+                ApplyMarkdownFontSoon();
+            }
+        }
+
+        private void ApplyMarkdownFontSoon()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (AiMarkdownViewer != null)
+                {
+                    MarkdownFontHelper.ApplyAppFont(AiMarkdownViewer.Document, 14);
+                }
+            }), DispatcherPriority.Background);
         }
 
         private void UpdateFilterButtons(string status)
