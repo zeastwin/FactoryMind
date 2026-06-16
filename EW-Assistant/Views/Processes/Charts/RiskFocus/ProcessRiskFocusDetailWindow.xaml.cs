@@ -94,16 +94,10 @@ namespace EW_Assistant.Views.Processes
             SecondaryRiskSummaryText = SecondaryRiskItems.Count.ToString(CultureInfo.InvariantCulture) + " 项";
             DimensionChart = new ProcessRiskFocusPieChart(
                 "风险维度分布",
-                "按具体风险项所属的数据维度归类，用来看本轮关注主要落在过程指标、压力曲线还是其它数据域。",
-                "每个具体风险项计 1 项，并归入最主要的风险维度；同一风险项不会在多个维度重复计数。",
-                "先看占比最高的维度，再回到上方具体风险项核对 SN、日期段和异常描述；占比较低的维度用于做交叉确认，避免漏掉伴随风险。",
                 dimensionItems,
                 ProcessRiskFocusChartKind.Dimension);
             ObjectChart = new ProcessRiskFocusPieChart(
                 "关注对象分布",
-                "按风险证据中出现的对象或工位聚合，用来看风险更集中在哪些现场对象上。",
-                "优先使用样本证据中的对象/工位信息计数；同一风险项如果命中多个对象，会按对象分别计入，因此总条数可能大于风险项数量。",
-                "先复核占比最高对象的 SN 明细、现场记录和相邻对象差异；若多个对象占比接近，说明风险可能不是单点问题，需要并行比较。",
                 objectItems,
                 ProcessRiskFocusChartKind.Object);
         }
@@ -183,16 +177,10 @@ namespace EW_Assistant.Views.Processes
     {
         public ProcessRiskFocusPieChart(
             string title,
-            string description,
-            string basisText,
-            string readingText,
             IEnumerable<ProcessRiskFocusDistributionItem> items,
             ProcessRiskFocusChartKind chartKind)
         {
             Title = title ?? string.Empty;
-            Description = description ?? string.Empty;
-            BasisText = basisText ?? string.Empty;
-            ReadingText = readingText ?? string.Empty;
 
             var sourceItems = (items ?? Enumerable.Empty<ProcessRiskFocusDistributionItem>())
                 .Where(x => x != null && IsFinite(x.Value) && x.Value > 0)
@@ -203,19 +191,17 @@ namespace EW_Assistant.Views.Processes
             TotalText = total > 0
                 ? "共 " + FormatNumber(total) + unit
                 : "暂无分布";
-            Slices = BuildSlices(sourceItems, total).ToList();
-            InsightText = BuildInsightText(chartKind, sourceItems, total);
+            Slices = BuildSlices(sourceItems, total, chartKind).ToList();
         }
 
         public string Title { get; }
-        public string Description { get; }
         public string TotalText { get; }
-        public string InsightText { get; }
-        public string BasisText { get; }
-        public string ReadingText { get; }
         public IList<ProcessRiskFocusPieSlice> Slices { get; }
 
-        private static IEnumerable<ProcessRiskFocusPieSlice> BuildSlices(IList<ProcessRiskFocusDistributionItem> sourceItems, double total)
+        private static IEnumerable<ProcessRiskFocusPieSlice> BuildSlices(
+            IList<ProcessRiskFocusDistributionItem> sourceItems,
+            double total,
+            ProcessRiskFocusChartKind chartKind)
         {
             if (total <= 0)
                 yield break;
@@ -235,6 +221,8 @@ namespace EW_Assistant.Views.Processes
                     Label = item.Label ?? string.Empty,
                     ValueText = FormatNumber(item.Value) + item.Unit,
                     PercentText = FormatPercent(item.Value / total * 100d),
+                    BadgeText = BuildSliceBadge(index),
+                    DescriptionText = BuildSliceDescription(chartKind, item, index),
                     Fill = item.Fill ?? Brushes.Transparent,
                     Geometry = CreatePieGeometry(104d, 104d, 92d, startAngle, sweep)
                 };
@@ -243,32 +231,49 @@ namespace EW_Assistant.Views.Processes
             }
         }
 
-        private static string BuildInsightText(ProcessRiskFocusChartKind chartKind, IList<ProcessRiskFocusDistributionItem> items, double total)
+        private static string BuildSliceBadge(int index)
         {
-            if (items == null || items.Count == 0 || total <= 0)
-                return "当前还没有形成有效分布，需先确认具体风险项是否已经生成。";
+            if (index == 0)
+                return "主导";
 
-            var top = items[0];
-            var topPercent = FormatPercent(top.Value / total * 100d);
-            var topText = "「" + (top.Label ?? string.Empty) + "」" + FormatNumber(top.Value) + top.Unit + "，占 " + topPercent;
-            var second = items.Count > 1 ? items[1] : null;
-            var closeText = string.Empty;
-            if (second != null)
-            {
-                var topRatio = top.Value / total;
-                var secondRatio = second.Value / total;
-                if (topRatio - secondRatio < 0.08d)
-                {
-                    closeText = "；同时「" + (second.Label ?? string.Empty) + "」占 " + FormatPercent(secondRatio * 100d) + "，与最高项差距不大，需要一起复核";
-                }
-            }
+            if (index == 1)
+                return "次高";
+
+            return "补充";
+        }
+
+        private static string BuildSliceDescription(ProcessRiskFocusChartKind chartKind, ProcessRiskFocusDistributionItem item, int index)
+        {
+            if (item == null)
+                return string.Empty;
 
             if (chartKind == ProcessRiskFocusChartKind.Object)
             {
-                return "当前关注对象中 " + topText + "，说明风险证据更集中出现在该对象上" + closeText + "。建议先从该对象关联的 SN、现场工位记录和相邻对象差异入手确认。";
+                if (index == 0)
+                    return "证据最集中，是本轮主要关注对象。";
+
+                if (index == 1)
+                    return "次高集中对象，反映风险并非单点出现。";
+
+                return "补充关注对象，用于观察风险覆盖面。";
             }
 
-            return "当前风险维度中 " + topText + "，说明本轮风险主要集中在该类数据表现上" + closeText + "。建议先查看该维度对应的具体风险项，再结合其它维度做交叉验证。";
+            var label = item.Label ?? string.Empty;
+            if (label.IndexOf("过程", StringComparison.OrdinalIgnoreCase) >= 0
+                || label.IndexOf("指标", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "高度、补偿、时间等过程数值波动。";
+            }
+
+            if (label.IndexOf("压力", StringComparison.OrdinalIgnoreCase) >= 0
+                || label.IndexOf("曲线", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "上升段、跳变点、平台段等曲线形态异常。";
+            }
+
+            return index == 0
+                ? "本轮占比最高的风险类别。"
+                : "本轮需要保留观察的风险类别。";
         }
 
         private static Geometry CreatePieGeometry(double centerX, double centerY, double radius, double startAngle, double sweepAngle)
@@ -334,6 +339,8 @@ namespace EW_Assistant.Views.Processes
         public string Label { get; set; } = string.Empty;
         public string ValueText { get; set; } = string.Empty;
         public string PercentText { get; set; } = string.Empty;
+        public string BadgeText { get; set; } = string.Empty;
+        public string DescriptionText { get; set; } = string.Empty;
         public Brush Fill { get; set; } = Brushes.Transparent;
         public Geometry Geometry { get; set; } = new PathGeometry();
     }

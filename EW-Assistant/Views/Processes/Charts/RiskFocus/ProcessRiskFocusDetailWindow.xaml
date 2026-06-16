@@ -53,12 +53,6 @@
                                FontSize="16"
                                FontWeight="SemiBold"/>
                 </DockPanel>
-                <TextBlock Text="{Binding Description}"
-                           Margin="0,7,0,0"
-                           Foreground="#475569"
-                           FontSize="12"
-                           LineHeight="18"
-                           TextWrapping="Wrap"/>
                 <Grid Margin="0,16,0,0"
                       MinHeight="250">
                     <Grid.ColumnDefinitions>
@@ -98,102 +92,66 @@
                                   ItemsSource="{Binding Slices}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid Margin="0,0,0,12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="14"/>
-                                        <ColumnDefinition Width="10"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Ellipse Width="11"
-                                             Height="11"
-                                             VerticalAlignment="Center"
-                                             Fill="{Binding Fill}"/>
-                                    <StackPanel Grid.Column="2">
-                                        <TextBlock Text="{Binding Label}"
-                                                   Foreground="#0F172A"
+                                <Border Margin="0,0,0,10"
+                                        Padding="10,8"
+                                        Background="#F8FAFC"
+                                        BorderBrush="#E2E8F0"
+                                        BorderThickness="1"
+                                        CornerRadius="8">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="14"/>
+                                            <ColumnDefinition Width="10"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Width="11"
+                                                 Height="11"
+                                                 Margin="0,4,0,0"
+                                                 VerticalAlignment="Top"
+                                                 Fill="{Binding Fill}"/>
+                                        <StackPanel Grid.Column="2">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Label}"
+                                                           Foreground="#0F172A"
+                                                           FontSize="13"
+                                                           FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <Border Margin="8,0,0,0"
+                                                        Padding="6,1"
+                                                        Background="White"
+                                                        BorderBrush="#E2E8F0"
+                                                        BorderThickness="1"
+                                                        CornerRadius="7">
+                                                    <TextBlock Text="{Binding BadgeText}"
+                                                               Foreground="#475569"
+                                                               FontSize="10"
+                                                               FontWeight="SemiBold"/>
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding ValueText}"
+                                                       Margin="0,2,0,0"
+                                                       Foreground="#64748B"
+                                                       FontSize="11"/>
+                                            <TextBlock Text="{Binding DescriptionText}"
+                                                       Margin="0,5,0,0"
+                                                       Foreground="#475569"
+                                                       FontSize="12"
+                                                       LineHeight="18"
+                                                       TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="3"
+                                                   Text="{Binding PercentText}"
+                                                   Margin="14,1,0,0"
+                                                   VerticalAlignment="Top"
+                                                   Foreground="#334155"
                                                    FontSize="13"
-                                                   FontWeight="SemiBold"
-                                                   TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Text="{Binding ValueText}"
-                                                   Margin="0,2,0,0"
-                                                   Foreground="#64748B"
-                                                   FontSize="11"/>
-                                    </StackPanel>
-                                    <TextBlock Grid.Column="3"
-                                               Text="{Binding PercentText}"
-                                               Margin="14,0,0,0"
-                                               VerticalAlignment="Center"
-                                               Foreground="#334155"
-                                               FontSize="13"
-                                               FontWeight="SemiBold"/>
-                                </Grid>
+                                                   FontWeight="SemiBold"/>
+                                    </Grid>
+                                </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                </Grid>
-                <Border Margin="0,14,0,0"
-                        Padding="12,10"
-                        Background="#F8FAFC"
-                        BorderBrush="#E2E8F0"
-                        BorderThickness="1"
-                        CornerRadius="8">
-                    <StackPanel>
-                        <TextBlock Text="当前解读"
-                                   Foreground="#0F172A"
-                                   FontSize="12"
-                                   FontWeight="SemiBold"/>
-                        <TextBlock Text="{Binding InsightText}"
-                                   Margin="0,5,0,0"
-                                   Foreground="#334155"
-                                   FontSize="12"
-                                   LineHeight="18"
-                                   TextWrapping="Wrap"/>
-                    </StackPanel>
-                </Border>
-                <Grid Margin="0,8,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="8"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Border Padding="12,10"
-                            Background="#FFFFFF"
-                            BorderBrush="#E2E8F0"
-                            BorderThickness="1"
-                            CornerRadius="8">
-                        <StackPanel>
-                            <TextBlock Text="统计口径"
-                                       Foreground="#64748B"
-                                       FontSize="11"
-                                       FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding BasisText}"
-                                       Margin="0,5,0,0"
-                                       Foreground="#334155"
-                                       FontSize="12"
-                                       LineHeight="18"
-                                       TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
-                    <Border Grid.Column="2"
-                            Padding="12,10"
-                            Background="#FFFFFF"
-                            BorderBrush="#E2E8F0"
-                            BorderThickness="1"
-                            CornerRadius="8">
-                        <StackPanel>
-                            <TextBlock Text="复核重点"
-                                       Foreground="#64748B"
-                                       FontSize="11"
-                                       FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding ReadingText}"
-                                       Margin="0,5,0,0"
-                                       Foreground="#334155"
-                                       FontSize="12"
-                                       LineHeight="18"
-                                       TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
                 </Grid>
             </StackPanel>
         </DataTemplate>
@@ -272,15 +230,20 @@
                                 </DockPanel>
                                 <ItemsControl ItemsSource="{Binding PriorityRiskItems}"
                                               Margin="0,14,-10,-10">
+                                    <ItemsControl.ItemContainerStyle>
+                                        <Style TargetType="ContentPresenter">
+                                            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                                            <Setter Property="VerticalAlignment" Value="Stretch"/>
+                                        </Style>
+                                    </ItemsControl.ItemContainerStyle>
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
-                                            <WrapPanel/>
+                                            <UniformGrid Columns="3"/>
                                         </ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Width="348"
-                                                    MinHeight="238"
+                                            <Border MinHeight="238"
                                                     Margin="0,0,10,10"
                                                     Background="White"
                                                     BorderBrush="#DDE6F1"
