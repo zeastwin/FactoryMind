@@ -2062,7 +2062,7 @@ namespace EW_Assistant.Views.Processes
             {
                 B2BBossHeadlineText = topFactor == null
                     ? "已识别需优先复核的工艺信号"
-                    : "先看 " + topFactor.Factor + " 与近期异常";
+                    : topFactor.Factor + " 与近期异常需优先复核";
                 B2BBossSubHeadlineText = FirstNonEmpty(
                     BuildBossFactorHeadlineDetail(topFactor),
                     topAnomaly?.Evidence,
