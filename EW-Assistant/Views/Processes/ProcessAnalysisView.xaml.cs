@@ -2053,10 +2053,6 @@ namespace EW_Assistant.Views.Processes
                 : B2BRecentStatusText;
             var topAnomaly = B2BRecentAnomalyItems.FirstOrDefault();
             var topFactor = B2BKeyFactorFocusItems.FirstOrDefault();
-            var hasPriorityRisk = anomalyCount > 0 || concernCount > 0;
-            var status = ResolveBossJudgementText(rawStatus, anomalyCount, concernCount);
-            var statusBrush = ResolveBossJudgementBrush(B2BRecentStatusBrush, topAnomaly, concernCount);
-            var statusDetail = BuildBossJudgementDetail(rawStatus, anomalyCount, concernCount);
 
             if (anomalyCount > 0)
             {
@@ -2087,17 +2083,6 @@ namespace EW_Assistant.Views.Processes
                     B2BRecentStatusDetailText,
                     "本轮已完成有效样本、压力曲线、过程指标和关键因子的联合分析。");
             }
-
-            B2BBossSignalItems.Add(new ProcessBossSignalItem
-            {
-                Title = "AI 判断",
-                Value = status,
-                Detail = statusDetail,
-                DetailTag = "ai_judgement",
-                AccentBrush = statusBrush,
-                BackgroundBrush = CreateBrush(hasPriorityRisk ? "#FFF7ED" : "#F0FDF4"),
-                BorderBrush = CreateBrush(hasPriorityRisk ? "#FDBA74" : "#86EFAC")
-            });
 
             B2BBossSignalItems.Add(new ProcessBossSignalItem
             {

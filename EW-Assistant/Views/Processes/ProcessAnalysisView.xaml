@@ -1740,7 +1740,7 @@
 				                                                  ItemsSource="{Binding B2BBossSignalItems}">
 				                                        <ItemsControl.ItemsPanel>
 				                                            <ItemsPanelTemplate>
-				                                                <primitives:UniformGrid Columns="4"/>
+				                                                <primitives:UniformGrid Columns="3"/>
 				                                            </ItemsPanelTemplate>
 				                                        </ItemsControl.ItemsPanel>
 				                                        <ItemsControl.ItemTemplate>
