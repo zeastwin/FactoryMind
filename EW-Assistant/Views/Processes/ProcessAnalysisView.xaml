@@ -173,7 +173,7 @@
                                              Background="Transparent"
                                              BorderThickness="0"
                                              Padding="0"
-                                             FontSize="12"
+                                             FontSize="14"
                                              TextElement.Foreground="#334155"
                                              IsSelectionEnabled="False"
                                              IsHitTestVisible="False"
@@ -1673,11 +1673,11 @@
 			                                                    CornerRadius="8">
 				                                            <TextBlock Text="{Binding B2BRecentWindowText}"
 				                                                           Foreground="#64748B"
-				                                                           FontSize="12"/>
+				                                                           FontSize="13"/>
 				                                            </Border>
 					                                            <TextBlock Text="AI 工艺分析"
 				                                                       Foreground="#0F172A"
-				                                                       FontSize="18"
+				                                                       FontSize="20"
 				                                                       FontWeight="SemiBold"/>
 				                                        </DockPanel>
 
@@ -1685,16 +1685,16 @@
 				                                                   Text="{Binding B2BBossHeadlineText}"
 				                                                   Margin="0,18,0,0"
 				                                                   Foreground="{Binding B2BRecentStatusBrush}"
-				                                                   FontSize="32"
-				                                                   LineHeight="40"
+				                                                   FontSize="34"
+				                                                   LineHeight="42"
 				                                                   FontWeight="Bold"
 				                                                   TextWrapping="Wrap"/>
 				                                        <TextBlock Grid.Row="2"
 				                                                   Text="{Binding B2BBossSubHeadlineText}"
 				                                                   Margin="0,10,0,0"
 				                                                   Foreground="#334155"
-				                                                   FontSize="14"
-				                                                   LineHeight="22"
+				                                                   FontSize="16"
+				                                                   LineHeight="24"
 				                                                   TextWrapping="Wrap"/>
 
 				                                        <Border Grid.Row="3"
@@ -1718,7 +1718,7 @@
 			                                                                 Visibility="{Binding B2BOverallAiInsight.IsBusy, Converter={StaticResource BoolToVisibilityConverter}}"/>
 				                                                    <TextBlock Text="AI 总体洞察"
 				                                                               Foreground="#1D4ED8"
-				                                                               FontSize="15"
+				                                                               FontSize="16"
 				                                                               FontWeight="SemiBold"/>
 				                                                </DockPanel>
 				                                                <md:MarkdownScrollViewer Grid.Row="2"
@@ -1726,7 +1726,7 @@
 				                                                                         Background="Transparent"
 				                                                                         BorderThickness="0"
 				                                                                         Padding="0"
-				                                                                         FontSize="14"
+				                                                                         FontSize="16"
 				                                                                         TextElement.Foreground="#334155"
 				                                                                         IsSelectionEnabled="False"
 				                                                                         IsHitTestVisible="False"
@@ -1746,7 +1746,7 @@
 				                                        <ItemsControl.ItemTemplate>
 				                                            <DataTemplate>
 				                                                <Border Margin="0,0,10,10"
-				                                                        Padding="16"
+				                                                        Padding="18"
 				                                                        Background="{Binding BackgroundBrush}"
 				                                                        BorderBrush="{Binding BorderBrush}"
 				                                                        BorderThickness="1"
@@ -1763,19 +1763,19 @@
 			                                                        </Grid.RowDefinitions>
 			                                                        <TextBlock Text="{Binding Title}"
 			                                                                   Foreground="#64748B"
-			                                                                   FontSize="12"/>
+			                                                                   FontSize="14"/>
 				                                                        <TextBlock Grid.Row="2"
 				                                                                   Text="{Binding Value}"
 				                                                                   Foreground="{Binding AccentBrush}"
-				                                                                   FontSize="23"
+				                                                                   FontSize="26"
 				                                                                   FontWeight="Bold"
 				                                                                   TextWrapping="Wrap"/>
 				                                                        <TextBlock Grid.Row="3"
 				                                                                   Text="{Binding Detail}"
 				                                                                   Margin="0,8,0,0"
 				                                                                   Foreground="#334155"
-				                                                                   FontSize="12"
-				                                                                   LineHeight="19"
+				                                                                   FontSize="14"
+				                                                                   LineHeight="21"
 				                                                                   TextWrapping="Wrap"/>
 			                                                    </Grid>
 			                                                </Border>
@@ -1798,12 +1798,12 @@
 			                                    <StackPanel>
 			                                        <TextBlock Text="优先关注"
 			                                                   Foreground="#0F172A"
-			                                                   FontSize="18"
+			                                                   FontSize="20"
 			                                                   FontWeight="SemiBold"/>
 			                                        <TextBlock Text="按风险优先级排列近期复核动作"
 			                                                   Margin="0,4,0,0"
 			                                                   Foreground="#64748B"
-			                                                   FontSize="12"/>
+			                                                   FontSize="14"/>
 			                                    </StackPanel>
 			                                    <ItemsControl Grid.Row="2"
 			                                                  ItemsSource="{Binding B2BBossActionItems}">
@@ -1815,7 +1815,7 @@
 			                                        <ItemsControl.ItemTemplate>
 			                                            <DataTemplate>
 			                                                <Border Margin="0,0,10,0"
-			                                                        Padding="14"
+			                                                        Padding="16"
 			                                                        Background="{Binding BackgroundBrush}"
 			                                                        BorderBrush="{Binding BorderBrush}"
 			                                                        BorderThickness="1"
@@ -1824,35 +1824,37 @@
 			                                                        MouseLeftButtonUp="OpenB2BDashboardItemDetail_Click">
 			                                                    <Grid>
 			                                                        <Grid.ColumnDefinitions>
-			                                                            <ColumnDefinition Width="34"/>
+			                                                            <ColumnDefinition Width="38"/>
 			                                                            <ColumnDefinition Width="10"/>
 			                                                            <ColumnDefinition Width="*"/>
 			                                                        </Grid.ColumnDefinitions>
-			                                                        <Border Width="28"
-			                                                                Height="28"
+			                                                        <Border Width="32"
+			                                                                Height="32"
 			                                                                Background="{Binding AccentBrush}"
-			                                                                CornerRadius="14">
+			                                                                CornerRadius="16">
 			                                                            <TextBlock Text="{Binding StepText}"
 			                                                                       HorizontalAlignment="Center"
 			                                                                       VerticalAlignment="Center"
 			                                                                       Foreground="White"
+			                                                                       FontSize="15"
 			                                                                       FontWeight="SemiBold"/>
 			                                                        </Border>
 			                                                        <StackPanel Grid.Column="2">
 			                                                            <TextBlock Text="{Binding Title}"
 			                                                                       Foreground="#0F172A"
+			                                                                       FontSize="16"
 			                                                                       FontWeight="SemiBold"
 			                                                                       TextWrapping="Wrap"/>
 			                                                            <TextBlock Text="{Binding Detail}"
 			                                                                       Margin="0,6,0,0"
 			                                                                       Foreground="#334155"
-			                                                                       FontSize="12"
-			                                                                       LineHeight="18"
+			                                                                       FontSize="14"
+			                                                                       LineHeight="21"
 			                                                                       TextWrapping="Wrap"/>
 			                                                            <TextBlock Text="{Binding MetaText}"
 			                                                                       Margin="0,8,0,0"
 			                                                                       Foreground="{Binding AccentBrush}"
-			                                                                       FontSize="12"
+			                                                                       FontSize="14"
 			                                                                       FontWeight="SemiBold"
 			                                                                       TextWrapping="Wrap"/>
 			                                                        </StackPanel>
@@ -1885,12 +1887,12 @@
 			                                        <StackPanel>
 			                                            <TextBlock Text="AI 关键抓手"
 			                                                       Foreground="#0F172A"
-			                                                       FontSize="18"
+				                                                       FontSize="20"
 			                                                       FontWeight="SemiBold"/>
 			                                            <TextBlock Text="按当前数据证据聚合出的高优先级工艺抓手"
 			                                                       Margin="0,4,0,0"
 			                                                       Foreground="#64748B"
-			                                                       FontSize="12"/>
+			                                                       FontSize="14"/>
 			                                        </StackPanel>
 			                                        <ItemsControl Grid.Row="2"
 			                                                      ItemsSource="{Binding B2BBossFocusFactors}">
@@ -1902,7 +1904,7 @@
 			                                            <ItemsControl.ItemTemplate>
 			                                                <DataTemplate>
 			                                                    <Border Margin="0,0,10,10"
-			                                                            Padding="12"
+			                                                            Padding="14"
 			                                                            Background="#F8FAFC"
 			                                                            BorderBrush="#E2E8F0"
 			                                                            BorderThickness="1"
@@ -1926,13 +1928,13 @@
 			                                                                <TextBlock Text="{Binding EvidenceText}"
 			                                                                           Margin="0,5,0,0"
 			                                                                           Foreground="#475569"
-			                                                                           FontSize="12"
-			                                                                           LineHeight="18"
+				                                                                           FontSize="14"
+				                                                                           LineHeight="21"
 			                                                                           TextWrapping="Wrap"/>
 			                                                                <TextBlock Text="{Binding DataSummaryText}"
 			                                                                           Margin="0,4,0,0"
 			                                                                           Foreground="{Binding HeatBrush}"
-			                                                                           FontSize="11"
+				                                                                           FontSize="13"
 			                                                                           FontWeight="SemiBold"
 			                                                                           TextWrapping="Wrap"/>
 			                                                            </StackPanel>
@@ -1960,12 +1962,12 @@
 			                                        <StackPanel>
 			                                            <TextBlock Text="证据链"
 			                                                       Foreground="#0F172A"
-			                                                       FontSize="18"
+				                                                       FontSize="20"
 			                                                       FontWeight="SemiBold"/>
 			                                            <TextBlock Text="用曲线形态和过程读数解释 AI 判断"
 			                                                       Margin="0,4,0,0"
 			                                                       Foreground="#64748B"
-			                                                       FontSize="12"/>
+			                                                       FontSize="14"/>
 			                                        </StackPanel>
 
 			                                        <Grid Grid.Row="2">
@@ -1975,7 +1977,7 @@
 			                                                <ColumnDefinition Width="1.1*"/>
 			                                            </Grid.ColumnDefinitions>
 
-			                                            <Border Padding="12"
+			                                            <Border Padding="14"
 			                                                    Background="#F8FAFC"
 			                                                    BorderBrush="#E2E8F0"
 			                                                    BorderThickness="1"
@@ -1983,7 +1985,7 @@
 			                                                <StackPanel>
 			                                                    <TextBlock Text="压力曲线跳变结构"
 			                                                               Foreground="#0F172A"
-			                                                               FontSize="14"
+			                                                               FontSize="16"
 			                                                               FontWeight="SemiBold"/>
 			                                                    <ItemsControl Margin="0,12,0,0"
 			                                                                  ItemsSource="{Binding B2BJumpChartItems}">
@@ -2000,7 +2002,7 @@
 			                                                                    <TextBlock Text="{Binding Name}"
 			                                                                               VerticalAlignment="Center"
 			                                                                               Foreground="#334155"
-			                                                                               FontSize="12"/>
+			                                                                               FontSize="14"/>
 			                                                                    <ProgressBar Grid.Column="1"
 			                                                                                 Height="9"
 			                                                                                 Minimum="0"
@@ -2014,7 +2016,7 @@
 			                                                                               Margin="10,0,0,0"
 			                                                                               VerticalAlignment="Center"
 			                                                                               Foreground="#0F172A"
-			                                                                               FontSize="12"
+			                                                                               FontSize="14"
 			                                                                               FontWeight="SemiBold"/>
 			                                                                </Grid>
 			                                                            </DataTemplate>
@@ -2024,7 +2026,7 @@
 			                                            </Border>
 
 			                                            <Border Grid.Column="2"
-			                                                    Padding="12"
+			                                                    Padding="14"
 			                                                    Background="#F8FAFC"
 			                                                    BorderBrush="#E2E8F0"
 			                                                    BorderThickness="1"
@@ -2032,7 +2034,7 @@
 			                                                <StackPanel>
 			                                                    <TextBlock Text="关键过程指标波动"
 			                                                               Foreground="#0F172A"
-			                                                               FontSize="14"
+			                                                               FontSize="16"
 			                                                               FontWeight="SemiBold"/>
 			                                                    <ItemsControl Margin="0,12,0,0"
 			                                                                  ItemsSource="{Binding B2BMetricChartItems}">
@@ -2044,7 +2046,7 @@
 			                                                        <ItemsControl.ItemTemplate>
 			                                                            <DataTemplate>
 			                                                                <Border Margin="0,0,10,10"
-			                                                                        Padding="10"
+			                                                                        Padding="12"
 			                                                                        Background="#FFFFFF"
 			                                                                        BorderBrush="#E2E8F0"
 			                                                                        BorderThickness="1"
@@ -2059,20 +2061,20 @@
 			                                                                        <StackPanel>
 			                                                                            <TextBlock Text="{Binding Metric}"
 			                                                                                       Foreground="#0F172A"
-			                                                                                       FontSize="12"
+			                                                                                       FontSize="14"
 			                                                                                       FontWeight="SemiBold"
 			                                                                                       TextWrapping="Wrap"/>
 			                                                                            <TextBlock Text="{Binding RangeText}"
 			                                                                                       Margin="0,4,0,0"
 			                                                                                       Foreground="#64748B"
-			                                                                                       FontSize="11"
+			                                                                                       FontSize="13"
 			                                                                                       TextWrapping="Wrap"/>
 			                                                                        </StackPanel>
 			                                                                        <TextBlock Grid.Column="1"
 			                                                                                   Text="{Binding Category}"
 			                                                                                   Margin="10,0,0,0"
 			                                                                                   Foreground="{Binding BarBrush}"
-			                                                                                   FontSize="12"
+			                                                                                   FontSize="14"
 			                                                                                   FontWeight="SemiBold"/>
 			                                                                    </Grid>
 			                                                                </Border>
@@ -2096,7 +2098,7 @@
 			                                <ItemsControl.ItemTemplate>
 			                                    <DataTemplate>
 			                                        <Border Margin="0,0,8,0"
-			                                                Padding="12"
+			                                                Padding="14"
 			                                                Background="#FFFFFF"
 			                                                BorderBrush="#E2E8F0"
 			                                                BorderThickness="1"
@@ -2115,12 +2117,13 @@
 			                                                <StackPanel Grid.Column="2">
 			                                                    <TextBlock Text="{Binding Title}"
 			                                                               Foreground="#0F172A"
+			                                                               FontSize="16"
 			                                                               FontWeight="SemiBold"/>
 			                                                    <TextBlock Text="{Binding Detail}"
 			                                                               Margin="0,6,0,0"
 			                                                               Foreground="#475569"
-			                                                               FontSize="12"
-			                                                               LineHeight="18"
+			                                                               FontSize="14"
+			                                                               LineHeight="21"
 			                                                               TextWrapping="Wrap"/>
 			                                                </StackPanel>
 			                                            </Grid>

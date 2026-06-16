@@ -190,7 +190,7 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="0"/>
-            <Setter Property="MinWidth" Value="128"/>
+            <Setter Property="MinWidth" Value="112"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -219,8 +219,8 @@
                                         </Border.RenderTransform>
                                     </Border>
 
-                                    <StackPanel Orientation="Horizontal" Margin="14,8,16,8">
-                                        <Grid Width="38" Height="38">
+                                    <StackPanel Orientation="Horizontal" Margin="12,7,14,7">
+                                        <Grid Width="32" Height="32">
                                             <Ellipse x:Name="IconCircle" StrokeThickness="1.5" RenderTransformOrigin="0.5,0.5">
                                                 <Ellipse.Fill>
                                                     <SolidColorBrush x:Name="IconFill" Color="#00FFFFFF"/>
@@ -235,7 +235,7 @@
                                             <TextBlock x:Name="Glyph"
                                                        FontFamily="Segoe MDL2 Assets"
                                                        Text="{TemplateBinding Tag}"
-                                                       FontSize="16"
+                                                       FontSize="13"
                                                        HorizontalAlignment="Center"
                                                        VerticalAlignment="Center">
                                                 <TextBlock.Foreground>
@@ -247,7 +247,7 @@
                                             <TextBlock x:Name="Label"
                                                        Text="{TemplateBinding Content}"
                                                        VerticalAlignment="Center"
-                                                       FontSize="16">
+                                                       FontSize="14">
                                                 <TextBlock.Foreground>
                                                     <SolidColorBrush x:Name="LabelBrush" Color="#111827"/>
                                                 </TextBlock.Foreground>
@@ -508,10 +508,10 @@
         </Style>
 
         <Style x:Key="AiInfoPanelButtonStyle" TargetType="Button">
-            <Setter Property="Height" Value="34"/>
-            <Setter Property="MinWidth" Value="82"/>
-            <Setter Property="Padding" Value="14,0"/>
-            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="MinWidth" Value="72"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="Background" Value="#F8FAFC"/>
             <Setter Property="Foreground" Value="#111827"/>
             <Setter Property="BorderBrush" Value="#CBD5E1"/>
@@ -551,9 +551,9 @@
         </Style>
 
         <Style x:Key="TopAiAssistantButtonStyle" TargetType="Button">
-            <Setter Property="Height" Value="52"/>
-            <Setter Property="MinWidth" Value="142"/>
-            <Setter Property="Padding" Value="18,0"/>
+            <Setter Property="Height" Value="46"/>
+            <Setter Property="MinWidth" Value="124"/>
+            <Setter Property="Padding" Value="14,0"/>
             <Setter Property="Background" Value="#493A8B"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderBrush" Value="#493A8B"/>
@@ -589,10 +589,10 @@
 
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="42"/>
+            <RowDefinition Height="36"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="38"/>
+            <RowDefinition Height="34"/>
         </Grid.RowDefinitions>
 
         <!-- 自定义标题栏：可拖动 -->
@@ -619,7 +619,7 @@
                            ToolTip="EW"/>
                     <TextBlock Text="EW"
                                Foreground="White"
-                               FontSize="14"
+                               FontSize="13"
                                VerticalAlignment="Center"/>
                 </StackPanel>
 
@@ -627,7 +627,7 @@
                 <TextBlock Grid.Column="1"
                            Text="{Binding HeaderTitleText, RelativeSource={RelativeSource AncestorType=Window}}"
                            Foreground="White"
-                           FontSize="16"
+                           FontSize="14"
                            FontWeight="SemiBold"
                            HorizontalAlignment="Center"
                            VerticalAlignment="Center"
@@ -641,19 +641,22 @@
                     <Button Style="{StaticResource CaptionButtonStyle}"
                             Click="MinimizeButton_Click"
                             ToolTip="最小化">
-                        <TextBlock Text="&#xE921;"/>
+                        <TextBlock Text="&#xE921;"
+                                   FontFamily="Segoe MDL2 Assets"/>
                     </Button>
                     <!-- 最大化/还原 -->
                     <Button Style="{StaticResource CaptionButtonStyle}"
                             Click="MaximizeButton_Click"
                             ToolTip="最大化/还原">
-                        <TextBlock Text="&#xE922;"/>
+                        <TextBlock Text="&#xE922;"
+                                   FontFamily="Segoe MDL2 Assets"/>
                     </Button>
                     <!-- 关闭 -->
                     <Button Style="{StaticResource CloseCaptionButtonStyle}"
                             Click="CloseButton_Click"
                             ToolTip="关闭">
-                        <TextBlock Text="&#xE8BB;"/>
+                        <TextBlock Text="&#xE8BB;"
+                                   FontFamily="Segoe MDL2 Assets"/>
                     </Button>
                 </StackPanel>
             </Grid>
@@ -664,7 +667,7 @@
                 Background="{StaticResource SideBgBrush}"
                 BorderBrush="#E5E7EB"
                 BorderThickness="0,0,0,1"
-                Padding="14,10">
+                Padding="12,8">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -672,8 +675,8 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Width="198"
-                        Padding="14,8"
+                <Border Width="176"
+                        Padding="12,7"
                         CornerRadius="8"
                         Background="#F5F7FF"
                         BorderBrush="#E5E7EB"
@@ -684,13 +687,13 @@
                             <TranslateTransform x:Name="NavTitleTransform" Y="0"/>
                         </StackPanel.RenderTransform>
                         <TextBlock Text="当前模块"
-                                   FontSize="13"
+                                   FontSize="12"
                                    Foreground="#64748B"
                                    VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding CurrentPageTitle, RelativeSource={RelativeSource AncestorType=Window}}"
                                    Margin="8,0,0,0"
-                                   Width="112"
-                                   FontSize="16"
+                                   Width="96"
+                                   FontSize="15"
                                    FontWeight="SemiBold"
                                    Foreground="#111827"
                                    VerticalAlignment="Center"
@@ -699,7 +702,7 @@
                 </Border>
 
                 <ScrollViewer Grid.Column="1"
-                              Margin="16,0,0,0"
+                              Margin="12,0,0,0"
                               HorizontalScrollBarVisibility="Auto"
                               VerticalScrollBarVisibility="Disabled"
                               CanContentScroll="False">
@@ -737,7 +740,7 @@
 
                 <Button x:Name="AiAssistantDockButton"
                         Grid.Column="2"
-                        Margin="16,0,0,0"
+                        Margin="12,0,0,0"
                         VerticalAlignment="Center"
                         Style="{StaticResource TopAiAssistantButtonStyle}"
                         Click="AiAssistantButton_Click"
@@ -745,11 +748,11 @@
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE7FD;"
                                    FontFamily="Segoe MDL2 Assets"
-                                   FontSize="17"
+                                   FontSize="15"
                                    VerticalAlignment="Center"/>
                         <TextBlock Text="AI助手"
                                    Margin="8,0,0,0"
-                                   FontSize="16"
+                                   FontSize="14"
                                    FontWeight="SemiBold"
                                    VerticalAlignment="Center"/>
                     </StackPanel>
