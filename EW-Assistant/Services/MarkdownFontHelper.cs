@@ -7,9 +7,9 @@ namespace EW_Assistant.Services
 {
     internal static class MarkdownFontHelper
     {
-        private static readonly FontFamily AppFontFamily = new FontFamily(UiFontService.AppFontFamily);
+        private static readonly FontFamily ReportFontFamily = new FontFamily(UiFontService.ReportFontFamily);
 
-        public static void ApplyAppFont(FlowDocument document, double? fontSize = null)
+        public static void ApplyReportFont(FlowDocument document, double? fontSize = null)
         {
             if (document == null)
             {
@@ -23,7 +23,7 @@ namespace EW_Assistant.Services
         {
             if (node is FlowDocument document)
             {
-                document.FontFamily = AppFontFamily;
+                document.FontFamily = ReportFontFamily;
                 if (fontSize.HasValue)
                 {
                     document.FontSize = fontSize.Value;
@@ -32,7 +32,7 @@ namespace EW_Assistant.Services
 
             if (node is TextElement textElement)
             {
-                textElement.FontFamily = AppFontFamily;
+                textElement.FontFamily = ReportFontFamily;
                 if (fontSize.HasValue)
                 {
                     textElement.FontSize = fontSize.Value;

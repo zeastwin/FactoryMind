@@ -297,7 +297,8 @@
                                                      Background="Transparent"
                                                      BorderThickness="0"
                                                      Padding="2,0,10,0"
-                                                     FontFamily="{StaticResource AppFontFamily}"
+                                                     FontFamily="{StaticResource ReportFontFamily}"
+                                                     TextElement.FontFamily="{StaticResource ReportFontFamily}"
                                                      FontSize="14"
                                                      PreviewMouseWheel="AiReplyMarkdownViewer_PreviewMouseWheel"
                                                      VerticalScrollBarVisibility="Auto"/>

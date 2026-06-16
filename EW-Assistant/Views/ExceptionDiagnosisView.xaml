@@ -485,7 +485,8 @@
                                      Background="Transparent"
                                      BorderThickness="0"
                                      Padding="2,2,18,6"
-                                     FontFamily="{StaticResource AppFontFamily}"
+                                     FontFamily="{StaticResource ReportFontFamily}"
+                                     TextElement.FontFamily="{StaticResource ReportFontFamily}"
                                      FontSize="14"
                                      VerticalScrollBarVisibility="Auto"/>
         </Border>

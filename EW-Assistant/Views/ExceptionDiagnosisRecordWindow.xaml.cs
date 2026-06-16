@@ -33,7 +33,7 @@ namespace EW_Assistant.Views
             await ViewModel.ReloadTemplatesAsync();
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                MarkdownFontHelper.ApplyAppFont(AiReplyMarkdownViewer?.Document, 14);
+                MarkdownFontHelper.ApplyReportFont(AiReplyMarkdownViewer?.Document, 14);
             }));
         }
 
@@ -179,7 +179,7 @@ namespace EW_Assistant.Views
         {
             if (_aiReplyScrollViewer == null)
             {
-                MarkdownFontHelper.ApplyAppFont(AiReplyMarkdownViewer?.Document, 14);
+                MarkdownFontHelper.ApplyReportFont(AiReplyMarkdownViewer?.Document, 14);
                 _aiReplyScrollViewer = FindChildScrollViewer(AiReplyMarkdownViewer);
             }
 

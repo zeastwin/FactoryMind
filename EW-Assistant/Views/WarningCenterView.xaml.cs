@@ -53,7 +53,7 @@ namespace EW_Assistant.Views
             }
 
             AiMarkdownViewer.UpdateLayout();
-            MarkdownFontHelper.ApplyAppFont(AiMarkdownViewer.Document, 14);
+            MarkdownFontHelper.ApplyReportFont(AiMarkdownViewer.Document, 14);
             var scroller = FindChildScrollViewer(AiMarkdownViewer);
             if (scroller != null)
             {
@@ -146,7 +146,7 @@ namespace EW_Assistant.Views
             {
                 if (AiMarkdownViewer != null)
                 {
-                    MarkdownFontHelper.ApplyAppFont(AiMarkdownViewer.Document, 14);
+                    MarkdownFontHelper.ApplyReportFont(AiMarkdownViewer.Document, 14);
                 }
             }), DispatcherPriority.Background);
         }

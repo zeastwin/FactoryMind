@@ -100,6 +100,71 @@
             <Setter Property="CornerRadius" Value="8"/>
         </Style>
 
+        <Style x:Key="AnalysisTaskTileButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="236"/>
+            <Setter Property="Height" Value="178"/>
+            <Setter Property="Margin" Value="0,0,14,14"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#D8E0EA"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="TileBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                SnapsToDevicePixels="True">
+                            <Border.Effect>
+                                <DropShadowEffect Color="#0F172A"
+                                                  BlurRadius="14"
+                                                  ShadowDepth="2"
+                                                  Direction="270"
+                                                  Opacity="0.06"/>
+                            </Border.Effect>
+                            <ContentPresenter Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TileBorder" Property="Background" Value="#FBFDFF"/>
+                                <Setter TargetName="TileBorder" Property="BorderBrush" Value="#3B82F6"/>
+                                <Setter TargetName="TileBorder" Property="Effect">
+                                    <Setter.Value>
+                                        <DropShadowEffect Color="#2563EB"
+                                                          BlurRadius="20"
+                                                          ShadowDepth="2"
+                                                          Direction="270"
+                                                          Opacity="0.14"/>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="TileBorder" Property="Background" Value="#EFF6FF"/>
+                                <Setter TargetName="TileBorder" Property="BorderBrush" Value="#2563EB"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="TileBorder" Property="Background" Value="#F8FAFC"/>
+                                <Setter TargetName="TileBorder" Property="BorderBrush" Value="#E2E8F0"/>
+                                <Setter TargetName="TileBorder" Property="Effect">
+                                    <Setter.Value>
+                                        <DropShadowEffect Color="#0F172A"
+                                                          BlurRadius="8"
+                                                          ShadowDepth="0"
+                                                          Opacity="0.03"/>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter Property="Opacity" Value="0.72"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <DataTemplate x:Key="ModuleAiInsightTemplate">
             <Border Margin="0,12,0,0"
                     Style="{StaticResource DashboardInsightPanelStyle}">
@@ -595,11 +660,9 @@
                         Style="{StaticResource PanelBorderStyle}"
                         Visibility="{Binding ShowProcessOverviewPanel, Converter={StaticResource BoolToVisibilityConverter}}">
                     <Grid>
-                        <Border Padding="24"
-                                Background="#F8FAFC"
-                                BorderBrush="#E2E8F0"
-                                BorderThickness="1"
-                                CornerRadius="8"
+                        <Border Padding="34"
+                                Background="#FFFFFF"
+                                BorderThickness="0"
                                 VerticalAlignment="Stretch">
                             <Border.Style>
                                 <Style TargetType="Border">
@@ -612,21 +675,72 @@
                                 </Style>
                             </Border.Style>
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <StackPanel MaxWidth="1020"
-                                            HorizontalAlignment="Center"
-                                            VerticalAlignment="Center">
-                                    <TextBlock Text="选择分析任务"
-                                               FontSize="22"
-                                               FontWeight="SemiBold"
-                                               Foreground="#0F172A"/>
-                                    <TextBlock Text="按当前需要分析的工艺与设备范围进入对应任务。"
-                                               Margin="0,6,0,0"
-                                               Foreground="#64748B"
-                                               FontSize="13"
-                                               TextWrapping="Wrap"/>
+                                <Grid MaxWidth="820"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="22"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel>
+                                            <Border Width="78"
+                                                    Padding="10,4"
+                                                    HorizontalAlignment="Left"
+                                                    Background="#EFF6FF"
+                                                    BorderBrush="#BFDBFE"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8">
+                                                <TextBlock Text="工艺任务"
+                                                           HorizontalAlignment="Center"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="#1D4ED8"/>
+                                            </Border>
+                                            <TextBlock Text="选择分析任务"
+                                                       Margin="0,12,0,0"
+                                                       FontSize="26"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#0F172A"/>
+                                            <TextBlock Text="根据当前工艺、设备范围和数据结构进入对应分析流程。"
+                                                       Margin="0,7,0,0"
+                                                       Foreground="#64748B"
+                                                       FontSize="13"
+                                                       TextWrapping="Wrap"/>
+                                        </StackPanel>
+
+                                        <Border Grid.Column="1"
+                                                Width="132"
+                                                Height="54"
+                                                Margin="24,4,0,0"
+                                                Padding="12,8"
+                                                VerticalAlignment="Top"
+                                                Background="#F8FAFC"
+                                                BorderBrush="#E2E8F0"
+                                                BorderThickness="1"
+                                                CornerRadius="8">
+                                            <StackPanel>
+                                                <TextBlock Text="当前接入"
+                                                           FontSize="11"
+                                                           Foreground="#64748B"/>
+                                                <TextBlock Text="B2B 工艺"
+                                                           Margin="0,3,0,0"
+                                                           FontSize="16"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="#0F172A"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
 
                                     <ItemsControl ItemsSource="{Binding AnalysisTaskOptions}"
-                                                  Margin="0,20,0,0">
+                                                  Grid.Row="2">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
                                                 <primitives:UniformGrid Columns="3"/>
@@ -634,98 +748,117 @@
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Button Width="236"
-                                                        Height="168"
-                                                        Margin="0,0,14,14"
-                                                        Padding="0"
-                                                        Background="White"
-                                                        BorderBrush="#E2E8F0"
-                                                        BorderThickness="1"
-                                                        Cursor="Hand"
+                                                <Button Style="{StaticResource AnalysisTaskTileButtonStyle}"
                                                         IsEnabled="{Binding IsSelectable}"
                                                         Click="AnalysisTaskTile_Click">
-                                                    <Button.Template>
-                                                        <ControlTemplate TargetType="Button">
-                                                            <Border x:Name="TileBorder"
-                                                                    Background="{TemplateBinding Background}"
-                                                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                                                    BorderThickness="{TemplateBinding BorderThickness}"
-                                                                    CornerRadius="8">
-                                                                <ContentPresenter Margin="{TemplateBinding Padding}"/>
-                                                            </Border>
-                                                            <ControlTemplate.Triggers>
-                                                                <Trigger Property="IsMouseOver" Value="True">
-                                                                    <Setter TargetName="TileBorder" Property="Background" Value="#F8FAFC"/>
-                                                                    <Setter TargetName="TileBorder" Property="BorderBrush" Value="#93C5FD"/>
-                                                                </Trigger>
-                                                                <Trigger Property="IsPressed" Value="True">
-                                                                    <Setter TargetName="TileBorder" Property="Background" Value="#EFF6FF"/>
-                                                                </Trigger>
-                                                                <Trigger Property="IsEnabled" Value="False">
-                                                                    <Setter TargetName="TileBorder" Property="Background" Value="#F8FAFC"/>
-                                                                    <Setter TargetName="TileBorder" Property="BorderBrush" Value="#E5E7EB"/>
-                                                                    <Setter Property="Opacity" Value="0.72"/>
-                                                                    <Setter Property="Cursor" Value="Arrow"/>
-                                                                </Trigger>
-                                                            </ControlTemplate.Triggers>
-                                                        </ControlTemplate>
-                                                    </Button.Template>
-                                                    <Grid Margin="14">
+                                                    <Grid Margin="16">
                                                         <Grid.RowDefinitions>
                                                             <RowDefinition Height="Auto"/>
                                                             <RowDefinition Height="*"/>
                                                             <RowDefinition Height="Auto"/>
                                                         </Grid.RowDefinitions>
-                                                        <DockPanel Grid.Row="0">
-                                                            <Border DockPanel.Dock="Right"
-                                                                    Padding="8,2"
-                                                                    Background="{Binding BadgeBackground}"
-                                                                    CornerRadius="9">
-                                                                <TextBlock Text="{Binding BadgeText}"
-                                                                           FontSize="11"
-                                                                           Foreground="{Binding BadgeForeground}"/>
-                                                            </Border>
-                                                            <Border Width="34"
-                                                                    Height="34"
+
+                                                        <Grid Grid.Row="0">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                            </Grid.ColumnDefinitions>
+
+                                                            <Border Width="42"
+                                                                    Height="42"
                                                                     Background="{Binding AccentBrush}"
                                                                     CornerRadius="8">
                                                                 <TextBlock Text="{Binding Glyph}"
                                                                            HorizontalAlignment="Center"
                                                                            VerticalAlignment="Center"
                                                                            Foreground="White"
-                                                                           FontSize="16"
+                                                                           FontSize="17"
                                                                            FontWeight="SemiBold"/>
                                                             </Border>
-                                                        </DockPanel>
 
-                                                        <StackPanel Grid.Row="1"
-                                                                    Margin="0,14,0,0">
-                                                            <TextBlock Text="{Binding Title}"
-                                                                       FontSize="16"
+                                                            <StackPanel Grid.Column="1"
+                                                                        Margin="12,0,10,0"
+                                                                        VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Title}"
+                                                                           FontSize="15"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="#0F172A"
+                                                                           TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Text="{Binding Subtitle}"
+                                                                           Margin="0,4,0,0"
+                                                                           FontSize="12"
+                                                                           Foreground="#64748B"
+                                                                           TextTrimming="CharacterEllipsis"/>
+                                                            </StackPanel>
+
+                                                            <Border Grid.Column="2"
+                                                                    Padding="8,3"
+                                                                    VerticalAlignment="Top"
+                                                                    Background="{Binding BadgeBackground}"
+                                                                    CornerRadius="9">
+                                                                <TextBlock Text="{Binding BadgeText}"
+                                                                           FontSize="11"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="{Binding BadgeForeground}"/>
+                                                            </Border>
+                                                        </Grid>
+
+                                                        <TextBlock Grid.Row="1"
+                                                                   Text="{Binding Description}"
+                                                                   Margin="0,14,0,0"
+                                                                   FontSize="12"
+                                                                   LineHeight="17"
+                                                                   Foreground="#475569"
+                                                                   TextWrapping="Wrap"
+                                                                   MaxHeight="52"/>
+
+                                                        <Grid Grid.Row="2"
+                                                              Margin="0,12,0,0">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                            </Grid.ColumnDefinitions>
+
+                                                            <Border Width="4"
+                                                                    Height="18"
+                                                                    VerticalAlignment="Center"
+                                                                    Background="{Binding AccentBrush}"
+                                                                    CornerRadius="2"/>
+                                                            <TextBlock Grid.Column="1"
+                                                                       Text="{Binding StatusText}"
+                                                                       Margin="8,0,0,0"
+                                                                       VerticalAlignment="Center"
+                                                                       Foreground="#64748B"
+                                                                       FontSize="12"
                                                                        FontWeight="SemiBold"
-                                                                       Foreground="#0F172A"/>
-                                                            <TextBlock Text="{Binding Subtitle}"
-                                                                       Margin="0,4,0,0"
-                                                                       FontSize="12"
-                                                                       Foreground="#64748B"/>
-                                                            <TextBlock Text="{Binding Description}"
-                                                                       Margin="0,8,0,0"
-                                                                       FontSize="12"
-                                                                       Foreground="#475569"
-                                                                       TextWrapping="Wrap"
-                                                                       MaxHeight="38"/>
-                                                        </StackPanel>
-
-                                                        <TextBlock Grid.Row="2"
-                                                                   Text="{Binding StatusText}"
-                                                                   Foreground="#64748B"
-                                                                   FontSize="12"/>
+                                                                       TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Grid.Column="2"
+                                                                       Text="›"
+                                                                       Margin="8,0,0,0"
+                                                                       VerticalAlignment="Center"
+                                                                       Foreground="{Binding AccentBrush}"
+                                                                       FontSize="18"
+                                                                       FontWeight="SemiBold">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsSelectable}" Value="False">
+                                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </Grid>
                                                     </Grid>
                                                 </Button>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                </StackPanel>
+                                </Grid>
                             </ScrollViewer>
                         </Border>
 

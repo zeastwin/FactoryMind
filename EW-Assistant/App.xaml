@@ -8,6 +8,7 @@
              DispatcherUnhandledException="Application_DispatcherUnhandledException">
     <Application.Resources>
         <FontFamily x:Key="AppFontFamily">{x:Static svc:UiFontService.AppFontFamily}</FontFamily>
+        <FontFamily x:Key="ReportFontFamily">{x:Static svc:UiFontService.ReportFontFamily}</FontFamily>
 
         <Style TargetType="{x:Type Control}">
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
@@ -30,8 +31,8 @@
         </Style>
 
         <Style TargetType="{x:Type md:MarkdownScrollViewer}">
-            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
-            <Setter Property="TextElement.FontFamily" Value="{StaticResource AppFontFamily}"/>
+            <Setter Property="FontFamily" Value="{StaticResource ReportFontFamily}"/>
+            <Setter Property="TextElement.FontFamily" Value="{StaticResource ReportFontFamily}"/>
         </Style>
 
         <Style x:Key="BorderlessCloseButtonStyle" TargetType="Button">

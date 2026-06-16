@@ -459,6 +459,8 @@
                                                                              Padding="0"
                                                                              FontSize="12"
                                                                              TextElement.Foreground="#64748B"
+                                                                             FontFamily="{StaticResource ReportFontFamily}"
+                                                                             TextElement.FontFamily="{StaticResource ReportFontFamily}"
                                                                              IsSelectionEnabled="True"
                                                                              VerticalScrollBarVisibility="Disabled"
                                                                              HorizontalScrollBarVisibility="Disabled">
