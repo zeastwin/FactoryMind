@@ -3779,31 +3779,19 @@ namespace EW_Assistant.Views.Processes
         private ReportChartDataPoint BuildRiskFocusDataPoint()
         {
             var anomalyCount = B2BRecentAnomalyItems.Count;
-            var highCount = B2BRecentAnomalyItems.Count(x => TextContains(x.Severity, "高"));
-            var topAnomaly = B2BRecentAnomalyItems.FirstOrDefault();
-            var brush = anomalyCount > 0 ? topAnomaly.SeverityBrush : CreateBrush("#10B981");
 
             return new ReportChartDataPoint
             {
                 Label = B2BReportScopeText,
                 DetailTitle = "风险关注",
                 Summary = anomalyCount > 0
-                    ? "本轮识别到 "
-                        + FormatCount(anomalyCount)
-                        + " 项风险关注，优先查看风险态势、TOP 风险卡和关注对象分布。"
-                    : "近期完整样本未形成高优先级风险项，可继续查看样本覆盖和趋势稳定性。",
+                    ? string.Empty
+                    : "当前未形成具体风险项。",
                 SuppressCoreJudgement = true,
                 SuppressAiAnalysis = true,
-                Metrics = new List<ReportChartMetricItem>
-                {
-                    CreateMetric("风险关注", anomalyCount > 0 ? FormatCount(anomalyCount) + " 项" : "未突出", brush),
-                    CreateMetric("高优先级", FormatCount(highCount) + " 项", highCount > 0 ? CreateBrush("#DC2626") : CreateBrush("#10B981")),
-                    CreateMetric("近期窗口", B2BRecentWindowText, B2BRecentStatusBrush),
-                    CreateMetric("最高关注项", topAnomaly == null ? "无" : topAnomaly.Issue, brush)
-                },
+                Metrics = new List<ReportChartMetricItem>(),
                 DetailSections = BuildRiskFocusDetailSections(),
-                EvidenceItems = BuildRiskFocusEvidenceItems(),
-                DetailTable = BuildRiskFocusDetailTable()
+                EvidenceItems = BuildRiskFocusEvidenceItems()
             };
         }
 
@@ -3812,38 +3800,21 @@ namespace EW_Assistant.Views.Processes
             var sections = new List<ReportChartDetailSection>();
             if (B2BRecentAnomalyItems.Count == 0)
             {
-                sections.Add(CreateDetailSection(
-                    "风险结论",
-                    "近期完整样本未形成高优先级异常榜，右侧风险关注卡展示为未突出。",
-                    CreateDetailItem("近期关注率", B2BRecentConcernRateText, B2BRecentStatusBrush),
-                    CreateDetailItem("全周期基线", B2BPeriodConcernRateText, CreateBrush("#64748B")),
-                    CreateDetailItem("样本覆盖", B2BUniqueSnText + " 个可信样本", CreateBrush("#2563EB"))));
+                sections.Add(new ReportChartDetailSection
+                {
+                    Title = "具体风险项",
+                    IsWide = true,
+                    Items = new List<ReportChartDetailItem>
+                    {
+                        CreateDetailItem("当前风险项", "未形成具体风险项", CreateBrush("#10B981"))
+                    }
+                });
                 return sections;
             }
 
-            var anomalyCount = B2BRecentAnomalyItems.Count;
-            var highCount = B2BRecentAnomalyItems.Count(x => TextContains(x.Severity, "高"));
-            var topAnomaly = B2BRecentAnomalyItems.FirstOrDefault();
-            var topBrush = topAnomaly?.SeverityBrush ?? CreateBrush("#DC2626");
             sections.Add(new ReportChartDetailSection
             {
-                Title = "风险态势概览",
-                Summary = "先用几张指标卡判断本轮风险规模、优先级和近期窗口状态，再进入具体风险项。",
-                IsWide = true,
-                Items = new List<ReportChartDetailItem>
-                {
-                    CreateDetailItem("风险关注项", FormatCount(anomalyCount) + " 项", topBrush),
-                    CreateDetailItem("高优先级风险", FormatCount(highCount) + " 项 / " + FormatPercent(CalculatePercent(highCount, anomalyCount)), highCount > 0 ? CreateBrush("#DC2626") : CreateBrush("#10B981")),
-                    CreateDetailItem("近期关注率", B2BRecentConcernRateText, B2BRecentStatusBrush),
-                    CreateDetailItem("全周期基线", B2BPeriodConcernRateText, CreateBrush("#64748B")),
-                    CreateDetailItem("可信样本覆盖", B2BUniqueSnText + " 个可信样本", CreateBrush("#2563EB"))
-                }
-            });
-
-            sections.Add(new ReportChartDetailSection
-            {
-                Title = "TOP 风险卡片",
-                Summary = "按当前排序展开风险项，每张卡片保留日期、维度、等级、当前值、基线和样本信息，可继续点击进入单项明细。",
+                Title = "具体风险项",
                 IsWide = true,
                 Items = B2BRecentAnomalyItems
                     .Select((x, index) =>
@@ -3857,28 +3828,6 @@ namespace EW_Assistant.Views.Processes
                     })
                     .ToList()
             });
-
-            var dimensionItems = BuildRiskFocusDimensionDetailItems();
-            if (dimensionItems.Count > 0)
-            {
-                sections.Add(new ReportChartDetailSection
-                {
-                    Title = "风险维度分布",
-                    Summary = "按异常维度聚合风险项，快速判断风险主要来自压力曲线、过程指标还是其他数据域。",
-                    Items = dimensionItems
-                });
-            }
-
-            var objectItems = BuildRiskFocusObjectDistributionItems();
-            if (objectItems.Count > 0)
-            {
-                sections.Add(new ReportChartDetailSection
-                {
-                    Title = "关注对象分布",
-                    Summary = "按样本证据中的对象或工位聚合，帮助定位风险集中位置。",
-                    Items = objectItems
-                });
-            }
 
             return sections;
         }
@@ -3937,25 +3886,7 @@ namespace EW_Assistant.Views.Processes
 
         private List<ReportChartDetailItem> BuildRiskFocusObjectDistributionItems()
         {
-            var rows = B2BRecentAnomalyItems
-                .SelectMany(anomaly =>
-                {
-                    var labels = anomaly.SampleEvidenceItems
-                        .Select(x => NormalizeEvidenceStationName(x.Station))
-                        .Where(x => !string.IsNullOrWhiteSpace(x))
-                        .ToList();
-
-                    if (labels.Count == 0)
-                        labels.Add(FirstNonEmpty(anomaly.FocusObjectText, anomaly.Dimension, "未分类"));
-
-                    return labels.Select(label => new
-                    {
-                        Label = label,
-                        Anomaly = anomaly,
-                        Brush = anomaly.SeverityBrush
-                    });
-                })
-                .ToList();
+            var rows = BuildRiskFocusObjectDistributionRows();
 
             var total = rows.Count;
             if (total == 0)
@@ -3988,6 +3919,29 @@ namespace EW_Assistant.Views.Processes
                 .OrderByDescending(x => ParsePercentValue(x.Value) ?? 0)
                 .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
                 .Take(8)
+                .ToList();
+        }
+
+        private List<RiskFocusObjectDistributionRow> BuildRiskFocusObjectDistributionRows()
+        {
+            return B2BRecentAnomalyItems
+                .SelectMany(anomaly =>
+                {
+                    var labels = anomaly.SampleEvidenceItems
+                        .Select(x => NormalizeEvidenceStationName(x.Station))
+                        .Where(x => !string.IsNullOrWhiteSpace(x))
+                        .ToList();
+
+                    if (labels.Count == 0)
+                        labels.Add(FirstNonEmpty(anomaly.FocusObjectText, anomaly.Dimension, "未分类"));
+
+                    return labels.Select(label => new RiskFocusObjectDistributionRow
+                    {
+                        Label = label,
+                        Anomaly = anomaly,
+                        Brush = anomaly.SeverityBrush
+                    });
+                })
                 .ToList();
         }
 
@@ -4151,40 +4105,79 @@ namespace EW_Assistant.Views.Processes
             if (B2BRecentAnomalyItems.Count == 0)
                 return result;
 
-            var groups = B2BRecentAnomalyItems
+            var dimensionGroups = B2BRecentAnomalyItems
                 .GroupBy(x => string.IsNullOrWhiteSpace(x.Dimension) ? "未分类" : x.Dimension)
                 .Select(x => new
                 {
-                    Dimension = x.Key,
+                    Label = x.Key,
                     Count = x.Count(),
                     Brush = x.Select(item => item.SeverityBrush).FirstOrDefault() ?? CreateBrush("#DC2626")
                 })
                 .OrderByDescending(x => x.Count)
-                .ThenBy(x => x.Dimension, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(x => x.Label, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
             result.Add(new ReportChartEvidenceItem
             {
                 Kind = "risk_focus_distribution",
-                Title = "风险关注维度分布",
-                Summary = "按风险项维度统计实际命中数量；用于说明风险关注主要来自哪些数据类型。",
+                Title = "风险维度分布",
+                Summary = string.Empty,
                 Signal = "风险关注数量",
                 ValueText = FormatCount(B2BRecentAnomalyItems.Count) + " 项",
                 BaselineText = "按当前实际命中项统计",
-                AccentBrush = groups.FirstOrDefault()?.Brush ?? CreateBrush("#DC2626"),
+                AccentBrush = dimensionGroups.FirstOrDefault()?.Brush ?? CreateBrush("#DC2626"),
                 PreferChartOnly = true,
-                Bars = groups
+                Bars = dimensionGroups
                     .Select(x => new ReportChartEvidenceBar
                     {
-                        Label = TrimBarLabel(x.Dimension),
+                        Label = TrimBarLabel(x.Label),
                         Value = x.Count,
                         ValueText = FormatCount(x.Count) + "项",
-                        MetaText = x.Dimension,
+                        MetaText = x.Label,
                         BadgeText = "维度",
                         Fill = x.Brush
                     })
                     .ToList()
             });
+
+            var objectGroups = BuildRiskFocusObjectDistributionRows()
+                .GroupBy(x => x.Label, StringComparer.OrdinalIgnoreCase)
+                .Select(x => new
+                {
+                    Label = x.Key,
+                    Count = x.Count(),
+                    Brush = x.Select(item => item.Brush).FirstOrDefault() ?? CreateBrush("#F59E0B")
+                })
+                .OrderByDescending(x => x.Count)
+                .ThenBy(x => x.Label, StringComparer.OrdinalIgnoreCase)
+                .Take(8)
+                .ToList();
+
+            if (objectGroups.Count > 0)
+            {
+                result.Add(new ReportChartEvidenceItem
+                {
+                    Kind = "risk_focus_distribution",
+                    Title = "关注对象分布",
+                    Summary = string.Empty,
+                    Signal = "对象命中数量",
+                    ValueText = FormatCount(objectGroups.Sum(x => x.Count)) + " 条",
+                    BaselineText = "按样本证据对象统计",
+                    AccentBrush = objectGroups.FirstOrDefault()?.Brush ?? CreateBrush("#F59E0B"),
+                    PreferChartOnly = true,
+                    Bars = objectGroups
+                        .Select(x => new ReportChartEvidenceBar
+                        {
+                            Label = TrimBarLabel(x.Label),
+                            Value = x.Count,
+                            ValueText = FormatCount(x.Count) + "条",
+                            MetaText = x.Label,
+                            BadgeText = "对象",
+                            Fill = x.Brush
+                        })
+                        .ToList()
+                });
+            }
 
             return result;
         }
@@ -8608,6 +8601,13 @@ namespace EW_Assistant.Views.Processes
         public Brush CardBorderBrush { get; set; } = new SolidColorBrush(Color.FromRgb(125, 211, 252));
         public Brush ChipBackgroundBrush { get; set; } = new SolidColorBrush(Color.FromRgb(224, 242, 254));
         public Color CardShadowColor { get; set; } = Color.FromRgb(2, 132, 199);
+    }
+
+    internal sealed class RiskFocusObjectDistributionRow
+    {
+        public string Label { get; set; } = string.Empty;
+        public ProcessDashboardRecentAnomalyItem Anomaly { get; set; }
+        public Brush Brush { get; set; } = Brushes.Transparent;
     }
 
     public sealed class ProcessDashboardAnomalySampleEvidenceItem

@@ -466,7 +466,97 @@
                                                             BorderBrush="#E5EAF1"
                                                             BorderThickness="1"
                                                             CornerRadius="8"
-                                                            Visibility="{Binding HasBars, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                            Visibility="{Binding HasPieDistribution, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <Grid Width="860"
+                                                              Height="300"
+                                                              ClipToBounds="True">
+                                                            <Rectangle Width="860"
+                                                                       Height="300"
+                                                                       Fill="#FFFFFF"
+                                                                       RadiusX="6"
+                                                                       RadiusY="6"/>
+                                                            <Grid Margin="28,22,28,22">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="260"/>
+                                                                    <ColumnDefinition Width="28"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <Canvas Width="208"
+                                                                        Height="208"
+                                                                        HorizontalAlignment="Center"
+                                                                        VerticalAlignment="Center">
+                                                                    <Ellipse Width="208"
+                                                                             Height="208"
+                                                                             Fill="#F8FAFC"
+                                                                             Stroke="#E2E8F0"
+                                                                             StrokeThickness="1"/>
+                                                                    <ItemsControl Width="208"
+                                                                                  Height="208"
+                                                                                  ItemsSource="{Binding PieSlices}">
+                                                                        <ItemsControl.ItemsPanel>
+                                                                            <ItemsPanelTemplate>
+                                                                                <Canvas/>
+                                                                            </ItemsPanelTemplate>
+                                                                        </ItemsControl.ItemsPanel>
+                                                                        <ItemsControl.ItemTemplate>
+                                                                            <DataTemplate>
+                                                                                <Path Data="{Binding Geometry}"
+                                                                                      Fill="{Binding Fill}"
+                                                                                      Stroke="White"
+                                                                                      StrokeThickness="1.5"/>
+                                                                            </DataTemplate>
+                                                                        </ItemsControl.ItemTemplate>
+                                                                    </ItemsControl>
+                                                                </Canvas>
+                                                                <ItemsControl Grid.Column="2"
+                                                                              VerticalAlignment="Center"
+                                                                              ItemsSource="{Binding PieSlices}">
+                                                                    <ItemsControl.ItemTemplate>
+                                                                        <DataTemplate>
+                                                                            <Grid Margin="0,0,0,12">
+                                                                                <Grid.ColumnDefinitions>
+                                                                                    <ColumnDefinition Width="14"/>
+                                                                                    <ColumnDefinition Width="10"/>
+                                                                                    <ColumnDefinition Width="*"/>
+                                                                                    <ColumnDefinition Width="Auto"/>
+                                                                                </Grid.ColumnDefinitions>
+                                                                                <Ellipse Width="11"
+                                                                                         Height="11"
+                                                                                         VerticalAlignment="Center"
+                                                                                         Fill="{Binding Fill}"/>
+                                                                                <StackPanel Grid.Column="2">
+                                                                                    <TextBlock Text="{Binding Label}"
+                                                                                               Foreground="#0F172A"
+                                                                                               FontSize="13"
+                                                                                               FontWeight="SemiBold"
+                                                                                               TextTrimming="CharacterEllipsis"/>
+                                                                                    <TextBlock Text="{Binding ValueText}"
+                                                                                               Margin="0,2,0,0"
+                                                                                               Foreground="#64748B"
+                                                                                               FontSize="11"
+                                                                                               TextTrimming="CharacterEllipsis"/>
+                                                                                </StackPanel>
+                                                                                <TextBlock Grid.Column="3"
+                                                                                           Text="{Binding PercentText}"
+                                                                                           Margin="14,0,0,0"
+                                                                                           VerticalAlignment="Center"
+                                                                                           Foreground="#334155"
+                                                                                           FontSize="13"
+                                                                                           FontWeight="SemiBold"/>
+                                                                            </Grid>
+                                                                        </DataTemplate>
+                                                                    </ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                            </Grid>
+                                                        </Grid>
+                                                    </Border>
+                                                    <Border Margin="0,12,0,0"
+                                                            Padding="14"
+                                                            Background="#FAFBFD"
+                                                            BorderBrush="#E5EAF1"
+                                                            BorderThickness="1"
+                                                            CornerRadius="8"
+                                                            Visibility="{Binding HasBarChart, Converter={StaticResource BoolToVisibilityConverter}}">
                                                         <Grid Width="860"
                                                               Height="320"
                                                               ClipToBounds="True">
