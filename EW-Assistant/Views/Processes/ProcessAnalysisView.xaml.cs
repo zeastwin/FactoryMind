@@ -3479,9 +3479,9 @@ namespace EW_Assistant.Views.Processes
                 Label = B2BReportScopeText,
                 DetailTitle = "风险关注",
                 Summary = anomalyCount > 0
-                    ? "本轮共识别 "
+                    ? "本轮识别到 "
                         + FormatCount(anomalyCount)
-                        + " 项风险关注，下面列出完整清单，并按日期、维度、样本和统计依据展开。"
+                        + " 项风险关注，优先查看风险态势、TOP 风险卡和关注对象分布。"
                     : "近期完整样本未形成高优先级风险项，可继续查看样本覆盖和趋势稳定性。",
                 SuppressCoreJudgement = true,
                 SuppressAiAnalysis = true,
@@ -3512,16 +3512,36 @@ namespace EW_Assistant.Views.Processes
                 return sections;
             }
 
+            var anomalyCount = B2BRecentAnomalyItems.Count;
+            var highCount = B2BRecentAnomalyItems.Count(x => TextContains(x.Severity, "高"));
+            var topAnomaly = B2BRecentAnomalyItems.FirstOrDefault();
+            var topBrush = topAnomaly?.SeverityBrush ?? CreateBrush("#DC2626");
             sections.Add(new ReportChartDetailSection
             {
-                Title = "风险项清单",
-                Summary = "完整列出右侧“风险关注”数量对应的每一项，避免只看到数量而不知道是哪几项。",
+                Title = "风险态势概览",
+                Summary = "先用几张指标卡判断本轮风险规模、优先级和近期窗口状态，再进入具体风险项。",
+                IsWide = true,
+                Items = new List<ReportChartDetailItem>
+                {
+                    CreateDetailItem("风险关注项", FormatCount(anomalyCount) + " 项", topBrush),
+                    CreateDetailItem("高优先级风险", FormatCount(highCount) + " 项 / " + FormatPercent(CalculatePercent(highCount, anomalyCount)), highCount > 0 ? CreateBrush("#DC2626") : CreateBrush("#10B981")),
+                    CreateDetailItem("近期关注率", B2BRecentConcernRateText, B2BRecentStatusBrush),
+                    CreateDetailItem("全周期基线", B2BPeriodConcernRateText, CreateBrush("#64748B")),
+                    CreateDetailItem("可信样本覆盖", B2BUniqueSnText + " 个可信样本", CreateBrush("#2563EB"))
+                }
+            });
+
+            sections.Add(new ReportChartDetailSection
+            {
+                Title = "TOP 风险卡片",
+                Summary = "按当前排序展开风险项，每张卡片保留日期、维度、等级、当前值、基线和样本信息，可继续点击进入单项明细。",
+                IsWide = true,
                 Items = B2BRecentAnomalyItems
                     .Select((x, index) =>
                     {
                         var item = CreateDetailItem(
-                            FormatListIndex(index) + " " + x.Issue,
-                            x.DateText + " · " + x.Dimension + " · " + x.Severity + " · " + BuildRecentStatusAnomalyValue(x),
+                            FormatListIndex(index) + " " + FirstNonEmpty(x.Issue, x.Dimension, "风险项"),
+                            BuildRiskFocusCardValue(x),
                             x.SeverityBrush);
                         item.DrilldownDataPoint = BuildB2BDashboardItemDataPoint(x);
                         return item;
@@ -3529,24 +3549,137 @@ namespace EW_Assistant.Views.Processes
                     .ToList()
             });
 
-            sections.Add(new ReportChartDetailSection
+            var dimensionItems = BuildRiskFocusDimensionDetailItems();
+            if (dimensionItems.Count > 0)
             {
-                Title = "关注对象分布",
-                Summary = "按每条风险项当前可读到的关注对象和统计依据展开，便于看到具体集中在哪里。",
-                Items = B2BRecentAnomalyItems
-                    .Select((x, index) =>
-                    {
-                        var item = CreateDetailItem(
-                            FormatListIndex(index) + " " + FirstNonEmpty(BuildRecentAnomalyFocusBreakdownText(x), x.FocusObjectText, x.Dimension),
-                            FirstNonEmpty(x.Evidence, BuildRecentStatusAnomalyValue(x)),
-                            x.SeverityBrush);
-                        item.DrilldownDataPoint = BuildB2BDashboardItemDataPoint(x);
-                        return item;
-                    })
-                    .ToList()
-            });
+                sections.Add(new ReportChartDetailSection
+                {
+                    Title = "风险维度分布",
+                    Summary = "按异常维度聚合风险项，快速判断风险主要来自压力曲线、过程指标还是其他数据域。",
+                    Items = dimensionItems
+                });
+            }
+
+            var objectItems = BuildRiskFocusObjectDistributionItems();
+            if (objectItems.Count > 0)
+            {
+                sections.Add(new ReportChartDetailSection
+                {
+                    Title = "关注对象分布",
+                    Summary = "按样本证据中的对象或工位聚合，帮助定位风险集中位置。",
+                    Items = objectItems
+                });
+            }
 
             return sections;
+        }
+
+        private string BuildRiskFocusCardValue(ProcessDashboardRecentAnomalyItem anomaly)
+        {
+            if (anomaly == null)
+                return string.Empty;
+
+            var lines = new List<string>
+            {
+                FirstNonEmpty(anomaly.DateText, "日期未识别")
+                    + " · "
+                    + FirstNonEmpty(anomaly.Dimension, "未分类")
+                    + " · "
+                    + FirstNonEmpty(anomaly.Severity, "关注")
+            };
+
+            var valueText = BuildRecentStatusAnomalyValue(anomaly);
+            if (!string.IsNullOrWhiteSpace(valueText))
+                lines.Add(valueText);
+
+            var focusText = FirstNonEmpty(BuildRecentAnomalyFocusBreakdownText(anomaly), anomaly.FocusObjectText);
+            if (!string.IsNullOrWhiteSpace(focusText))
+                lines.Add("关注对象 " + focusText);
+
+            if (!string.IsNullOrWhiteSpace(anomaly.ActionHint))
+                lines.Add("建议 " + anomaly.ActionHint);
+
+            return string.Join("\n\n", lines);
+        }
+
+        private List<ReportChartDetailItem> BuildRiskFocusDimensionDetailItems()
+        {
+            var total = B2BRecentAnomalyItems.Count;
+            if (total == 0)
+                return new List<ReportChartDetailItem>();
+
+            return B2BRecentAnomalyItems
+                .GroupBy(x => FirstNonEmpty(x.Dimension, "未分类"), StringComparer.OrdinalIgnoreCase)
+                .Select(group =>
+                {
+                    var first = group.FirstOrDefault();
+                    var count = group.Count();
+                    var item = CreateDetailItem(
+                        group.Key,
+                        FormatCount(count) + " 项 / " + FormatPercent(CalculatePercent(count, total)),
+                        first?.SeverityBrush ?? CreateBrush("#DC2626"));
+                    item.DrilldownDataPoint = first == null ? null : BuildB2BDashboardItemDataPoint(first);
+                    return item;
+                })
+                .OrderByDescending(x => ParsePercentValue(x.Value) ?? 0)
+                .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        private List<ReportChartDetailItem> BuildRiskFocusObjectDistributionItems()
+        {
+            var rows = B2BRecentAnomalyItems
+                .SelectMany(anomaly =>
+                {
+                    var labels = anomaly.SampleEvidenceItems
+                        .Select(x => NormalizeEvidenceStationName(x.Station))
+                        .Where(x => !string.IsNullOrWhiteSpace(x))
+                        .ToList();
+
+                    if (labels.Count == 0)
+                        labels.Add(FirstNonEmpty(anomaly.FocusObjectText, anomaly.Dimension, "未分类"));
+
+                    return labels.Select(label => new
+                    {
+                        Label = label,
+                        Anomaly = anomaly,
+                        Brush = anomaly.SeverityBrush
+                    });
+                })
+                .ToList();
+
+            var total = rows.Count;
+            if (total == 0)
+                return new List<ReportChartDetailItem>();
+
+            return rows
+                .GroupBy(x => x.Label, StringComparer.OrdinalIgnoreCase)
+                .Select(group =>
+                {
+                    var first = group.FirstOrDefault();
+                    var count = group.Count();
+                    var issueText = string.Join("、", group
+                        .Select(x => FirstNonEmpty(x.Anomaly.Issue, x.Anomaly.Dimension))
+                        .Where(x => !string.IsNullOrWhiteSpace(x))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Take(3));
+                    var value = FormatCount(count)
+                        + " 条 / "
+                        + FormatPercent(CalculatePercent(count, total));
+                    if (!string.IsNullOrWhiteSpace(issueText))
+                        value += "\n\n关联 " + issueText;
+
+                    var item = CreateDetailItem(
+                        group.Key,
+                        value,
+                        first?.Brush ?? CreateBrush("#DC2626"));
+                    item.DrilldownDataPoint = first?.Anomaly == null ? null : BuildB2BDashboardItemDataPoint(first.Anomaly);
+                    return item;
+                })
+                .OrderByDescending(x => ParsePercentValue(x.Value) ?? 0)
+                .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+                .Take(8)
+                .ToList();
         }
 
         private ReportChartDataPoint BuildSampleCoverageDataPoint()
