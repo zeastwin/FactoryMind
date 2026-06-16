@@ -11,6 +11,7 @@
         ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner"
         Loaded="Window_Loaded"
+        PreviewMouseDown="Window_PreviewMouseDown"
         AllowsTransparency="True"
         Background="Transparent"
         UseLayoutRounding="True"
@@ -712,12 +713,40 @@
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Expander Margin="0,0,10,10"
-                                                              Background="White"
-                                                              BorderBrush="#E2E8F0"
-                                                              BorderThickness="1">
-                                                        <Expander.Header>
-                                                            <Grid Margin="2,6,8,6">
+                                                    <Grid Height="76"
+                                                          Margin="0,0,10,10"
+                                                          Tag="SecondaryRiskCard">
+                                                        <ToggleButton x:Name="SecondaryCardButton"
+                                                                      Height="76"
+                                                                      Padding="0"
+                                                                      Background="White"
+                                                                      BorderBrush="#E2E8F0"
+                                                                      BorderThickness="1"
+                                                                      HorizontalContentAlignment="Stretch"
+                                                                      VerticalContentAlignment="Stretch"
+                                                                      Checked="SecondaryCardButton_Checked"
+                                                                      Unchecked="SecondaryCardButton_Unchecked">
+                                                            <ToggleButton.Template>
+                                                                <ControlTemplate TargetType="{x:Type ToggleButton}">
+                                                                    <Border x:Name="CardChrome"
+                                                                            Background="{TemplateBinding Background}"
+                                                                            BorderBrush="{TemplateBinding BorderBrush}"
+                                                                            BorderThickness="{TemplateBinding BorderThickness}"
+                                                                            CornerRadius="8">
+                                                                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                                                    </Border>
+                                                                    <ControlTemplate.Triggers>
+                                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                                            <Setter TargetName="CardChrome" Property="BorderBrush" Value="#CBD5E1"/>
+                                                                        </Trigger>
+                                                                        <Trigger Property="IsChecked" Value="True">
+                                                                            <Setter TargetName="CardChrome" Property="BorderBrush" Value="#94A3B8"/>
+                                                                        </Trigger>
+                                                                    </ControlTemplate.Triggers>
+                                                                </ControlTemplate>
+                                                            </ToggleButton.Template>
+                                                            <Grid Margin="12,10,12,10">
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition Width="4"/>
                                                                     <ColumnDefinition Width="10"/>
@@ -726,14 +755,15 @@
                                                                 </Grid.ColumnDefinitions>
                                                                 <Border Background="{Binding AccentBrush}"
                                                                         CornerRadius="2"/>
-                                                                <StackPanel Grid.Column="2">
+                                                                <StackPanel Grid.Column="2"
+                                                                            VerticalAlignment="Center">
                                                                     <TextBlock Text="{Binding Title}"
                                                                                Foreground="#0F172A"
                                                                                FontSize="13"
                                                                                FontWeight="SemiBold"
                                                                                TextTrimming="CharacterEllipsis"/>
                                                                     <TextBlock Text="{Binding DateText}"
-                                                                               Margin="0,2,0,0"
+                                                                               Margin="0,3,0,0"
                                                                                Foreground="#64748B"
                                                                                FontSize="11"/>
                                                                 </StackPanel>
@@ -745,19 +775,76 @@
                                                                            FontSize="12"
                                                                            FontWeight="SemiBold"/>
                                                             </Grid>
-                                                        </Expander.Header>
-                                                        <Grid Margin="0">
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="5"/>
-                                                                <ColumnDefinition Width="*"/>
-                                                            </Grid.ColumnDefinitions>
-                                                            <Border Background="{Binding AccentBrush}"/>
-                                                            <ContentControl Grid.Column="1"
-                                                                            Margin="12,10,12,12"
-                                                                            Content="{Binding}"
-                                                                            ContentTemplate="{StaticResource RiskFocusGraphBodyTemplate}"/>
-                                                        </Grid>
-                                                    </Expander>
+                                                        </ToggleButton>
+
+                                                        <Border Width="{Binding ActualWidth, ElementName=SecondaryCardButton}"
+                                                                MinWidth="360"
+                                                                Margin="0,82,0,0"
+                                                                VerticalAlignment="Top"
+                                                                Panel.ZIndex="20"
+                                                                Background="White"
+                                                                BorderBrush="#CBD5E1"
+                                                                BorderThickness="1"
+                                                                CornerRadius="8"
+                                                                Tag="SecondaryRiskCard"
+                                                                Visibility="{Binding IsChecked, ElementName=SecondaryCardButton, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                            <Border.Effect>
+                                                                <DropShadowEffect Color="#0F172A"
+                                                                                  BlurRadius="22"
+                                                                                  ShadowDepth="4"
+                                                                                  Opacity="0.18"/>
+                                                            </Border.Effect>
+                                                            <Grid ClipToBounds="True">
+                                                                <Grid.RowDefinitions>
+                                                                    <RowDefinition Height="Auto"/>
+                                                                    <RowDefinition Height="Auto"/>
+                                                                </Grid.RowDefinitions>
+                                                                <Border Padding="12,10"
+                                                                        BorderBrush="#E2E8F0"
+                                                                        BorderThickness="0,0,0,1">
+                                                                    <Grid>
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="4"/>
+                                                                            <ColumnDefinition Width="10"/>
+                                                                            <ColumnDefinition Width="*"/>
+                                                                            <ColumnDefinition Width="Auto"/>
+                                                                        </Grid.ColumnDefinitions>
+                                                                        <Border Background="{Binding AccentBrush}"
+                                                                                CornerRadius="2"/>
+                                                                        <StackPanel Grid.Column="2">
+                                                                            <TextBlock Text="{Binding Title}"
+                                                                                       Foreground="#0F172A"
+                                                                                       FontSize="13"
+                                                                                       FontWeight="SemiBold"
+                                                                                       TextWrapping="Wrap"/>
+                                                                            <TextBlock Text="{Binding DateText}"
+                                                                                       Margin="0,3,0,0"
+                                                                                       Foreground="#64748B"
+                                                                                       FontSize="11"/>
+                                                                        </StackPanel>
+                                                                        <TextBlock Grid.Column="3"
+                                                                                   Text="{Binding SeverityText}"
+                                                                                   Margin="12,0,0,0"
+                                                                                   VerticalAlignment="Top"
+                                                                                   Foreground="#475569"
+                                                                                   FontSize="12"
+                                                                                   FontWeight="SemiBold"/>
+                                                                    </Grid>
+                                                                </Border>
+                                                                <Grid Grid.Row="1">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="5"/>
+                                                                        <ColumnDefinition Width="*"/>
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <Border Background="{Binding AccentBrush}"/>
+                                                                    <ContentControl Grid.Column="1"
+                                                                                    Margin="12,10,12,12"
+                                                                                    Content="{Binding}"
+                                                                                    ContentTemplate="{StaticResource RiskFocusGraphBodyTemplate}"/>
+                                                                </Grid>
+                                                            </Grid>
+                                                        </Border>
+                                                    </Grid>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>

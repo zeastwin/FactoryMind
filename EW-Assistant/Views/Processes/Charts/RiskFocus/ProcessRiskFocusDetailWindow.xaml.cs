@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -48,6 +50,87 @@ namespace EW_Assistant.Views.Processes
             }
             catch
             {
+            }
+        }
+
+        private void Window_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (IsInsideSecondaryRiskCard(e.OriginalSource as DependencyObject))
+                return;
+
+            CloseSecondaryRiskDropdowns(null);
+        }
+
+        private void SecondaryCardButton_Checked(object sender, RoutedEventArgs e)
+        {
+            var button = sender as ToggleButton;
+            CloseSecondaryRiskDropdowns(button);
+            SetSecondaryRiskCardZIndex(button, 100);
+        }
+
+        private void SecondaryCardButton_Unchecked(object sender, RoutedEventArgs e)
+        {
+            SetSecondaryRiskCardZIndex(sender as ToggleButton, 0);
+        }
+
+        private void CloseSecondaryRiskDropdowns(ToggleButton except)
+        {
+            foreach (var button in FindVisualChildren<ToggleButton>(this))
+            {
+                if (button == except)
+                    continue;
+
+                if (button.Name == "SecondaryCardButton")
+                {
+                    button.IsChecked = false;
+                    SetSecondaryRiskCardZIndex(button, 0);
+                }
+            }
+        }
+
+        private static void SetSecondaryRiskCardZIndex(DependencyObject source, int zIndex)
+        {
+            var root = FindTaggedAncestor(source, "SecondaryRiskCard");
+            if (root != null)
+                Panel.SetZIndex(root, zIndex);
+        }
+
+        private static bool IsInsideSecondaryRiskCard(DependencyObject source)
+        {
+            return FindTaggedAncestor(source, "SecondaryRiskCard") != null;
+        }
+
+        private static FrameworkElement FindTaggedAncestor(DependencyObject source, string tag)
+        {
+            var current = source;
+            while (current != null)
+            {
+                var element = current as FrameworkElement;
+                if (string.Equals(element?.Tag as string, tag, StringComparison.OrdinalIgnoreCase))
+                    return element;
+
+                current = VisualTreeHelper.GetParent(current);
+            }
+
+            return null;
+        }
+
+        private static IEnumerable<T> FindVisualChildren<T>(DependencyObject root)
+            where T : DependencyObject
+        {
+            if (root == null)
+                yield break;
+
+            var count = VisualTreeHelper.GetChildrenCount(root);
+            for (var index = 0; index < count; index++)
+            {
+                var child = VisualTreeHelper.GetChild(root, index);
+                var typed = child as T;
+                if (typed != null)
+                    yield return typed;
+
+                foreach (var nested in FindVisualChildren<T>(child))
+                    yield return nested;
             }
         }
     }
