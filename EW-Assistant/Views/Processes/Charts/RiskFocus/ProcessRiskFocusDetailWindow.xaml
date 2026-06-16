@@ -35,10 +35,30 @@
         </Style>
         <DataTemplate x:Key="PieChartTemplate">
             <StackPanel>
-                <TextBlock Text="{Binding Title}"
-                           Foreground="#0F172A"
-                           FontSize="16"
-                           FontWeight="SemiBold"/>
+                <DockPanel LastChildFill="True">
+                    <Border DockPanel.Dock="Right"
+                            Padding="8,3"
+                            Margin="10,0,0,0"
+                            Background="#F8FAFC"
+                            BorderBrush="#E2E8F0"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                        <TextBlock Text="{Binding TotalText}"
+                                   Foreground="#475569"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"/>
+                    </Border>
+                    <TextBlock Text="{Binding Title}"
+                               Foreground="#0F172A"
+                               FontSize="16"
+                               FontWeight="SemiBold"/>
+                </DockPanel>
+                <TextBlock Text="{Binding Description}"
+                           Margin="0,7,0,0"
+                           Foreground="#475569"
+                           FontSize="12"
+                           LineHeight="18"
+                           TextWrapping="Wrap"/>
                 <Grid Margin="0,16,0,0"
                       MinHeight="250">
                     <Grid.ColumnDefinitions>
@@ -111,6 +131,69 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                </Grid>
+                <Border Margin="0,14,0,0"
+                        Padding="12,10"
+                        Background="#F8FAFC"
+                        BorderBrush="#E2E8F0"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                    <StackPanel>
+                        <TextBlock Text="当前解读"
+                                   Foreground="#0F172A"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding InsightText}"
+                                   Margin="0,5,0,0"
+                                   Foreground="#334155"
+                                   FontSize="12"
+                                   LineHeight="18"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+                <Grid Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Padding="12,10"
+                            Background="#FFFFFF"
+                            BorderBrush="#E2E8F0"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                        <StackPanel>
+                            <TextBlock Text="统计口径"
+                                       Foreground="#64748B"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding BasisText}"
+                                       Margin="0,5,0,0"
+                                       Foreground="#334155"
+                                       FontSize="12"
+                                       LineHeight="18"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="2"
+                            Padding="12,10"
+                            Background="#FFFFFF"
+                            BorderBrush="#E2E8F0"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                        <StackPanel>
+                            <TextBlock Text="复核重点"
+                                       Foreground="#64748B"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding ReadingText}"
+                                       Margin="0,5,0,0"
+                                       Foreground="#334155"
+                                       FontSize="12"
+                                       LineHeight="18"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
                 </Grid>
             </StackPanel>
         </DataTemplate>
