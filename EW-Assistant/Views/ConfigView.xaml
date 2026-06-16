@@ -8,10 +8,10 @@
     <!-- 圆角按钮样式 -->
     <UserControl.Resources>
         <Style x:Key="RoundPrimaryButton" TargetType="Button">
-            <Setter Property="Height" Value="28"/>
+            <Setter Property="Height" Value="34"/>
             <Setter Property="MinWidth" Value="72"/>
             <Setter Property="Padding" Value="12,0"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="15"/>
             <Setter Property="Background" Value="#3B82F6"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderBrush" Value="#3B82F6"/>
@@ -38,10 +38,10 @@
         </Style>
 
         <Style x:Key="RoundOutlineButton" TargetType="Button">
-            <Setter Property="Height" Value="28"/>
+            <Setter Property="Height" Value="34"/>
             <Setter Property="MinWidth" Value="90"/>
             <Setter Property="Padding" Value="12,0"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="15"/>
             <Setter Property="Background" Value="White"/>
             <Setter Property="Foreground" Value="#3B82F6"/>
             <Setter Property="BorderBrush" Value="#3B82F6"/>
@@ -67,9 +67,9 @@
         </Style>
 
         <Style x:Key="SwitchToggleButton" TargetType="ToggleButton">
-            <Setter Property="Height" Value="28"/>
-            <Setter Property="Width" Value="88"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Width" Value="96"/>
+            <Setter Property="FontSize" Value="15"/>
             <Setter Property="Background" Value="#E5E7EB"/>
             <Setter Property="Foreground" Value="#111827"/>
             <Setter Property="BorderBrush" Value="#D1D5DB"/>
@@ -211,9 +211,9 @@
                                            Foreground="#374151"/>
                                 <PasswordBox x:Name="UnlockPasswordBox"
                                              Grid.Column="1"
-                                             Height="30"
-                                             Padding="8,4"
-                                             FontSize="13"/>
+                                             Height="36"
+                                             Padding="10,6"
+                                             FontSize="15"/>
                                 <Button Grid.Column="2"
                                         Margin="12,0,0,0"
                                         Content="解锁编辑"
@@ -260,9 +260,9 @@
                                 <PasswordBox x:Name="NewSettingsPasswordBox"
                                              Grid.Row="0"
                                              Grid.Column="1"
-                                             Height="30"
-                                             Padding="8,4"
-                                             FontSize="13"/>
+                                             Height="36"
+                                             Padding="10,6"
+                                             FontSize="15"/>
                                 <TextBlock Grid.Row="2" Grid.Column="0"
                                            Text="确认密码："
                                            VerticalAlignment="Center"
@@ -270,9 +270,9 @@
                                 <PasswordBox x:Name="ConfirmSettingsPasswordBox"
                                              Grid.Row="2"
                                              Grid.Column="1"
-                                             Height="30"
-                                             Padding="8,4"
-                                             FontSize="13"/>
+                                             Height="36"
+                                             Padding="10,6"
+                                             FontSize="15"/>
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -376,35 +376,35 @@
                     <TextBlock Grid.Row="0" Grid.Column="0"
                                Text="产能 CSV 路径：" VerticalAlignment="Center" Foreground="#374151"/>
                     <TextBox   Grid.Row="0" Grid.Column="1"
-                               Height="30" FontSize="13" Padding="8,4"
+                               Height="36" FontSize="15" Padding="10,6"
                                Text="{Binding ProductionLogPath, UpdateSourceTrigger=PropertyChanged}"/>
 
                     <!-- 报警 CSV 路径 -->
                     <TextBlock Grid.Row="2" Grid.Column="0"
                                Text="报警 CSV 路径：" VerticalAlignment="Center" Foreground="#374151"/>
                     <TextBox   Grid.Row="2" Grid.Column="1"
-                               Height="30" FontSize="13" Padding="8,4"
+                               Height="36" FontSize="15" Padding="10,6"
                                Text="{Binding AlarmLogPath, UpdateSourceTrigger=PropertyChanged}"/>
 
                     <!-- IO 映射 Excel -->
                     <TextBlock Grid.Row="4" Grid.Column="0"
                                Text="IO 映射 Excel：" VerticalAlignment="Center" Foreground="#374151"/>
                     <TextBox   Grid.Row="4" Grid.Column="1"
-                               Height="30" FontSize="13" Padding="8,4"
+                               Height="36" FontSize="15" Padding="10,6"
                                Text="{Binding IoMapCsvPath, UpdateSourceTrigger=PropertyChanged}"/>
 
                     <!-- MCP Server 地址 -->
                     <TextBlock Grid.Row="6" Grid.Column="0"
                                Text="MCP Server 地址：" VerticalAlignment="Center" Foreground="#374151"/>
                     <TextBox   Grid.Row="6" Grid.Column="1"
-                               Height="30" FontSize="13" Padding="8,4"
+                               Height="36" FontSize="15" Padding="10,6"
                                Text="{Binding MCPServerIP, UpdateSourceTrigger=PropertyChanged}"/>
 
                     <!-- 机台命令网关 -->
                     <TextBlock Grid.Row="8" Grid.Column="0"
                                Text="机台命令网关：" VerticalAlignment="Center" Foreground="#374151"/>
                     <StackPanel Grid.Row="8" Grid.Column="1" Orientation="Vertical">
-                        <TextBox Height="30" FontSize="13" Padding="8,4"
+                        <TextBox Height="36" FontSize="15" Padding="10,6"
                                  Text="{Binding MachineCommandBaseUrl, UpdateSourceTrigger=PropertyChanged}"/>
                         <TextBlock Margin="0,6,0,0"
                                    Foreground="#6B7280"
@@ -416,7 +416,7 @@
                     <TextBlock Grid.Row="10" Grid.Column="0"
                                Text="本地 HTTP 监听：" VerticalAlignment="Center" Foreground="#374151"/>
                     <StackPanel Grid.Row="10" Grid.Column="1" Orientation="Vertical">
-                        <TextBox Height="30" FontSize="13" Padding="8,4"
+                        <TextBox Height="36" FontSize="15" Padding="10,6"
                                  Text="{Binding WorkHttpServerPrefix, UpdateSourceTrigger=PropertyChanged}"/>
                         <TextBlock Margin="0,6,0,0"
                                    Foreground="#6B7280"
@@ -428,28 +428,28 @@
                     <TextBlock Grid.Row="12" Grid.Column="0"
                                Text="API URL：" VerticalAlignment="Center" Foreground="#374151"/>
                     <TextBox   Grid.Row="12" Grid.Column="1"
-                               Height="30" FontSize="13" Padding="8,4"
+                               Height="36" FontSize="15" Padding="10,6"
                                Text="{Binding URL, UpdateSourceTrigger=PropertyChanged}"/>
 
                     <!-- AutoKey -->
                     <TextBlock Grid.Row="14" Grid.Column="0"
                                Text="Auto API Key：" VerticalAlignment="Center" Foreground="#374151"/>
                     <TextBox   Grid.Row="14" Grid.Column="1"
-                               Height="30" FontSize="13" Padding="8,4"
+                               Height="36" FontSize="15" Padding="10,6"
                                Text="{Binding AutoKey, UpdateSourceTrigger=PropertyChanged}"/>
 
                     <!-- ChatKey -->
                     <TextBlock Grid.Row="16" Grid.Column="0"
                                Text="Chat API Key：" VerticalAlignment="Center" Foreground="#374151"/>
                     <TextBox   Grid.Row="16" Grid.Column="1"
-                               Height="30" FontSize="13" Padding="8,4"
+                               Height="36" FontSize="15" Padding="10,6"
                                Text="{Binding ChatKey, UpdateSourceTrigger=PropertyChanged}"/>
 
                     <!-- DocumentKey -->
                     <TextBlock Grid.Row="18" Grid.Column="0"
                                Text="Document API Key：" VerticalAlignment="Center" Foreground="#374151"/>
                     <TextBox   Grid.Row="18" Grid.Column="1"
-                               Height="30" FontSize="13" Padding="8,4"
+                               Height="36" FontSize="15" Padding="10,6"
                                Text="{Binding DocumentKey, UpdateSourceTrigger=PropertyChanged}"/>
 
                     <!-- BrainKey / ExecutorKey -->
@@ -466,7 +466,7 @@
                                        Foreground="#6B7280"
                                        Text="Brain Key"/>
                             <TextBox Grid.Column="1"
-                                     Height="30" FontSize="13" Padding="8,4"
+                                     Height="36" FontSize="15" Padding="10,6"
                                      Text="{Binding BrainKey, UpdateSourceTrigger=PropertyChanged}"/>
                         </Grid>
                         <Grid Margin="0,8,0,0">
@@ -479,7 +479,7 @@
                                        Foreground="#6B7280"
                                        Text="Executor Key"/>
                             <TextBox Grid.Column="1"
-                                     Height="30" FontSize="13" Padding="8,4"
+                                     Height="36" FontSize="15" Padding="10,6"
                                      Text="{Binding ExecutorKey, UpdateSourceTrigger=PropertyChanged}"/>
                         </Grid>
                         <TextBlock Margin="0,6,0,0"
@@ -502,7 +502,7 @@
                                        Foreground="#6B7280"
                                        Text="Report Key"/>
                             <TextBox Grid.Column="1"
-                                     Height="30" FontSize="13" Padding="8,4"
+                                     Height="36" FontSize="15" Padding="10,6"
                                      Text="{Binding ReportKey, UpdateSourceTrigger=PropertyChanged}"/>
                         </Grid>
                         <Grid Margin="0,8,0,0">
@@ -515,7 +515,7 @@
                                        Foreground="#6B7280"
                                        Text="MachineState Key"/>
                             <TextBox Grid.Column="1"
-                                     Height="30" FontSize="13" Padding="8,4"
+                                     Height="36" FontSize="15" Padding="10,6"
                                      Text="{Binding MachineStateKey, UpdateSourceTrigger=PropertyChanged}"/>
                         </Grid>
                         <Grid Margin="0,8,0,0">
@@ -528,7 +528,7 @@
                                        Foreground="#6B7280"
                                        Text="ProcessAnalysis Key"/>
                             <TextBox Grid.Column="1"
-                                     Height="30" FontSize="13" Padding="8,4"
+                                     Height="36" FontSize="15" Padding="10,6"
                                      Text="{Binding ProcessAnalysisKey, UpdateSourceTrigger=PropertyChanged}"/>
                         </Grid>
                         <Grid Margin="0,8,0,0">
@@ -543,9 +543,9 @@
                             <StackPanel Grid.Column="1" Orientation="Vertical">
                                 <ComboBox Width="180"
                                           HorizontalAlignment="Left"
-                                          Height="30"
-                                          FontSize="13"
-                                          Padding="8,3"
+                                          Height="36"
+                                          FontSize="15"
+                                          Padding="10,5"
                                           SelectedValuePath="Tag"
                                           SelectedValue="{Binding ProcessSmallAiRequestMode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
                                     <ComboBoxItem Content="并行请求" Tag="parallel"/>
@@ -567,7 +567,7 @@
                     <TextBlock Grid.Row="24" Grid.Column="0"
                                Text="预警 Key：" VerticalAlignment="Center" Foreground="#374151"/>
                     <TextBox   Grid.Row="24" Grid.Column="1"
-                               Height="30" FontSize="13" Padding="8,4"
+                               Height="36" FontSize="15" Padding="10,6"
                                Text="{Binding EarlyWarningKey, UpdateSourceTrigger=PropertyChanged}"/>
 
                     <!-- 清除报警影子模式 -->
@@ -603,21 +603,21 @@
                     <TextBlock Grid.Row="32" Grid.Column="0"
                                Text="机台编码：" VerticalAlignment="Center" Foreground="#374151"/>
                     <TextBox   Grid.Row="32" Grid.Column="1"
-                               Height="30" FontSize="13" Padding="8,4"
+                               Height="36" FontSize="15" Padding="10,6"
                                Text="{Binding MachineCode, UpdateSourceTrigger=PropertyChanged}"/>
 
                     <!-- User -->
                     <TextBlock Grid.Row="34" Grid.Column="0"
                                Text="User：" VerticalAlignment="Center" Foreground="#374151"/>
                     <TextBox   Grid.Row="34" Grid.Column="1"
-                               Height="30" FontSize="13" Padding="8,4"
+                               Height="36" FontSize="15" Padding="10,6"
                                Text="{Binding User, UpdateSourceTrigger=PropertyChanged}"/>
 
                     <!-- 顶部标题栏 -->
                     <TextBlock Grid.Row="36" Grid.Column="0"
                                Text="顶部标题栏：" VerticalAlignment="Center" Foreground="#374151"/>
                     <TextBox   Grid.Row="36" Grid.Column="1"
-                               Height="30" FontSize="13" Padding="8,4"
+                               Height="36" FontSize="15" Padding="10,6"
                                Text="{Binding TitleBarText, UpdateSourceTrigger=PropertyChanged}"/>
 
                     <!-- 智能体控制模块 -->
@@ -652,7 +652,7 @@
                                Text="状态记录路径："
                                VerticalAlignment="Center" Foreground="#374151"/>
                     <StackPanel Grid.Row="42" Grid.Column="1" Orientation="Vertical">
-                        <TextBox Height="30" FontSize="13" Padding="8,4"
+                        <TextBox Height="36" FontSize="15" Padding="10,6"
                                  Text="{Binding MachineStateLogPath, UpdateSourceTrigger=PropertyChanged}"/>
                         <TextBlock Margin="0,6,0,0"
                                    Foreground="#6B7280"

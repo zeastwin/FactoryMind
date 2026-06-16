@@ -11,12 +11,12 @@
              d:DesignWidth="1200"
              Background="#F3F4F6"
              FontFamily="{StaticResource AppFontFamily}"
-             FontSize="14"
+             FontSize="15"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True"
-             TextOptions.TextFormattingMode="Display"
+             TextOptions.TextFormattingMode="Ideal"
              TextOptions.TextRenderingMode="ClearType"
-             TextOptions.TextHintingMode="Fixed"
+             TextOptions.TextHintingMode="Auto"
              RenderOptions.ClearTypeHint="Enabled">
     <UserControl.Resources>
         <Style x:Key="PillButtonStyle" TargetType="Button">

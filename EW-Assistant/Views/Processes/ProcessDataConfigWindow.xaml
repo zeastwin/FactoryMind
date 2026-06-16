@@ -9,7 +9,7 @@
         ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="14"
+        FontSize="15"
         Background="#F5F7FB">
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome ResizeBorderThickness="6"

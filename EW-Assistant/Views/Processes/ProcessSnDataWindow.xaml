@@ -13,7 +13,7 @@
         WindowStartupLocation="CenterOwner"
         Background="#F5F7FB"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="14"
+        FontSize="15"
         Loaded="Window_Loaded">
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome ResizeBorderThickness="6"

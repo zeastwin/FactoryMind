@@ -8,7 +8,7 @@
              d:DesignWidth="1100"
              Background="#F3F4F6"
              FontFamily="{StaticResource AppFontFamily}"
-             FontSize="13">
+             FontSize="15">
     <UserControl.Resources>
         <!-- 卡片样式：白底、浅灰边框、圆角、轻微阴影 -->
         <Style x:Key="CardBorderStyle" TargetType="Border">

@@ -8,7 +8,7 @@
              d:DesignWidth="1280"
              Background="#F5F7FB"
              FontFamily="{StaticResource AppFontFamily}"
-             FontSize="14">
+             FontSize="15">
     <UserControl.Resources>
         <Style x:Key="BoardTabStyle" TargetType="RadioButton">
             <Setter Property="Height" Value="34"/>

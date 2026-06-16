@@ -18,7 +18,7 @@
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="14">
+        FontSize="15">
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome ResizeBorderThickness="6"
                             CaptionHeight="0"

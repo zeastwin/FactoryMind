@@ -8,7 +8,7 @@
         AllowsTransparency="True"
         Background="Transparent"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="15"
         MinWidth="420">
     <Border Background="White" BorderBrush="#D5D7DC" BorderThickness="2" CornerRadius="12" Padding="18">
         <Grid>

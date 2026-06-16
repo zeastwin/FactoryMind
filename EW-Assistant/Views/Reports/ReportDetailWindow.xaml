@@ -12,7 +12,7 @@
         WindowStartupLocation="CenterOwner"
         Background="#F3F4F6"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="14">
+        FontSize="15">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
 

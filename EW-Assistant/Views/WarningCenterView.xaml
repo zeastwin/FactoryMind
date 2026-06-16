@@ -6,7 +6,7 @@
              xmlns:md="clr-namespace:MdXaml;assembly=MdXaml"
              mc:Ignorable="d"
              FontFamily="{StaticResource AppFontFamily}"
-             FontSize="14">
+             FontSize="15">
     <UserControl.Resources>
         <SolidColorBrush x:Key="CriticalBrush" Color="#F87171"/>
         <SolidColorBrush x:Key="WarningBrush" Color="#FBBF24"/>
