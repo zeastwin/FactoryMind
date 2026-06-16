@@ -7,12 +7,12 @@
              xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
              mc:Ignorable="d"
              FontFamily="{StaticResource AppFontFamily}"
-             FontSize="14"
+             FontSize="15"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True"
-             TextOptions.TextFormattingMode="Display"
+             TextOptions.TextFormattingMode="Ideal"
              TextOptions.TextRenderingMode="ClearType"
-             TextOptions.TextHintingMode="Fixed"
+             TextOptions.TextHintingMode="Auto"
              d:DesignHeight="720"
              d:DesignWidth="1100">
     <UserControl.Resources>
@@ -23,7 +23,7 @@
             <Setter Property="BorderBrush" Value="#E5E7EB"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="8"/>
-            <Setter Property="Padding" Value="14"/>
+            <Setter Property="Padding" Value="18"/>
         </Style>
 
         <Style x:Key="DashboardInteractiveCardStyle" TargetType="Border">
@@ -101,9 +101,9 @@
         </Style>
 
         <Style x:Key="AnalysisTaskTileButtonStyle" TargetType="Button">
-            <Setter Property="Width" Value="236"/>
-            <Setter Property="Height" Value="178"/>
-            <Setter Property="Margin" Value="0,0,14,14"/>
+            <Setter Property="Width" Value="296"/>
+            <Setter Property="Height" Value="208"/>
+            <Setter Property="Margin" Value="0,0,18,18"/>
             <Setter Property="Padding" Value="0"/>
             <Setter Property="Background" Value="White"/>
             <Setter Property="BorderBrush" Value="#D8E0EA"/>
@@ -184,15 +184,16 @@
         </DataTemplate>
 
         <Style x:Key="SectionTitleStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontSize" Value="18"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="#111827"/>
         </Style>
 
         <Style x:Key="ActionButtonStyle" TargetType="Button">
-            <Setter Property="Height" Value="34"/>
-            <Setter Property="MinWidth" Value="104"/>
-            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="MinWidth" Value="118"/>
+            <Setter Property="Padding" Value="18,0"/>
+            <Setter Property="FontSize" Value="15"/>
             <Setter Property="Background" Value="#2563EB"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderBrush" Value="#2563EB"/>
@@ -225,9 +226,10 @@
         </Style>
 
         <Style x:Key="OutlineActionButtonStyle" TargetType="Button">
-            <Setter Property="Height" Value="34"/>
-            <Setter Property="MinWidth" Value="104"/>
-            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="MinWidth" Value="118"/>
+            <Setter Property="Padding" Value="18,0"/>
+            <Setter Property="FontSize" Value="15"/>
             <Setter Property="Background" Value="White"/>
             <Setter Property="Foreground" Value="#1E293B"/>
             <Setter Property="BorderBrush" Value="#CBD5E1"/>
@@ -260,14 +262,14 @@
         </Style>
 
         <Style x:Key="FilterLabelStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="Foreground" Value="#64748B"/>
             <Setter Property="Margin" Value="0,0,0,4"/>
         </Style>
 
         <Style x:Key="DateRangeQuickButtonStyle" TargetType="Button">
-            <Setter Property="Height" Value="30"/>
-            <Setter Property="MinWidth" Value="72"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="MinWidth" Value="82"/>
             <Setter Property="Margin" Value="0"/>
             <Setter Property="Padding" Value="10,0"/>
             <Setter Property="Background" Value="White"/>
@@ -302,9 +304,9 @@
         </Style>
 
         <Style x:Key="VariantRadioButtonStyle" TargetType="RadioButton">
-            <Setter Property="Height" Value="30"/>
-            <Setter Property="MinWidth" Value="54"/>
-            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="MinWidth" Value="64"/>
+            <Setter Property="Padding" Value="14,0"/>
             <Setter Property="Background" Value="White"/>
             <Setter Property="BorderBrush" Value="#CBD5E1"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -353,7 +355,7 @@
 
         <Border Grid.Row="0"
                 Margin="12,12,12,10"
-                Padding="16"
+                Padding="20"
                 Background="White"
                 BorderBrush="#E5E7EB"
                 BorderThickness="1"
@@ -366,16 +368,16 @@
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="{Binding CurrentProcessName}"
-                               FontSize="26"
+                               FontSize="30"
                                FontWeight="SemiBold"
                                Foreground="#0F172A"/>
                     <TextBlock Text="工艺分析"
                                Margin="12,5,0,0"
-                               FontSize="15"
+                               FontSize="17"
                                Foreground="#64748B"/>
                     <Border Margin="14,4,0,0"
-                            Padding="9,3"
-                            Height="28"
+                            Padding="11,4"
+                            Height="32"
                             VerticalAlignment="Center"
                             Background="#ECFDF5"
                             CornerRadius="4">
@@ -383,12 +385,12 @@
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
                                    TextAlignment="Center"
-                                   FontSize="12"
+                                   FontSize="13"
                                    Foreground="#047857"/>
                     </Border>
                     <Border Margin="8,4,0,0"
-                            Padding="9,3"
-                            Height="28"
+                            Padding="11,4"
+                            Height="32"
                             VerticalAlignment="Center"
                             Background="#EFF6FF"
                             BorderBrush="#DBEAFE"
@@ -398,12 +400,12 @@
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
                                    TextAlignment="Center"
-                                   FontSize="12"
+                                   FontSize="13"
                                    Foreground="#1D4ED8"/>
                     </Border>
                     <Border Margin="8,4,0,0"
-                            Padding="9,3"
-                            Height="28"
+                            Padding="11,4"
+                            Height="32"
                             VerticalAlignment="Center"
                             Background="#F8FAFC"
                             BorderBrush="#E2E8F0"
@@ -413,7 +415,7 @@
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
                                    TextAlignment="Center"
-                                   FontSize="12"
+                                   FontSize="13"
                                    Foreground="#475569"/>
                     </Border>
                 </StackPanel>
@@ -660,7 +662,7 @@
                         Style="{StaticResource PanelBorderStyle}"
                         Visibility="{Binding ShowProcessOverviewPanel, Converter={StaticResource BoolToVisibilityConverter}}">
                     <Grid>
-                        <Border Padding="34"
+                        <Border Padding="42"
                                 Background="#FFFFFF"
                                 BorderThickness="0"
                                 VerticalAlignment="Stretch">
@@ -675,69 +677,26 @@
                                 </Style>
                             </Border.Style>
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <Grid MaxWidth="820"
+                                <Grid MaxWidth="980"
                                       HorizontalAlignment="Center"
                                       VerticalAlignment="Center">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="22"/>
+                                        <RowDefinition Height="26"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-
-                                        <StackPanel>
-                                            <Border Width="78"
-                                                    Padding="10,4"
-                                                    HorizontalAlignment="Left"
-                                                    Background="#EFF6FF"
-                                                    BorderBrush="#BFDBFE"
-                                                    BorderThickness="1"
-                                                    CornerRadius="8">
-                                                <TextBlock Text="工艺任务"
-                                                           HorizontalAlignment="Center"
-                                                           FontSize="12"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="#1D4ED8"/>
-                                            </Border>
-                                            <TextBlock Text="选择分析任务"
-                                                       Margin="0,12,0,0"
-                                                       FontSize="26"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="#0F172A"/>
-                                            <TextBlock Text="根据当前工艺、设备范围和数据结构进入对应分析流程。"
-                                                       Margin="0,7,0,0"
-                                                       Foreground="#64748B"
-                                                       FontSize="13"
-                                                       TextWrapping="Wrap"/>
-                                        </StackPanel>
-
-                                        <Border Grid.Column="1"
-                                                Width="132"
-                                                Height="54"
-                                                Margin="24,4,0,0"
-                                                Padding="12,8"
-                                                VerticalAlignment="Top"
-                                                Background="#F8FAFC"
-                                                BorderBrush="#E2E8F0"
-                                                BorderThickness="1"
-                                                CornerRadius="8">
-                                            <StackPanel>
-                                                <TextBlock Text="当前接入"
-                                                           FontSize="11"
-                                                           Foreground="#64748B"/>
-                                                <TextBlock Text="B2B 工艺"
-                                                           Margin="0,3,0,0"
-                                                           FontSize="16"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="#0F172A"/>
-                                            </StackPanel>
-                                        </Border>
-                                    </Grid>
+                                    <StackPanel>
+                                        <TextBlock Text="选择分析任务"
+                                                   FontSize="32"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#0F172A"/>
+                                        <TextBlock Text="根据当前工艺、设备范围和数据结构进入对应分析流程。"
+                                                   Margin="0,7,0,0"
+                                                   Foreground="#64748B"
+                                                   FontSize="15"
+                                                   TextWrapping="Wrap"/>
+                                    </StackPanel>
 
                                     <ItemsControl ItemsSource="{Binding AnalysisTaskOptions}"
                                                   Grid.Row="2">
@@ -751,7 +710,7 @@
                                                 <Button Style="{StaticResource AnalysisTaskTileButtonStyle}"
                                                         IsEnabled="{Binding IsSelectable}"
                                                         Click="AnalysisTaskTile_Click">
-                                                    <Grid Margin="16">
+                                                    <Grid Margin="18">
                                                         <Grid.RowDefinitions>
                                                             <RowDefinition Height="Auto"/>
                                                             <RowDefinition Height="*"/>
@@ -765,40 +724,40 @@
                                                                 <ColumnDefinition Width="Auto"/>
                                                             </Grid.ColumnDefinitions>
 
-                                                            <Border Width="42"
-                                                                    Height="42"
+                                                            <Border Width="50"
+                                                                    Height="50"
                                                                     Background="{Binding AccentBrush}"
                                                                     CornerRadius="8">
                                                                 <TextBlock Text="{Binding Glyph}"
                                                                            HorizontalAlignment="Center"
                                                                            VerticalAlignment="Center"
                                                                            Foreground="White"
-                                                                           FontSize="17"
+                                                                           FontSize="20"
                                                                            FontWeight="SemiBold"/>
                                                             </Border>
 
                                                             <StackPanel Grid.Column="1"
-                                                                        Margin="12,0,10,0"
+                                                                        Margin="12,0,8,0"
                                                                         VerticalAlignment="Center">
                                                                 <TextBlock Text="{Binding Title}"
-                                                                           FontSize="15"
+                                                                           FontSize="17"
                                                                            FontWeight="SemiBold"
                                                                            Foreground="#0F172A"
                                                                            TextTrimming="CharacterEllipsis"/>
                                                                 <TextBlock Text="{Binding Subtitle}"
                                                                            Margin="0,4,0,0"
-                                                                           FontSize="12"
+                                                                           FontSize="14"
                                                                            Foreground="#64748B"
                                                                            TextTrimming="CharacterEllipsis"/>
                                                             </StackPanel>
 
                                                             <Border Grid.Column="2"
-                                                                    Padding="8,3"
+                                                                    Padding="9,4"
                                                                     VerticalAlignment="Top"
                                                                     Background="{Binding BadgeBackground}"
                                                                     CornerRadius="9">
                                                                 <TextBlock Text="{Binding BadgeText}"
-                                                                           FontSize="11"
+                                                                           FontSize="12"
                                                                            FontWeight="SemiBold"
                                                                            Foreground="{Binding BadgeForeground}"/>
                                                             </Border>
@@ -807,11 +766,11 @@
                                                         <TextBlock Grid.Row="1"
                                                                    Text="{Binding Description}"
                                                                    Margin="0,14,0,0"
-                                                                   FontSize="12"
-                                                                   LineHeight="17"
+                                                                   FontSize="14"
+                                                                   LineHeight="20"
                                                                    Foreground="#475569"
                                                                    TextWrapping="Wrap"
-                                                                   MaxHeight="52"/>
+                                                                   MaxHeight="62"/>
 
                                                         <Grid Grid.Row="2"
                                                               Margin="0,12,0,0">
@@ -831,7 +790,7 @@
                                                                        Margin="8,0,0,0"
                                                                        VerticalAlignment="Center"
                                                                        Foreground="#64748B"
-                                                                       FontSize="12"
+                                                                       FontSize="14"
                                                                        FontWeight="SemiBold"
                                                                        TextTrimming="CharacterEllipsis"/>
                                                             <TextBlock Grid.Column="2"
@@ -839,7 +798,7 @@
                                                                        Margin="8,0,0,0"
                                                                        VerticalAlignment="Center"
                                                                        Foreground="{Binding AccentBrush}"
-                                                                       FontSize="18"
+                                                                       FontSize="20"
                                                                        FontWeight="SemiBold">
                                                                 <TextBlock.Style>
                                                                     <Style TargetType="TextBlock">
