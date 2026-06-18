@@ -32,6 +32,9 @@ namespace EW_Assistant.Views.Processes
         private const int KeyFactorModuleAiTextLimit = 620;
         private const string DataBoundaryPromptClause =
             "所有判断必须区分【数据已显示】和【待复核假设】；补偿算法、润滑、材料硬度、影像/声学检测、DOE 等不能写成已确认原因，只有在数据直接支持或作为待复核动作时才能提及。";
+        private const string B2BSignalRiskIconData = "M12,3 L20,7 V12 C20,17 16.6,20 12,21 C7.4,20 4,17 4,12 V7 Z M12,8 V13 M12,16 H12.01";
+        private const string B2BSignalSampleIconData = "M5,5 H14 V14 H5 Z M10,10 H19 V19 H10 Z";
+        private const string B2BSignalFactorIconData = "M12,4 L17,9 L15,15 H9 L7,9 Z M12,15 V20 M8,18 H16";
 
         public ObservableCollection<ProcessDefinition> ProcessOptions { get; } =
             new ObservableCollection<ProcessDefinition>();
@@ -2193,7 +2196,8 @@ namespace EW_Assistant.Views.Processes
                 DetailTag = "risk_focus",
                 AccentBrush = anomalyCount > 0 ? topAnomaly.SeverityBrush : CreateBrush("#10B981"),
                 BackgroundBrush = CreateBrush(anomalyCount > 0 ? "#FEF2F2" : "#ECFDF5"),
-                BorderBrush = CreateBrush(anomalyCount > 0 ? "#FCA5A5" : "#A7F3D0")
+                BorderBrush = CreateBrush(anomalyCount > 0 ? "#FCA5A5" : "#A7F3D0"),
+                IconGeometry = CreateIconGeometry(B2BSignalRiskIconData)
             });
 
             B2BBossSignalItems.Add(new ProcessBossSignalItem
@@ -2204,7 +2208,8 @@ namespace EW_Assistant.Views.Processes
                 DetailTag = "sample_coverage",
                 AccentBrush = CreateBrush("#2563EB"),
                 BackgroundBrush = CreateBrush("#EFF6FF"),
-                BorderBrush = CreateBrush("#BFDBFE")
+                BorderBrush = CreateBrush("#BFDBFE"),
+                IconGeometry = CreateIconGeometry(B2BSignalSampleIconData)
             });
 
             B2BBossSignalItems.Add(new ProcessBossSignalItem
@@ -2219,7 +2224,8 @@ namespace EW_Assistant.Views.Processes
                 DetailTag = "key_factors",
                 AccentBrush = topFactor?.HeatBrush ?? CreateBrush("#0F766E"),
                 BackgroundBrush = CreateBrush("#F0FDFA"),
-                BorderBrush = CreateBrush("#99F6E4")
+                BorderBrush = CreateBrush("#99F6E4"),
+                IconGeometry = CreateIconGeometry(B2BSignalFactorIconData)
             });
 
             foreach (var factor in B2BKeyFactorFocusItems)
@@ -7826,6 +7832,13 @@ namespace EW_Assistant.Views.Processes
             return new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
         }
 
+        private static Geometry CreateIconGeometry(string data)
+        {
+            return string.IsNullOrWhiteSpace(data)
+                ? new PathGeometry()
+                : Geometry.Parse(data);
+        }
+
         private static Color CreateColor(string color)
         {
             return (Color)ColorConverter.ConvertFromString(color);
@@ -8530,6 +8543,7 @@ namespace EW_Assistant.Views.Processes
         public Brush AccentBrush { get; set; } = Brushes.Transparent;
         public Brush BackgroundBrush { get; set; } = Brushes.White;
         public Brush BorderBrush { get; set; } = Brushes.Transparent;
+        public Geometry IconGeometry { get; set; } = new PathGeometry();
     }
 
     public sealed class ProcessBossActionItem
