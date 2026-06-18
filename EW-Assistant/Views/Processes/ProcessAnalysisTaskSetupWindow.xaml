@@ -191,38 +191,59 @@
                                 </ListBox.ItemContainerStyle>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Padding="16"
+                                        <Border Padding="12"
                                                 Background="#F8FAFC"
                                                 BorderBrush="#DDE5EE"
                                                 BorderThickness="1"
                                                 CornerRadius="8">
                                             <Grid>
-                                                <Grid.RowDefinitions>
-                                                    <RowDefinition Height="Auto"/>
-                                                    <RowDefinition Height="Auto"/>
-                                                </Grid.RowDefinitions>
-                                                <DockPanel>
-                                                    <Border DockPanel.Dock="Right"
-                                                            Padding="9,3"
-                                                            Background="#EFF6FF"
-                                                            BorderBrush="#DBEAFE"
-                                                            BorderThickness="1"
-                                                            CornerRadius="8">
-                                                        <TextBlock Text="{Binding Status}"
-                                                                   FontSize="12"
-                                                                   Foreground="#2563EB"/>
-                                                    </Border>
-                                                    <TextBlock Text="{Binding Name}"
-                                                               FontSize="16"
-                                                               FontWeight="SemiBold"
-                                                               Foreground="#111827"/>
-                                                </DockPanel>
-                                                <TextBlock Grid.Row="1"
-                                                           Text="{Binding Description}"
-                                                           Margin="0,7,0,0"
-                                                           Foreground="#64748B"
-                                                           FontSize="12"
-                                                           TextWrapping="Wrap"/>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="92"/>
+                                                    <ColumnDefinition Width="12"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+
+                                                <Border Width="92"
+                                                        Height="64"
+                                                        Background="#EEF4FA"
+                                                        BorderBrush="#E2E8F0"
+                                                        BorderThickness="1"
+                                                        CornerRadius="8"
+                                                        ClipToBounds="True">
+                                                    <Image Source="{Binding IllustrationPath}"
+                                                           Stretch="UniformToFill"
+                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                </Border>
+
+                                                <Grid Grid.Column="2"
+                                                      VerticalAlignment="Center">
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                    </Grid.RowDefinitions>
+                                                    <DockPanel>
+                                                        <Border DockPanel.Dock="Right"
+                                                                Padding="9,3"
+                                                                Background="#EFF6FF"
+                                                                BorderBrush="#DBEAFE"
+                                                                BorderThickness="1"
+                                                                CornerRadius="8">
+                                                            <TextBlock Text="{Binding Status}"
+                                                                       FontSize="12"
+                                                                       Foreground="#2563EB"/>
+                                                        </Border>
+                                                        <TextBlock Text="{Binding Name}"
+                                                                   FontSize="16"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="#111827"/>
+                                                    </DockPanel>
+                                                    <TextBlock Grid.Row="1"
+                                                               Text="{Binding Description}"
+                                                               Margin="0,7,0,0"
+                                                               Foreground="#64748B"
+                                                               FontSize="12"
+                                                               TextWrapping="Wrap"/>
+                                                </Grid>
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
@@ -244,32 +265,70 @@
                                  Style="{StaticResource ModeRadioStyle}"
                                  IsChecked="True"
                                  Checked="AnalysisModeRadio_Checked">
-                        <StackPanel>
-	                            <TextBlock Text="单机分析"
-	                                       FontSize="16"
-	                                       FontWeight="SemiBold"
-	                                       Foreground="#0F172A"/>
-	                            <TextBlock Text="当前设备 / 拷贝数据"
-	                                       Margin="0,6,0,0"
-	                                       Foreground="#64748B"
-	                                       FontSize="12"/>
-	                        </StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="88"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Width="88"
+                                    Height="56"
+                                    Background="#EEF4FA"
+                                    BorderBrush="#E2E8F0"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    ClipToBounds="True">
+                                <Image Source="/Assets/ProcessAnalysis/task-b2b-single.png"
+                                       Stretch="UniformToFill"
+                                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Border>
+                            <StackPanel Grid.Column="2"
+                                        VerticalAlignment="Center">
+                                <TextBlock Text="单机分析"
+                                           FontSize="16"
+                                           FontWeight="SemiBold"
+                                           Foreground="#0F172A"/>
+                                <TextBlock Text="当前设备 / 拷贝数据"
+                                           Margin="0,6,0,0"
+                                           Foreground="#64748B"
+                                           FontSize="12"/>
+                            </StackPanel>
+                        </Grid>
 	                    </RadioButton>
 
                     <RadioButton x:Name="MultiMachineRadio"
                                  GroupName="AnalysisMode"
                                  Style="{StaticResource ModeRadioStyle}"
                                  Checked="AnalysisModeRadio_Checked">
-                        <StackPanel>
-	                            <TextBlock Text="多设备对比"
-	                                       FontSize="16"
-	                                       FontWeight="SemiBold"
-	                                       Foreground="#0F172A"/>
-	                            <TextBlock Text="基准设备 / 对比设备"
-	                                       Margin="0,6,0,0"
-	                                       Foreground="#64748B"
-	                                       FontSize="12"/>
-	                        </StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="88"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Width="88"
+                                    Height="56"
+                                    Background="#EEF4FA"
+                                    BorderBrush="#E2E8F0"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    ClipToBounds="True">
+                                <Image Source="/Assets/ProcessAnalysis/task-b2b-compare.png"
+                                       Stretch="UniformToFill"
+                                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Border>
+                            <StackPanel Grid.Column="2"
+                                        VerticalAlignment="Center">
+                                <TextBlock Text="多设备对比"
+                                           FontSize="16"
+                                           FontWeight="SemiBold"
+                                           Foreground="#0F172A"/>
+                                <TextBlock Text="基准设备 / 对比设备"
+                                           Margin="0,6,0,0"
+                                           Foreground="#64748B"
+                                           FontSize="12"/>
+                            </StackPanel>
+                        </Grid>
 	                    </RadioButton>
                 </StackPanel>
             </Border>

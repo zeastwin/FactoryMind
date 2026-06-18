@@ -788,6 +788,7 @@ namespace EW_Assistant.Views.Processes
                 Name = "B2B",
                 Status = "已启用",
                 Description = "设备组装工艺",
+                IllustrationPath = "/Assets/ProcessAnalysis/task-b2b-single.png",
                 IsAvailable = true
             });
             ProcessOptions.Add(new ProcessDefinition
@@ -796,6 +797,7 @@ namespace EW_Assistant.Views.Processes
                 Name = "点胶工艺",
                 Status = "待接入",
                 Description = "预留点胶压力、胶量、轨迹和固化数据分析入口",
+                IllustrationPath = "/Assets/ProcessAnalysis/task-dispense.png",
                 IsAvailable = false
             });
             ProcessOptions.Add(new ProcessDefinition
@@ -804,6 +806,7 @@ namespace EW_Assistant.Views.Processes
                 Name = "视觉检测工艺",
                 Status = "待接入",
                 Description = "预留视觉尺寸、缺陷、复检和图片数据分析入口",
+                IllustrationPath = "/Assets/ProcessAnalysis/task-vision.png",
                 IsAvailable = false
             });
             ProcessOptions.Add(new ProcessDefinition
@@ -812,6 +815,7 @@ namespace EW_Assistant.Views.Processes
                 Name = "其他工艺",
                 Status = "未启用",
                 Description = "后续按现场数据结构扩展",
+                IllustrationPath = "/Assets/ProcessAnalysis/task-custom.png",
                 IsAvailable = false
             });
 
@@ -838,7 +842,8 @@ namespace EW_Assistant.Views.Processes
                     true,
                     "#2563EB",
                     "#DBEAFE",
-                    "#1D4ED8"));
+                    "#1D4ED8",
+                    "/Assets/ProcessAnalysis/task-b2b-single.png"));
 
                 AnalysisTaskOptions.Add(CreateAnalysisTaskOption(
                     b2b,
@@ -852,7 +857,8 @@ namespace EW_Assistant.Views.Processes
                     true,
                     "#0F766E",
                     "#CCFBF1",
-                    "#0F766E"));
+                    "#0F766E",
+                    "/Assets/ProcessAnalysis/task-b2b-compare.png"));
             }
 
             AddProcessPlaceholderTask("DISPENSE", "点胶工艺分析", "压力 / 胶量 / 轨迹", "待接入");
@@ -894,7 +900,8 @@ namespace EW_Assistant.Views.Processes
             bool isSelectable,
             string accentColor,
             string badgeBackground,
-            string badgeForeground)
+            string badgeForeground,
+            string illustrationPath = null)
         {
             return new ProcessAnalysisTaskOption
             {
@@ -906,6 +913,9 @@ namespace EW_Assistant.Views.Processes
                 StatusText = footerText ?? string.Empty,
                 BadgeText = status ?? string.Empty,
                 Glyph = glyph ?? string.Empty,
+                IllustrationPath = !string.IsNullOrWhiteSpace(illustrationPath)
+                    ? illustrationPath
+                    : process?.IllustrationPath ?? string.Empty,
                 IsSelectable = isSelectable,
                 AccentBrush = CreateBrush(accentColor),
                 BadgeBackground = CreateBrush(badgeBackground),
@@ -8335,6 +8345,7 @@ namespace EW_Assistant.Views.Processes
         public string StatusText { get; set; } = string.Empty;
         public string BadgeText { get; set; } = string.Empty;
         public string Glyph { get; set; } = string.Empty;
+        public string IllustrationPath { get; set; } = string.Empty;
         public bool IsSelectable { get; set; }
         public Brush AccentBrush { get; set; } = Brushes.Transparent;
         public Brush BadgeBackground { get; set; } = Brushes.Transparent;
@@ -8347,6 +8358,7 @@ namespace EW_Assistant.Views.Processes
         public string Name { get; set; } = string.Empty;
         public string Status { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
+        public string IllustrationPath { get; set; } = string.Empty;
         public bool IsAvailable { get; set; }
     }
 
