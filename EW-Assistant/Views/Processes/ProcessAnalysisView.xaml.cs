@@ -2283,6 +2283,13 @@ namespace EW_Assistant.Views.Processes
                 return;
             }
 
+            if (string.Equals(tag, "sample_coverage", StringComparison.OrdinalIgnoreCase))
+            {
+                ShowSampleCoverageDetailWindow();
+                e.Handled = true;
+                return;
+            }
+
             var point = BuildB2BDashboardCardDataPoint(tag);
             ShowB2BDashboardDrilldown(point);
             e.Handled = true;
@@ -4617,6 +4624,29 @@ namespace EW_Assistant.Views.Processes
                 BuildRiskFocusWindowItems(),
                 BuildRiskFocusDimensionDistributionItems(),
                 BuildRiskFocusObjectDistributionItems()));
+
+            var owner = Window.GetWindow(this);
+            if (owner != null)
+                window.Owner = owner;
+
+            window.ShowDialog();
+        }
+
+        private void ShowSampleCoverageDetailWindow()
+        {
+            var window = new ProcessSampleCoverageDetailWindow(new ProcessSampleCoverageDetailViewModel(
+                B2BReportScopeText,
+                B2BUniqueSnText,
+                B2BActiveDateText,
+                B2BRecentStatusText,
+                B2BRecentStatusDetailText,
+                B2BRecentWindowText,
+                B2BRecentConcernRateText,
+                B2BPeriodConcernRateText,
+                B2BRecentStatusBrush,
+                B2BRecentTrendItems,
+                B2BJumpChartItems,
+                B2BRecentAnomalyItems.Count));
 
             var owner = Window.GetWindow(this);
             if (owner != null)

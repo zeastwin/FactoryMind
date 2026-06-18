@@ -1,0 +1,508 @@
+<Window x:Class="EW_Assistant.Views.Processes.ProcessSampleCoverageDetailWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="可信样本"
+        Width="1360"
+        Height="880"
+        MinWidth="980"
+        MinHeight="640"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner"
+        Loaded="Window_Loaded"
+        AllowsTransparency="True"
+        Background="Transparent"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="16">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome ResizeBorderThickness="6"
+                            CaptionHeight="0"
+                            GlassFrameThickness="0"
+                            UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+        <Style x:Key="PanelStyle" TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#E2E8F0"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="18"/>
+        </Style>
+        <Style x:Key="MiniLabelStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#64748B"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Background="Transparent">
+        <Border Margin="10"
+                Background="#F6F9FD"
+                BorderBrush="#D8E2F0"
+                BorderThickness="1"
+                CornerRadius="8">
+            <Border.Effect>
+                <DropShadowEffect Color="#0F172A"
+                                  BlurRadius="24"
+                                  ShadowDepth="5"
+                                  Opacity="0.16"/>
+            </Border.Effect>
+
+            <Grid ClipToBounds="True">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0"
+                        Padding="22,18,18,14"
+                        Background="White"
+                        BorderBrush="#E2E8F0"
+                        BorderThickness="0,0,0,1"
+                        MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,14,0">
+                            <TextBlock Text="可信样本"
+                                       Foreground="#0B1220"
+                                       FontSize="24"
+                                       FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding ScopeText}"
+                                       Margin="0,5,0,0"
+                                       Foreground="#64748B"
+                                       FontSize="14"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Content="×"
+                                Style="{StaticResource BorderlessCloseButtonStyle}"
+                                Click="CloseWindowButton_Click"/>
+                    </Grid>
+                </Border>
+
+                <ScrollViewer Grid.Row="1"
+                              Margin="20"
+                              VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.25*"/>
+                                <ColumnDefinition Width="14"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0"
+                                    Style="{StaticResource PanelStyle}"
+                                    Padding="22">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="220"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <Border Width="8"
+                                                Height="42"
+                                                HorizontalAlignment="Left"
+                                                Background="{Binding QualityBrush}"
+                                                CornerRadius="4"/>
+                                        <TextBlock Text="{Binding QualityText}"
+                                                   Margin="0,16,0,0"
+                                                   Foreground="#0F172A"
+                                                   FontSize="30"
+                                                   FontWeight="Bold"/>
+                                        <TextBlock Text="{Binding QualityDetailText}"
+                                                   Margin="0,10,30,0"
+                                                   Foreground="#334155"
+                                                   FontSize="15"
+                                                   LineHeight="22"
+                                                   TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1"
+                                            Padding="18"
+                                            Background="#F8FAFC"
+                                            BorderBrush="#E2E8F0"
+                                            BorderThickness="1"
+                                            CornerRadius="8">
+                                        <StackPanel>
+                                            <TextBlock Text="有效 SN"
+                                                       Foreground="#64748B"
+                                                       FontSize="14"/>
+                                            <TextBlock Text="{Binding UniqueSnText}"
+                                                       Margin="0,7,0,0"
+                                                       Foreground="#0F172A"
+                                                       FontSize="34"
+                                                       FontWeight="Bold"/>
+                                            <TextBlock Text="{Binding ActiveDateText}"
+                                                       Margin="0,8,0,0"
+                                                       Foreground="#475569"
+                                                       FontSize="14"
+                                                       TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Border Grid.Column="2"
+                                    Style="{StaticResource PanelStyle}">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock Text="{Binding BaselineDeltaText}"
+                                                   DockPanel.Dock="Right"
+                                                   Margin="12,1,0,0"
+                                                   Foreground="{Binding DeltaBrush}"
+                                                   FontSize="14"
+                                                   FontWeight="SemiBold"/>
+                                        <TextBlock Text="关注率对照"
+                                                   Foreground="#0F172A"
+                                                   FontSize="18"
+                                                   FontWeight="SemiBold"/>
+                                    </DockPanel>
+
+                                    <Grid Margin="0,18,0,0">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="88"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="74"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="近期"
+                                                   VerticalAlignment="Center"
+                                                   Style="{StaticResource MiniLabelStyle}"/>
+                                        <ProgressBar Grid.Column="1"
+                                                     Height="12"
+                                                     Minimum="0"
+                                                     Maximum="100"
+                                                     Value="{Binding RecentConcernPercentValue, Mode=OneWay}"
+                                                     Foreground="{Binding QualityBrush}"
+                                                     Background="#E2E8F0"
+                                                     BorderThickness="0"/>
+                                        <TextBlock Grid.Column="2"
+                                                   Text="{Binding RecentConcernRateText}"
+                                                   Margin="10,0,0,0"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="#0F172A"
+                                                   FontSize="14"
+                                                   FontWeight="SemiBold"/>
+
+                                        <TextBlock Grid.Row="1"
+                                                   Text="全周期"
+                                                   Margin="0,12,0,0"
+                                                   VerticalAlignment="Center"
+                                                   Style="{StaticResource MiniLabelStyle}"/>
+                                        <ProgressBar Grid.Row="1"
+                                                     Grid.Column="1"
+                                                     Height="12"
+                                                     Margin="0,12,0,0"
+                                                     Minimum="0"
+                                                     Maximum="100"
+                                                     Value="{Binding PeriodConcernPercentValue, Mode=OneWay}"
+                                                     Foreground="#94A3B8"
+                                                     Background="#E2E8F0"
+                                                     BorderThickness="0"/>
+                                        <TextBlock Grid.Row="1"
+                                                   Grid.Column="2"
+                                                   Text="{Binding PeriodConcernRateText}"
+                                                   Margin="10,12,0,0"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="#475569"
+                                                   FontSize="14"
+                                                   FontWeight="SemiBold"/>
+                                    </Grid>
+
+                                    <ItemsControl ItemsSource="{Binding StatItems}"
+                                                  Margin="0,20,0,-8">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="2"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Margin="0,0,8,8"
+                                                        Padding="12,10"
+                                                        Background="#F8FAFC"
+                                                        BorderBrush="#E2E8F0"
+                                                        BorderThickness="1"
+                                                        CornerRadius="8">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Label}"
+                                                                   Foreground="#64748B"
+                                                                   FontSize="13"/>
+                                                        <TextBlock Text="{Binding Value}"
+                                                                   Margin="0,5,0,0"
+                                                                   Foreground="{Binding Brush}"
+                                                                   FontSize="16"
+                                                                   FontWeight="SemiBold"
+                                                                   TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Border Margin="0,14,0,0"
+                                Style="{StaticResource PanelStyle}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <TextBlock Text="{Binding TrendSummaryText}"
+                                               DockPanel.Dock="Right"
+                                               Margin="12,2,0,0"
+                                               Foreground="#64748B"
+                                               FontSize="14"/>
+                                    <TextBlock Text="每日样本带"
+                                               Foreground="#0F172A"
+                                               FontSize="18"
+                                               FontWeight="SemiBold"/>
+                                </DockPanel>
+                                <TextBlock Text="每根柱表示当天完整对齐样本量，底部色条表示当天曲线关注率。"
+                                           Margin="0,6,0,0"
+                                           Foreground="#64748B"
+                                           FontSize="14"
+                                           TextWrapping="Wrap"/>
+
+                                <ItemsControl ItemsSource="{Binding TrendItems}"
+                                              Margin="0,18,0,0"
+                                              Visibility="{Binding HasTrendItems, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Rows="1"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Margin="0,0,10,0"
+                                                    Padding="10"
+                                                    Background="{Binding CardBackgroundBrush}"
+                                                    BorderBrush="{Binding CardBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8">
+                                                <Grid Height="172">
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="*"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                    </Grid.RowDefinitions>
+                                                    <DockPanel>
+                                                        <TextBlock Text="{Binding WindowTag}"
+                                                                   DockPanel.Dock="Right"
+                                                                   Foreground="{Binding AccentBrush}"
+                                                                   FontSize="12"
+                                                                   FontWeight="SemiBold"/>
+                                                        <TextBlock Text="{Binding DateText}"
+                                                                   Foreground="#0F172A"
+                                                                   FontSize="13"
+                                                                   FontWeight="SemiBold"/>
+                                                    </DockPanel>
+
+                                                    <Grid Grid.Row="1"
+                                                          Margin="0,12,0,10">
+                                                        <ProgressBar Width="18"
+                                                                     HorizontalAlignment="Center"
+                                                                     Orientation="Vertical"
+                                                                     Minimum="0"
+                                                                     Maximum="100"
+                                                                     Value="{Binding SamplePercentValue, Mode=OneWay}"
+                                                                     Foreground="#2563EB"
+                                                                     Background="#E2E8F0"
+                                                                     BorderThickness="0"/>
+                                                    </Grid>
+
+                                                    <StackPanel Grid.Row="2">
+                                                        <TextBlock Text="{Binding SampleText}"
+                                                                   Foreground="#0F172A"
+                                                                   FontSize="13"
+                                                                   FontWeight="SemiBold"
+                                                                   TextAlignment="Center"
+                                                                   TextTrimming="CharacterEllipsis"/>
+                                                        <Border Height="5"
+                                                                Margin="0,7,0,0"
+                                                                Background="{Binding AccentBrush}"
+                                                                CornerRadius="2.5"/>
+                                                        <TextBlock Text="{Binding ConcernRateText}"
+                                                                   Margin="0,5,0,0"
+                                                                   Foreground="#64748B"
+                                                                   FontSize="12"
+                                                                   TextAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <Border Margin="0,16,0,0"
+                                        Padding="18"
+                                        Background="#F8FAFC"
+                                        BorderBrush="#E2E8F0"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Visibility="{Binding HasNoTrendItems, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <TextBlock Text="当前没有形成可展示的有效生产日趋势；通常需要每天出站记录和压力曲线文件都达到最低样本量后才进入可信样本趋势。"
+                                               Foreground="#475569"
+                                               FontSize="14"
+                                               TextWrapping="Wrap"/>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.05*"/>
+                                <ColumnDefinition Width="14"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0"
+                                    Style="{StaticResource PanelStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="曲线状态构成"
+                                               Foreground="#0F172A"
+                                               FontSize="18"
+                                               FontWeight="SemiBold"/>
+                                    <ItemsControl ItemsSource="{Binding JumpItems}"
+                                                  Margin="0,16,0,-10"
+                                                  Visibility="{Binding HasJumpItems, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,0,0,12">
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                    </Grid.RowDefinitions>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Name}"
+                                                               Foreground="#334155"
+                                                               FontSize="14"
+                                                               FontWeight="SemiBold"/>
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding ValueText}"
+                                                               Foreground="#0F172A"
+                                                               FontSize="14"
+                                                               FontWeight="SemiBold"/>
+                                                    <ProgressBar Grid.Row="1"
+                                                                 Grid.ColumnSpan="2"
+                                                                 Height="9"
+                                                                 Margin="0,7,0,0"
+                                                                 Minimum="0"
+                                                                 Maximum="100"
+                                                                 Value="{Binding PercentValue, Mode=OneWay}"
+                                                                 Foreground="{Binding Fill}"
+                                                                 Background="#E2E8F0"
+                                                                 BorderThickness="0"/>
+                                                    <TextBlock Grid.Row="2"
+                                                               Grid.ColumnSpan="2"
+                                                               Text="{Binding MeaningText}"
+                                                               Margin="0,5,0,0"
+                                                               Foreground="#64748B"
+                                                               FontSize="13"
+                                                               TextWrapping="Wrap"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="暂无曲线状态构成数据。"
+                                               Margin="0,14,0,0"
+                                               Foreground="#64748B"
+                                               FontSize="14"
+                                               Visibility="{Binding HasNoJumpItems, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="2"
+                                    Style="{StaticResource PanelStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="日期明细"
+                                               Foreground="#0F172A"
+                                               FontSize="18"
+                                               FontWeight="SemiBold"/>
+                                    <ItemsControl ItemsSource="{Binding TrendItems}"
+                                                  Margin="0,14,0,-8"
+                                                  Visibility="{Binding HasTrendItems, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Margin="0,0,0,8"
+                                                        Padding="12,10"
+                                                        Background="#F8FAFC"
+                                                        BorderBrush="#E2E8F0"
+                                                        BorderThickness="1"
+                                                        CornerRadius="8">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="86"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="108"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding DateText}"
+                                                                       Foreground="#0F172A"
+                                                                       FontSize="14"
+                                                                       FontWeight="SemiBold"/>
+                                                            <TextBlock Text="{Binding WindowTag}"
+                                                                       Margin="0,3,0,0"
+                                                                       Foreground="{Binding AccentBrush}"
+                                                                       FontSize="12"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="1"
+                                                                    Margin="12,0,0,0">
+                                                            <TextBlock Text="{Binding SampleDetailText}"
+                                                                       Foreground="#334155"
+                                                                       FontSize="13"
+                                                                       TextTrimming="CharacterEllipsis"/>
+                                                            <ProgressBar Height="7"
+                                                                         Margin="0,7,0,0"
+                                                                         Minimum="0"
+                                                                         Maximum="100"
+                                                                         Value="{Binding SamplePercentValue, Mode=OneWay}"
+                                                                         Foreground="#2563EB"
+                                                                         Background="#E2E8F0"
+                                                                         BorderThickness="0"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="2"
+                                                                    HorizontalAlignment="Right">
+                                                            <TextBlock Text="{Binding ConcernRateText}"
+                                                                       Foreground="#0F172A"
+                                                                       FontSize="14"
+                                                                       FontWeight="SemiBold"
+                                                                       TextAlignment="Right"/>
+                                                            <TextBlock Text="{Binding ConcernCurveText}"
+                                                                       Margin="0,3,0,0"
+                                                                       Foreground="#64748B"
+                                                                       FontSize="12"
+                                                                       TextAlignment="Right"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="没有日期明细可展示。"
+                                               Margin="0,14,0,0"
+                                               Foreground="#64748B"
+                                               FontSize="14"
+                                               Visibility="{Binding HasNoTrendItems, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
