@@ -17,7 +17,7 @@
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="15">
+        FontSize="16">
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome ResizeBorderThickness="6"
                             CaptionHeight="0"
@@ -47,11 +47,11 @@
                             <TextBlock Text="{Binding EvidenceCountText}"
                                        DockPanel.Dock="Right"
                                        Foreground="#0F172A"
-                                       FontSize="11"
+                                       FontSize="13"
                                        FontWeight="SemiBold"/>
                             <TextBlock Text="证据强度"
                                        Foreground="#0F172A"
-                                       FontSize="12"
+                                       FontSize="14"
                                        FontWeight="SemiBold"/>
                         </DockPanel>
                         <ProgressBar Height="8"
@@ -64,7 +64,7 @@
                         <TextBlock Text="{Binding SummaryText}"
                                    Margin="0,7,0,0"
                                    Foreground="#475569"
-                                   FontSize="12"
+                                   FontSize="14"
                                    LineHeight="18"
                                    TextWrapping="Wrap"/>
                     </StackPanel>
@@ -80,7 +80,7 @@
                     <StackPanel>
                         <TextBlock Text="证据来源"
                                    Foreground="#0F172A"
-                                   FontSize="12"
+                                   FontSize="14"
                                    FontWeight="SemiBold"/>
                         <ItemsControl ItemsSource="{Binding SourceBars}"
                                       Margin="0,7,0,-4">
@@ -97,12 +97,12 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding Label}"
                                                    Foreground="#475569"
-                                                   FontSize="11"
+                                                   FontSize="13"
                                                    FontWeight="SemiBold"/>
                                         <TextBlock Grid.Column="1"
                                                    Text="{Binding ValueText}"
                                                    Foreground="#0F172A"
-                                                   FontSize="11"
+                                                   FontSize="13"
                                                    FontWeight="SemiBold"/>
                                         <ProgressBar Grid.Row="1"
                                                      Grid.ColumnSpan="2"
@@ -130,7 +130,7 @@
                     <StackPanel>
                         <TextBlock Text="主要证据"
                                    Foreground="#0F172A"
-                                   FontSize="12"
+                                   FontSize="14"
                                    FontWeight="SemiBold"/>
                         <ItemsControl ItemsSource="{Binding EvidenceChips}"
                                       Margin="0,7,-6,-6">
@@ -150,12 +150,12 @@
                                         <StackPanel>
                                             <TextBlock Text="{Binding Title}"
                                                        Foreground="#0F172A"
-                                                       FontSize="11"
+                                                       FontSize="13"
                                                        FontWeight="SemiBold"/>
                                             <TextBlock Text="{Binding Detail}"
                                                        Margin="0,2,0,0"
                                                        Foreground="#64748B"
-                                                       FontSize="10"
+                                                       FontSize="14"
                                                        TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
                                     </Border>
@@ -175,12 +175,12 @@
                     <StackPanel>
                         <TextBlock Text="管控口径"
                                    Foreground="#0F172A"
-                                   FontSize="12"
+                                   FontSize="14"
                                    FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding StandardText}"
                                    Margin="0,5,0,0"
                                    Foreground="#475569"
-                                   FontSize="12"
+                                   FontSize="14"
                                    LineHeight="18"
                                    TextWrapping="Wrap"/>
                     </StackPanel>
@@ -200,7 +200,7 @@
                             CornerRadius="8">
                         <TextBlock Text="{Binding TotalText}"
                                    Foreground="#475569"
-                                   FontSize="12"
+                                   FontSize="14"
                                    FontWeight="SemiBold"/>
                     </Border>
                     <TextBlock Text="{Binding Title}"
@@ -223,18 +223,18 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="{Binding Label}"
                                            Foreground="#475569"
-                                           FontSize="12"
+                                           FontSize="14"
                                            FontWeight="SemiBold"/>
                                 <StackPanel Grid.Column="1"
                                             Orientation="Horizontal">
                                     <TextBlock Text="{Binding ValueText}"
                                                Foreground="#0F172A"
-                                               FontSize="12"
+                                               FontSize="14"
                                                FontWeight="SemiBold"/>
                                     <TextBlock Text="{Binding PercentText}"
                                                Margin="8,0,0,0"
                                                Foreground="#64748B"
-                                               FontSize="12"/>
+                                               FontSize="14"/>
                                 </StackPanel>
                                 <ProgressBar Grid.Row="1"
                                              Grid.ColumnSpan="2"
@@ -284,12 +284,12 @@
                         <StackPanel Margin="0,0,14,0">
                             <TextBlock Text="关键因子关注项"
                                        Foreground="#0B1220"
-                                       FontSize="22"
+                                       FontSize="24"
                                        FontWeight="SemiBold"/>
                             <TextBlock Text="{Binding ScopeText}"
                                        Margin="0,5,0,0"
                                        Foreground="#64748B"
-                                       FontSize="12"
+                                       FontSize="14"
                                        TextWrapping="Wrap"/>
                         </StackPanel>
                         <Button Grid.Column="1"
@@ -312,16 +312,16 @@
                                                DockPanel.Dock="Right"
                                                Margin="12,2,0,0"
                                                Foreground="#64748B"
-                                               FontSize="12"/>
+                                               FontSize="14"/>
                                     <StackPanel>
                                         <TextBlock Text="重点关键因子"
                                                    Foreground="#0F172A"
-                                                   FontSize="16"
+                                                   FontSize="18"
                                                    FontWeight="SemiBold"/>
                                         <TextBlock Text="优先展示关注等级和证据强度最高的因子。"
                                                    Margin="0,6,0,0"
                                                    Foreground="#64748B"
-                                                   FontSize="12"
+                                                   FontSize="14"
                                                    TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </DockPanel>
@@ -371,7 +371,7 @@
                                                                             VerticalAlignment="Center">
                                                                     <TextBlock Text="{Binding PriorityLabel}"
                                                                                Foreground="{Binding AccentBrush}"
-                                                                               FontSize="11"
+                                                                               FontSize="13"
                                                                                FontWeight="Bold"
                                                                                HorizontalAlignment="Center"/>
                                                                     <Rectangle Width="26"
@@ -393,7 +393,7 @@
                                                                             CornerRadius="8">
                                                                         <TextBlock Text="{Binding HeatText}"
                                                                                    Foreground="#334155"
-                                                                                   FontSize="11"
+                                                                                   FontSize="13"
                                                                                    FontWeight="SemiBold"/>
                                                                     </Border>
                                                                     <TextBlock Text="{Binding Factor}"
@@ -406,7 +406,7 @@
                                                                 <TextBlock Text="{Binding SummaryText}"
                                                                            Margin="0,8,0,0"
                                                                            Foreground="#64748B"
-                                                                           FontSize="11"
+                                                                           FontSize="13"
                                                                            TextWrapping="Wrap"/>
                                                             </StackPanel>
                                                         </Grid>
@@ -441,10 +441,10 @@
                                                        DockPanel.Dock="Right"
                                                        Margin="12,1,0,0"
                                                        Foreground="#64748B"
-                                                       FontSize="12"/>
+                                                       FontSize="14"/>
                                             <TextBlock Text="其他因子"
                                                        Foreground="#0F172A"
-                                                       FontSize="14"
+                                                       FontSize="18"
                                                        FontWeight="SemiBold"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding SecondaryItems}"
@@ -511,20 +511,20 @@
                                                                             VerticalAlignment="Center">
                                                                     <TextBlock Text="{Binding Factor}"
                                                                                Foreground="#0F172A"
-                                                                               FontSize="13"
+                                                                               FontSize="14"
                                                                                FontWeight="SemiBold"
                                                                                TextTrimming="CharacterEllipsis"/>
                                                                     <TextBlock Text="{Binding EvidenceCountText}"
                                                                                Margin="0,3,0,0"
                                                                                Foreground="#64748B"
-                                                                               FontSize="11"/>
+                                                                               FontSize="13"/>
                                                                 </StackPanel>
                                                                 <TextBlock Grid.Column="3"
                                                                            Text="{Binding HeatText}"
                                                                            Margin="12,0,0,0"
                                                                            VerticalAlignment="Center"
                                                                            Foreground="#475569"
-                                                                           FontSize="12"
+                                                                           FontSize="14"
                                                                            FontWeight="SemiBold"/>
                                                             </Grid>
                                                         </ToggleButton>
@@ -559,11 +559,11 @@
                                                                                    DockPanel.Dock="Right"
                                                                                    Margin="12,0,0,0"
                                                                                    Foreground="#475569"
-                                                                                   FontSize="12"
+                                                                                   FontSize="14"
                                                                                    FontWeight="SemiBold"/>
                                                                         <TextBlock Text="{Binding Factor}"
                                                                                    Foreground="#0F172A"
-                                                                                   FontSize="13"
+                                                                                   FontSize="14"
                                                                                    FontWeight="SemiBold"
                                                                                    TextWrapping="Wrap"/>
                                                                     </DockPanel>
