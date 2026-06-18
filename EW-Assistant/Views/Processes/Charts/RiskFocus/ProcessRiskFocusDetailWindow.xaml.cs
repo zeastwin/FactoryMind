@@ -93,6 +93,10 @@ namespace EW_Assistant.Views.Processes
             var root = FindTaggedAncestor(source, "SecondaryRiskCard");
             if (root != null)
                 Panel.SetZIndex(root, zIndex);
+
+            var presenter = FindVisualAncestor<ContentPresenter>(root ?? source);
+            if (presenter != null)
+                Panel.SetZIndex(presenter, zIndex);
         }
 
         private static bool IsInsideSecondaryRiskCard(DependencyObject source)
@@ -108,6 +112,22 @@ namespace EW_Assistant.Views.Processes
                 var element = current as FrameworkElement;
                 if (string.Equals(element?.Tag as string, tag, StringComparison.OrdinalIgnoreCase))
                     return element;
+
+                current = VisualTreeHelper.GetParent(current);
+            }
+
+            return null;
+        }
+
+        private static T FindVisualAncestor<T>(DependencyObject source)
+            where T : DependencyObject
+        {
+            var current = source;
+            while (current != null)
+            {
+                var typed = current as T;
+                if (typed != null)
+                    return typed;
 
                 current = VisualTreeHelper.GetParent(current);
             }

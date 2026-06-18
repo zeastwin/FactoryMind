@@ -536,7 +536,8 @@
                               VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
-                        <Border Style="{StaticResource PanelStyle}">
+                        <Border Style="{StaticResource PanelStyle}"
+                                Panel.ZIndex="50">
                             <StackPanel>
                                 <DockPanel>
                                     <TextBlock Text="{Binding RiskSummaryText}"
@@ -713,10 +714,13 @@
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Grid Height="76"
-                                                          Margin="0,0,10,10"
-                                                          Tag="SecondaryRiskCard">
+                                                    <Canvas x:Name="SecondaryCardCanvas"
+                                                            Height="76"
+                                                            Margin="0,0,10,10"
+                                                            ClipToBounds="False"
+                                                            Tag="SecondaryRiskCard">
                                                         <ToggleButton x:Name="SecondaryCardButton"
+                                                                      Width="{Binding ActualWidth, ElementName=SecondaryCardCanvas}"
                                                                       Height="76"
                                                                       Padding="0"
                                                                       Background="White"
@@ -777,11 +781,11 @@
                                                             </Grid>
                                                         </ToggleButton>
 
-                                                        <Border Width="{Binding ActualWidth, ElementName=SecondaryCardButton}"
-                                                                MinWidth="360"
-                                                                Margin="0,82,0,0"
-                                                                VerticalAlignment="Top"
+                                                        <Border Canvas.Left="0"
+                                                                Canvas.Top="82"
                                                                 Panel.ZIndex="20"
+                                                                Width="{Binding ActualWidth, ElementName=SecondaryCardButton}"
+                                                                MinWidth="360"
                                                                 Background="White"
                                                                 BorderBrush="#CBD5E1"
                                                                 BorderThickness="1"
@@ -844,7 +848,7 @@
                                                                 </Grid>
                                                             </Grid>
                                                         </Border>
-                                                    </Grid>
+                                                    </Canvas>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
@@ -853,7 +857,8 @@
                             </StackPanel>
                         </Border>
 
-                        <Grid Margin="0,12,0,0">
+                        <Grid Margin="0,12,0,0"
+                              Panel.ZIndex="0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="12"/>

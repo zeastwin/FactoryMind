@@ -23,7 +23,8 @@
 - 工艺分析图表文件按用途归类到 `EW-Assistant/Views/Processes/Charts/{场景}/`；新增图表前先判断是否属于既有场景目录，避免把业务专用图表继续堆到 `ProcessAnalysisDetailWindow`、`ReportChartDrilldownWindow` 或 `ProcessAnalysisView` 的通用分支中。
 - 当前工艺分析图表分类目录：
   - `Views\Processes\Charts\RiskFocus\`：B2B 风险关注专用图表与详情窗口，包含具体风险项、风险维度分布和关注对象分布。
-  - 后续新增图表按业务场景继续扩展同级目录，例如 `Charts\KeyFactors\`、`Charts\SnDetail\`、`Charts\Comparison\`；不要把新场景直接塞回通用详情窗口或单个大文件中。
+  - `Views\Processes\Charts\KeyFactors\`：B2B 关键因子关注项专用图表与详情窗口，包含重点关键因子、其他因子下拉详情、关注等级分布和证据来源分布。
+  - 后续新增图表按业务场景继续扩展同级目录，例如 `Charts\SnDetail\`、`Charts\Comparison\`；不要把新场景直接塞回通用详情窗口或单个大文件中。
 - 若先前为某个需求临时扩展了通用图表逻辑，需求收敛后应同步撤回相关入口、模型字段、模板和项目引用，只保留当前业务路径实际使用的实现。
 
 ## Dify Workflow 联调约束

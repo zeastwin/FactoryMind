@@ -2276,6 +2276,13 @@ namespace EW_Assistant.Views.Processes
                 return;
             }
 
+            if (string.Equals(tag, "key_factors", StringComparison.OrdinalIgnoreCase))
+            {
+                ShowKeyFactorsDetailWindow();
+                e.Handled = true;
+                return;
+            }
+
             var point = BuildB2BDashboardCardDataPoint(tag);
             ShowB2BDashboardDrilldown(point);
             e.Handled = true;
@@ -5223,8 +5230,21 @@ namespace EW_Assistant.Views.Processes
 
         private void OpenKeyFactorsDashboardButton_Click(object sender, RoutedEventArgs e)
         {
-            ShowB2BDashboardDrilldown(BuildKeyFactorsDataPoint());
+            ShowKeyFactorsDetailWindow();
             e.Handled = true;
+        }
+
+        private void ShowKeyFactorsDetailWindow()
+        {
+            var window = new ProcessKeyFactorsDetailWindow(new ProcessKeyFactorsDetailViewModel(
+                B2BReportScopeText,
+                B2BKeyFactorFocusItems));
+
+            var owner = Window.GetWindow(this);
+            if (owner != null)
+                window.Owner = owner;
+
+            window.ShowDialog();
         }
 
         private async Task RunProcessDataPreviewAndAutoAiAsync()
