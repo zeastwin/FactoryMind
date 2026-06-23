@@ -768,56 +768,47 @@
                                                     <Grid ClipToBounds="True">
                                                         <Image Source="{Binding IllustrationPath}"
                                                                Stretch="UniformToFill"
-                                                               Opacity="0.74"
+                                                               Opacity="0.34"
                                                                RenderTransformOrigin="0.5,0.5"
                                                                RenderOptions.BitmapScalingMode="HighQuality">
                                                             <Image.RenderTransform>
-                                                                <ScaleTransform ScaleX="1.12" ScaleY="1.12"/>
+                                                                <TransformGroup>
+                                                                    <ScaleTransform ScaleX="1.14" ScaleY="1.14"/>
+                                                                    <TranslateTransform X="-8" Y="-6"/>
+                                                                </TransformGroup>
                                                             </Image.RenderTransform>
                                                             <Image.Effect>
-                                                                <BlurEffect Radius="10"/>
-                                                            </Image.Effect>
-                                                        </Image>
-
-                                                        <Image Source="{Binding IllustrationPath}"
-                                                               Stretch="UniformToFill"
-                                                               Opacity="0.78"
-                                                               RenderTransformOrigin="0.5,0.5"
-                                                               RenderOptions.BitmapScalingMode="HighQuality">
-                                                            <Image.RenderTransform>
-                                                                <ScaleTransform ScaleX="1.08" ScaleY="1.08"/>
-                                                            </Image.RenderTransform>
-                                                            <Image.Effect>
-                                                                <BlurEffect Radius="4"/>
+                                                                <BlurEffect Radius="14"/>
                                                             </Image.Effect>
                                                             <Image.OpacityMask>
                                                                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                                                    <GradientStop Color="#00000000" Offset="0.00"/>
-                                                                    <GradientStop Color="#24000000" Offset="0.24"/>
-                                                                    <GradientStop Color="#B0000000" Offset="0.62"/>
-                                                                    <GradientStop Color="#F0000000" Offset="1.00"/>
+                                                                    <GradientStop Color="#D8000000" Offset="0.00"/>
+                                                                    <GradientStop Color="#78000000" Offset="0.32"/>
+                                                                    <GradientStop Color="#18000000" Offset="0.62"/>
+                                                                    <GradientStop Color="#00000000" Offset="1.00"/>
                                                                 </LinearGradientBrush>
                                                             </Image.OpacityMask>
                                                         </Image>
 
                                                         <Image Source="{Binding IllustrationPath}"
                                                                Stretch="UniformToFill"
-                                                               Opacity="0.82"
+                                                               Opacity="0.92"
                                                                RenderTransformOrigin="0.5,0.5"
                                                                RenderOptions.BitmapScalingMode="HighQuality">
                                                             <Image.RenderTransform>
-                                                                <ScaleTransform ScaleX="1.03" ScaleY="1.03"/>
+                                                                <TransformGroup>
+                                                                    <ScaleTransform ScaleX="1.03" ScaleY="1.03"/>
+                                                                    <TranslateTransform X="28" Y="12"/>
+                                                                </TransformGroup>
                                                             </Image.RenderTransform>
-                                                            <Image.Effect>
-                                                                <BlurEffect Radius="0.8"/>
-                                                            </Image.Effect>
                                                             <Image.OpacityMask>
-                                                                <RadialGradientBrush Center="0.93,0.88"
-                                                                                     GradientOrigin="0.93,0.88"
-                                                                                     RadiusX="0.78"
-                                                                                     RadiusY="0.72">
-                                                                    <GradientStop Color="#F0000000" Offset="0.00"/>
-                                                                    <GradientStop Color="#98000000" Offset="0.45"/>
+                                                                <RadialGradientBrush Center="0.92,0.82"
+                                                                                     GradientOrigin="0.92,0.82"
+                                                                                     RadiusX="0.92"
+                                                                                     RadiusY="0.82">
+                                                                    <GradientStop Color="#F8000000" Offset="0.00"/>
+                                                                    <GradientStop Color="#CC000000" Offset="0.36"/>
+                                                                    <GradientStop Color="#3A000000" Offset="0.72"/>
                                                                     <GradientStop Color="#00000000" Offset="1.00"/>
                                                                 </RadialGradientBrush>
                                                             </Image.OpacityMask>
@@ -826,10 +817,10 @@
                                                         <Border>
                                                             <Border.Background>
                                                                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                                                    <GradientStop Color="#F4FFFFFF" Offset="0.00"/>
-                                                                    <GradientStop Color="#DCFFFFFF" Offset="0.36"/>
-                                                                    <GradientStop Color="#88FFFFFF" Offset="0.72"/>
-                                                                    <GradientStop Color="#2EFFFFFF" Offset="1.00"/>
+                                                                    <GradientStop Color="#FCFFFFFF" Offset="0.00"/>
+                                                                    <GradientStop Color="#F4FFFFFF" Offset="0.46"/>
+                                                                    <GradientStop Color="#B8FFFFFF" Offset="0.74"/>
+                                                                    <GradientStop Color="#4AFFFFFF" Offset="1.00"/>
                                                                 </LinearGradientBrush>
                                                             </Border.Background>
                                                         </Border>

@@ -7471,6 +7471,27 @@ namespace EW_Assistant.Views.Processes
                 RecentWindowText = B2BRecentWindowText,
                 RecentConcernRateText = B2BRecentConcernRateText,
                 PeriodConcernRateText = B2BPeriodConcernRateText,
+                BossHeadlineText = B2BBossHeadlineText,
+                BossSubHeadlineText = B2BBossSubHeadlineText,
+                BossSignals = B2BBossSignalItems
+                    .Select(x => new ProcessAnalysisPdfBossSignalItem
+                    {
+                        Title = x.Title,
+                        Value = x.Value,
+                        Detail = x.Detail,
+                        ColorHex = BrushToHex(x.AccentBrush, "#2563EB")
+                    })
+                    .ToList(),
+                BossActions = B2BBossActionItems
+                    .Select(x => new ProcessAnalysisPdfBossActionItem
+                    {
+                        StepText = x.StepText,
+                        Title = x.Title,
+                        Detail = x.Detail,
+                        MetaText = x.MetaText,
+                        ColorHex = BrushToHex(x.AccentBrush, "#2563EB")
+                    })
+                    .ToList(),
                 RecentTrends = B2BRecentTrendItems
                     .Select(x => new ProcessAnalysisPdfRecentTrendItem
                     {
